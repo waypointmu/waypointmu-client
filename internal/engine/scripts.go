@@ -455,7 +455,8 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		sc.stores = js.NewStores(filepath.Join(e.data, "js-storage"))
 	}
 	rs, err := js.New(js.Options{
-		Focus:     e.focusAPI, // wpmu.ui.focus
+		Focus:     e.focusAPI,    // wpmu.ui.focus
+		Sessions:  jsSessions{e}, // wpmu.session
 		Clipboard: func(_, text string) error { return e.setClipboard(text) },
 		Storage:   sc.stores.Open,
 		Loop:      e.loop,

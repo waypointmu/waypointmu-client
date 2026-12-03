@@ -37,7 +37,9 @@ type session struct {
 	cancel   context.CancelFunc
 	dec      *line.Decoder
 	out      *ring
-	pend     string // partial line (no newline yet)
+	pend     string         // partial line (no newline yet)
+	charset  string         // the charset a script chose (wpmu.session, setServerEncoding): kept for the next connection
+	loop     *gnet.Loopback // what scripts feed while the world is not connected (sessionhost.go)
 	pendT    *time.Timer
 	prompt   string
 	addr     string
@@ -152,6 +154,7 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 		cols: e.caps.Cols, rows: e.caps.Rows}
 	if old != nil {
 		s.out, s.worldID = old.out, old.worldID
+		s.charset = old.charset
 		s.mxpOwn, s.puebloOwn, s.login, s.loginDelay = old.mxpOwn, old.puebloOwn, old.login, old.loginDelay
 		for i, x := range e.order {
 			if x == old {
@@ -245,6 +248,9 @@ func (e *Engine) connected(s *session, conn *gnet.Conn, err error) {
 	}
 	w := s.world
 	s.conn = conn
+	if s.charset != "" {
+		_ = conn.SetCharset(s.charset)
+	}
 	e.devtoolsConnected(s)
 	s.w = wsess.NewWriter(sendQueueCap, nil)
 	s.state = gtfparser.SockConnected
