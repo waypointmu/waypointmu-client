@@ -45,7 +45,9 @@ interface DevToolsState {
   tab: DtTab;
   focus: Place;
   focusMode: boolean; // the focused panel glows (13-ui-api "Focus mode"); kept in this window's storage
-  hints: boolean; // the number badges (^X ?)
+  hints: boolean; // the number badges (^X /, /winnav numbers)
+  menu: boolean; // the panel menu (^X m)
+  arrange: number | null; // window mode (^X w): the width to restore on Esc, null when off
   lang: string;
   world: string;
   paused: boolean;
@@ -67,6 +69,8 @@ interface DevToolsState {
   setFocus(p: Place): void;
   setFocusMode(on: boolean): void;
   setHints(on: boolean): void;
+  setMenu(on: boolean): void;
+  setArrange(snapshot: number | null): void;
   setLang(l: string): void;
   setWorld(w: string): void;
   setPaused(p: boolean): void;
@@ -83,6 +87,8 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
   focus: 'world',
   focusMode: ls.get('wpmu.focusMode') === 'on',
   hints: false,
+  menu: false,
+  arrange: null,
   lang: 'lua',
   world: '',
   paused: false,
@@ -96,7 +102,7 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
   recording: false,
   dropped: 0,
 
-  setOpen: (open) => set(open ? { open, focus: 'devtools' } : { open, focus: 'world' }),
+  setOpen: (open) => set(open ? { open } : { open, focus: 'world', menu: false, arrange: null }),
   setPopped: (popped) => set({ popped, focus: popped ? 'world' : get().focus }),
   setWidth: (w) => {
     const width = Math.max(300, Math.min(Math.round(w), 1400));
@@ -110,6 +116,8 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
     set({ focusMode });
   },
   setHints: (hints) => set({ hints }),
+  setMenu: (menu) => set({ menu }),
+  setArrange: (arrange) => set({ arrange }),
   setLang: (lang) => set({ lang }),
   setWorld: (world) => set({ world }),
   setPaused: (paused) => {

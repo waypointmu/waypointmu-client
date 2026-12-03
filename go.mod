@@ -8,7 +8,7 @@ require (
 	github.com/itsnotyoutoday/cmcp/sdks/go v0.0.3
 	github.com/itsnotyoutoday/gtfparser v0.0.15
 	github.com/itsnotyoutoday/waypointmu v0.0.46
-	github.com/itsnotyoutoday/waypointmu/help v0.0.6
+	github.com/itsnotyoutoday/waypointmu/help v0.0.7
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/zalando/go-keyring v0.2.8

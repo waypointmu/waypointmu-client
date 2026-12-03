@@ -435,6 +435,9 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'winnav-hints':
       winnav(action.slice('winnav-'.length));
       break;
+    case 'winnav-mode':
+      winnav('mode');
+      break;
     case 'winnav-focus':
       winnav('focus', 'toggle');
       break;

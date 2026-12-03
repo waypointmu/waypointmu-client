@@ -7,7 +7,7 @@ import { DT_TABS, useDevTools, type DtTab } from './store';
 import { ObjectTree, fromJSON } from './ObjectTree';
 import { bytes, clock, hexDump, matches, summary } from './format';
 import type { Frame, LogEntry, StackFrame } from './types';
-import { focusPlace, openDevTools } from './winnav';
+import { focusPlace, openDevTools, winnav } from './winnav';
 import './devtools.css';
 
 /** Keeps the panel fed while it is shown: a snapshot, then the hub's batches. */
@@ -112,7 +112,9 @@ function ConsolePanel() {
     setHist([...hist.filter((h) => h !== c), c].slice(-100));
     setHpos(-1);
     setCode('');
-    void dtApi.eval(lang, world, c);
+    // a line starting with / is TinyFugue's (so /quit, /winnav and /devtools always work): Lua
+    // and JavaScript never start a line with /
+    void dtApi.eval(c.startsWith('/') ? 'tf' : lang, world, c);
   };
   return (
     <div className="dt-body dt-console">
@@ -371,18 +373,74 @@ const COMING: Partial<Record<DtTab, [string, string]>> = {
 };
 
 export function DevToolsPanel() {
-  const { tab, setTab, focus, focusMode, hints, popped } = useDevTools();
+  const { tab, setTab, focus, focusMode, hints, popped, menu, arrange } = useDevTools();
   const inWindow = isPoppedWindow();
   useDevToolsFeed(true);
   const focused = inWindow || focus === 'devtools';
+  const st = useDevTools.getState;
+  // window mode (^X w): arrows size the panel, Enter keeps, Esc restores; every other key is swallowed
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    if (arrange === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const s = st();
+    if (e.key === 'ArrowLeft' || e.key === 'h') s.setWidth(s.width + 20);
+    else if (e.key === 'ArrowRight') s.setWidth(s.width - 20);
+    else if (/^[1-9]$/.test(e.key)) s.setWidth((window.innerWidth * Number(e.key)) / 10);
+    else if (e.key === '=') s.setWidth(480);
+    else if (e.key === 'Enter') s.setArrange(null);
+    else if (e.key === 'Escape') {
+      s.setWidth(arrange);
+      s.setArrange(null);
+    }
+  };
+  const menuItems: [string, () => void][] = [
+    ...DT_TABS.map((t): [string, () => void] => [t.label, () => setTab(t.id)]),
+    ['Clear', () => void dtApi.clear(tab === 'net' ? 'net' : tab === 'events' ? 'events' : 'console')],
+    ['Pause / Resume', () => st().setPaused(!st().paused)],
+    ['Export capture…', () => void dtApi.export(st().world).catch(() => undefined)],
+    ['Arrange (window mode)', () => winnav('mode')],
+    [
+      'Pop out',
+      () =>
+        void dtApi
+          .popOut()
+          .then(() => st().setPopped(true))
+          .catch(() => undefined),
+    ],
+    ['Back to the world', () => winnav('world')],
+    ['Close', () => openDevTools(false)],
+  ];
   return (
     <section
-      className={`dt-panel${focused ? ' dt-focused' : ''}${focused && focusMode ? ' dt-glow' : ''}`}
+      className={`dt-panel${focused ? ' dt-focused' : ''}${focused && focusMode ? ' dt-glow' : ''}${arrange !== null ? ' dt-arrange' : ''}`}
       aria-label="Developer Tools"
       tabIndex={-1}
+      onKeyDownCapture={onKeyDown}
       onMouseDown={() => !inWindow && focus !== 'devtools' && useDevTools.getState().setFocus('devtools')}
     >
       {hints && !inWindow && <span className="dt-badge">2</span>}
+      {arrange !== null && (
+        <div className="dt-arrange-bar">
+          -- WINDOW -- ←→ size · 1–9 preset · = reset · Enter keep · Esc cancel
+        </div>
+      )}
+      {menu && (
+        <div className="dt-menu" role="menu">
+          {menuItems.map(([label, run]) => (
+            <button
+              key={label}
+              role="menuitem"
+              onClick={() => {
+                st().setMenu(false);
+                run();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <header className="dt-head">
         <span className="dt-title">{focused ? '▶ ' : ''}DevTools</span>
         <nav className="dt-tabs" role="tablist">
@@ -434,6 +492,11 @@ export function DevToolsPanel() {
           <p>{COMING[tab]![1]}</p>
         </div>
       )}
+      <footer className="dt-foot">
+        {focused
+          ? 'Esc Esc world · ^X m menu · ^X w arrange · ^X -/+ size · /cmd is TF'
+          : '^X n focus here · ^X 0 close (when focused) · /help devtools'}
+      </footer>
     </section>
   );
 }

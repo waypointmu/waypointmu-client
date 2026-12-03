@@ -63,6 +63,7 @@ func buildMenu(a *App) *menu.Menu {
 	view.AddText("Close Panel", nil, act("winnav-close"))
 	view.AddText("Show Panel Numbers", nil, act("winnav-hints"))
 	view.AddText("Focus Mode", nil, act("winnav-focus"))
+	view.AddText("Arrange Panel", nil, act("winnav-mode"))
 	tools := m.AddSubmenu("Tools")
 	tools.AddText("Developer Tools", keys.Combo("i", keys.CmdOrCtrlKey, keys.OptionOrAltKey), act("devtools"))
 	m.Append(menu.WindowMenu()) // Minimize, Zoom, Full Screen, ...

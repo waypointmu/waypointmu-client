@@ -367,3 +367,40 @@
   text-align: center;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
+
+.dt-foot {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--ui-text-dim);
+  border-top: 1px solid var(--ui-border);
+  background: var(--wp-glass-bottom, var(--ui-panel-alt));
+}
+.dt-arrange {
+  outline: 2px solid var(--ui-warn);
+  outline-offset: -2px;
+}
+.dt-arrange-bar {
+  flex: none;
+  padding: 2px 8px;
+  font: 600 12px/1.5 var(--font);
+  color: #071018;
+  background: var(--ui-warn);
+}
+.dt-menu {
+  position: absolute;
+  top: 30px;
+  left: 8px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-panel);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.dt-menu button {
+  text-align: left;
+}

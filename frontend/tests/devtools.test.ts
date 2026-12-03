@@ -57,6 +57,8 @@ describe('devtools store and panel focus', () => {
     expect(winnav('next')).toBe(true);
     expect(useDevTools.getState().focus).toBe('world');
     useDevTools.getState().setOpen(true);
+    expect(useDevTools.getState().focus).toBe('world'); // opening does not take the focus
+    winnav('next');
     expect(useDevTools.getState().focus).toBe('devtools');
     winnav('world');
     expect(useDevTools.getState().focus).toBe('world');
