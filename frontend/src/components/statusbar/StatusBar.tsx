@@ -149,8 +149,8 @@ export function StatusBar() {
       {paused?.paused && (
         <span className="seg more">--More-- {paused.unread > 0 ? `(${paused.unread})` : ''}</span>
       )}
-      {(status ?? []).map((f) => (
-        <span key={f.name} className={`seg field ${f.attrs ?? ''}`} data-field={f.name}>
+      {(status ?? []).map((f, i) => (
+        <span key={`${i}:${f.name}`} className={`seg field ${f.attrs ?? ''}`} data-field={f.name}>
           {f.text}
         </span>
       ))}

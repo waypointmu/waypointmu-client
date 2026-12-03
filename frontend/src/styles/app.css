@@ -356,6 +356,15 @@ textarea {
   color: var(--ui-accent);
   padding-top: 4px;
 }
+/* the game's prompt, before the input as in TinyFugue; a long one is cut, the whole text is its title */
+.game-prompt {
+  font-family: var(--font);
+  padding-top: 4px;
+  white-space: pre;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .inputline textarea,
 .inputline input {
   flex: 1;

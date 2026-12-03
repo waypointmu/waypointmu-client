@@ -359,7 +359,7 @@ func (s *session) feed(txt string) {
 	}
 	if s.pend != "" {
 		e := s.e
-		s.pendT = time.AfterFunc(250*time.Millisecond, func() {
+		s.pendT = time.AfterFunc(e.in.PromptWait(), func() { // %prompt_wait
 			e.post(func() {
 				if s.pend != "" {
 					s.promptEnd()
@@ -373,12 +373,15 @@ func (s *session) setPrompt(text string) {
 	if text != "" {
 		s.numquiet = 0
 	}
-	if s.prompt == text {
-		return
+	if s.prompt == text && text == "" {
+		return // clearing a prompt that is not there; a prompt that arrives again is a new prompt (/repeat -P steps)
 	}
+	changed := s.prompt != text
 	s.prompt = text
 	s.e.in.SetPrompt(s.id(), text)
-	s.e.emitEvent(s.id(), "prompt", "prompt", map[string]any{"session": s.id(), "text": text})
+	if changed {
+		s.e.emitEvent(s.id(), "prompt", "prompt", map[string]any{"session": s.id(), "text": text})
+	}
 }
 
 // promptEnd turns the partial line into a prompt (GA/EOR/timeout).
@@ -420,7 +423,13 @@ func (s *session) flushPartial() {
 func (e *Engine) processLine(s *session, spans []gui.Span) {
 	plain := spansText(spans)
 	var res *gtfparser.LineResult
-	e.withWorld(s, func() { res = e.in.ProcessText(gtfparser.LineInput{Text: plain, World: s.id()}) })
+	e.withWorld(s, func() {
+		res = e.in.ProcessText(gtfparser.LineInput{Text: plain, World: s.id()})
+		// tf gags a line its watchdog or watchname catches, after the triggers ran
+		if !res.Gag && e.in.CheckWatch(s.id(), res.Line.Text) {
+			res.Gag = true
+		}
+	})
 	if res.Bell {
 		e.emitOnce(s.id(), "bell", map[string]any{"session": s.id()})
 	}
@@ -593,6 +602,7 @@ func (e *Engine) foreground(s *session, quiet bool) {
 		return
 	}
 	e.fg = s
+	e.statusDirty = true // the status bar shows the new foreground world's fields
 	name := ""
 	if s != nil {
 		name = s.id()
@@ -751,9 +761,33 @@ func (e *Engine) Held(string) int { return 0 }
 func (e *Engine) ScrollMore(int) int { return 0 }
 
 // Refilter implements tf.Terminal (/limit): the window refetches the session's output.
+// The screen keeps the new filter (a snapshot of tf's, safe off the loop), counts the lines it
+// lets through so /limit can say "No lines matched criteria." as tf does, and tells the window to
+// fetch the screen again.
 func (e *Engine) Refilter(world string) int {
+	r := e.console
+	if s := e.sessions[world]; s != nil {
+		r = s.out
+	}
+	r.keep = nil
+	if f := e.in.LimitFilter(world); f != nil {
+		r.keep = func(l gui.Line) bool { return !f(l.Text(), limitAttrs(l.Spans)) }
+	}
+	n := r.visible()
 	e.emitOnce(world, "reset", map[string]any{"session": world})
-	return 0
+	return n
+}
+
+// limitAttrs is what "/limit -a" looks at: tf keeps a line that has any display attribute, of
+// the whole line or of some of its characters (its "interesting" test). A styled span is
+// reported as "h", which the core's filter counts as an attribute.
+func limitAttrs(spans []gui.Span) string {
+	for _, sp := range spans {
+		if sp.Fg != nil || sp.Bg != nil || sp.B || sp.Dim || sp.I || sp.U || sp.St || sp.Blink || sp.Rev {
+			return "h"
+		}
+	}
+	return ""
 }
 
 // Beep implements tf.Terminal.

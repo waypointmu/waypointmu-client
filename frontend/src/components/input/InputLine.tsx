@@ -116,6 +116,8 @@ export function InputLine({
   const engine = useUi((s) => s.engine);
   const settings = useSettings((s) => s.settings);
   const session = useSessions((s) => s.sessions[sessionId]);
+  // the game's prompt (an unterminated line), shown before what you type as TinyFugue does
+  const gamePrompt = useSessions((s) => s.prompts[sessionId] ?? '');
   const key = session ? worldKey(session) : sessionId;
 
   const [st, setSt] = useState<EditState>(() => initialEdit());
@@ -532,9 +534,15 @@ export function InputLine({
     <div className="inputdock">
       {handle}
       <div className="inputline">
-        <span className="prompt-mark" aria-hidden="true">
-          {'›'}
-        </span>
+        {gamePrompt ? (
+          <span className="game-prompt" data-testid="game-prompt" title={gamePrompt}>
+            {gamePrompt}
+          </span>
+        ) : (
+          <span className="prompt-mark" aria-hidden="true">
+            {'›'}
+          </span>
+        )}
         <textarea
           {...common}
           aria-label="Command input"

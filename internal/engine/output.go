@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/itsnotyoutoday/gtfparser"
@@ -18,6 +19,23 @@ type ring struct {
 	lines []gui.Line
 	cap   int
 	seq   uint64 // the last seq handed out
+	// keep is the screen's /limit filter (nil: every line is shown). Hidden lines stay in the
+	// ring, as tf keeps them, and come back when the limit goes.
+	keep func(gui.Line) bool
+}
+
+// shown reports whether the screen's /limit lets l be seen.
+func (r *ring) shown(l gui.Line) bool { return r.keep == nil || r.keep(l) }
+
+// visible counts the lines the screen shows under its filter.
+func (r *ring) visible() int {
+	n := 0
+	for _, l := range r.lines[max(len(r.lines)-r.cap, 0):] {
+		if r.shown(l) {
+			n++
+		}
+	}
+	return n
 }
 
 func newRing(n int) *ring { return &ring{cap: n} }
@@ -44,20 +62,37 @@ func (r *ring) before(seq uint64, limit int) []gui.Line {
 			end--
 		}
 	}
-	start := max(end-limit, 0)
-	if start < len(r.lines)-r.cap {
-		start = len(r.lines) - r.cap
+	low := max(len(r.lines)-r.cap, 0)
+	if r.keep != nil { // under a /limit: the newest limit lines it shows
+		var out []gui.Line
+		for i := end - 1; i >= low && len(out) < limit; i-- {
+			if r.keep(r.lines[i]) {
+				out = append(out, r.lines[i])
+			}
+		}
+		slices.Reverse(out)
+		return out
 	}
+	start := max(end-limit, low)
 	return append([]gui.Line(nil), r.lines[start:end]...)
 }
 
-// after returns the lines newer than seq.
+// after returns the lines newer than seq that the screen shows.
 func (r *ring) after(seq uint64) []gui.Line {
 	i := len(r.lines)
 	for i > 0 && r.lines[i-1].Seq > seq {
 		i--
 	}
-	return append([]gui.Line(nil), r.lines[i:]...)
+	if r.keep == nil {
+		return append([]gui.Line(nil), r.lines[i:]...)
+	}
+	var out []gui.Line
+	for _, l := range r.lines[i:] {
+		if r.keep(l) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func (r *ring) first() uint64 {
@@ -86,7 +121,11 @@ func (e *Engine) show(s *session, l gui.Line) {
 	if l.Ts == 0 {
 		l.Ts = e.o.Now().UnixMilli()
 	}
-	l = e.ringOf(s).add(l)
+	r := e.ringOf(s)
+	l = r.add(l)
+	if !r.shown(l) { // hidden by the screen's /limit; it shows again when the limit goes
+		return
+	}
 	if s != nil {
 		s.lastText = l.Text()
 		if s != e.fg && l.Kind == gui.KindGame {
@@ -326,5 +365,6 @@ func (e *Engine) MarkAlert(string) {}
 // CaptureFailed implements tf.Output.
 func (e *Engine) CaptureFailed() {}
 
-// ScheduleRender implements tf.Output: the window draws on its own.
-func (e *Engine) ScheduleRender() {}
+// ScheduleRender implements tf.Output: the window draws on its own; the TF status fields are sent
+// again after this unit of work if they changed.
+func (e *Engine) ScheduleRender() { e.statusDirty = true }

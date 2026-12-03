@@ -90,27 +90,29 @@ type Engine struct {
 	data    string // the data folder (Options.DataDir)
 
 	// loop-owned
-	sessions map[string]*session
-	pending  map[string]WorldSpec // world name -> what the window asked for (saved world, protocols, login)
-	devHTTP  map[string]bool      // worlds whose CMCP downloads may use plain http (loopback only)
-	cmStore  *cmcp.Store          // CMCP content cache, signer pins, consent answers (data folder cmcp/, shared with wpmu)
-	order    []*session
-	fg       *session
-	xworld   string // the world whose text or event is being processed
-	console  *ring  // output with no world
-	caps     display.Caps
-	sc       *scripts // Lua, JS, the trigger registry, trees and window managers (scripts.go)
-	quitting bool
-	help     helpData
-	timer    timerState // the interpreter's next /repeat or /quote
-	asks     permAsks   // permission prompts waiting for the window
-	lim      limitsState
-	pf       prefsState        // Preferences > Scripting (langs.go)
-	exts     *mpkg.ExtSwitches // the extension switches shared with wpmu (extensions.go)
-	hist     *historyStore
-	histOnce sync.Once
-	mud      mudletState   // Mudlet mode (mudlet.go)
-	pkgs     *mpkg.Manager // packages (packages.go), created on first use
+	sessions    map[string]*session
+	pending     map[string]WorldSpec // world name -> what the window asked for (saved world, protocols, login)
+	devHTTP     map[string]bool      // worlds whose CMCP downloads may use plain http (loopback only)
+	cmStore     *cmcp.Store          // CMCP content cache, signer pins, consent answers (data folder cmcp/, shared with wpmu)
+	order       []*session
+	fg          *session
+	xworld      string // the world whose text or event is being processed
+	console     *ring  // output with no world
+	caps        display.Caps
+	sc          *scripts // Lua, JS, the trigger registry, trees and window managers (scripts.go)
+	quitting    bool
+	help        helpData
+	timer       timerState // the interpreter's next /repeat or /quote
+	statusDirty bool       // something asked for a redraw: send the TF status fields again if they changed (statusline.go)
+	statusSig   string     // what was sent last
+	asks        permAsks   // permission prompts waiting for the window
+	lim         limitsState
+	pf          prefsState        // Preferences > Scripting (langs.go)
+	exts        *mpkg.ExtSwitches // the extension switches shared with wpmu (extensions.go)
+	hist        *historyStore
+	histOnce    sync.Once
+	mud         mudletState   // Mudlet mode (mudlet.go)
+	pkgs        *mpkg.Manager // packages (packages.go), created on first use
 
 	running  atomic.Bool
 	done     chan struct{}
@@ -246,6 +248,7 @@ func (e *Engine) afterTask() {
 		}
 	}
 	e.rearm()
+	e.syncStatus()
 }
 
 // ---- the interpreter's timers on the loop (wpmu's engine.rearm) ----
@@ -294,7 +297,9 @@ func (e *Engine) loadLibrary() {
 	}
 	e.in.SetVar("HOME", e.o.Home)
 	e.in.SetVar("TERM", "xterm-256color")
-	e.in.SetVar("version", WireName+" "+e.o.Version)
+	// %version, what /version prints and the library's /ver cuts the version out of ("version X."):
+	// the same form as wpmu's, so /ver answers in both clients
+	e.in.SetVar("version", VersionVar(e.o.Version))
 	e.in.Exec("/set wrap=off")
 	if e.o.LocalEcho {
 		e.in.Exec("/set kecho=on")
@@ -304,6 +309,7 @@ func (e *Engine) loadLibrary() {
 	} else {
 		e.loadStdlib(dir)
 	}
+	e.setWorldFile()
 	if e.o.Worlds != nil {
 		for _, w := range e.o.Worlds() {
 			e.in.DefineWorld(w)

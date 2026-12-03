@@ -43,6 +43,8 @@ export interface SessionsState {
   versions: Record<string, number>;
   status: Record<string, StatusField[]>;
   paused: Record<string, { paused: boolean; unread: number }>;
+  /** the game's current prompt per session (shown before the input line, as TinyFugue does) */
+  prompts: Record<string, string>;
   upsert(info: SessionInfo): void;
   setAll(list: SessionInfo[]): void;
   remove(id: string): void;
@@ -50,6 +52,7 @@ export interface SessionsState {
   bump(ids: string[]): void;
   setStatus(id: string, fields: StatusField[]): void;
   setPaused(id: string, p: { paused: boolean; unread: number }): void;
+  setPrompt(id: string, text: string): void;
 }
 
 export const useSessions = create<SessionsState>((set) => ({
@@ -59,6 +62,7 @@ export const useSessions = create<SessionsState>((set) => ({
   versions: {},
   status: {},
   paused: {},
+  prompts: {},
   upsert: (info) =>
     set((s) => ({
       sessions: { ...s.sessions, [info.id]: info },
@@ -86,6 +90,8 @@ export const useSessions = create<SessionsState>((set) => ({
     }),
   setStatus: (id, fields) => set((s) => ({ status: { ...s.status, [id]: fields } })),
   setPaused: (id, p) => set((s) => ({ paused: { ...s.paused, [id]: p } })),
+  setPrompt: (id, text) =>
+    set((s) => (s.prompts[id] === text ? s : { prompts: { ...s.prompts, [id]: text } })),
 }));
 
 // ---------------------------------------------------------------- settings
@@ -244,7 +250,7 @@ export const useUi = create<UiState>((set) => ({
 
 export function resetStores(): void {
   resetBuffers();
-  useSessions.setState({ sessions: {}, order: [], fg: null, versions: {}, status: {}, paused: {} });
+  useSessions.setState({ sessions: {}, order: [], fg: null, versions: {}, status: {}, paused: {}, prompts: {} });
   useUi.setState({
     view: 'terminal',
     dialog: null,

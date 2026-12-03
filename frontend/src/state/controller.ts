@@ -180,6 +180,7 @@ export async function startController(
       useSessions.getState().upsert(info);
     }),
     engine.on('status', (p) => useSessions.getState().setStatus(p.session, p.fields)),
+    engine.on('prompt', (p) => useSessions.getState().setPrompt(p.session, p.text)),
     // a script error sent only to the Script log: one note at a time while the log window is closed
     engine.on('script-log', (e) => {
       const u = useUi.getState();

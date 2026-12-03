@@ -449,6 +449,8 @@ export interface EngineEvents extends MudletEvents {
   console: Line;
   session: SessionInfo;
   status: { session: string; fields: StatusField[] };
+  /** The game's prompt for a session (an unterminated line, or one a script set with prompt()); empty when cleared. */
+  prompt: { session: string; text: string };
   notice: { level: 'info' | 'warn' | 'error'; text: string; session?: string };
   bell: { session: string };
   gmcp: { session: string; package: string; data: unknown };

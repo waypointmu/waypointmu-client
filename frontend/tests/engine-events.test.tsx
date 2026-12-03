@@ -130,4 +130,22 @@ describe('events added by the Go app (UI-CONTRACT-NOTES 1, 3)', () => {
     push(e, 'reset', { session: id });
     await waitFor(() => expect(before).toContain(id));
   });
+
+  it('prompt shows the game prompt before the input line, and clearing it brings the mark back', async () => {
+    const e = await boot();
+    const id = useSessions.getState().fg as string;
+    act(() => useUi.getState().showConsole(false));
+    push(e, 'prompt', { session: id, text: 'HP 10> ' });
+    await waitFor(() => expect(document.querySelector('[data-testid="game-prompt"]')?.textContent).toBe('HP 10> '));
+    push(e, 'prompt', { session: id, text: '' });
+    await waitFor(() => expect(document.querySelector('[data-testid="game-prompt"]')).toBeNull());
+  });
+
+  it('status shows the TF status fields in the status bar', async () => {
+    const e = await boot();
+    const id = useSessions.getState().fg as string;
+    act(() => useUi.getState().showConsole(false));
+    push(e, 'status', { session: id, fields: [{ name: 'hp', text: '42' }, { name: 'HP:', text: 'HP:' }] });
+    await waitFor(() => expect(document.querySelector('.statusbar [data-field="hp"]')?.textContent).toBe('42'));
+  });
 });
