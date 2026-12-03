@@ -24,6 +24,7 @@ import { LIMITS, limitText } from '../../../lib/scriptLimits';
 import type { LimitDef, LimitName } from '../../../lib/scriptLimits';
 import { describeCap } from '../PermissionPrompt';
 import type { RowDef, SectionDef, TabDef } from './model';
+import { EmptyArt } from '../../brand/Brand';
 
 export type Scope = 'global' | 'world';
 
@@ -1244,12 +1245,19 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
       id: 'installed',
       title: 'Installed',
       rows: [
-        notYet(
-          'installed',
-          'Installed packages',
-          'Not available yet: the list of Mudlet, JavaScript and CMCP packages per world.',
-          ['mudlet', 'mpackage', 'wpk'],
-        ),
+        {
+          ...notYet(
+            'installed',
+            'Installed packages',
+            'Not available yet: the list of Mudlet, JavaScript and CMCP packages per world.',
+            ['mudlet', 'mpackage', 'wpk'],
+          ),
+          // the note, with the empty state's picture
+          notYet: false,
+          group: true,
+          wide: true,
+          control: () => <EmptyArt art="packages">No packages installed.</EmptyArt>,
+        },
       ],
     },
     {

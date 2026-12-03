@@ -42,6 +42,7 @@ import { GfxProvider } from './gfx/GfxHost';
 import { setTfBindings } from './lib/tfkeys';
 import { ModelWindows, modelWindows } from './model/ModelWindows';
 import { followModel, useModel } from './model/store';
+import { BeaconLoader } from './components/brand/Brand';
 import './styles/app.css';
 
 // The help browser and its content load on first use, keeping the main bundle small.
@@ -293,7 +294,13 @@ export function App({ engine }: { engine: EngineAPI }) {
               Failed to start: {error}
             </p>
           ) : view === 'editor' ? (
-            <Suspense fallback={<main className="empty" aria-busy="true" />}>
+            <Suspense
+              fallback={
+                <main className="empty" aria-busy="true">
+                  <BeaconLoader size={48} label="Loading the editor" />
+                </main>
+              }
+            >
               <EditorWorkspace />
             </Suspense>
           ) : (

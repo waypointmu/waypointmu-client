@@ -71,5 +71,6 @@ export function applyTheme(theme: Theme, el: HTMLElement = document.documentElem
   set('--ui-warn', c.warn);
   set('--ui-ok', c.ok);
   el.dataset.theme = theme.id;
+  el.dataset.themeKind = theme.kind; // the brand art and marks follow it (components/brand/brand.css)
   el.style.colorScheme = theme.kind;
 }

@@ -3,6 +3,7 @@ import type { SessionInfo } from '../../api/types';
 import { useSessions, useUi } from '../../state/stores';
 import { useControllerRef } from '../../state/controller-context';
 import { formatTime, humanizeReason } from '../../lib/humanize';
+import { StatusGlyph } from '../brand/Brand';
 
 /**
  * The slim strip across the top of an ended world's output: "Disconnected · 10:51 PM · [Reconnect] [Close tab]".
@@ -44,6 +45,7 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
   if (hidden) return null;
   return (
     <div className="endstrip" role="status" data-testid="ended-banner">
+      <StatusGlyph status={session.link === 'unreachable' ? 'unreachable' : 'detached'} />
       <span className="what">{humanizeReason(session.endReason)}</span>
       {session.endedAt !== undefined && <span className="dim"> · {formatTime(session.endedAt)}</span>}
       {session.endDetail && <span className="dim detail"> · {session.endDetail}</span>}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog';
 import { useUi } from '../../state/stores';
 import type { EngineAPI, LibStatus } from '../../api/types';
+import { BeaconLoader, BrandArt } from '../brand/Brand';
 
 /** What each library is for, in a line. */
 const PURPOSE: Record<string, string> = {
@@ -52,7 +53,12 @@ export function LibrariesDialog() {
   return (
     <Dialog title="Libraries" onClose={close}>
       <div className="form libraries">
-        {!st && !err && <p aria-busy="true">Looking for the libraries…</p>}
+        <BrandArt art="libraries" className="libraries-header" width={640} height={160} />
+        {!st && !err && (
+          <p aria-busy="true" className="brand-busy">
+            <BeaconLoader size={28} label="" /> Looking for the libraries…
+          </p>
+        )}
         {st && missing.length === 0 && st.absent.length === 0 && !done && <p>Every library is installed.</p>}
         {st && missing.length > 0 && !done && (
           <>
@@ -105,7 +111,13 @@ export function LibrariesDialog() {
                 Not now
               </button>
               <button type="button" className="primary" onClick={() => void fetch()} disabled={busy} data-autofocus>
-                {busy ? 'Downloading…' : 'Download'}
+                {busy ? (
+                  <>
+                    <BeaconLoader size={12} label="" /> Downloading…
+                  </>
+                ) : (
+                  'Download'
+                )}
               </button>
             </>
           ) : (

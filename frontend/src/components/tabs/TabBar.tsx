@@ -8,6 +8,7 @@ import type { SessionInfo, SquatterConfig } from '../../api/types';
 import { OBJECT_EDITOR, fgHasModule } from '../../lib/modules';
 import { useControllerRef } from '../../state/controller-context';
 import { clientActive, describeControl, inputShort } from '../../lib/tfcontrol';
+import { BeaconLoader } from '../brand/Brand';
 
 /** The hover text of a tab: the world, its address and which squatter holds the connection. */
 function tabTitle(s: SessionInfo, i: number, squatters: SquatterConfig[]): string {
@@ -83,7 +84,7 @@ export function TabBar() {
                 }
               }}
             >
-              {s.state === 'connecting' && <span className="spinner" aria-label="connecting" role="img" />}
+              {s.state === 'connecting' && <BeaconLoader size={12} label="connecting" className="tabload" />}
               <span className="tabname">{s.name}</span>
               {s.tf && (
                 <span className="tfmark" aria-label="through TinyFugue">

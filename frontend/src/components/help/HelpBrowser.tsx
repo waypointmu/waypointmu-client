@@ -8,6 +8,7 @@ import { Dialog } from '../dialogs/Dialog';
 import { TopicTree } from './TopicTree';
 import { TopicPage } from './TopicPage';
 import { SearchResults } from './SearchResults';
+import { BeaconCompact } from '../brand/Brand';
 import './help.css';
 
 /** The interactive help browser. Opened by `/help`, F1, Cmd-? and the Help menu: in its own window in the
@@ -80,6 +81,9 @@ function HelpBody() {
   return (
     <div className="helpbrowser" onKeyDown={onKeyDown}>
       <div className="helpbar" role="toolbar" aria-label="Help navigation">
+        <span className="helpbrand" aria-hidden="true">
+          <BeaconCompact size={18} />
+        </span>
         <button
           type="button"
           aria-label="Back"

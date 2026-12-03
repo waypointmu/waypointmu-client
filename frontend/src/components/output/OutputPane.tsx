@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { getBuffer, useSessions, useSettings, useUi } from '../../state/stores';
+import { CONSOLE_ID, getBuffer, useSessions, useSettings, useUi } from '../../state/stores';
 import { useRenderOptions, useRenderTheme } from '../../state/hooks';
 import { INITIAL_PAUSE, isAtBottom, pauseReducer } from '../../lib/pause';
 import type { PauseEvent, PauseState } from '../../lib/pause';
@@ -10,6 +10,7 @@ import { registerOutput } from './handle';
 import { measureCells } from '../../lib/measure';
 import { useSearchHighlights } from '../search/search-state';
 import { useControllerRef } from '../../state/controller-context';
+import { WorldStartArt, WORLD_START_ART_HEIGHT } from '../brand/Brand';
 
 const OVERSCAN = 20;
 const EMPTY_HIGHLIGHTS: readonly HighlightRange[] = [];
@@ -54,8 +55,14 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
     prevDropped.current = getBuffer(sessionId).droppedFront;
   }, [sessionId]);
 
+  // the Relay Beacon above a world's first line, like a banner: it scrolls away as the game's text arrives
+  const firstSeq = useSessions((s) => s.sessions[sessionId]?.firstSeq);
+  const startArt =
+    sessionId !== CONSOLE_ID &&
+    (buffer.exhausted || lines.length === 0 || (firstSeq !== undefined && lines[0].seq <= firstSeq));
   const virtualizer = useVirtualizer({
     count: lines.length,
+    paddingStart: startArt ? WORLD_START_ART_HEIGHT : 0,
     getScrollElement: () => parentRef.current,
     estimateSize: () => lineHeight,
     overscan: OVERSCAN,
@@ -175,6 +182,7 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
         style={{ lineHeight: `${lineHeight}px` }}
       >
         <div className="output-inner" style={style}>
+          {startArt && <WorldStartArt />}
           {items.map((vi) => {
             const line = lines[vi.index];
             if (!line) return null;

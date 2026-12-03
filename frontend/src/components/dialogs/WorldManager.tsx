@@ -7,6 +7,7 @@ import type { WorldConfig } from '../../api/types';
 import { useUi } from '../../state/stores';
 import { squatterLabel } from '../../lib/tfcontrol';
 import { Dialog, Field } from './Dialog';
+import { EmptyArt } from '../brand/Brand';
 
 const blank = (): WorldConfig => ({
   id: '',
@@ -191,7 +192,14 @@ export function WorldManager() {
               </ul>
             </section>
           ))}
-          {groups.length === 0 && <p className="hint">No worlds{filter ? ' match' : ' yet'}.</p>}
+          {groups.length === 0 &&
+            (filter ? (
+              <p className="hint">No worlds match.</p>
+            ) : (
+              <EmptyArt art="worlds">
+                <p className="hint">No worlds yet.</p>
+              </EmptyArt>
+            ))}
           {newGroup === null ? (
             <button type="button" onClick={() => setNewGroup('')}>
               + New group
@@ -431,6 +439,10 @@ export function WorldManager() {
                 </button>
               </div>
             </form>
+          ) : worlds.length === 0 ? (
+            <EmptyArt art="worlds">
+              <p className="hint">No worlds yet: add one, or use Quick connect.</p>
+            </EmptyArt>
           ) : (
             <p className="hint">Select a world to edit, double-click to connect, or add a new one.</p>
           )}

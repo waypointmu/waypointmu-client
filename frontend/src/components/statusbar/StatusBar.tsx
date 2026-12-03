@@ -12,6 +12,7 @@ import {
 import type { TFPreset } from '../../api/types';
 import { LEVELS, useCmcpLevel, type CmcpLevel } from '../../cmcp/level';
 import { useCmcpDom } from '../../cmcp/dom';
+import { BeaconLoader, StatusGlyph } from '../brand/Brand';
 
 const STATE_LABEL = { connecting: 'Connecting', connected: 'Connected', ended: 'Ended' } as const;
 const LINK_LABEL = {
@@ -78,12 +79,21 @@ export function StatusBar() {
   return (
     <footer className="statusbar" role="status" aria-label="Status">
       <span className="seg world">{cur ? cur.name : 'Home'}</span>
-      {cur && <span className={`seg state ${cur.state}`}>{STATE_LABEL[cur.state]}</span>}
+      {cur && (
+        <span className={`seg state ${cur.state}`}>
+          {cur.state === 'connecting' ? (
+            <BeaconLoader size={12} label="" />
+          ) : (
+            <StatusGlyph status={cur.state === 'ended' ? (cur.link === 'unreachable' ? 'unreachable' : 'detached') : 'connected'} />
+          )}{' '}
+          {STATE_LABEL[cur.state]}
+        </span>
+      )}
       {cur && cur.state !== 'ended' && <WorldMuteButton session={cur.id} />}
       {cur && cur.state !== 'ended' && <CmcpChip session={cur.id} />}
       {cur?.link && cur.link !== 'attached' && (
         <span className={`seg link ${cur.link}`} title="State of the connection to the squatter">
-          {LINK_LABEL[cur.link]}
+          <StatusGlyph status={cur.link} /> {LINK_LABEL[cur.link]}
         </span>
       )}
       {cur?.tf && cur.state !== 'ended' && (
@@ -118,7 +128,7 @@ export function StatusBar() {
       )}
       {suspended && (
         <span className="seg suspended">
-          Suspended{' '}
+          <StatusGlyph status="idle" /> Suspended{' '}
           <button type="button" className="linkbtn" onClick={() => void engine?.resume()}>
             Resume
           </button>

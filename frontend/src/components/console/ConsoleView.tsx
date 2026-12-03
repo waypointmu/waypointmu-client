@@ -1,6 +1,7 @@
 import { OutputPane } from '../output/OutputPane';
 import { InputLine } from '../input/InputLine';
 import { CONSOLE_ID, useUi } from '../../state/stores';
+import { BeaconCompact } from '../brand/Brand';
 
 /**
  * The Console: the client's own screen, like a Home tab. It shows the start-up output (banner, library and startup.tf loading lines and their
@@ -11,7 +12,9 @@ export function ConsoleView() {
   return (
     <main className="console" aria-label="Home" data-testid="console">
       <div className="console-bar">
-        <span className="console-title">Home</span>
+        <span className="console-title">
+          <BeaconCompact size={14} /> Home
+        </span>
         <span className="console-actions">
           <button type="button" className="primary" onClick={() => useUi.getState().openDialog('worlds')}>
             Worlds
@@ -21,7 +24,8 @@ export function ConsoleView() {
           </button>
         </span>
       </div>
-      <div className="console-out">
+      {/* the Home art (backdrop and hero) sits behind the output; brand.css hides it where it would cost contrast */}
+      <div className="console-out brand-home">
         <OutputPane sessionId={CONSOLE_ID} />
       </div>
       {/* the same command window as a world's: History, Multi-line, the drag-resize handle (height saved) */}
