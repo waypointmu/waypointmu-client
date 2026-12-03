@@ -32,6 +32,8 @@ type DialTrace struct {
 	Without []byte
 	// TLS is the certificate policy of a TLS world (tlscheck.go); nil verifies.
 	TLS *certpin.Check
+	// Tap is the Developer Tools tap for the connection (nil: none).
+	Tap telnet.Tap
 }
 
 // DialError says why a connection could not be made.
@@ -80,7 +82,11 @@ func (NetDialer) Dial(ctx context.Context, w gtfparser.WorldInfo, env *telnet.En
 		if tr != nil {
 			without = tr.Without
 		}
-		conn, err := gnet.Dial(ctx, tp, ip, w.Port, gnet.Options{Env: env, Without: without})
+		var tap telnet.Tap
+		if tr != nil {
+			tap = tr.Tap
+		}
+		conn, err := gnet.Dial(ctx, tp, ip, w.Port, gnet.Options{Env: env, Without: without, Tap: tap})
 		if err == nil {
 			return conn, nil
 		}

@@ -310,6 +310,7 @@ func (b *eventBus) Raise(session, name string, args ...any) {
 
 // forwardJSEvent sends an extension's event to the window as "cmcp-js" {session, name, args}.
 func (e *Engine) forwardJSEvent(session, name string, args []any) {
+	e.devtoolsEvent(session, name, "js", args...)
 	if args == nil {
 		args = []any{}
 	}

@@ -43,6 +43,7 @@ type App struct {
 	layOnce sync.Once
 	lay     *layouts.Manager
 	help    helpClient      // the help window's process (helpwin.go)
+	dtv     devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
 	att     *attach.Service // the engines this window is attached to (app_attach.go)
 }
 
@@ -139,6 +140,11 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	})
 	if err == nil {
 		applyEngineSettings(eng, cfg)
+		// wpmu.ui.focus: panel focus lives in the window, which carries the /winnav operation out
+		eng.SetFocusFunc(func(world, op, arg string) (any, error) {
+			wailsruntime.EventsEmit(ctx, "winnav", map[string]string{"op": op, "arg": arg})
+			return nil, nil
+		})
 	}
 	return cfg, eng, err
 }
@@ -191,6 +197,7 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 // shutdown is called by Wails on exit: close every connection.
 func (a *App) shutdown(context.Context) {
 	a.closeHelp()
+	a.closeDevtoolsPop()
 	if s, err := a.attachSvc(); err == nil {
 		s.Close()
 	}

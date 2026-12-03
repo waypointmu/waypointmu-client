@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/itsnotyoutoday/waypointmu/devtools"
 	"strconv"
 	"strings"
 	"time"
@@ -190,6 +191,7 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 	}
 	env := e.connEnv()
 	tr.Without = e.mxpWithout(s)
+	tr.Tap = e.devtoolsTap(s.id())
 	if w.SSL {
 		tr.TLS = e.tlsCheck(w)
 	}
@@ -232,6 +234,7 @@ func (e *Engine) connected(s *session, conn *gnet.Conn, err error) {
 	}
 	w := s.world
 	s.conn = conn
+	e.devtoolsConnected(s)
 	s.w = wsess.NewWriter(sendQueueCap, nil)
 	s.state = gtfparser.SockConnected
 	s.started = e.o.Now()
@@ -285,6 +288,13 @@ func (e *Engine) connectFailed(s *session, err error) {
 
 // fireWorld fires a hook on behalf of s's world.
 func (e *Engine) fireWorld(s *session, ev gtfparser.HookEvent) *gtfparser.HookResult {
+	if e.dt.Active() {
+		args := make([]any, len(ev.Args))
+		for i, a := range ev.Args {
+			args[i] = a
+		}
+		e.dt.Event(s.id(), ev.Name, "tf", args...)
+	}
 	var r *gtfparser.HookResult
 	e.withWorld(s, func() { r = e.in.FireHookEvent(ev) })
 	return r
@@ -309,6 +319,7 @@ func (e *Engine) onNet(s *session, ev gnet.Event) {
 	case gnet.Prompt:
 		s.promptEnd()
 	case gnet.OptionChange:
+		e.devtoolsEvent(s.id(), "telnet.option", "engine", devtools.OptionName(x.Opt), map[telnet.Side]string{telnet.Them: "them", telnet.Us: "us"}[x.Side], x.On)
 		if x.Opt == telnet.OptGMCP && x.Side == telnet.Them {
 			e.gmcpOption(s, x.On)
 		}
@@ -329,12 +340,17 @@ func (e *Engine) onNet(s *session, ev gnet.Event) {
 			s.endDetail = x.Err.Error()
 		}
 		e.zombie(s)
+		e.dt.Session(s.id()).Note("connection closed")
+		e.devtoolsEvent(s.id(), "session.disconnected", "engine", s.id(), s.endDetail)
 		e.fireWorld(s, gtfparser.HookEvent{Name: "DISCONNECT", Args: []string{s.id()}, World: s.id()})
 		e.luaEvent(s.id(), "disconnect", map[string]any{"world": s.id()})
 	}
 }
 
 func (e *Engine) onMessage(s *session, m gnet.Message) {
+	if m.Proto != "mxp" {
+		e.devtoolsEvent(s.id(), m.Proto+"."+m.Name, "engine", m.Value)
+	}
 	switch m.Proto {
 	case "mxp":
 		e.mxpOption(s, m.Name)

@@ -245,6 +245,9 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 	}
 	_, existed := ws.Lookup(world)
 	rt := ws.Get(world)
+	if !existed {
+		rt.SetFocus(e.focusAPI) // wpmu.ui.focus
+	}
 	if !existed && world != "" {
 		e.luaSetupMode(world, rt)
 		e.packagesNative(world, rt)
@@ -253,6 +256,7 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 }
 
 func (e *Engine) luaEvent(world, name string, payload any) {
+	e.devtoolsEvent(world, name, "lua", payload)
 	if !e.luaActive(world) {
 		return
 	}
@@ -368,6 +372,9 @@ func (h luaHost) Log(level lua.LogLevel, plugin, text string) {
 	case lua.LogWarn:
 		lv = "warn"
 	}
+	if h.e.devtoolsLog("lua", lv, plugin, h.w, text) {
+		return
+	}
 	h.e.scriptReport("lua", lv, plugin, h.w, text) // langs.go: where Preferences says
 }
 
@@ -442,6 +449,7 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		sc.stores = js.NewStores(filepath.Join(e.data, "js-storage"))
 	}
 	rs, err := js.New(js.Options{
+		Focus:    e.focusAPI, // wpmu.ui.focus
 		Storage:  sc.stores.Open,
 		Loop:     e.loop,
 		Src:      srcEngine,
@@ -476,6 +484,9 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 }
 
 func (e *Engine) jsLog(level, pkg, text string) {
+	if e.devtoolsLog("js", level, pkg, e.xworld, text) {
+		return
+	}
 	if level != "error" && level != "warn" && pkg != "" && pkg != "console" {
 		// an extension's progress notes (cmcp-0.2's downloads) stay out of the game output
 		slog.Info("js", "pkg", pkg, "text", text)

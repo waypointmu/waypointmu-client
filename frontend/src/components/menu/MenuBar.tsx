@@ -85,7 +85,19 @@ export const MENUS: readonly Menu[] = [
       { label: 'Script Log...', key: 'S', action: 'scriptlog' },
       { label: 'Packages...', key: 'P', action: 'packages', needsSession: true },
       { label: 'Mudlet Repository...', key: 'M', action: 'mudletrepo' },
+      'sep',
+      { label: 'Next Panel', key: 'N', shortcut: 'Ctrl+O', action: 'winnav-next' },
+      { label: 'Previous Panel', key: 'v', shortcut: 'Ctrl+X O', action: 'winnav-prev' },
+      { label: 'Back to World', key: 'W', shortcut: 'Ctrl+X Ctrl+X', action: 'winnav-world' },
+      { label: 'Close Panel', key: 'C', shortcut: 'Ctrl+X 0', action: 'winnav-close' },
+      { label: 'Show Panel Numbers', key: 'u', shortcut: 'Ctrl+X ?', action: 'winnav-hints' },
+      { label: 'Focus Mode', key: 'd', shortcut: 'Ctrl+X F', action: 'winnav-focus' },
     ],
+  },
+  {
+    label: 'Tools',
+    key: 'T',
+    items: [{ label: 'Developer Tools', key: 'D', shortcut: 'Ctrl+Alt+I', action: 'devtools' }],
   },
   {
     label: 'Help',
@@ -198,22 +210,24 @@ export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
           </button>
           {open === mi && (
             <div className="mb-drop" role="menu" aria-label={m.label}>
-              {m.items.filter((it) => it === 'sep' || it.action !== 'diaglog' || diagAvailable).map((it, i) =>
-                it === 'sep' ? (
-                  <hr key={i} role="separator" />
-                ) : (
-                  <button
-                    key={it.label}
-                    type="button"
-                    role="menuitem"
-                    disabled={!!it.needsSession && !hasSession}
-                    onClick={() => choose(it)}
-                  >
-                    <span className="mb-text">{it.label}</span>
-                    {it.shortcut && <span className="mb-key">{it.shortcut}</span>}
-                  </button>
-                ),
-              )}
+              {m.items
+                .filter((it) => it === 'sep' || it.action !== 'diaglog' || diagAvailable)
+                .map((it, i) =>
+                  it === 'sep' ? (
+                    <hr key={i} role="separator" />
+                  ) : (
+                    <button
+                      key={it.label}
+                      type="button"
+                      role="menuitem"
+                      disabled={!!it.needsSession && !hasSession}
+                      onClick={() => choose(it)}
+                    >
+                      <span className="mb-text">{it.label}</span>
+                      {it.shortcut && <span className="mb-key">{it.shortcut}</span>}
+                    </button>
+                  ),
+                )}
             </div>
           )}
         </div>

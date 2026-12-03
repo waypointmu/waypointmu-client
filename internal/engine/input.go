@@ -15,7 +15,7 @@ func (e *Engine) install() {
 	cmds := map[string]func(string){
 		"lua": e.cmdLua, "loadlua": e.cmdLoadLua, "lua_reload": e.cmdLuaReload,
 		"js": e.cmdJS, "loadjs": e.cmdLoadJS, "scripts": e.cmdScripts,
-		"fetch_libs": e.cmdFetchLibs,
+		"fetch_libs": e.cmdFetchLibs, "winnav": e.cmdWinnav,
 	}
 	for name, f := range cmds {
 		e.in.RegisterCommand(name, func(_ *gtfparser.Interp, args string) gtfparser.Value {

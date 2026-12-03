@@ -1,0 +1,469 @@
+// The Developer Tools panel (waypointmu docs/design/17-devtools.md): docked on the right of the
+// world's output, or alone in its own window when popped out. Console, Network and Events work;
+// the other tabs say what is coming.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { dtApi, isPoppedWindow } from './api';
+import { DT_TABS, useDevTools, type DtTab } from './store';
+import { ObjectTree, fromJSON } from './ObjectTree';
+import { bytes, clock, hexDump, matches, summary } from './format';
+import type { Frame, LogEntry, StackFrame } from './types';
+import { focusPlace, openDevTools } from './winnav';
+import './devtools.css';
+
+/** Keeps the panel fed while it is shown: a snapshot, then the hub's batches. */
+export function useDevToolsFeed(active: boolean): void {
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void dtApi
+      .attach()
+      .then((s) => live && useDevTools.getState().load(s))
+      .catch(() => undefined);
+    const off = dtApi.onMessages((b) => useDevTools.getState().take(b));
+    void dtApi.worlds().then((ws) => {
+      const st = useDevTools.getState();
+      if (!st.world && ws.length) st.setWorld(ws[0]);
+    });
+    return () => {
+      live = false;
+      off();
+      void dtApi.detach();
+    };
+  }, [active]);
+}
+
+const stackText = (f: StackFrame): string => {
+  let s = f.file ?? '';
+  if (f.line) s += `:${f.line}`;
+  return f.func ? `${f.func} (${s})` : s;
+};
+
+function Stack({ stack }: { stack?: StackFrame[] }) {
+  if (!stack?.length) return null;
+  return (
+    <div className="dt-stack">
+      {stack.map((f, i) => (
+        <div
+          key={i}
+          className="dt-stack-line"
+          title="Copy the location"
+          onClick={() =>
+            void navigator.clipboard?.writeText(`${f.file ?? ''}:${f.line ?? ''}`).catch(() => undefined)
+          }
+        >
+          at {stackText(f)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ConsoleEntry({ l }: { l: LogEntry }) {
+  const r = l.result;
+  if (r) {
+    return (
+      <div className="dt-entry dt-eval">
+        <div className="dt-code">
+          <span className="dt-lang">{r.lang}</span>› {r.code}
+          <span className="dt-time">{(r.micros / 1000).toFixed(1)} ms</span>
+        </div>
+        {r.error ? (
+          <div className="dt-err">
+            ✖ {r.error.message}
+            <Stack stack={r.error.stack} />
+          </div>
+        ) : r.values?.length ? (
+          r.values.map((v, i) => <ObjectTree key={i} value={v} />)
+        ) : (
+          <div className="dt-dim">(no value)</div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className={`dt-entry dt-level-${l.level}`}>
+      <span className="dt-time">{clock(l.t)}</span>{' '}
+      <span className="dt-src">
+        {l.source}
+        {l.owner && l.owner !== 'console' ? ' ' + l.owner : ''}
+      </span>{' '}
+      {l.text}
+      <Stack stack={l.stack} />
+    </div>
+  );
+}
+
+function ConsolePanel() {
+  const { logs, lang, langs, world, filters, setLang, setFilter } = useDevTools();
+  const [code, setCode] = useState('');
+  const [hist, setHist] = useState<string[]>([]);
+  const [hpos, setHpos] = useState(-1);
+  const end = useRef<HTMLDivElement>(null);
+  const f = (filters.console ?? '').toLowerCase();
+  const shown = f
+    ? logs.filter((l) => `${l.level} ${l.source} ${l.owner} ${l.text}`.toLowerCase().includes(f))
+    : logs;
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [shown.length]);
+  const run = (): void => {
+    const c = code.trim();
+    if (!c) return;
+    setHist([...hist.filter((h) => h !== c), c].slice(-100));
+    setHpos(-1);
+    setCode('');
+    void dtApi.eval(lang, world, c);
+  };
+  return (
+    <div className="dt-body dt-console">
+      <div className="dt-toolbar">
+        <div className="dt-seg" role="radiogroup" aria-label="Language">
+          {langs.map((l) => (
+            <button
+              key={l}
+              role="radio"
+              aria-checked={l === lang}
+              className={l === lang ? 'on' : ''}
+              onClick={() => setLang(l)}
+            >
+              {l.toUpperCase()}
+            </button>
+          ))}
+        </div>
+        <WorldPicker />
+        <input
+          className="dt-filter"
+          placeholder="Filter"
+          value={filters.console ?? ''}
+          onChange={(e) => setFilter('console', e.target.value)}
+        />
+        <button title="Clear the console" onClick={() => void dtApi.clear('console')}>
+          Clear
+        </button>
+      </div>
+      <div className="dt-scroll">
+        {shown.map((l) => (
+          <ConsoleEntry key={l.seq} l={l} />
+        ))}
+        <div ref={end} />
+      </div>
+      <div className="dt-prompt">
+        <span className="dt-prompt-tag">
+          {lang}@{world || '-'}›
+        </span>
+        <textarea
+          className="dt-console-input"
+          rows={1}
+          value={code}
+          spellCheck={false}
+          placeholder={`Evaluate ${lang.toUpperCase()} in ${world || 'no world'}`}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              run();
+            } else if (e.key === 'ArrowUp' && !code.includes('\n') && hist.length) {
+              e.preventDefault();
+              const p = hpos < 0 ? hist.length - 1 : Math.max(0, hpos - 1);
+              setHpos(p);
+              setCode(hist[p]);
+            } else if (e.key === 'ArrowDown' && hpos >= 0) {
+              e.preventDefault();
+              const p = hpos + 1;
+              setHpos(p >= hist.length ? -1 : p);
+              setCode(p >= hist.length ? '' : hist[p]);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              focusPlace('world');
+            }
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function WorldPicker({ all }: { all?: boolean }) {
+  const { world, sessions, setWorld } = useDevTools();
+  const [worlds, setWorlds] = useState<string[]>([]);
+  useEffect(() => {
+    void dtApi.worlds().then(setWorlds);
+  }, [sessions.length]);
+  const names = Array.from(
+    new Set([...worlds, ...sessions.map((s) => s.name), ...(world ? [world] : [])]),
+  ).sort();
+  return (
+    <select className="dt-world" value={world} onChange={(e) => setWorld(e.target.value)} aria-label="World">
+      {all && <option value="">All worlds</option>}
+      {!all && !names.length && <option value="">No world</option>}
+      {names.map((n) => (
+        <option key={n} value={n}>
+          {n}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function NetworkPanel() {
+  const { net, world, filters, paused, held, recording, dropped, sessions, setFilter, setPaused } =
+    useDevTools();
+  const [sel, setSel] = useState<number | null>(null);
+  const [follow, setFollow] = useState(true);
+  const list = useRef<HTMLDivElement>(null);
+  const shown = useMemo(
+    () => net.filter((f) => (!world || f.session === world) && matches(f, filters.net ?? '')),
+    [net, world, filters.net],
+  );
+  useEffect(() => {
+    if (follow && list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [shown.length, follow]);
+  const frame: Frame | undefined = shown.find((f) => f.seq === sel);
+  const opts = sessions.find((s) => s.name === world)?.options ?? [];
+  return (
+    <div className="dt-body dt-net">
+      <div className="dt-toolbar">
+        <button
+          className={paused ? 'on' : ''}
+          title="Pause following new traffic (it is still recorded)"
+          onClick={() => setPaused(!paused)}
+        >
+          {paused ? `Resume (${held.length})` : 'Pause'}
+        </button>
+        <button onClick={() => void dtApi.clear('net')}>Clear</button>
+        <button
+          title="Save the traffic as a capture a test can replay"
+          onClick={() => void dtApi.export(world).catch(() => undefined)}
+        >
+          Export…
+        </button>
+        <label
+          className="dt-check"
+          title="Keep recording while the tools are closed (from the first negotiation)"
+        >
+          <input
+            type="checkbox"
+            checked={recording}
+            onChange={(e) => void dtApi.setRecording(e.target.checked)}
+          />{' '}
+          Record always
+        </label>
+        <WorldPicker all />
+        <input
+          className="dt-filter"
+          placeholder="Filter: gmcp, out, neg, cmcp, -text"
+          value={filters.net ?? ''}
+          onChange={(e) => setFilter('net', e.target.value)}
+        />
+      </div>
+      {opts.length > 0 && (
+        <div className="dt-opts">
+          Options:{' '}
+          {opts.map((o) => (
+            <span key={o.opt} className="dt-opt">
+              {o.optName}
+              <small>{o.us && o.them ? 'both' : o.us ? 'us' : 'them'}</small>
+            </span>
+          ))}
+        </div>
+      )}
+      <div
+        className="dt-scroll dt-frames"
+        ref={list}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setFollow(el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+        }}
+      >
+        {dropped > 0 && <div className="dt-dim">{dropped} older entries dropped</div>}
+        {shown.map((f) => (
+          <div
+            key={f.seq}
+            className={`dt-frame dt-${f.dir} dt-k-${f.kind}${f.seq === sel ? ' sel' : ''}${f.cmcp ? ' dt-cmcp' : ''}`}
+            onClick={() => setSel(f.seq === sel ? null : f.seq)}
+          >
+            <span className="dt-time">{clock(f.t)}</span>
+            <span className="dt-arrow">{f.dir === 'in' ? '←' : '→'}</span>
+            <span className="dt-sum">{summary(f)}</span>
+            {!!f.wire && <span className="dt-wire">{f.wire} B wire</span>}
+          </div>
+        ))}
+      </div>
+      {frame && (
+        <div className="dt-detail">
+          <div className="dt-detail-head">
+            {frame.dir === 'in' ? 'From the game' : 'To the game'} · {frame.kind}
+            {frame.optName ? ` · ${frame.optName}` : ''}
+            {frame.proto ? ` · ${frame.proto}` : ''}
+            <button onClick={() => setSel(null)}>×</button>
+          </div>
+          {frame.value !== undefined && frame.value !== null && (
+            <ObjectTree value={fromJSON(frame.value)} label={frame.name || 'value'} open />
+          )}
+          {frame.raw && <pre className="dt-hex">{hexDump(bytes(frame.raw)).join('\n')}</pre>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EventsPanel() {
+  const { events, world, filters, paused, held, setFilter, setPaused } = useDevTools();
+  const end = useRef<HTMLDivElement>(null);
+  const f = (filters.events ?? '').toLowerCase();
+  const shown = events.filter(
+    (e) =>
+      (!world || !e.session || e.session === world) &&
+      (!f ||
+        `${e.source} ${e.name} ${(e.args ?? []).map((a) => a.text).join(' ')}`.toLowerCase().includes(f)),
+  );
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [shown.length]);
+  return (
+    <div className="dt-body dt-events">
+      <div className="dt-toolbar">
+        <button className={paused ? 'on' : ''} onClick={() => setPaused(!paused)}>
+          {paused ? `Resume (${held.length})` : 'Pause'}
+        </button>
+        <button onClick={() => void dtApi.clear('events')}>Clear</button>
+        <WorldPicker all />
+        <input
+          className="dt-filter"
+          placeholder="Filter"
+          value={filters.events ?? ''}
+          onChange={(e) => setFilter('events', e.target.value)}
+        />
+      </div>
+      <div className="dt-scroll">
+        {shown.map((e) => (
+          <div key={e.seq} className="dt-event">
+            <span className="dt-time">{clock(e.t)}</span> <span className="dt-src">{e.source}</span>{' '}
+            <b>{e.name}</b>
+            {(e.args ?? []).map((a, i) => (
+              <ObjectTree key={i} value={a} label={String(i + 1)} />
+            ))}
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+    </div>
+  );
+}
+
+const COMING: Partial<Record<DtTab, [string, string]>> = {
+  elements: [
+    'The window tree, like a page’s elements.',
+    'Coming: every window manager, screen, window and element of a world as a tree, with its live properties and bindings and the package or script that owns it. Hovering a node outlines it in the window.',
+  ],
+  sources: [
+    'What is loaded, and in what order.',
+    'Coming: each world’s packages in their resolved load order, their files, and every trigger, alias, timer and key with how often it fired and when it last did, switched on and off here. Error locations in the Console will open here.',
+  ],
+  storage: [
+    'What packages keep.',
+    'Coming: each package’s key/value store, localStorage and database tables, to read, edit and delete.',
+  ],
+  perf: [
+    'Where the time goes.',
+    'Coming: time per trigger and per script call, calls stopped for running too long, screen updates held back, and the memory each world’s Lua and JavaScript use.',
+  ],
+};
+
+export function DevToolsPanel() {
+  const { tab, setTab, focus, focusMode, hints, popped } = useDevTools();
+  const inWindow = isPoppedWindow();
+  useDevToolsFeed(true);
+  const focused = inWindow || focus === 'devtools';
+  return (
+    <section
+      className={`dt-panel${focused ? ' dt-focused' : ''}${focused && focusMode ? ' dt-glow' : ''}`}
+      aria-label="Developer Tools"
+      tabIndex={-1}
+      onMouseDown={() => !inWindow && focus !== 'devtools' && useDevTools.getState().setFocus('devtools')}
+    >
+      {hints && !inWindow && <span className="dt-badge">2</span>}
+      <header className="dt-head">
+        <span className="dt-title">{focused ? '▶ ' : ''}DevTools</span>
+        <nav className="dt-tabs" role="tablist">
+          {DT_TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={t.id === tab}
+              className={t.id === tab ? 'on' : ''}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <span className="dt-actions">
+          {inWindow ? (
+            <button title="Dock in the main window" onClick={() => void dtApi.dock()}>
+              ⇤ Dock
+            </button>
+          ) : (
+            !popped && (
+              <button
+                title="Pop out into its own window"
+                onClick={() =>
+                  void dtApi
+                    .popOut()
+                    .then(() => useDevTools.getState().setPopped(true))
+                    .catch(() => undefined)
+                }
+              >
+                ⧉
+              </button>
+            )
+          )}
+          {!inWindow && (
+            <button title="Close (Ctrl-X 0)" onClick={() => openDevTools(false)}>
+              ×
+            </button>
+          )}
+        </span>
+      </header>
+      {tab === 'console' && <ConsolePanel />}
+      {tab === 'net' && <NetworkPanel />}
+      {tab === 'events' && <EventsPanel />}
+      {COMING[tab] && (
+        <div className="dt-body dt-coming">
+          <h3>{COMING[tab]![0]}</h3>
+          <p>{COMING[tab]![1]}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The docked panel with its resize handle, on the right of the world's output. */
+export function DevToolsDock() {
+  const { open, popped, width, setWidth } = useDevTools();
+  if (!open || popped) return null;
+  const drag = (e: React.PointerEvent): void => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = width;
+    const move = (ev: PointerEvent): void => setWidth(startW + (startX - ev.clientX));
+    const up = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <div className="dt-dock" style={{ width }}>
+      <div
+        className="dt-resize"
+        onPointerDown={drag}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the Developer Tools"
+      />
+      <DevToolsPanel />
+    </div>
+  );
+}

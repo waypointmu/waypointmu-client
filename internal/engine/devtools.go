@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+import (
+	"errors"
+	"io"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/itsnotyoutoday/waypointmu/devtools"
+	"github.com/itsnotyoutoday/waypointmu/lang/js"
+	"github.com/itsnotyoutoday/waypointmu/net/telnet"
+)
+
+// Developer Tools (waypointmu docs/design/17-devtools.md): every connection's telnet tap, the
+// event buses and the script logs report to the engine's devtools hub; the Developer Tools window
+// (devtoolswin.go in the app) reads it and evaluates code through it.
+
+// DevTools is the engine's developer-tools hub. Safe from any goroutine.
+func (e *Engine) DevTools() *devtools.Hub { return e.dt }
+
+func (e *Engine) initDevtools() {
+	e.dt = devtools.NewHub(devtools.Options{Client: "WaypointMU " + e.o.Version})
+	for _, lang := range e.devtoolsLangs() {
+		e.dt.RegisterEval(lang, func(session, code string) devtools.Result { return e.devtoolsEval(lang, session, code) })
+	}
+}
+
+func (e *Engine) devtoolsLangs() []string {
+	if js.Available {
+		return []string{"tf", "lua", "js"}
+	}
+	return []string{"tf", "lua"}
+}
+
+// devtoolsTap is the tap for a new connection to world.
+func (e *Engine) devtoolsTap(world string) telnet.Tap {
+	t := e.dt.Session(world)
+	t.Reset()
+	return t
+}
+
+func (e *Engine) devtoolsEvent(world, name, source string, args ...any) {
+	if e.dt.Active() {
+		e.dt.Event(world, name, source, args...)
+	}
+}
+
+// devtoolsLog records a script message in the Console; it reports whether it belongs to a
+// DevTools evaluation (shown in its result, not the game output).
+func (e *Engine) devtoolsLog(lang, level, pkg, world, text string) bool {
+	if e.dtEvaluating {
+		return true
+	}
+	lv := devtools.LevelInfo
+	switch level {
+	case "error":
+		lv = devtools.LevelError
+	case "warn":
+		lv = devtools.LevelWarn
+	}
+	msg, stack := text, []devtools.StackFrame(nil)
+	if i := strings.Index(text, "\nstack traceback:"); i >= 0 {
+		msg, stack = text[:i], devtools.ParseLuaStack(text[i:])
+	}
+	e.dt.Log(devtools.LogEntry{Session: world, Level: lv, Source: lang, Owner: pkg, Text: msg, Stack: stack})
+	return false
+}
+
+// DevToolsWorlds lists the worlds the Console can evaluate in: every session, foreground first.
+func (e *Engine) DevToolsWorlds() []string {
+	var out []string
+	_ = e.Do(func() {
+		if e.fg != nil {
+			out = append(out, e.fg.id())
+		}
+		var rest []string
+		for _, s := range e.order {
+			if e.fg == nil || s.id() != e.fg.id() {
+				rest = append(rest, s.id())
+			}
+		}
+		sort.Strings(rest)
+		out = append(out, rest...)
+	})
+	return out
+}
+
+// DevToolsExport writes a capture of session ("" = all) to w.
+func (e *Engine) DevToolsExport(w io.Writer, session string) error { return e.dt.Export(w, session) }
+
+// devtoolsEval runs code on the loop as the user and waits for the result (JS may answer a moment
+// later: the world's console realm loads on first use). Never call it on the loop.
+func (e *Engine) devtoolsEval(lang, world, code string) devtools.Result {
+	done := make(chan devtools.Result, 1)
+	fail := func(msg string) devtools.Result { return devtools.Result{Error: &devtools.ScriptError{Message: msg}} }
+	err := e.Do(func() {
+		switch lang {
+		case "lua":
+			rt := e.luaRuntime(world)
+			if rt == nil {
+				done <- fail("Lua is off for this world (Preferences > Scripting, or /scripts on)")
+				return
+			}
+			e.dtEvaluating = true
+			r := rt.Inspect(world, code)
+			e.dtEvaluating = false
+			done <- r
+		case "js":
+			if e.scriptsDisabled(world) {
+				done <- fail("scripts are off for this world (/scripts on)")
+				return
+			}
+			if err := e.jsConsole(world, func(r *js.Realm) {
+				e.dtEvaluating = true
+				res := r.Inspect(code)
+				e.dtEvaluating = false
+				done <- res
+			}); err != nil {
+				done <- fail(err.Error())
+			}
+		case "tf":
+			var v gtfparser.Value
+			var err error
+			run := func() {
+				if expr, ok := strings.CutPrefix(strings.TrimSpace(code), "="); ok {
+					v, err = e.in.EvalExpr(expr)
+				} else {
+					v = e.in.Exec(code)
+				}
+			}
+			if s := e.sessions[world]; s != nil {
+				e.withWorld(s, run)
+			} else {
+				run()
+			}
+			if err != nil {
+				done <- fail(err.Error())
+				return
+			}
+			done <- devtools.Result{Values: []devtools.Value{{Type: "tf", Text: v.String()}}}
+		default:
+			done <- fail("unknown language " + lang)
+		}
+	})
+	if err != nil {
+		return fail(err.Error())
+	}
+	select {
+	case r := <-done:
+		return r
+	case <-time.After(15 * time.Second):
+		return fail("no answer: the world's script runtime did not start")
+	}
+}
+
+// devtoolsConnected marks a new connection in the Network timeline.
+func (e *Engine) devtoolsConnected(s *session) {
+	t := e.dt.Session(s.id())
+	if s.conn != nil {
+		t.SetStates(s.conn.OptionStates)
+	}
+	t.Note("connected to " + s.world.Host + " " + s.world.Port)
+	e.devtoolsEvent(s.id(), "session.connected", "engine", s.id())
+}
+
+// SetFocusFunc gives scripts wpmu.ui.focus: the window carries out the /winnav operation (panel
+// focus lives in the window). Call before Start.
+func (e *Engine) SetFocusFunc(fn func(world, op, arg string) (any, error)) { e.focusFn = fn }
+
+func (e *Engine) focusAPI(world, op, arg string) (any, error) {
+	if e.focusFn == nil {
+		return nil, errNoPanels
+	}
+	return e.focusFn(world, op, arg)
+}
+
+var errNoPanels = errors.New("panel focus is not available here")
+
+// /winnav next|prev|left|right|up|down|goto <n|name>|close [panel]|world|focus [on|off|toggle]|hints|
+// zoom|list|keys: panel focus (waypointmu docs/design/13-ui-api.md). Panels live in the window, so
+// the operation goes to it (the "winnav" event); keys lists the bindings that run /winnav
+// (cairn-tf's cairn-kbbind.tf, or the user's).
+func (e *Engine) cmdWinnav(args string) {
+	op, arg, _ := strings.Cut(strings.TrimSpace(args), " ")
+	op = strings.ToLower(op)
+	switch op {
+	case "":
+		e.echo("% usage: /winnav next|prev|left|right|up|down|goto <n|name>|close [panel]|world|focus [on|off|toggle]|hints|zoom|list|keys")
+	case "keys":
+		n := 0
+		for _, b := range e.in.Bindings() {
+			if strings.Contains(b.Macro.Body, "/winnav") {
+				e.echo("% " + gtfparser.AsciiToPrint(b.Seq) + "  " + strings.TrimSpace(b.Macro.Body))
+				n++
+			}
+		}
+		if n == 0 {
+			e.echo("% No key runs /winnav: the panel keys come with the cairn-tf library (cairn-kbbind.tf).")
+		}
+	default:
+		_, _ = e.focusAPI(e.xworld, op, strings.TrimSpace(arg))
+	}
+}

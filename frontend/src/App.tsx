@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { DevToolsRow } from './devtools/DevToolsRow';
 import { ResizeHandle } from './components/input/ResizeHandle';
 import type { EngineAPI } from './api/types';
 import { startController } from './state/controller';
@@ -381,7 +382,9 @@ export function App({ engine }: { engine: EngineAPI }) {
               <EditorWorkspace />
             </Suspense>
           ) : (
-            <Workspace engine={engine} />
+            <DevToolsRow>
+              <Workspace engine={engine} />
+            </DevToolsRow>
           )}
           <StatusBar />
           <LiveRegion />

@@ -23,11 +23,16 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'hook') {
     };
   });
 }
+// the popped-out Developer Tools window's own process (devtoolswin.go)
+const devToolsApp = (window as unknown as { go?: { main?: { DevToolsApp?: unknown } } }).go?.main
+  ?.DevToolsApp;
 // the help window's own process (helpwin.go): only the help browser
 const helpApp = (
   window as unknown as { go?: { main?: { HelpApp?: { InitialTopic: () => Promise<string> } } } }
 ).go?.main?.HelpApp;
-if (helpApp) {
+if (devToolsApp) {
+  void import('./devtools/window').then((m) => m.startDevToolsWindow());
+} else if (helpApp) {
   void import('./help/window').then((m) => m.startHelpWindow(helpApp));
 } else {
   // the WaypointMU Client's engine: CMCP comes from the cmcp-0.2 extension through the widget-tree model; the bridge serves squatClient's

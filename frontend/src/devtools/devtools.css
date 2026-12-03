@@ -1,0 +1,369 @@
+/* The Developer Tools panel: theme variables only, so every theme draws it; the WaypointMU theme's
+   glass comes from its own variables where they exist. Focus: an accent (green) border and title;
+   focus mode adds a soft glow (waypointmu docs/design/13-ui-api.md, "Panel focus"). */
+
+.dt-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+}
+.dt-row > .dt-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.dt-main.dt-focused-world {
+  box-shadow: inset 0 0 0 1px var(--dt-focus);
+}
+.dt-main.dt-glow-world {
+  box-shadow:
+    inset 0 0 0 1px var(--dt-focus),
+    inset 0 0 28px rgba(70, 200, 130, 0.12);
+}
+:root {
+  --dt-focus: #46c882;
+}
+.dt-dock {
+  flex: none;
+  display: flex;
+  min-width: 300px;
+  max-width: 80vw;
+}
+.dt-resize {
+  flex: none;
+  width: 5px;
+  cursor: col-resize;
+  background: var(--ui-border);
+}
+.dt-resize:hover {
+  background: var(--ui-accent);
+}
+.dt-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--wp-scrim-dense, var(--ui-panel));
+  color: var(--ui-text);
+  font: 12px/1.45 var(--ui-font);
+  border-left: 1px solid var(--ui-border);
+  outline: none;
+}
+.dt-panel.dt-focused {
+  border-left-color: var(--dt-focus);
+}
+.dt-panel.dt-glow {
+  box-shadow:
+    inset 0 0 0 1px var(--dt-focus),
+    inset 0 0 32px rgba(70, 200, 130, 0.14);
+  background:
+    linear-gradient(rgba(70, 200, 130, 0.05), rgba(70, 200, 130, 0.05)),
+    var(--wp-scrim-dense, var(--ui-panel));
+}
+.dt-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  background: var(--wp-glass-top, var(--ui-panel-alt));
+  border-bottom: 1px solid var(--ui-border);
+}
+.dt-title {
+  font-weight: 600;
+  color: var(--ui-text-dim);
+  white-space: nowrap;
+}
+.dt-focused .dt-title {
+  color: var(--dt-focus);
+}
+.dt-tabs {
+  display: flex;
+  gap: 1px;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+}
+.dt-panel button,
+.dt-panel select {
+  font: inherit;
+  color: var(--ui-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+.dt-panel button:hover {
+  background: var(--ui-panel-alt);
+}
+.dt-panel button.on,
+.dt-tabs button[aria-selected='true'] {
+  background: var(--ui-accent);
+  color: var(--ui-accent-text);
+}
+.dt-panel select {
+  border-color: var(--ui-border);
+  background: var(--ui-panel);
+}
+.dt-actions {
+  display: flex;
+  gap: 2px;
+}
+.dt-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dt-toolbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.dt-seg {
+  display: flex;
+}
+.dt-filter {
+  flex: 1;
+  min-width: 90px;
+  font: inherit;
+  color: var(--ui-text);
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+.dt-check {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ui-text-dim);
+}
+.dt-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 0;
+  font: 12px/1.5 var(--font);
+}
+.dt-entry,
+.dt-event {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--wp-line, var(--ui-border));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.dt-level-error {
+  color: var(--ui-danger);
+  background: rgba(229, 72, 77, 0.08);
+}
+.dt-level-warn {
+  color: var(--ui-warn);
+  background: rgba(229, 161, 59, 0.07);
+}
+.dt-code {
+  color: var(--ui-accent);
+}
+.dt-lang {
+  text-transform: uppercase;
+  font-size: 10px;
+  padding: 0 4px;
+  margin-right: 4px;
+  border-radius: 3px;
+  background: var(--ui-panel-alt);
+  color: var(--ui-text-dim);
+}
+.dt-err {
+  color: var(--ui-danger);
+}
+.dt-stack {
+  color: var(--ui-text-dim);
+  padding-left: 14px;
+}
+.dt-stack-line {
+  cursor: copy;
+}
+.dt-stack-line:hover {
+  text-decoration: underline;
+}
+.dt-dim,
+.dt-time,
+.dt-src,
+.dt-more,
+.dt-preview {
+  color: var(--ui-text-dim);
+}
+.dt-time {
+  font-size: 11px;
+  margin-right: 4px;
+}
+.dt-code .dt-time {
+  float: right;
+}
+.dt-prompt {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--ui-border);
+  font: 12px/1.5 var(--font);
+}
+.dt-prompt-tag {
+  color: var(--dt-focus);
+  white-space: nowrap;
+}
+.dt-console-input {
+  flex: 1;
+  resize: vertical;
+  min-height: 1.5em;
+  font: inherit;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+.dt-tree-row {
+  white-space: nowrap;
+}
+.dt-expandable {
+  cursor: pointer;
+}
+.dt-caret {
+  display: inline-block;
+  width: 1em;
+  color: var(--ui-text-dim);
+}
+.dt-tree-kids {
+  padding-left: 14px;
+}
+.dt-key {
+  color: #c39bff;
+}
+.dt-v-string {
+  color: #f0b86e;
+}
+.dt-v-number,
+.dt-v-boolean {
+  color: #8fd69a;
+}
+.dt-v-nil {
+  color: var(--ui-text-dim);
+}
+.dt-v-function {
+  color: var(--ui-accent);
+}
+.dt-v-error {
+  color: var(--ui-danger);
+}
+.dt-opts {
+  flex: none;
+  padding: 3px 8px;
+  color: var(--ui-text-dim);
+  border-bottom: 1px solid var(--ui-border);
+}
+.dt-opt {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--ui-panel-alt);
+  color: var(--ui-text);
+}
+.dt-opt small {
+  margin-left: 3px;
+  color: var(--ui-text-dim);
+}
+.dt-frame {
+  display: flex;
+  gap: 6px;
+  padding: 0 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dt-frame.sel {
+  background: var(--selection);
+}
+.dt-frame:hover {
+  background: var(--ui-panel-alt);
+}
+.dt-in .dt-arrow {
+  color: #8fd69a;
+}
+.dt-out .dt-arrow {
+  color: #f0b86e;
+}
+.dt-sum {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dt-k-neg .dt-sum,
+.dt-k-cmd .dt-sum {
+  color: #c39bff;
+}
+.dt-k-note .dt-sum,
+.dt-k-mccp .dt-sum {
+  color: var(--ui-text-dim);
+  font-style: italic;
+}
+.dt-cmcp .dt-sum::after {
+  content: ' CMCP';
+  font-size: 10px;
+  color: var(--ui-accent);
+}
+.dt-wire {
+  color: var(--ui-text-dim);
+  font-size: 11px;
+}
+.dt-detail {
+  flex: none;
+  max-height: 45%;
+  overflow: auto;
+  border-top: 1px solid var(--ui-border);
+  padding: 4px 8px;
+  font: 12px/1.5 var(--font);
+}
+.dt-detail-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ui-text-dim);
+}
+.dt-hex {
+  margin: 4px 0 0;
+  color: var(--ui-text-dim);
+  font: 11px/1.4 var(--font);
+}
+.dt-coming {
+  padding: 16px;
+  color: var(--ui-text-dim);
+}
+.dt-coming h3 {
+  margin: 0 0 6px;
+  color: var(--ui-text);
+  font-size: 13px;
+}
+/* the panel numbers (Ctrl-X ?) */
+.dt-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 50;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--dt-focus);
+  color: #071018;
+  font: 700 14px/1.4 var(--ui-font);
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}

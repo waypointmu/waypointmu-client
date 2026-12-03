@@ -8,12 +8,21 @@ import { openHelp } from './help/command';
 import { toggleEditor } from './lib/inputevents';
 import { toggleEditorView } from './lib/editor/view';
 import { uploadDialogOpen } from './lib/upload/store';
+import { panelKey, toggleDevTools } from './devtools/winnav';
 
 /** UI-level shortcuts only. Everything else typed goes to engine.input untouched. */
 export function useGlobalKeys(controller: Controller | null, getOutput: () => OutputHandle | null): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const ui = useUi.getState();
+      // Developer Tools: Cmd+Alt+I (Ctrl+Alt+I), F12 where the keyboard has one
+      if (e.key === 'F12' || (e.altKey && (e.metaKey || e.ctrlKey) && e.code === 'KeyI')) {
+        e.preventDefault();
+        toggleDevTools();
+        return;
+      }
+      // the panel keys (waypointmu docs/design/13-ui-api.md, "Panel focus"): Ctrl-O, the Ctrl-X family
+      if (!ui.dialog && panelKey(e)) return;
       if (e.key === 'F1' || (e.metaKey && e.key === '?')) {
         e.preventDefault();
         if (ui.dialog !== 'help') openHelp();

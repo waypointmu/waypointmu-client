@@ -55,7 +55,17 @@ func buildMenu(a *App) *menu.Menu {
 	view.AddText("Script Log...", nil, act("scriptlog"))
 	view.AddText("Packages...", nil, act("packages"))            // the foreground world's Package Manager
 	view.AddText("Mudlet Repository...", nil, act("mudletrepo")) // Mudlet's package repository
-	m.Append(menu.WindowMenu())                                  // Minimize, Zoom, Full Screen, ...
+	// panel focus (waypointmu docs/design/13-ui-api.md): the page also takes Ctrl-O and the Ctrl-X keys
+	view.AddSeparator()
+	view.AddText("Next Panel", nil, act("winnav-next"))
+	view.AddText("Previous Panel", nil, act("winnav-prev"))
+	view.AddText("Back to World", nil, act("winnav-world"))
+	view.AddText("Close Panel", nil, act("winnav-close"))
+	view.AddText("Show Panel Numbers", nil, act("winnav-hints"))
+	view.AddText("Focus Mode", nil, act("winnav-focus"))
+	tools := m.AddSubmenu("Tools")
+	tools.AddText("Developer Tools", keys.Combo("i", keys.CmdOrCtrlKey, keys.OptionOrAltKey), act("devtools"))
+	m.Append(menu.WindowMenu()) // Minimize, Zoom, Full Screen, ...
 	help := m.AddSubmenu("Help")
 	help.AddText("WaypointMU Help", nil, act("help"))
 	help.AddText("Libraries...", nil, act("libraries")) // the script libraries dialog (download, status)

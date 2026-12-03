@@ -74,12 +74,13 @@ func HistoryDir(dir string) string { return filepath.Join(dir, "client-history")
 
 // clientFile is client.json.
 type clientFile struct {
-	Version    int        `json:"version"`
-	Settings   Settings   `json:"settings"`
-	Window     Window     `json:"window"`
-	HelpWin    Window     `json:"helpWindow"`
-	Squatters  []Squatter `json:"squatters"`
-	LastFolder string     `json:"lastFolder,omitempty"`
+	Version     int        `json:"version"`
+	Settings    Settings   `json:"settings"`
+	Window      Window     `json:"window"`
+	HelpWin     Window     `json:"helpWindow"`
+	DevToolsWin Window     `json:"devToolsWindow"` // the popped-out Developer Tools window
+	Squatters   []Squatter `json:"squatters"`
+	LastFolder  string     `json:"lastFolder,omitempty"`
 	// Worlds are the client's own fields of each world, keyed by its TF name in worlds.tf.
 	Worlds map[string]World `json:"worlds"`
 	// MigratedFrom records the folders Migrate read.
@@ -733,6 +734,27 @@ func validPush(push string) error {
 	case "", "never", "ask", "automatic":
 	default:
 		return fmt.Errorf("bad mudletPush %q (never, ask or automatic)", push)
+	}
+	return nil
+}
+
+// DevToolsWindow is where the popped-out Developer Tools window was.
+func (s *Store) DevToolsWindow() Window {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cf.DevToolsWin
+}
+
+// SaveDevToolsWindow stores the Developer Tools window's place.
+func (s *Store) SaveDevToolsWindow(w Window) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w.Valid = w.Width > 0 && w.Height > 0
+	old := s.cf.DevToolsWin
+	s.cf.DevToolsWin = w
+	if err := s.saveClient(); err != nil {
+		s.cf.DevToolsWin = old
+		return err
 	}
 	return nil
 }

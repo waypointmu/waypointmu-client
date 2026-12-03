@@ -61,6 +61,10 @@ func engineVersion() string {
 }
 
 func main() {
+	if d, ok := parseDevtoolsArgs(os.Args[1:]); ok {
+		runDevtoolsWindow(d) // the popped-out Developer Tools window's own process (devtoolswin.go)
+		return
+	}
 	if h, ok := parseHelpArgs(os.Args[1:]); ok {
 		runHelpWindow(h) // the help window's own process (helpwin.go)
 		return

@@ -1,3 +1,4 @@
+import { toggleDevTools, winnav } from '../devtools/winnav';
 import {
   installDiagHooks,
   logEnvironment,
@@ -189,7 +190,10 @@ export async function startController(
       if (now - lastScriptNote < 10_000) return;
       lastScriptNote = now;
       const what = `${e.lang === 'js' ? 'JavaScript' : 'Lua'} ${e.level === 'warn' ? 'warning' : 'error'}`;
-      u.toast(e.level === 'warn' ? 'warn' : 'error', `${what} in ${e.world || 'the console'}: see View > Script Log.`);
+      u.toast(
+        e.level === 'warn' ? 'warn' : 'error',
+        `${what} in ${e.world || 'the console'}: see View > Script Log.`,
+      );
     }),
     engine.on('notice', (n) => {
       const target = n.session ?? useSessions.getState().fg;
@@ -415,6 +419,19 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'help':
       u.openDialog('help');
       break;
+    case 'devtools':
+      toggleDevTools();
+      break;
+    case 'winnav-next':
+    case 'winnav-prev':
+    case 'winnav-world':
+    case 'winnav-close':
+    case 'winnav-hints':
+      winnav(action.slice('winnav-'.length));
+      break;
+    case 'winnav-focus':
+      winnav('focus', 'toggle');
+      break;
     case 'about':
       u.openDialog('about');
       break;
@@ -457,7 +474,12 @@ export function handleMenuAction(action: string, controller: Controller): void {
       void engine
         ?.suspend()
         .then((n) =>
-          u.toast('info', n > 0 ? `Detached ${n} session${n === 1 ? '' : 's'}: ${n === 1 ? 'it keeps' : 'they keep'} running in wpmu. Resume to catch up.` : 'Suspended: no session was attached.'),
+          u.toast(
+            'info',
+            n > 0
+              ? `Detached ${n} session${n === 1 ? '' : 's'}: ${n === 1 ? 'it keeps' : 'they keep'} running in wpmu. Resume to catch up.`
+              : 'Suspended: no session was attached.',
+          ),
         )
         .catch((e: unknown) => u.toast('error', String(e instanceof Error ? e.message : e)));
       break;
@@ -465,7 +487,9 @@ export function handleMenuAction(action: string, controller: Controller): void {
       u.openDialog('squatters');
       break;
     case 'resume':
-      void engine?.resume().catch((e: unknown) => u.toast('error', String(e instanceof Error ? e.message : e)));
+      void engine
+        ?.resume()
+        .catch((e: unknown) => u.toast('error', String(e instanceof Error ? e.message : e)));
       break;
     case 'quit':
       void engine?.quit().catch(() => undefined);

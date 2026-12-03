@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/itsnotyoutoday/waypointmu/devtools"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -115,6 +116,10 @@ type Engine struct {
 	mud         mudletState   // Mudlet mode (mudlet.go)
 	pkgs        *mpkg.Manager // packages (packages.go), created on first use
 
+	dt           *devtools.Hub // Developer Tools (devtools.go)
+	dtEvaluating bool          // loop-owned: a DevTools evaluation is running
+	focusFn      func(world, op, arg string) (any, error)
+
 	running  atomic.Bool
 	done     chan struct{}
 	doneOnce sync.Once
@@ -186,6 +191,7 @@ func New(o Options) (*Engine, error) {
 	}
 	e.loadLibrary()
 	e.loop.Post(srcEngine, e.rearm)
+	e.initDevtools()
 	return e, nil
 }
 
