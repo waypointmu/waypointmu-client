@@ -36,6 +36,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/paths"
 	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/itsnotyoutoday/waypointmu/world"
 )
 
 // WireName is how the client names itself to games (telnet TTYPE environment, GMCP Core.Hello).
@@ -109,7 +110,9 @@ type Engine struct {
 	xworld      string // the world whose text or event is being processed
 	console     *ring  // output with no world
 	caps        display.Caps
-	sc          *scripts // Lua, JS, the trigger registry, trees and window managers (scripts.go)
+	sc          *scripts             // Lua, JS, the trigger registry, trees and window managers (scripts.go)
+	inputs      map[string]*guiInput // each world's input box as the window reported it (scriptinput.go)
+	wsets       *world.Book          // the worlds' script settings (scriptinput.go), loaded on first use
 	quitting    bool
 	help        helpData
 	timer       timerState // the interpreter's next /repeat or /quote

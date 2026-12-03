@@ -1392,6 +1392,16 @@ export class MockEngine implements EngineAPI {
     if (changed) setTimeout(() => this.emit('foreground', { session: sessionId }), 0);
   }
 
+  /** What each input box reported last (tests read it: scripts would). */
+  readonly inputTexts: Record<string, string> = {};
+  async inputText(sessionId: string, text: string): Promise<void> {
+    this.inputTexts[sessionId] = text;
+  }
+  /** A script setting the input line (wpmu.input.set): what the engine sends the window. */
+  scriptSetsInput(session: string, text: string, select = false): void {
+    this.emit('input-set', { session, text, select });
+  }
+
   // ---- I/O
   async input(sessionId: string, text: string): Promise<void> {
     if (sessionId === 'console') return this.consoleInput(text); // the Home tab's command window

@@ -386,6 +386,20 @@ func (a *App) Foreground(id string) error {
 	return nil
 }
 
+// InputText reports what a session's input box holds now (every change), so scripts read it
+// (wpmu.input.get, Mudlet's getCmdLine). A remote session's box is not reported.
+func (a *App) InputText(id, text string) error {
+	if a.remote(id) != nil {
+		return nil
+	}
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	e.InputText(id, text)
+	return nil
+}
+
 // Input is a line the player typed ("" = the console): TF runs it, as at tf's prompt.
 func (a *App) Input(id, text string) error {
 	if r := a.remote(id); r != nil {
