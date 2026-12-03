@@ -17,6 +17,12 @@ import (
 
 func setBadge(n int) { C.wpmuSetBadge(C.int(n)) }
 
+// helpProcessAccessory keeps the help window's process out of the Dock (an accessory app).
+func helpProcessAccessory() { C.wpmuHelpAccessory() }
+
+// activateProcess brings this process's window to the front.
+func activateProcess() { C.wpmuActivate() }
+
 //export goNotifyClicked
 func goNotifyClicked(session *C.char) { clickedNotification(C.GoString(session)) }
 

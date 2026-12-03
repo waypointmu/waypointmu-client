@@ -127,6 +127,7 @@ func runHelpWindow(a helpArgs) {
 	}
 	defer func() { ln.Close(); _ = os.Remove(a.sock) }()
 	h := &HelpApp{args: a}
+	helpProcessAccessory() // macOS: no second Dock icon for the help window
 	w, ht := 900, 680
 	if a.geom.Valid && a.geom.Width >= 400 && a.geom.Height >= 300 {
 		w, ht = a.geom.Width, a.geom.Height
@@ -194,6 +195,7 @@ func (h *HelpApp) serve(ctx context.Context, ln net.Listener) {
 		wailsruntime.EventsEmit(ctx, "help-topic", *m.Topic)
 		wailsruntime.WindowShow(ctx)
 		wailsruntime.WindowUnminimise(ctx)
+		activateProcess()
 	}
 	wailsruntime.Quit(ctx) // the main app quit
 }

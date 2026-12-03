@@ -60,3 +60,9 @@ func notify(title, body, session string) {
 		_ = exec.Command(p, "--app-name=WaypointMU", title, body).Start()
 	}
 }
+
+// helpProcessAccessory: only macOS gives every process a Dock icon.
+func helpProcessAccessory() {}
+
+// activateProcess: the window system raises a shown window here.
+func activateProcess() {}

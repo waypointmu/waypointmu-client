@@ -53,3 +53,32 @@ void wpmuNotify(const char *title, const char *body, const char *session) {
         }];
     });
 }
+
+// Wails makes every process a regular app in applicationWillFinishLaunching. The help window's
+// process sets the accessory policy right after that (the block runs on the main queue once
+// launching is done), then activates itself so its window is key and in front, movable and
+// focusable as any window.
+void wpmuHelpAccessory(void) {
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationWillFinishLaunchingNotification
+                                                      object:nil
+                                                       queue:nil
+                                                  usingBlock:^(NSNotification *note) {
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+            wpmuActivate();
+        });
+    }];
+}
+
+void wpmuActivate(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSApp activateIgnoringOtherApps:YES];
+        for (NSWindow *w in [NSApp windows]) {
+            if ([w isVisible] || [w canBecomeMainWindow]) {
+                [w makeKeyAndOrderFront:nil];
+                break;
+            }
+        }
+    });
+}

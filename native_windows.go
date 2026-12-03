@@ -128,3 +128,9 @@ $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$t</text><text
 
 // startDesktop: nothing to start (the web view follows the system appearance itself).
 func startDesktop(func(string, any)) {}
+
+// helpProcessAccessory: only macOS gives every process a Dock icon.
+func helpProcessAccessory() {}
+
+// activateProcess: the window system raises a shown window here.
+func activateProcess() {}
