@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -290,6 +291,30 @@ func TestLog(t *testing.T) {
 	eventually(t, r, "after", func() bool { return r.has("l|game|after log") })
 	e.Head().SendLine("l", "/log off")
 	eventually(t, r, "file", func() bool { b, _ := os.ReadFile(f); return strings.Contains(string(b), "after log") })
+}
+
+// /reconnect (waypointmu lang/tf) reaches an unnamed world, which TF forgets when it ends, at the
+// same address and in the same tab; a world that is still connected is left alone.
+func TestReconnectCommandUnnamedWorld(t *testing.T) {
+	g := newMultiGame(t, "Welcome.\r\n")
+	e, r := newEngine(t)
+	e.Head().SendLine("", "/connect 127.0.0.1 "+strconv.Itoa(g.port()))
+	eventually(t, r, "connected", func() bool {
+		ss, _ := e.Sessions()
+		return len(ss) == 1 && ss[0].ID == "(unnamed1)" && ss[0].State == "connected"
+	})
+	e.Head().SendLine("(unnamed1)", "/reconnect")
+	eventually(t, r, "still connected", func() bool { return r.has("(unnamed1) is still connected; /dc first") })
+	g.closeAll()
+	eventually(t, r, "ended", func() bool { ss, _ := e.Sessions(); return len(ss) == 1 && ss[0].State == "ended" })
+	e.Head().SendLine("(unnamed1)", "/reconnect")
+	eventually(t, r, "reconnected in the same tab", func() bool {
+		g.mu.Lock()
+		n := len(g.conns)
+		g.mu.Unlock()
+		ss, _ := e.Sessions()
+		return n == 2 && len(ss) == 1 && ss[0].ID == "(unnamed1)" && ss[0].State == "connected"
+	})
 }
 
 var _ = time.Second

@@ -12,8 +12,6 @@ import (
 	"errors"
 	"strings"
 	"time"
-
-	"github.com/itsnotyoutoday/gtfparser"
 )
 
 var errNotConnected = errors.New("not connected")
@@ -69,8 +67,9 @@ func (e *Engine) templateLogin(s *session) {
 }
 
 // Reconnect opens an ended session again as the world it was: the saved world, a quick connect,
-// or a TinyFugue world (/addworld), with its character, password, protocols and login template.
-// The tab keeps its output.
+// or a TinyFugue world (/addworld), at the address it last connected to, with its login. It is
+// the code /reconnect runs (waypointmu lang/tf Host.Reconnect), so the button and the command do
+// the same thing. The tab keeps its output.
 func (e *Engine) Reconnect(id string) (SessionInfo, error) {
 	var info SessionInfo
 	var err error
@@ -85,13 +84,7 @@ func (e *Engine) Reconnect(id string) (SessionInfo, error) {
 			info = s.info()
 			return
 		}
-		if _, ok := e.in.World(id); !ok {
-			if !e.in.DefineWorld(s.world) {
-				err = errors.New("TinyFugue refused the world definition for " + id)
-				return
-			}
-		}
-		if err = e.host.ConnectWith(id, gtfparser.ConnectOptions{Foreground: true, SSL: s.world.SSL}); err != nil {
+		if err = e.host.Reconnect(id); err != nil {
 			return
 		}
 		if ns := e.sessions[id]; ns != nil {
