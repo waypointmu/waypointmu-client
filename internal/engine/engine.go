@@ -118,6 +118,7 @@ type Engine struct {
 	sc          *scripts             // Lua, JS, the trigger registry, trees and window managers (scripts.go)
 	inputs      map[string]*guiInput // each world's input box as the window reported it (scriptinput.go)
 	wsets       *world.Book          // the worlds' script settings (scriptinput.go), loaded on first use
+	http        *httpState           // scripts' web requests (http.go)
 	quitting    bool
 	help        helpData
 	timer       timerState // the interpreter's next /repeat or /quote
