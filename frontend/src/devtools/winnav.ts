@@ -180,6 +180,10 @@ function runSeq(seq: string): boolean {
     runBinding(seq);
     return true;
   }
+  if (seq === '^Xe') {
+    window.dispatchEvent(new Event('wpmu-emoji-pick')); // the emoji picker
+    return true;
+  }
   const fb = FALLBACKS[seq];
   if (fb) {
     winnav(fb[0], fb[1] ?? '');

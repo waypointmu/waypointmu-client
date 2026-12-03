@@ -302,6 +302,14 @@ export function InputLine({
   useEffect(() => {
     if (!flags.emoji || remoteEcho || editor) setPicker(false);
   }, [flags.emoji, remoteEcho, editor]);
+  // ^X e (the panel keys' built-in default, devtools/winnav.ts): open the picker
+  useEffect(() => {
+    const open = (): void => {
+      if (flags.emoji && !remoteEcho && !editor) setPicker(true);
+    };
+    window.addEventListener('wpmu-emoji-pick', open);
+    return () => window.removeEventListener('wpmu-emoji-pick', open);
+  }, [flags.emoji, remoteEcho, editor]);
   // another tab: nothing of the last one's popup, picker or undo carries over
   useEffect(() => {
     setPop(null);
