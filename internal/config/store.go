@@ -361,6 +361,13 @@ func (w *World) Validate(defaultEncoding string) error {
 	default:
 		return fmt.Errorf("bad localEcho %q", w.LocalEcho)
 	}
+	for _, v := range []struct{ name, val string }{{"emoji", w.Emoji}, {"emojiType", w.EmojiType}} {
+		switch v.val {
+		case "", "on", "off":
+		default:
+			return fmt.Errorf("bad %s %q", v.name, v.val)
+		}
+	}
 	switch w.Cmcp {
 	case "", "1", "2":
 	default:
@@ -589,6 +596,16 @@ func (s *Store) SaveSettings(in Settings) error {
 	case "output", "log", "both":
 	default:
 		return fmt.Errorf("bad scriptErrors %q (output, log or both)", in.ScriptErrors)
+	}
+	switch in.SpeechRoute {
+	case "":
+		in.SpeechRoute = "input"
+	case "input", "send":
+	default:
+		return fmt.Errorf("bad speechRoute %q (input or send)", in.SpeechRoute)
+	}
+	if in.SpeechKey == "" {
+		in.SpeechKey = "F8"
 	}
 	var err error
 	if in.ScriptsDir, in.LibDirs, err = CleanScriptDirs(in.ScriptsDir, in.LibDirs); err != nil {

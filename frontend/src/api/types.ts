@@ -69,6 +69,10 @@ export interface SessionInfo {
   gameTypeSource?: 'world' | 'user' | 'banner' | 'probe';
   /** TinyFugue squatter sessions only: who may type and who runs triggers. */
   tf?: TFInfo;
+  /** The connection's text is UTF-8 (the effective charset: CHARSET negotiation, else the world's encoding); absent = true. */
+  utf8?: boolean;
+  /** The effective charset's name ("UTF-8", "ISO-8859-1"...). */
+  charset?: string;
 }
 
 /** Who may type into a TinyFugue session. */
@@ -134,6 +138,10 @@ export interface WorldConfig {
   luaMode?: '' | 'native' | 'mudlet';
   /** What a package this game offers (Client.GUI) does: '' follows the global setting. */
   mudletPush?: MudletPush | '';
+  /** Emoji shortcodes and the picker in this world: '' follows the global setting (docs/design/18 A6). */
+  emoji?: '' | 'on' | 'off';
+  /** Typed emoticons in this world: '' follows the global setting. */
+  emojiType?: '' | 'on' | 'off';
 }
 
 /** MXP and Pueblo: auto (the game turns it on), on or off. */
@@ -347,6 +355,51 @@ export interface Settings {
   scriptStackTraces?: boolean;
   /** What a package a game offers (Client.GUI) does: never (default), ask or automatic. */
   mudletPush?: MudletPush | '';
+  /** Emoji shortcodes, the popup and the picker in the input bar (docs/design/18 A3). */
+  emoji: boolean;
+  /** Typed emoticons (":)" and the space after it) become emoji (A5). */
+  emojiType: boolean;
+  /** Where spoken words go: into the input bar, or sent as a command (B7). */
+  speechRoute: SpeechRoute;
+  /** The talk key (keyName notation: "F8", "C-F9"); hold to talk, tap to toggle. */
+  speechKey: string;
+  /** The recognition language ("en-US"); empty = the system's. */
+  speechLanguage: string;
+  /** The user allowed the microphone (asked once). */
+  speechConsent: boolean;
+}
+
+/** Where a spoken phrase goes: the input bar or sent as a command. */
+export type SpeechRoute = 'input' | 'send';
+
+/** What the engine can do for speech to text (App.SpeechInfo, speech.Availability plus the live state). */
+export interface SpeechStatus {
+  /** a backend is present and usable */
+  available: boolean;
+  /** this build has speech support (the wpmu_speech tag) */
+  compiled: boolean;
+  backend: string;
+  /** recognition runs on this computer */
+  onDevice: boolean;
+  /** why it is not available */
+  why: string;
+  /** uninitialized, ready, starting, listening, processing, error */
+  state: string;
+  /** the session holding the microphone ("" = none, or the Home tab) */
+  owner: string;
+  /** the user's consent (speechConsent) */
+  consent: boolean;
+}
+
+/** A speech event of the engine (B2), for the session holding the microphone. */
+export interface SpeechEvent {
+  kind: 'partial' | 'result' | 'state' | 'error' | 'handover' | 'consent';
+  session: string;
+  text?: string;
+  state?: string;
+  route?: string;
+  /** a phrase of the user's own capture (the mic button, the hotkey, /speech) */
+  user?: boolean;
 }
 
 /** Result of `readTextFile` (the /upload command). Failures are reported inside the result. */
@@ -539,6 +592,8 @@ export interface EngineEvents extends MudletEvents {
   'cmcp-js': { session: string; name: string; args: unknown[] };
   /** A world's window manager played one of its theme's sounds (a name of WMTheme.sounds). */
   sound: { session: string; sound: string };
+  /** Speech to text: partial and final text, state changes, errors, handover, and the consent question. */
+  speech: SpeechEvent;
 }
 
 /** A file in the user's themes folder; `json` is its contents, validated by the window. */
@@ -1178,6 +1233,19 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   activate(sessionId: string, a: ModelActivation): Promise<void>;
   /** Shows a screen of the world's cmcp-0.2 console (the frame's nav, the screen menu); "" returns to the game's choice. */
   cmcpShow(sessionId: string, screen: string): Promise<void>;
+  // ---- emoji and speech to text (docs/design/18)
+  /** The engine's emoji table (gemoji): emoji \t category \t shortcodes \t tags \t "1" for a skin tone \t description. */
+  emojiTable(): Promise<string>;
+  /** Whether speech to text is available, and its state. */
+  speechInfo(): Promise<SpeechStatus>;
+  /** Starts listening for a session (the user's own capture). */
+  speechStart(sessionId: string, route: SpeechRoute, mode: 'ptt' | 'continuous'): Promise<void>;
+  /** Stops listening and keeps the pending phrase. */
+  speechStop(sessionId: string): Promise<void>;
+  /** Stops listening and drops the pending phrase. */
+  speechCancel(sessionId: string): Promise<void>;
+  /** The answer to the one-time consent question. */
+  speechConsent(allow: boolean): Promise<void>;
   on<E extends EngineEventName>(event: E, cb: (payload: EngineEvents[E]) => void): () => void;
 }
 
@@ -1255,4 +1323,10 @@ export const DEFAULT_SETTINGS: Settings = {
   cmcpCalm: false,
   scriptErrors: 'output',
   scriptStackTraces: true,
+  emoji: true,
+  emojiType: false,
+  speechRoute: 'input',
+  speechKey: 'F8',
+  speechLanguage: '',
+  speechConsent: false,
 };

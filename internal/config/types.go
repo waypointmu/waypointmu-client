@@ -60,6 +60,10 @@ type World struct {
 	// MudletPush is what a package the game offers (Client.GUI) does: "" follows the global
 	// setting, never, ask or automatic.
 	MudletPush string `json:"mudletPush,omitempty"`
+	// Emoji and EmojiType override the global emoji settings for this world: "" follows them, "on"
+	// or "off" (waypointmu docs/design/18, A6).
+	Emoji     string `json:"emoji,omitempty"`
+	EmojiType string `json:"emojiType,omitempty"`
 }
 
 // Squatter is an engine this client attaches to as a head (internal/attach): a wpmu with
@@ -150,6 +154,17 @@ type Settings struct {
 	// LocalEcho shows what you type in the output (off by default). A world can override it (World.LocalEcho); TinyFugue's %kecho (/kecho,
 	// /set kecho) changes it for every session, and wins over the settings once set. With a squatter the echo comes back from it.
 	LocalEcho bool `json:"localEcho"`
+
+	// Emoji: `:shortcode:` typing and the picker in UTF-8 worlds (on); EmojiType turns typed
+	// emoticons such as :) into emoji (off). A world can override both (waypointmu doc 18, A).
+	Emoji     bool `json:"emoji"`
+	EmojiType bool `json:"emojiType"`
+	// Speech to text (doc 18, B7): where a spoken phrase goes ("input" or "send"), the talk key, the
+	// language ("" = the system's) and the player's own consent to use the microphone (asked once).
+	SpeechRoute    string `json:"speechRoute"`
+	SpeechKey      string `json:"speechKey"`
+	SpeechLanguage string `json:"speechLanguage"`
+	SpeechConsent  bool   `json:"speechConsent"`
 	// TFHideQueries sends TinyFugue (admin devices, squat_scripts on) a small script that keeps SquatClient's own
 	// queries (Object Editor, game type detection) off TinyFugue's screen. On by default.
 	TFHideQueries bool `json:"tfHideQueries"`
@@ -290,6 +305,7 @@ func DefaultSettings() Settings {
 		EditorHeight: DefaultEditorH, SoftcodeJoin: true, StripBlankLines: true, HistoryMax: DefaultHistoryMax, WarnUnbalanced: true, AutoReconnectSquatters: true, TFHideQueries: true, LocalEcho: false,
 		Cmcp: true, ConsoleTheme: "tng", SoundVolume: 70, CmcpPortDefault: "balanced", CmcpPackConsent: "always", CmcpAlertRecolour: "theme", CmcpAlertPulse: "theme", CmcpAlertAmbient: "theme", CmcpHitShake: "theme", CmcpTextLayout: "auto", ConsoleThemeMode: "ship",
 		ScriptErrors: "output", ScriptStackTraces: true,
+		Emoji: true, SpeechRoute: "input", SpeechKey: "F8",
 	}
 }
 

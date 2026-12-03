@@ -47,6 +47,8 @@ import type {
   SessionData,
   SessionInfo,
   Settings,
+  SpeechRoute,
+  SpeechStatus,
   SquatterConfig,
   SquatterKind,
   TFExecResult,
@@ -228,6 +230,26 @@ export class WailsEngine implements EngineAPI {
   setWorldPassword = (id: string, pw: string) => call<void>('SetWorldPassword', id, pw);
   getSettings = () => call<Settings>('GetSettings');
   saveSettings = (s: Settings) => call<void>('SaveSettings', s);
+  // ---- emoji and speech to text (app_speech.go, docs/design/18)
+  emojiTable = () => call<string>('EmojiTable');
+  speechInfo = () =>
+    call<SpeechStatus | null>('SpeechInfo').then(
+      (i): SpeechStatus => ({
+        available: !!i?.available,
+        compiled: !!i?.compiled,
+        backend: i?.backend ?? '',
+        onDevice: !!i?.onDevice,
+        why: i?.why ?? '',
+        state: i?.state ?? 'uninitialized',
+        owner: i?.owner ?? '',
+        consent: !!i?.consent,
+      }),
+    );
+  speechStart = (id: string, route: SpeechRoute, mode: 'ptt' | 'continuous') =>
+    call<void>('SpeechStart', sid(id), route, mode);
+  speechStop = (id: string) => call<void>('SpeechStop', sid(id));
+  speechCancel = (id: string) => call<void>('SpeechCancel', sid(id));
+  speechConsent = (allow: boolean) => call<void>('SpeechConsent', allow);
   pendingPermissions = () => list(call<PermQuestion[] | null>('PendingPermissions'));
   answerPermission = (id: number, answer: PermAnswer) => call<void>('AnswerPermission', id, answer);
   trustCertificate = (world: string, worldId: string, mode: 'pin' | 'insecure') =>

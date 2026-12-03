@@ -53,6 +53,9 @@ import type {
   SearchHit,
   SessionInfo,
   Settings,
+  SpeechEvent,
+  SpeechRoute,
+  SpeechStatus,
   SessionData as TFSessionData,
   SquatterConfig,
   SquatterKind,
@@ -70,6 +73,16 @@ import type {
 } from './types';
 import { chatterLine, roomLines, sampleGroup } from './mock-samples';
 import { MockGame } from './mock-game';
+import { MOCK_EMOJI_TSV } from './mock-emoji';
+
+/** A speech call the mock recorded. */
+export interface MockSpeechCall {
+  op: 'start' | 'stop' | 'cancel' | 'consent';
+  session?: string;
+  route?: SpeechRoute;
+  mode?: string;
+  allow?: boolean;
+}
 
 export interface MockOptions {
   /** Stream sample lines into connected sessions on a timer. */
@@ -1708,6 +1721,63 @@ export class MockEngine implements EngineAPI {
   shows: { session: string; screen: string }[] = [];
   async cmcpShow(session: string, screen: string): Promise<void> {
     this.shows.push({ session, screen });
+  }
+
+  // ---- emoji and speech to text (docs/design/18)
+  /** The emoji table the mock serves (a small sample of the engine's). */
+  emojiTSV = MOCK_EMOJI_TSV;
+  async emojiTable(): Promise<string> {
+    return this.emojiTSV;
+  }
+  /** What speechInfo answers; a test sets `available` to try the microphone. */
+  speech: SpeechStatus = {
+    available: false,
+    compiled: false,
+    backend: '',
+    onDevice: false,
+    why: 'speech to text is not available in this build',
+    state: 'uninitialized',
+    owner: '',
+    consent: false,
+  };
+  /** Speech calls, recorded (tests). */
+  speechCalls: MockSpeechCall[] = [];
+  async speechInfo(): Promise<SpeechStatus> {
+    return { ...this.speech };
+  }
+  async speechStart(session: string, route: SpeechRoute, mode: 'ptt' | 'continuous'): Promise<void> {
+    this.speechCalls.push({ op: 'start', session, route, mode });
+    if (!this.speech.available) throw new Error(this.speech.why || 'speech to text is not available');
+    this.speech = { ...this.speech, state: 'listening', owner: session };
+    this.emit('speech', { kind: 'state', session, state: 'listening' });
+  }
+  async speechStop(session: string): Promise<void> {
+    this.speechCalls.push({ op: 'stop', session });
+    if (this.speech.owner !== session) return;
+    this.speech = { ...this.speech, state: 'ready', owner: '' };
+    this.emit('speech', { kind: 'state', session, state: 'ready' });
+  }
+  async speechCancel(session: string): Promise<void> {
+    this.speechCalls.push({ op: 'cancel', session });
+    if (this.speech.owner !== session) return;
+    this.speech = { ...this.speech, state: 'ready', owner: '' };
+    this.emit('speech', { kind: 'state', session, state: 'ready' });
+  }
+  async speechConsent(allow: boolean): Promise<void> {
+    this.speechCalls.push({ op: 'consent', allow });
+    this.speech = { ...this.speech, consent: allow };
+    this.settings = { ...this.settings, speechConsent: allow };
+  }
+  /** Test hook: the game negotiated a charset (the engine re-publishes the session). */
+  setCharset(sessionId: string, charset: string): void {
+    const sd = this.must(sessionId);
+    sd.info.charset = charset;
+    sd.info.utf8 = /^utf-?8$/i.test(charset);
+    this.emit('session', this.snapshot(sd));
+  }
+  /** Test hook: deliver a speech event as the engine would. */
+  emitSpeech(e: SpeechEvent): void {
+    this.emit('speech', e);
   }
 
   on<E extends EngineEventName>(event: E, cb: (payload: EngineEvents[E]) => void): () => void {

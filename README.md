@@ -20,6 +20,8 @@ The Makefile builds its own Wails CLI (v2.10.2) into `.tools/wails` from `tools/
 
 `make dev` also serves the window at http://localhost:34115, with the Go bindings, for a browser.
 
+Speech to text is a compile-time opt-in (waypointmu `docs/design/18-input-emoji-speech.md`): every Makefile target (`dev`, `build`, `installer-windows`, `package-linux`) passes `-tags wpmu_speech`. A plain `go build` leaves it out and the window then shows no microphone. On macOS the recognizer is Apple's on-device speech recognition; macOS asks for the microphone and speech recognition the first time, attributed to the app bundle (open WaypointMU.app; a binary started from a terminal is refused with an explanation). Windows and Linux have no recognizer yet: the window shows no microphone there.
+
 ## Libraries
 
 Script libraries are never compiled into the binary (waypointmu ruling R6). The client needs the same four as wpmu and shares its library folder (`~/.wpmu/libs`, recorded in `libs.lock`): **tf-lib** (TinyFugue's library), **cmcp-0.2** (the CMCP 0.2 presentation), **wpmu-ui** (the widget toolkit it draws with) and **mudlet-lua** (Mudlet's Lua library). Each is a signed release in waypointmu-libs, listed in the WaypointMU registry.

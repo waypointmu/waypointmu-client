@@ -37,6 +37,7 @@ import { PackConsentHost } from './components/dialogs/PackConsentDialog';
 import { MudletRepoBrowser, PackageConsentHost, PackageManager } from './components/dialogs/PackageDialogs';
 import { MudletFrame } from './mudlet/MudletLayer';
 import { PermissionPromptHost } from './components/dialogs/PermissionPrompt';
+import { SpeechConsentHost, useListeningTitle } from './components/input/SpeechConsent';
 import { TlsPromptHost } from './components/dialogs/TlsPrompt';
 import { AlertAmbientOverlay } from './components/AlertAmbientOverlay';
 import { ScreenHelpHost } from './components/dialogs/ScreenHelpDialog';
@@ -309,9 +310,8 @@ export function App({ engine }: { engine: EngineAPI }) {
     e.preventDefault();
     titleBarMenu();
   };
-  useEffect(() => {
-    document.title = unread > 0 ? `(${unread}) WaypointMU` : 'WaypointMU';
-  }, [unread]);
+  // the unread count first; " (listening)" last while the microphone is open (speech to text)
+  useListeningTitle(unread > 0 ? `(${unread}) WaypointMU` : 'WaypointMU');
   const badgeOn = useSettings((s) => s.settings.iconBadge);
   useEffect(() => {
     void engine?.setBadge(badgeOn ? unread : 0).catch(() => undefined); // the unread count on the taskbar button / Dock icon
@@ -394,6 +394,7 @@ export function App({ engine }: { engine: EngineAPI }) {
           <PackConsentHost />
           <PackageConsentHost />
           <PermissionPromptHost />
+          <SpeechConsentHost />
           <TlsPromptHost />
           <ScreenHelpHost />
           <AlertAmbientOverlay />

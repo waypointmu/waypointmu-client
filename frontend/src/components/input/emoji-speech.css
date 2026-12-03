@@ -1,0 +1,176 @@
+/* Emoji and speech to text in the input bar (waypointmu docs/design/18). */
+.inputline .ibtns-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.inputline .ibtns-row button {
+  padding: 2px 6px;
+  line-height: 0;
+}
+.inputline .micbtn.on {
+  color: #fff;
+  background: var(--ui-danger);
+  border-color: var(--ui-danger);
+  animation: mic-pulse 1.2s ease-in-out infinite;
+}
+@keyframes mic-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-danger) 60%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-danger) 0%, transparent);
+  }
+}
+.inputline .listening {
+  font-size: 11px;
+  color: var(--ui-danger);
+  white-space: nowrap;
+}
+.speech-ghost {
+  align-self: center;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font);
+  font-style: italic;
+  color: var(--ui-text-dim);
+}
+.micmark {
+  display: inline-flex;
+  color: var(--ui-danger);
+  margin-left: 4px;
+}
+
+/* the shortcode list while typing :abc */
+.emoji-pop {
+  position: absolute;
+  bottom: 100%;
+  left: 24px;
+  z-index: 20;
+  margin: 0 0 2px;
+  padding: 2px;
+  list-style: none;
+  min-width: 220px;
+  max-width: 360px;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px #0008;
+  font-size: 13px;
+}
+.emoji-pop li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.emoji-pop li.on {
+  background: var(--ui-accent);
+  color: var(--ui-accent-text);
+}
+.emoji-pop .ep-emoji {
+  font-size: 16px;
+  width: 1.4em;
+  text-align: center;
+}
+
+/* the picker */
+.emoji-picker {
+  position: absolute;
+  bottom: 100%;
+  right: 8px;
+  z-index: 20;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px #0009;
+  font-size: 12px;
+}
+.emoji-picker .ep-top {
+  display: flex;
+  gap: 4px;
+}
+.emoji-picker .ep-search {
+  flex: 1;
+  min-width: 0;
+}
+.emoji-picker .ep-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--ui-border);
+  padding-bottom: 3px;
+}
+.emoji-picker .ep-tabs button {
+  flex: 1;
+  padding: 2px 0;
+  font-size: 15px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+.emoji-picker .ep-tabs button.on {
+  border-color: var(--ui-accent);
+  background: var(--ui-panel-alt);
+}
+.emoji-picker .ep-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  height: 216px;
+  overflow-y: auto;
+  align-content: start;
+}
+.emoji-picker .ep-grid .hint {
+  grid-column: 1 / -1;
+  margin: 8px;
+}
+.emoji-picker .ep-grid button {
+  font-size: 20px;
+  line-height: 1;
+  padding: 4px 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.emoji-picker .ep-grid button:hover,
+.emoji-picker .ep-grid button:focus-visible {
+  background: var(--ui-panel-alt);
+  border-color: var(--ui-accent);
+}
+.emoji-picker .ep-info {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 26px;
+  border-top: 1px solid var(--ui-border);
+  padding-top: 3px;
+}
+.emoji-picker .ep-big {
+  font-size: 20px;
+}
+.emoji-picker .ep-name {
+  color: var(--ui-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* reduced motion: the microphone stays red, with a still ring instead of the pulse */
+@media (prefers-reduced-motion: reduce) {
+  .inputline .micbtn.on {
+    animation: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-danger) 50%, transparent);
+  }
+}

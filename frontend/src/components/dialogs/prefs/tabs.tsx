@@ -10,6 +10,7 @@ import type {
   ScriptFolders,
   ScriptLimits,
   Settings,
+  SpeechStatus,
   WorldConfig,
 } from '../../../api/types';
 import { DEFAULT_FONT } from '../../../api/types';
@@ -26,6 +27,7 @@ import { extensionsSections } from './extensions';
 import { describeCap } from '../PermissionPrompt';
 import type { RowDef, SectionDef, TabDef } from './model';
 import type { MudletPush } from '../../../api/mudlet';
+import { keyName } from '../../../lib/keymap';
 
 export type Scope = 'global' | 'world';
 
@@ -57,6 +59,8 @@ export interface PrefsCtx {
     clear(): void;
   };
   layouts: LayoutInfo[];
+  /** what the engine can do for speech to text (the Speech section shows only in a build with it) */
+  speech?: SpeechStatus | null;
   limitErr: Partial<Record<LimitName, string>>;
   saveLimit(name: LimitName, text: string): void;
 }
@@ -262,6 +266,27 @@ const PROTO: [ProtocolMode, string][] = [
   ['off', 'Off'],
 ];
 
+/** A key field that takes the next key pressed (keyName notation: "F8", "C-F9"); Backspace or Delete clears it to F8. */
+function KeyCapture({ id, value, onChange }: { id: string; value: string; onChange(k: string): void }) {
+  return (
+    <input
+      id={id}
+      type="text"
+      readOnly
+      value={value}
+      aria-description="Press the key to use"
+      title="Click here and press the key to use (Backspace puts F8 back)"
+      onKeyDown={(e) => {
+        if (e.key === 'Tab' || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'Backspace' || e.key === 'Delete') onChange('F8');
+        else if (e.key !== 'Escape') onChange(keyName(e));
+      }}
+    />
+  );
+}
+
 // ---------------------------------------------------------------- the tabs
 
 export function buildTabs(c: PrefsCtx): TabDef[] {
@@ -291,6 +316,39 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
     ),
     ...extra,
   });
+
+  /** A checkbox of a global setting a world may override with '' (follow), 'on' or 'off'. */
+  const worldSwitch = (
+    k: 'emoji' | 'emojiType',
+    id: string,
+    label: string,
+    hint: string,
+    keys: string[],
+  ): RowDef => {
+    const global = k === 'emoji' ? s.emoji !== false : s.emojiType === true;
+    const own = inWorld ? w?.[k] : '';
+    return {
+      id,
+      label,
+      hint,
+      keys: [k, ...keys],
+      per: 'both',
+      overridden: inWorld && !!own,
+      reset: () => c.updateWorld({ [k]: '' }),
+      control: (cid) => (
+        <input
+          id={cid}
+          type="checkbox"
+          checked={own ? own === 'on' : global}
+          onChange={(e) =>
+            inWorld
+              ? c.updateWorld({ [k]: e.target.checked ? 'on' : 'off' })
+              : c.update({ [k]: e.target.checked })
+          }
+        />
+      ),
+    };
+  };
 
   /** A number field of a global setting, clamped. */
   const num = (
@@ -646,6 +704,22 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
             />
           ),
         },
+        worldSwitch(
+          'emoji',
+          'emoji',
+          'Emoji shortcodes and picker',
+          inWorld
+            ? 'Type :tada: for an emoji in this world, with a list while you type and a picker button. Only in UTF-8 worlds.'
+            : 'Type :tada: for an emoji, with a list while you type and a picker button. Only in worlds whose text is UTF-8.',
+          ['emoji', 'shortcode', 'picker', 'smiley'],
+        ),
+        worldSwitch(
+          'emojiType',
+          'emoji-type',
+          'Turn typed emoticons into emoji',
+          'A face such as :) becomes an emoji when you type the space after it; Backspace gives it back.',
+          ['emojitype', 'emoticon', 'smiley', 'face'],
+        ),
         num(
           'inputHeight',
           'input-height',
@@ -730,6 +804,70 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
         ),
       ],
     },
+    ...(c.speech?.compiled
+      ? [
+          {
+            id: 'speech',
+            title: 'Speech',
+            rows: [
+              pick(
+                'speechRoute',
+                'speech-route',
+                'Where spoken words go',
+                'Into the input bar lets you check them and press Enter; Send as a command sends each phrase at once.',
+                s.speechRoute === 'send' ? 'send' : 'input',
+                [
+                  ['input', 'Into the input bar'],
+                  ['send', 'Send as a command'],
+                ],
+                { keys: ['speechRoute', 'speech', 'voice', 'microphone', 'dictation'] },
+              ),
+              {
+                id: 'speech-key',
+                label: 'Talk key',
+                hint: 'Hold it to talk, tap it to start or stop listening. A key your TinyFugue or Mudlet bindings use keeps working for them.',
+                keys: ['speechKey', 'speech', 'hotkey', 'push to talk', 'F8'],
+                control: (cid: string) => (
+                  <KeyCapture id={cid} value={s.speechKey || 'F8'} onChange={(k) => c.update({ speechKey: k })} />
+                ),
+              },
+              {
+                id: 'speech-language',
+                label: 'Language',
+                hint: 'A language code such as en-US or de-DE; empty uses the system’s. On a Mac its on-device model must be downloaded (System Settings, Keyboard, Dictation).',
+                keys: ['speechLanguage', 'speech', 'language', 'locale'],
+                control: (cid: string) => (
+                  <input
+                    id={cid}
+                    type="text"
+                    placeholder="System"
+                    spellCheck={false}
+                    value={s.speechLanguage ?? ''}
+                    onChange={(e) => c.update({ speechLanguage: e.target.value.trim() })}
+                  />
+                ),
+              },
+              {
+                id: 'speech-consent',
+                label: 'Allow the microphone',
+                hint: 'WaypointMU listens only while you hold the talk key or after you click the microphone button, and the words are recognised on this computer.',
+                keys: ['speechConsent', 'speech', 'microphone', 'privacy', 'consent'],
+                control: (cid: string) => (
+                  <input
+                    id={cid}
+                    type="checkbox"
+                    checked={!!s.speechConsent}
+                    onChange={(e) => {
+                      c.update({ speechConsent: e.target.checked });
+                      void c.engine?.speechConsent(e.target.checked).catch(() => undefined);
+                    }}
+                  />
+                ),
+              },
+            ],
+          } as SectionDef,
+        ]
+      : []),
     {
       id: 'keys',
       title: 'Keys',

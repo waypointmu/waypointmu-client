@@ -75,6 +75,10 @@ type Options struct {
 	// Clipboard is the system clipboard for Mudlet scripts (getClipboardText, setClipboardText);
 	// nil gives them a clipboard of their own.
 	Clipboard mudlet.Clipboard
+	// SpeechConsent reports the player's consent to use the microphone (the speechConsent setting);
+	// SpeechLanguage is the recognition language ("" = the system's). speech.go.
+	SpeechConsent  func() bool
+	SpeechLanguage func() string
 }
 
 // Engine is the running assembly.
@@ -104,10 +108,11 @@ type Engine struct {
 	sc          *scripts // Lua, JS, the trigger registry, trees and window managers (scripts.go)
 	quitting    bool
 	help        helpData
-	timer       timerState // the interpreter's next /repeat or /quote
-	statusDirty bool       // something asked for a redraw: send the TF status fields again if they changed (statusline.go)
-	statusSig   string     // what was sent last
-	asks        permAsks   // permission prompts waiting for the window
+	timer       timerState  // the interpreter's next /repeat or /quote
+	statusDirty bool        // something asked for a redraw: send the TF status fields again if they changed (statusline.go)
+	statusSig   string      // what was sent last
+	asks        permAsks    // permission prompts waiting for the window
+	sp          speechState // speech to text (speech.go)
 	lim         limitsState
 	pf          prefsState        // Preferences > Scripting (langs.go)
 	exts        *mpkg.ExtSwitches // the extension switches shared with wpmu (extensions.go)
@@ -159,6 +164,7 @@ func New(o Options) (*Engine, error) {
 	e.srcNext.Store(uint32(srcNet))
 	e.console = newRing(o.Scrollback)
 	e.caps = display.GUICaps(100, 40, false)
+	e.speechCaps() // speech.go: the microphone, when this build has one
 	e.loop = core.NewLoop(core.LoopOptions{})
 	e.gm = gmcp.New(gmcp.Options{Client: WireName, Version: o.Version, Sender: gmcpSender{e}})
 	e.gm.RegisterSupports("engine", gmcp.DefaultSupports...)

@@ -142,10 +142,12 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 	if e.o.Clipboard != nil {
 		opts.Clipboard = e.o.Clipboard
 	}
-	if err := rt.Use(mudlet.New(opts)); err != nil {
+	layer := mudlet.New(opts)
+	if err := rt.Use(layer); err != nil {
 		e.echoTo(e.sessions[world], "", "% Mudlet mode for "+world+" did not start ("+err.Error()+"); its Lua runs as native Lua.")
 		return
 	}
+	_ = rt.Use(e.sttFor(layer)) // Mudlet 5's stt table over the window's recognizer (speech.go)
 	if s := e.sessions[world]; s != nil {
 		e.publish(s)
 	}

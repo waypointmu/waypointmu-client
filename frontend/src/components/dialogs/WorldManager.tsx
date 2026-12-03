@@ -325,6 +325,34 @@ export function WorldManager() {
                 </select>
               </Field>
               <Field
+                label="Emoji"
+                hint="Emoji shortcodes (:tada:) and the picker in this world. They work only when the world's text is UTF-8."
+              >
+                <select
+                  aria-label="Emoji"
+                  value={draft.emoji ?? ''}
+                  onChange={(e) => set('emoji', e.target.value as WorldConfig['emoji'])}
+                >
+                  <option value="">Follow preferences</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
+              </Field>
+              <Field
+                label="Typed emoticons"
+                hint="Turn faces such as :) into emoji when you type the space after them."
+              >
+                <select
+                  aria-label="Typed emoticons"
+                  value={draft.emojiType ?? ''}
+                  onChange={(e) => set('emojiType', e.target.value as WorldConfig['emojiType'])}
+                >
+                  <option value="">Follow preferences</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
+              </Field>
+              <Field
                 label="CMCP version"
                 hint="Which version of the console protocol this world speaks (never both). Default is 2; choose 1 for a game that has not moved to 2 yet. Takes effect on the next connection."
               >

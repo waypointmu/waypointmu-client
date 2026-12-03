@@ -2,13 +2,15 @@ import { GlobalMuteButton } from '../SoundButtons';
 import { openHelp } from '../../help/command';
 import { toggleEditorView } from '../../lib/editor/view';
 import { useState } from 'react';
-import { useSessions, useUi } from '../../state/stores';
+import { CONSOLE_ID, useSessions, useUi } from '../../state/stores';
 import { TabMenu } from './TabMenu';
 import type { SessionInfo, SquatterConfig } from '../../api/types';
 import { OBJECT_EDITOR, fgHasModule } from '../../lib/modules';
 import { useControllerRef } from '../../state/controller-context';
 import { clientActive, describeControl, inputShort } from '../../lib/tfcontrol';
 import { BeaconLoader } from '../brand/Brand';
+import { MicMark } from '../input/icons';
+import { listeningAnywhere, useSpeech } from '../../state/speech';
 
 /** The hover text of a tab: the world, its address and which squatter holds the connection. */
 function tabTitle(s: SessionInfo, i: number, squatters: SquatterConfig[]): string {
@@ -32,6 +34,7 @@ export function TabBar() {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const consoleOpen = useUi((s) => s.consoleOpen);
   const showingConsole = consoleOpen || order.length === 0 || !fg;
+  const micOwner = useSpeech((s) => (listeningAnywhere(s) ? s.owner : ''));
 
   const close = (id: string): void => {
     const s = sessions[id];
@@ -53,6 +56,7 @@ export function TabBar() {
           onClick={() => useUi.getState().showConsole(true)}
         >
           <span className="tabname">Home</span>
+          {micOwner === CONSOLE_ID && <MicMark />}
         </button>
       </div>
       {order.map((id, i) => {
@@ -86,6 +90,7 @@ export function TabBar() {
             >
               {s.state === 'connecting' && <BeaconLoader size={12} label="connecting" className="tabload" />}
               <span className="tabname">{s.name}</span>
+              {micOwner === id && <MicMark />}
               {s.tf && (
                 <span className="tfmark" aria-label="through TinyFugue">
                   (tf)

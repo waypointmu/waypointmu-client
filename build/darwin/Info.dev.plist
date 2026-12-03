@@ -21,6 +21,10 @@
         <string>10.13.0</string>
         <key>NSHighResolutionCapable</key>
         <string>true</string>
+        <key>NSMicrophoneUsageDescription</key>
+        <string>WaypointMU listens only while you hold or switch on its microphone button, to turn what you say into commands. Your voice is not sent anywhere.</string>
+        <key>NSSpeechRecognitionUsageDescription</key>
+        <string>WaypointMU turns what you say into text on this Mac, with on-device recognition only. Your voice is not sent anywhere.</string>
         <key>NSHumanReadableCopyright</key>
         <string>{{.Info.Copyright}}</string>
         {{if .Info.FileAssociations}}

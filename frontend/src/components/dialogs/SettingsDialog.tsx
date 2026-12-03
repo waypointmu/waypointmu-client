@@ -3,6 +3,7 @@
 // explanation, control), a search box that filters rows across every tab, a scope switch (All
 // worlds or This world), changes applied at once with Undo for ten seconds, and a deep-link id for
 // every tab and row (prefs://<tab>/<row>; useUi.openPrefs, the `dialog` event "prefs://...").
+import { useSpeech } from '../../state/speech';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
 import { useSessions, useSettings, useUi, setBufferCap } from '../../state/stores';
@@ -100,6 +101,7 @@ export function SettingsDialog() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [folders, setFolders] = useState<ScriptFolders | null>(null);
   const [layouts, setLayouts] = useState<LayoutInfo[]>([]);
+  const speech = useSpeech((x) => x.info);
   const world = scope === 'world' ? fgWorld : null;
   const effScope: Scope = world ? 'world' : 'global';
 
@@ -314,6 +316,7 @@ export function SettingsDialog() {
     browseScripts,
     history: { fg, stored, confirm: confirmClear, setConfirm: setConfirmClear, clear: clearHistory },
     layouts,
+    speech,
     limitErr,
     saveLimit,
   };

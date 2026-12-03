@@ -101,6 +101,12 @@ type SessionInfo struct {
 	LastText  string `json:"lastText,omitempty"`
 	// Mudlet is set while the world runs Mudlet mode (its Lua has the Mudlet layer).
 	Mudlet bool `json:"mudlet,omitempty"`
+	// UTF8 and Charset are the connection's effective charset (negotiated, else the world's
+	// encoding): the input bar offers emoji only in a UTF-8 world (waypointmu doc 18, A1).
+	UTF8    bool   `json:"utf8"`
+	Charset string `json:"charset"`
+	// Listening is set while this session holds the microphone (speech.go).
+	Listening bool `json:"listening,omitempty"`
 }
 
 func (s *session) info() SessionInfo {
@@ -109,6 +115,10 @@ func (s *session) info() SessionInfo {
 		State: s.uiState(), StartedAt: s.started.UnixMilli(), FirstSeq: s.out.first(), LastSeq: s.out.seq,
 		Unread: s.unread, Attached: 1, RemoteEcho: s.remoteEcho, Via: "direct", WorldID: s.worldID,
 		EndReason: s.endReason, EndDetail: s.endDetail, LastText: s.lastText, Mudlet: s.e.isMudlet(s.id()),
+		UTF8: gnet.CharsetIsUTF8(s.world.Charset), Charset: charsetName(s.world.Charset), Listening: s.e.listening(s.id()),
+	}
+	if s.conn != nil {
+		in.UTF8, in.Charset = s.conn.UTF8(), s.conn.Charset()
 	}
 	if !s.ended.IsZero() {
 		in.EndedAt = s.ended.UnixMilli()
@@ -190,6 +200,7 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 		},
 	}
 	env := e.connEnv()
+	gnet.ApplyCharset(env, w.Charset) // the world's encoding, until the game negotiates a charset
 	tr.Without = e.mxpWithout(s)
 	tr.Tap = e.devtoolsTap(s.id())
 	if w.SSL {
@@ -342,6 +353,7 @@ func (e *Engine) onNet(s *session, ev gnet.Event) {
 		e.zombie(s)
 		e.dt.Session(s.id()).Note("connection closed")
 		e.devtoolsEvent(s.id(), "session.disconnected", "engine", s.id(), s.endDetail)
+		e.speechClosed(s.id())
 		e.fireWorld(s, gtfparser.HookEvent{Name: "DISCONNECT", Args: []string{s.id()}, World: s.id()})
 		e.luaEvent(s.id(), "disconnect", map[string]any{"world": s.id()})
 	}
@@ -364,6 +376,8 @@ func (e *Engine) onMessage(s *session, m gnet.Message) {
 		e.emitOnce(s.id(), "gmcp", map[string]any{"session": s.id(), "package": m.Name, "data": m.Value})
 	case "msdp":
 		e.withWorld(s, func() { e.in.FireHook("MSDP", m.Name+"="+fmt.Sprint(m.Value)) })
+	case "charset": // the game chose a charset: the input bar's emoji follow it
+		e.publish(s)
 	}
 }
 
@@ -835,3 +849,11 @@ func (e *Engine) DoKey(op string) {
 }
 
 var _ = head.Entry
+
+// charsetName is a world's encoding as the window shows it ("UTF-8" for the default).
+func charsetName(name string) string {
+	if gnet.CharsetIsUTF8(name) {
+		return "UTF-8"
+	}
+	return name
+}

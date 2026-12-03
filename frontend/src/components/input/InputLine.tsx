@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 import { byteOffset, hasTfBindings, indexOfByte, isTfBound, tfKeySeq } from '../../lib/tfkeys';
 import { handleKey, initialEdit, keyName, NO_NAV, pasteToLines } from '../../lib/keymap';
@@ -20,7 +20,7 @@ import { HISTORY_USE_EVENT, TOGGLE_EDITOR_EVENT } from '../../lib/inputevents';
 import type { HistoryUseDetail } from '../../lib/inputevents';
 import { worldKey } from '../../lib/worldkey';
 import { getHistory, recordHistory, seedHistory } from '../../state/history';
-import { useSessions, useSettings, useUi } from '../../state/stores';
+import { CONSOLE_ID, useSessions, useSettings, useUi } from '../../state/stores';
 import { parseEditCommand } from '../../lib/editor/command';
 import { runEditCommand } from '../../lib/editor/view';
 import { INSERT_EVENT, openHelp, parseHelpCommand } from '../../help/command';
@@ -29,9 +29,61 @@ import { EditorPane, modLabel } from './EditorPane';
 import { PasswordInput } from './PasswordInput';
 import { ResizeHandle } from './ResizeHandle';
 import { isMudletBound, mudletTakes, qtKeyAny, qtKeyOf, setMudletBindings } from '../../mudlet/keys';
+import {
+  closingShortcode,
+  emojiFlags,
+  emojiTableNow,
+  emoticonAt,
+  loadEmojiTable,
+  shortcodeWord,
+  withSkinTone,
+} from '../../lib/emoji';
+import type { EmojiEntry, EmojiTable } from '../../lib/emoji';
+import {
+  SPEECH_INSERT_EVENT,
+  listeningFor,
+  parseSpeechCommand,
+  speechAction,
+  speechStatusText,
+  takePending,
+  useSpeech,
+} from '../../state/speech';
+import type { SpeechInsertDetail } from '../../state/speech';
+import { EmojiPicker, loadTone } from './EmojiPicker';
+import { MicIcon, SmileyIcon } from './icons';
+import './emoji-speech.css';
 
 const NATIVE_DELETE = new Set(['Backspace', 'Delete', 'C-h', 'C-d']);
 const DEFAULT_EDITOR_H = 240;
+/** Holding the mic button or the talk key longer than this is push to talk; shorter is a tap (toggle). */
+const HOLD_MS = 300;
+const POPUP_MAX = 8;
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
+
+/** One conversion the next keystroke can take back (Ctrl/Cmd+Z; Backspace for an emoticon). */
+interface UndoRecord {
+  kind: 'colon' | 'emoticon';
+  after: string;
+  afterCursor: number;
+  before: string;
+  beforeCursor: number;
+}
+
+interface Press {
+  timer: ReturnType<typeof setTimeout> | null;
+  ptt: boolean;
+  wasOn: boolean;
+}
+
+/** An emoji with the remembered skin tone when it takes one. */
+const tonedEmoji = (e: EmojiEntry): string => {
+  const t = e.skin ? loadTone() : 0;
+  return t > 0 ? withSkinTone(e.emoji, t) : e.emoji;
+};
+
+/** Text inserted at a position, with a space before it when it would run into a word. */
+const spaced = (text: string, at: number, ins: string): string =>
+  at > 0 && !/\s/.test(text[at - 1] ?? '') ? ` ${ins}` : ins;
 
 export interface InputLineProps {
   sessionId: string;
@@ -119,6 +171,20 @@ export function InputLine({
   // the game's prompt (an unterminated line), shown before what you type as TinyFugue does
   const gamePrompt = useSessions((s) => s.prompts[sessionId] ?? '');
   const key = session ? worldKey(session) : sessionId;
+  const worlds = useUi((s) => s.worlds);
+  const world = session?.worldId ? worlds.find((w) => w.id === session.worldId) : undefined;
+  const flags = emojiFlags(settings, world, session);
+  // this input bar is the one in front (the talk key belongs to it)
+  const fg = useSessions((s) => s.fg);
+  const anyTabs = useSessions((s) => s.order.length > 0);
+  const consoleOpen = useUi((s) => s.consoleOpen);
+  const view = useUi((s) => s.view);
+  const dialogOpen = useUi((s) => s.dialog !== null);
+  const showingConsole = consoleOpen || !anyTabs || !fg;
+  const inFront = sessionId === CONSOLE_ID ? showingConsole : !showingConsole && fg === sessionId;
+  const speechOn = useSpeech((s) => !!s.info?.available);
+  const listening = useSpeech((s) => listeningFor(s, sessionId));
+  const partial = useSpeech((s) => s.partial[sessionId] ?? '');
 
   const [st, setSt] = useState<EditState>(() => initialEdit());
   const [editor, setEditor] = useState(false);
@@ -128,11 +194,18 @@ export function InputLine({
   const [problems, setProblems] = useState(0);
   const [confirm, setConfirm] = useState<UnbalancedConfirm | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const popId = `emoji-pop-${useId().replace(/:/g, '')}`;
   const edRef = useRef<CodeEditorHandle>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const selRef = useRef<[number, number] | null>(null);
   const blockRef = useRef<BlockSend | null>(null);
   const loadedKey = useRef('');
+  const [table, setTable] = useState<EmojiTable | null>(emojiTableNow);
+  const [pop, setPop] = useState<{ start: number; index: number } | null>(null);
+  const [picker, setPicker] = useState(false);
+  const pickerBtn = useRef<HTMLSpanElement>(null);
+  const undoRef = useRef<UndoRecord | null>(null);
+  const pressRef = useRef<Press | null>(null);
   const latest = useRef({ editor, text: st.text });
 
   useEffect(() => {
@@ -204,6 +277,140 @@ export function InputLine({
     }
   }, [st.text, st.cursor]);
 
+  // ---- emoji (docs/design/18 A3-A5)
+
+  // the engine's table, fetched once per window when emoji are on here
+  useEffect(() => {
+    if (!flags.emoji || table || !engine) return;
+    let live = true;
+    void loadEmojiTable(() => engine.emojiTable())
+      .then((t) => {
+        if (live) setTable(t);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [flags.emoji, table, engine]);
+
+  // the popup closes when the shortcode word at the cursor is gone (or emoji are off here)
+  useEffect(() => {
+    if (!pop) return;
+    const w = flags.emoji ? shortcodeWord(st.text, st.cursor) : null;
+    if (!w || w.start !== pop.start) setPop(null);
+  }, [pop, st.text, st.cursor, flags.emoji]);
+  useEffect(() => {
+    if (!flags.emoji || remoteEcho || editor) setPicker(false);
+  }, [flags.emoji, remoteEcho, editor]);
+  // another tab: nothing of the last one's popup, picker or undo carries over
+  useEffect(() => {
+    setPop(null);
+    setPicker(false);
+    undoRef.current = null;
+  }, [sessionId]);
+
+  const word = pop && flags.emoji ? shortcodeWord(st.text, st.cursor) : null;
+  const matches = word && table && word.start === pop?.start ? table.complete(word.code, POPUP_MAX) : [];
+  const popIndex = pop ? Math.min(pop.index, Math.max(0, matches.length - 1)) : 0;
+
+  /** Put the popup's choice in place of ':abc'. */
+  const acceptPopup = (i: number): void => {
+    const m = matches[i];
+    if (!m || !word) return;
+    const em = tonedEmoji(m.entry);
+    const cur = st.cursor;
+    setSt((s) => ({
+      ...s,
+      text: s.text.slice(0, word.start) + em + s.text.slice(cur),
+      cursor: word.start + em.length,
+      nav: NO_NAV,
+    }));
+    setPop(null);
+    undoRef.current = null;
+  };
+
+  /** Insert text at the textarea's cursor (replacing a selection); never sent. */
+  const insertAtCursor = (ins: string, focus: boolean): void => {
+    const el = ref.current;
+    const a = Math.min(el?.selectionStart ?? st.cursor, st.text.length);
+    const b = Math.min(Math.max(el?.selectionEnd ?? a, a), st.text.length);
+    setSt((s) => ({
+      ...s,
+      text: s.text.slice(0, a) + ins + s.text.slice(b),
+      cursor: a + ins.length,
+      nav: NO_NAV,
+    }));
+    selRef.current = [a + ins.length, a + ins.length];
+    if (focus) setTimeout(() => ref.current?.focus(), 0);
+  };
+
+  // ---- speech to text (docs/design/18 B7): the mic button and the talk key share press and release
+
+  const pressStart = useCallback((): void => {
+    if (pressRef.current) return;
+    const p: Press = { timer: null, ptt: false, wasOn: listeningFor(useSpeech.getState(), sessionId) };
+    if (!p.wasOn)
+      p.timer = setTimeout(() => {
+        p.timer = null;
+        p.ptt = true;
+        speechAction(engine, sessionId, 'ptt');
+      }, HOLD_MS);
+    pressRef.current = p;
+  }, [engine, sessionId]);
+
+  const pressEnd = useCallback((): void => {
+    const p = pressRef.current;
+    pressRef.current = null;
+    if (!p) return;
+    if (p.timer) clearTimeout(p.timer);
+    if (p.wasOn || p.ptt) speechAction(engine, sessionId, 'off');
+    else speechAction(engine, sessionId, 'on'); // a tap: continuous capture
+  }, [engine, sessionId]);
+
+  // the talk key: only for the input bar in front, and never over a TF or Mudlet binding of that key
+  const talkKey = settings.speechKey || 'F8';
+  const mudletMode = !!session?.mudlet;
+  const hotkeyOn = speechOn && inFront && !remoteEcho && !disabled && view === 'terminal' && !dialogOpen;
+  useEffect(() => {
+    if (!hotkeyOn) return;
+    let held = '';
+    const claimed = (ev: globalThis.KeyboardEvent): boolean => {
+      const seq = hasTfBindings() ? tfKeySeq(ev) : null;
+      if (seq && isTfBound(seq)) return true;
+      const k = mudletMode ? qtKeyAny(ev) : null;
+      return !!k && isMudletBound(sessionId, k);
+    };
+    const onDown = (ev: globalThis.KeyboardEvent): void => {
+      if (ev.isComposing || keyName(ev) !== talkKey || claimed(ev)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.repeat || held) return;
+      held = ev.key;
+      pressStart();
+    };
+    const onUp = (ev: globalThis.KeyboardEvent): void => {
+      if (!held || ev.key !== held) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      held = '';
+      pressEnd();
+    };
+    const onBlur = (): void => {
+      if (!held) return;
+      held = '';
+      pressEnd();
+    };
+    window.addEventListener('keydown', onDown, true);
+    window.addEventListener('keyup', onUp, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onDown, true);
+      window.removeEventListener('keyup', onUp, true);
+      window.removeEventListener('blur', onBlur);
+      if (held) pressEnd();
+    };
+  }, [hotkeyOn, talkKey, mudletMode, sessionId, pressStart, pressEnd]);
+
   // ---- sending
 
   const sendOne = useCallback(
@@ -225,6 +432,14 @@ export function InputLine({
       const edit = parseEditCommand(l);
       if (edit !== null) {
         void runEditCommand(edit);
+        return;
+      }
+      // /speech is the microphone of this input bar (docs/design/18 B7): never sent.
+      const sp = parseSpeechCommand(l);
+      if (sp !== null) {
+        if (sp === '') useUi.getState().toast('info', speechStatusText());
+        else if (sp === 'bad') useUi.getState().toast('info', 'Usage: /speech [on | off | toggle | cancel]');
+        else speechAction(engine, sid, sp);
         return;
       }
       if (!engine) return;
@@ -348,13 +563,44 @@ export function InputLine({
         };
       });
     };
+    // a phrase spoken into this input bar (speech to text, route "input"): at the cursor, never sent
+    const speak = (text: string): void => {
+      if (latest.current.editor && edRef.current) {
+        edRef.current.insertAtCursor(text);
+        return;
+      }
+      const el = ref.current;
+      const at = el && document.activeElement === el ? el.selectionStart : null;
+      setSt((s) => {
+        const c = Math.min(at ?? s.cursor, s.text.length);
+        const ins = spaced(s.text, c, text);
+        return {
+          ...s,
+          text: s.text.slice(0, c) + ins + s.text.slice(c),
+          cursor: c + ins.length,
+          nav: NO_NAV,
+        };
+      });
+    };
+    const onSpeech = (ev: Event): void => {
+      const d = (ev as CustomEvent<SpeechInsertDetail>).detail;
+      if (!d || d.handled || d.sessionId !== sessionId || remoteEcho || disabled) return;
+      d.handled = true;
+      speak(d.text);
+    };
+    if (!remoteEcho && !disabled) {
+      const waiting = takePending(sessionId);
+      if (waiting) speak(waiting);
+    }
     window.addEventListener(TOGGLE_EDITOR_EVENT, onToggle);
     window.addEventListener(HISTORY_USE_EVENT, onUse);
     window.addEventListener(INSERT_EVENT, onInsert);
+    window.addEventListener(SPEECH_INSERT_EVENT, onSpeech);
     return () => {
       window.removeEventListener(TOGGLE_EDITOR_EVENT, onToggle);
       window.removeEventListener(HISTORY_USE_EVENT, onUse);
       window.removeEventListener(INSERT_EVENT, onInsert);
+      window.removeEventListener(SPEECH_INSERT_EVENT, onSpeech);
     };
   }, [sessionId, remoteEcho, disabled]);
 
@@ -382,10 +628,91 @@ export function InputLine({
 
   // ---- keys
 
+  /**
+   * Conversions of keys typed in the input bar: the closing colon of a shortcode, the space or Tab
+   * after an emoticon, and taking either back. True when the key was used.
+   */
+  const emojiKey = (
+    e: KeyboardEvent<HTMLTextAreaElement>,
+    name: string,
+    el: HTMLTextAreaElement,
+  ): boolean => {
+    const cur = el.selectionStart ?? st.cursor;
+    const collapsed = el.selectionStart === el.selectionEnd;
+    const u = undoRef.current;
+    if (u && !MODIFIER_KEYS.has(e.key)) {
+      undoRef.current = null;
+      const undo = name === 'C-z' || name === 'D-z' || (u.kind === 'emoticon' && name === 'Backspace');
+      if (undo && collapsed && st.text === u.after && cur === u.afterCursor) {
+        e.preventDefault();
+        setSt((s) => ({ ...s, text: u.before, cursor: u.beforeCursor, nav: NO_NAV }));
+        return true;
+      }
+    }
+    if (!collapsed || e.ctrlKey || e.metaKey || e.altKey) return false;
+    const text = st.text;
+    if (e.key === ':' && flags.emoji && table) {
+      const r = closingShortcode(text, cur);
+      const entry = r ? table.lookup(r.code) : undefined;
+      if (!r || !entry) return false;
+      e.preventDefault();
+      const em = tonedEmoji(entry);
+      const after = text.slice(0, r.start) + em + text.slice(cur);
+      const afterCursor = r.start + em.length;
+      undoRef.current = {
+        kind: 'colon',
+        after,
+        afterCursor,
+        before: text.slice(0, cur) + ':' + text.slice(cur),
+        beforeCursor: cur + 1,
+      };
+      setPop(null);
+      setSt((s) => ({ ...s, text: after, cursor: afterCursor, nav: NO_NAV }));
+      return true;
+    }
+    if ((e.key === ' ' || e.key === 'Tab') && !e.shiftKey && flags.emojiType) {
+      const m = emoticonAt(text, cur);
+      if (!m) return false;
+      e.preventDefault();
+      const ws = e.key === 'Tab' ? '\t' : ' ';
+      const after = text.slice(0, m.start) + m.emoji + ws + text.slice(cur);
+      const afterCursor = m.start + m.emoji.length + 1;
+      undoRef.current = {
+        kind: 'emoticon',
+        after,
+        afterCursor,
+        before: text.slice(0, cur) + ws + text.slice(cur),
+        beforeCursor: cur + 1,
+      };
+      setSt((s) => ({ ...s, text: after, cursor: afterCursor, nav: NO_NAV }));
+      return true;
+    }
+    return false;
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.nativeEvent.isComposing || disabled) return;
     const name = keyName(e);
     const el = e.currentTarget;
+    // the shortcode popup has the keys it uses before anything else
+    if (matches.length > 0 && pop) {
+      if (name === 'Down' || name === 'Up') {
+        e.preventDefault();
+        const n = matches.length;
+        setPop({ ...pop, index: (popIndex + (name === 'Down' ? 1 : n - 1)) % n });
+        return;
+      }
+      if (name === 'Tab' || name === 'Enter') {
+        e.preventDefault();
+        acceptPopup(popIndex);
+        return;
+      }
+      if (name === 'Escape') {
+        e.preventDefault();
+        setPop(null);
+        return;
+      }
+    }
     // a world in Mudlet mode: function keys, the keypad and Alt+letter go to its key bindings first
     const qk = session?.mudlet && engine ? qtKeyOf(e.nativeEvent) : null;
     if (qk && engine && mudletTakes(qk, e.nativeEvent)) {
@@ -433,6 +760,7 @@ export function InputLine({
         .catch((err: unknown) => useUi.getState().toast('error', String(err)));
       return;
     }
+    if (emojiKey(e, name, el)) return;
     if (NATIVE_DELETE.has(name) && el.selectionStart !== el.selectionEnd) return;
     const res = handleKey(
       { ...st, cursor: el.selectionStart ?? st.cursor },
@@ -470,6 +798,10 @@ export function InputLine({
   } as const;
 
   const openHistory = (): void => useUi.getState().openDialog('history');
+  const closePicker = useCallback((): void => {
+    setPicker(false);
+    setTimeout(() => ref.current?.focus(), 0);
+  }, []);
   const setPref = (p: Partial<EditorPrefs>): void => {
     const next = { ...prefs, ...p };
     setPrefs(next);
@@ -575,7 +907,10 @@ export function InputLine({
         <textarea
           {...common}
           aria-label="Command input"
-          placeholder={disabled ? disabledReason : undefined}
+          aria-autocomplete={flags.emoji ? 'list' : undefined}
+          aria-controls={matches.length > 0 ? popId : undefined}
+          aria-activedescendant={matches.length > 0 ? `${popId}-${popIndex}` : undefined}
+          placeholder={disabled ? disabledReason : partial && !st.text ? partial : undefined}
           rows={rows}
           style={fixed ? { height: fixed } : undefined}
           onKeyDown={onKeyDown}
@@ -588,9 +923,69 @@ export function InputLine({
             const v = e.target.value;
             const c = e.target.selectionStart;
             setSt(v === st.text ? { ...st, cursor: c } : { ...st, text: v, cursor: c, nav: NO_NAV });
+            // one character typed (not a paste): the shortcode popup may open
+            const w = flags.emoji && v.length === st.text.length + 1 ? shortcodeWord(v, c) : null;
+            setPop(w ? { start: w.start, index: 0 } : null);
           }}
         />
+        {partial && st.text && (
+          <span className="speech-ghost" aria-live="polite" title="What you are saying">
+            {partial}
+          </span>
+        )}
         <span className="ibtns">
+          {(speechOn || flags.setting) && (
+            <span className="ibtns-row">
+              {speechOn && (
+                <>
+                  <button
+                    type="button"
+                    className={`micbtn${listening ? ' on' : ''}`}
+                    aria-pressed={listening}
+                    aria-label={listening ? 'Stop listening' : 'Speak a command'}
+                    title={`Click to talk, click again to stop; hold to talk only while held (${talkKey})`}
+                    onPointerDown={(e) => {
+                      if (e.button > 0) return; // the main button (or a touch)
+                      e.currentTarget.setPointerCapture?.(e.pointerId);
+                      pressStart();
+                    }}
+                    onPointerUp={() => pressEnd()}
+                    onPointerCancel={() => pressEnd()}
+                    onClick={(e) => {
+                      if (e.detail === 0) speechAction(engine, sessionId, 'toggle'); // Enter or Space on the button
+                    }}
+                  >
+                    <MicIcon />
+                  </button>
+                  {listening && (
+                    <span className="listening" role="status">
+                      Listening
+                    </span>
+                  )}
+                </>
+              )}
+              {flags.setting && (
+                <span ref={pickerBtn} className="emoji-anchor">
+                  <button
+                    type="button"
+                    className="emojibtn"
+                    aria-label="Emoji"
+                    aria-haspopup="dialog"
+                    aria-expanded={picker}
+                    disabled={!flags.utf8}
+                    title={
+                      flags.utf8
+                        ? 'Emoji'
+                        : `This world's text is not UTF-8 (${flags.charset}): emoji would arrive as ?`
+                    }
+                    onClick={() => setPicker((p) => !p)}
+                  >
+                    <SmileyIcon />
+                  </button>
+                </span>
+              )}
+            </span>
+          )}
           {progress && (
             <button type="button" onClick={() => blockRef.current?.cancel()} aria-label="Cancel block">
               Cancel {progress.sent}/{progress.total}
@@ -615,6 +1010,37 @@ export function InputLine({
           </button>
         </span>
       </div>
+      {matches.length > 0 && (
+        <ul className="emoji-pop" id={popId} role="listbox" aria-label="Emoji shortcodes">
+          {matches.map((m, i) => (
+            <li
+              key={m.entry.index}
+              id={`${popId}-${i}`}
+              role="option"
+              aria-selected={i === popIndex}
+              className={i === popIndex ? 'on' : undefined}
+              onMouseDown={(e) => {
+                e.preventDefault(); // the focus stays in the input
+                acceptPopup(i);
+              }}
+            >
+              <span className="ep-emoji">{tonedEmoji(m.entry)}</span>
+              <code>:{m.code}:</code>
+            </li>
+          ))}
+        </ul>
+      )}
+      {picker && flags.emoji && (
+        <EmojiPicker
+          table={table}
+          exclude={pickerBtn}
+          onClose={closePicker}
+          onPick={(em, keep) => {
+            insertAtCursor(em, !keep);
+            if (!keep) setPicker(false);
+          }}
+        />
+      )}
     </div>
   );
 }

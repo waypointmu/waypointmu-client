@@ -137,6 +137,9 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		HistoryDir: config.HistoryDir(dir),
 		HistoryMax: func() int { return cfg.Settings().HistoryMax },
 		Clipboard:  wailsClipboard{ctx},
+		// speech to text (internal/engine/speech.go)
+		SpeechConsent:  func() bool { return cfg.Settings().SpeechConsent },
+		SpeechLanguage: func() string { return cfg.Settings().SpeechLanguage },
 	})
 	if err == nil {
 		applyEngineSettings(eng, cfg)
@@ -154,7 +157,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 func tfWorlds(cfg *config.Store) []gtfparser.WorldInfo {
 	var out []gtfparser.WorldInfo
 	for _, w := range cfg.Worlds() {
-		t := gtfparser.WorldInfo{Name: config.TFWorldName(w.Name), Host: w.Host, Port: strconv.Itoa(w.Port), SSL: w.TLS, Password: cfg.FilePassword(w.ID)}
+		t := gtfparser.WorldInfo{Name: config.TFWorldName(w.Name), Host: w.Host, Port: strconv.Itoa(w.Port), SSL: w.TLS, Password: cfg.FilePassword(w.ID), Charset: w.Encoding}
 		if w.Login != nil {
 			t.Character = w.Login.CharName
 		}
@@ -183,6 +186,7 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 	if pueblo == "" {
 		pueblo = "auto"
 	}
+	_ = e.Do(func() { e.SetSpeechLanguage(st.SpeechLanguage) })
 	e.Exec("", "/set mxp="+mxp)
 	e.Exec("", "/set pueblo="+pueblo)
 	applyScriptingSettings(e, cfg)

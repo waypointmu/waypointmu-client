@@ -6,6 +6,7 @@ import {
   registerDiagProvider,
   setDiagEngine,
 } from '../lib/diaglog';
+import { handleSpeechEvent, loadSpeechInfo, resetSpeech } from './speech';
 import { muteOf } from './soundMute';
 import type { EngineAPI, Line, SessionInfo } from '../api/types';
 import { CONSOLE_ID, getBuffer, dropBuffer, setBufferCap, useSessions, useSettings, useUi } from './stores';
@@ -260,6 +261,11 @@ export async function startController(
       if (session && useSessions.getState().sessions[session]) controller.switchTo(session);
     }),
   );
+
+  // speech to text (docs/design/18 B7): what the engine can do, then its events
+  resetSpeech();
+  offs.push(engine.on('speech', (e) => handleSpeechEvent(engine, e)));
+  void loadSpeechInfo(engine);
 
   // Lua variables: what the engine has now, and every change after that
   offs.push(engine.on('vars', (e) => useLayoutData.getState().setLua(nullToUndefined(e.vars))));
