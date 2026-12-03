@@ -313,16 +313,29 @@ describe('editor mode (CodeMirror)', () => {
     useSettings.setState({ settings: { ...useSettings.getState().settings, sendLineDelayMs: 60 } });
     await enterEditor();
     typeText('l1\nl2\nl3\nl4');
+    // Cancel is pressed as soon as a paced line went out (after the timer tick that sent it, before
+    // the next one): on a loaded machine the whole block could go out before the test reacted.
+    const input = e.input.bind(e);
+    let pressed = false;
+    e.input = (session: string, text: string): Promise<void> => {
+      const r = input(session, text);
+      const cancel = screen.queryByRole('button', { name: 'Cancel' });
+      if (text !== 'l1' && cancel && !pressed) {
+        pressed = true;
+        queueMicrotask(() => fireEvent.click(cancel));
+      }
+      return r;
+    };
     press('Enter', { ctrl: true });
     expect(sent(e)).toEqual(['l1']);
     const status = await screen.findByRole('status', { name: 'Sending block' });
-    expect(status).toHaveTextContent('Sending 1/4');
-    await waitFor(() => expect(sent(e).length).toBeGreaterThanOrEqual(2));
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(status).toHaveTextContent(/Sending [1-3]\/4/);
+    await waitFor(() => expect(pressed).toBe(true));
     const n = sent(e).length;
-    await new Promise((r) => setTimeout(r, 200));
-    expect(sent(e).length).toBe(n);
+    expect(n).toBeGreaterThanOrEqual(2);
     expect(n).toBeLessThan(4);
+    await new Promise((r) => setTimeout(r, 200)); // longer than three paced lines
+    expect(sent(e).length).toBe(n);
     await waitFor(() => expect(useUi.getState().toasts.some((t) => /cancelled/i.test(t.text))).toBe(true));
   });
 
