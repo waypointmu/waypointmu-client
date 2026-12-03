@@ -29,6 +29,13 @@ type WorldSpec struct {
 	// DevHTTP marks a local development game: its CMCP definition, packs and sounds may come over
 	// plain http, and only when the host is a loopback address.
 	DevHTTP bool
+	// Mxp and Pueblo are the world's own protocol settings (auto, on, off; "" = the TF variable).
+	Mxp, Pueblo string
+	// LoginTemplate is how the character logs in: "" or TinyFugue's default ("connect {name}
+	// {password}") use TF's login hook; any other template is sent line by line with {name} and
+	// {password} substituted, LoginDelayMs apart.
+	LoginTemplate string
+	LoginDelayMs  int
 }
 
 // WorldName is the TF world name a spec gets: its name with characters TF macros cannot quote
@@ -67,16 +74,14 @@ func (e *Engine) Connect(w WorldSpec) (SessionInfo, error) {
 			err = errors.New("TinyFugue refused the world definition for " + name)
 			return
 		}
-		if w.ID != "" {
-			e.pendingWorldID[name] = w.ID
-		}
+		e.pending[name] = w
 		if w.DevHTTP {
 			e.devHTTP[name] = true
 		} else {
 			delete(e.devHTTP, name)
 		}
 		if err = e.host.ConnectWith(name, gtfparser.ConnectOptions{Foreground: true, SSL: w.TLS}); err != nil {
-			delete(e.pendingWorldID, name)
+			delete(e.pending, name)
 			return
 		}
 		if s := e.sessions[name]; s != nil {

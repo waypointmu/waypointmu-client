@@ -2,15 +2,19 @@
 
 package engine
 
-// libs.go: script libraries live outside the binary (waypointmu ruling R6). The client shares
-// wpmu's library folder, ~/.wpmu/libs (recorded in ~/.wpmu/libs.lock), so a library either
-// program downloaded serves both.
+// libs.go: script libraries live outside the binary (waypointmu ruling R6). The client needs the
+// same libraries as wpmu and shares its library folder, ~/.wpmu/libs (recorded in
+// ~/.wpmu/libs.lock), so a library either program downloaded serves both. Each is a signed
+// release of waypointmu-libs listed in the WaypointMU registry; waypointmu/pkg checks the registry
+// signature and the sha256 before it installs one.
 //
-// The TinyFugue library (tf-lib) is found, in order: $TFLIBDIR, $WPMU_SCRIPTLIBS/tf-lib, and the
-// locked install in ~/.wpmu/libs. Script libraries (wpmu-ui, cmcp-0.2) are found in
-// $WPMU_SCRIPTLIBS/<id> (a development checkout of waypointmu-libs: <id>/files) and in
-// ~/.wpmu/libs. /fetch_libs downloads what is missing from the WaypointMU registry (signature and
-// sha256 checked by waypointmu/pkg).
+// The first start with a library missing shows the window's library dialog (wpmu's first-run
+// prompt): a notice of what would be downloaded, with consent to download, not a licence
+// agreement. "Not now" is remembered in ~/.wpmu/libs.declined, the file wpmu uses, so neither
+// program asks again on every start; Help > Libraries and /fetch_libs still offer it.
+//
+// No environment variable is needed. For development, $TFLIBDIR (tf-lib) and $WPMU_SCRIPTLIBS
+// (a waypointmu-libs checkout) are looked at first, as wpmu does.
 
 import (
 	"context"
@@ -18,7 +22,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/itsnotyoutoday/waypointmu/core"
@@ -26,8 +29,28 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/pkg"
 )
 
-// libNeeds are the libraries this client works with.
-var libNeeds = []pkg.Need{{ID: "tf-lib", Range: "^5.0.8"}, {ID: "wpmu-ui", Range: "*"}, {ID: "cmcp-0.2", Range: "*"}}
+// mudletLuaID is Mudlet's Lua library (lua_mode=mudlet).
+const mudletLuaID = "mudlet-lua"
+
+// libNeeds are the libraries the client works with, as wpmu's (tf-lib first): the TinyFugue
+// library, the CMCP 0.2 client extension, the UI API it draws with, and Mudlet's Lua library.
+var libNeeds = []pkg.Need{
+	{ID: "tf-lib", Range: "^5.0.8"},
+	{ID: cmcpExtID, Range: "^0.2.0"},
+	{ID: "wpmu-ui", Range: "^0.1.0"},
+	{ID: mudletLuaID, Range: "^4.22.0"},
+}
+
+// libProbe is the file that marks a folder as the library.
+func libProbe(id string) string {
+	switch id {
+	case "tf-lib":
+		return "stdlib.tf"
+	case mudletLuaID:
+		return filepath.Join("lua", "LuaGlobal.lua")
+	}
+	return id + ".js"
+}
 
 func wpmuHome(home string) string { return filepath.Join(home, ".wpmu") }
 
@@ -53,60 +76,198 @@ func devLib(id, probe string) (string, bool) {
 	return "", false
 }
 
-// FindTFLib returns the tf library folder (holding stdlib.tf), or "" when none is installed.
-func FindTFLib(home string) string {
-	if d := os.Getenv("TFLIBDIR"); d != "" {
-		return d
+// findLib finds an installed library by id: the development overrides, then ~/.wpmu/libs.
+func findLib(home, id string) (string, bool) {
+	probe := libProbe(id)
+	if id == "tf-lib" {
+		if d := os.Getenv("TFLIBDIR"); d != "" {
+			return d, true
+		}
 	}
-	if d, ok := devLib("tf-lib", "stdlib.tf"); ok {
-		return d
-	}
-	if f, ok := newLibs(home, "").Find(libNeeds[0]); ok && fileExists(filepath.Join(f.Dir, "stdlib.tf")) {
-		return f.Dir
-	}
-	return ""
-}
-
-// scriptLib finds an installed script library by id (its folder holds <id>.js).
-func (e *Engine) scriptLib(id string) (string, bool) {
-	if d, ok := devLib(id, id+".js"); ok {
+	if d, ok := devLib(id, probe); ok {
 		return d, true
 	}
-	if f, ok := newLibs(e.o.Home, e.o.Version).Find(pkg.Need{ID: id, Range: "*"}); ok && fileExists(filepath.Join(f.Dir, id+".js")) {
+	if f, ok := newLibs(home, "").Find(pkg.Need{ID: id, Range: "*"}); ok && fileExists(filepath.Join(f.Dir, probe)) {
 		return f.Dir, true
 	}
 	return "", false
 }
 
+// FindTFLib returns the tf library folder (holding stdlib.tf), or "" when none is installed.
+func FindTFLib(home string) string {
+	d, _ := findLib(home, "tf-lib")
+	return d
+}
+
+// scriptLib finds an installed script library by id (its folder holds <id>.js).
+func (e *Engine) scriptLib(id string) (string, bool) { return findLib(e.o.Home, id) }
+
+// ---- the window's library dialog ----
+
+// LibInfo is one library to download (frontend contract: LibInfo).
+type LibInfo struct {
+	ID      string `json:"id"`
+	Version string `json:"version"`
+	Size    int64  `json:"size"`
+	Licence string `json:"licence"`
+	URL     string `json:"url"`
+}
+
+// LibStatus is what the library dialog shows (frontend contract: LibStatus).
+type LibStatus struct {
+	Missing  []LibInfo `json:"missing"`  // what would be downloaded
+	Absent   []string  `json:"absent"`   // ids not installed (including any the registry does not carry)
+	Declined bool      `json:"declined"` // "Not now" was chosen at a first-run prompt (here or in wpmu)
+	Error    string    `json:"error,omitempty"`
+}
+
+func (e *Engine) missingNeeds() []pkg.Need {
+	var out []pkg.Need
+	for _, n := range libNeeds {
+		if _, ok := findLib(e.o.Home, n.ID); !ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func declinedFile(home string) string { return filepath.Join(wpmuHome(home), "libs.declined") }
+
+// resolveMissing asks the registry for each missing library: one it does not carry is skipped.
+func (e *Engine) resolveMissing(ctx context.Context, needs []pkg.Need) ([]pkg.Missing, error) {
+	l := newLibs(e.o.Home, e.o.Version)
+	var miss []pkg.Missing
+	for _, n := range needs {
+		m, err := l.Resolve(ctx, []pkg.Need{n})
+		if errors.Is(err, pkg.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return miss, err
+		}
+		miss = append(miss, m...)
+	}
+	return miss, nil
+}
+
+// LibraryStatus reports the libraries that are not installed and what downloading them means
+// (the registry is asked when one is missing: this may take a few seconds). Not on the loop.
+func (e *Engine) LibraryStatus() LibStatus {
+	st := LibStatus{Missing: []LibInfo{}, Absent: []string{}}
+	_, err := os.Stat(declinedFile(e.o.Home))
+	st.Declined = err == nil
+	needs := e.missingNeeds()
+	if len(needs) == 0 {
+		return st
+	}
+	for _, n := range needs {
+		st.Absent = append(st.Absent, n.ID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	miss, err := e.resolveMissing(ctx, needs)
+	if err != nil {
+		st.Error = "cannot reach the library registry: " + err.Error()
+	}
+	for _, m := range miss {
+		st.Missing = append(st.Missing, LibInfo{ID: m.Need.ID, Version: m.Release.Version, Size: m.Release.Size, Licence: m.Release.Licence, URL: m.Release.URL})
+	}
+	return st
+}
+
+// DeclineLibraries records "Not now" (wpmu's libs.declined: neither program asks at start again).
+func (e *Engine) DeclineLibraries() error {
+	if err := os.MkdirAll(wpmuHome(e.o.Home), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(declinedFile(e.o.Home), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644)
+}
+
+// FetchLibraries downloads and installs the missing libraries, then uses them at once: TF's
+// library is loaded, and worlds with GMCP on start cmcp-0.2. Not on the loop; it returns one
+// line per library.
+func (e *Engine) FetchLibraries() ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	done, err := e.fetchMissing(ctx)
+	if err == nil {
+		_ = os.Remove(declinedFile(e.o.Home))
+	}
+	_ = e.Do(e.useNewLibraries)
+	return done, err
+}
+
+func (e *Engine) fetchMissing(ctx context.Context) ([]string, error) {
+	l := newLibs(e.o.Home, e.o.Version)
+	needs := e.missingNeeds()
+	miss, err := e.resolveMissing(ctx, needs)
+	if err != nil {
+		return nil, err
+	}
+	var done []string
+	for _, m := range miss {
+		f, err := l.Install(ctx, m)
+		if err != nil {
+			return done, fmt.Errorf("%s: %w", m.Need.ID, err)
+		}
+		done = append(done, fmt.Sprintf("Installed %s %s (%s) in %s", f.ID, f.Version, m.Release.Licence, f.Dir))
+	}
+	for _, n := range needs {
+		found := false
+		for _, m := range miss {
+			found = found || m.Need.ID == n.ID
+		}
+		if !found {
+			done = append(done, "Nothing for "+n.ID+": not in the registry yet")
+		}
+	}
+	return done, nil
+}
+
+// useNewLibraries loads what was just installed (on the loop): TF's library when none was loaded,
+// and cmcp-0.2 for every world with GMCP on.
+func (e *Engine) useNewLibraries() {
+	if e.libDir == "" {
+		if dir := FindTFLib(e.o.Home); dir != "" {
+			e.useTFLib(dir)
+			e.loadStdlib(dir)
+		}
+	}
+	if e.cmcpEnabled() {
+		for _, s := range e.order {
+			if s.open() && e.gm.Enabled(s.id()) {
+				e.cmcpStart(s)
+			}
+		}
+	}
+}
+
+// useTFLib makes dir TinyFugue's library folder.
+func (e *Engine) useTFLib(dir string) {
+	e.libDir = dir
+	e.in.LibDirs = append([]string{dir}, e.in.LibDirs...)
+	e.in.SetVar("TFLIBDIR", dir)
+	e.in.SetVar("TFHELP", filepath.Join(dir, "tf-help"))
+}
+
+func (e *Engine) loadStdlib(dir string) {
+	std := filepath.Join(dir, "stdlib.tf")
+	if _, err := os.Stat(std); err == nil {
+		e.echo("% Loading commands from " + std + ".")
+		if err := e.in.LoadFile(std); err != nil {
+			e.echo("% " + err.Error())
+		}
+	}
+}
+
 // cmdFetchLibs is /fetch_libs: download the missing libraries (on a network worker; the result is
-// reported on the loop). tf-lib is used from the next start; script libraries at once.
+// reported on the loop) and use them at once.
 func (e *Engine) cmdFetchLibs(string) {
 	e.echo("% Looking for missing libraries in the WaypointMU registry...")
-	l := newLibs(e.o.Home, e.o.Version)
 	core.Async(e.loop, srcNet, func(ctx context.Context) ([]string, error) {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
-		var miss []pkg.Missing
-		var done []string
-		for _, n := range libNeeds { // one at a time: a library the registry does not carry yet is skipped
-			m, err := l.Resolve(ctx, []pkg.Need{n})
-			if errors.Is(err, pkg.ErrNotFound) {
-				done = append(done, "nothing for "+n.ID+": not in the registry yet")
-				continue
-			}
-			if err != nil {
-				return done, err
-			}
-			miss = append(miss, m...)
-		}
-		for _, m := range miss {
-			f, err := l.Install(ctx, m)
-			if err != nil {
-				return done, fmt.Errorf("%s: %w", m.Need.ID, err)
-			}
-			done = append(done, fmt.Sprintf("Installed %s %s (%s) in %s", f.ID, f.Version, m.Release.Licence, f.Dir))
-		}
-		return done, nil
+		return e.fetchMissing(ctx)
 	}, func(done []string, err error) {
 		for _, d := range done {
 			e.echo("% " + d + ".")
@@ -116,9 +277,11 @@ func (e *Engine) cmdFetchLibs(string) {
 			e.echo("% /fetch_libs: " + err.Error())
 		case len(done) == 0:
 			e.echo("% Every library is installed.")
-		case e.libDir == "" && strings.Contains(strings.Join(done, " "), "tf-lib"):
-			e.echo("% Restart the client to load the TinyFugue library.")
 		}
+		if err == nil {
+			_ = os.Remove(declinedFile(e.o.Home))
+		}
+		e.useNewLibraries()
 		e.afterTask()
 	})
 }

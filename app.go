@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"regexp"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
-	"time"
+
+	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/itsnotyoutoday/waypointmu/core"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -34,12 +37,11 @@ type App struct {
 	cfg     *config.Store
 	sec     secrets.Store
 	initErr error
-	hist    history
 }
 
 // NewApp creates the App; the engine is built in startup.
 func NewApp() *App {
-	return &App{sec: secrets.Keychain{}, hist: history{m: map[string][]HistoryEntry{}}}
+	return &App{sec: secrets.Keychain{}}
 }
 
 var errNotReady = errors.New("the WaypointMU engine is not running")
@@ -93,12 +95,13 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		return nil, nil, err
 	}
 	if os.Getenv("WAYPOINTMU_CONFIG_DIR") == "" {
-		if legacy, err := config.LegacyDir(); err == nil {
-			if got, err := config.ImportLegacy(dir, legacy); err != nil {
-				slog.Warn("importing squatClient's settings", "err", err)
-			} else if len(got) > 0 {
-				slog.Info("imported squatClient's settings", "files", got)
-			}
+		// once: the client's old folder (<config>/WaypointMU), else squatClient's
+		old, _ := config.OldDir()
+		legacy, _ := config.LegacyDir()
+		if got, err := config.Migrate(dir, old, legacy); err != nil {
+			slog.Warn("moving settings into ~/.wpmu", "err", err)
+		} else if len(got) > 0 {
+			slog.Info("moved settings into ~/.wpmu", "files", got)
 		}
 	}
 	cfg, err := config.Open(dir)
@@ -114,14 +117,60 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	if err := os.MkdirAll(work, 0o755); err == nil {
 		_ = os.Chdir(work)
 	}
+	st := cfg.Settings()
 	eng, err := engine.New(engine.Options{
-		Emit:      gui.EmitFunc(func(name string, data any) { wailsruntime.EventsEmit(ctx, name, data) }),
-		Version:   version,
-		TFLib:     os.Getenv("WAYPOINTMU_TFLIB"),
-		LocalEcho: cfg.Settings().LocalEcho,
-		Quit:      func() { wailsruntime.Quit(ctx) },
+		Emit:       gui.EmitFunc(func(name string, data any) { wailsruntime.EventsEmit(ctx, name, data) }),
+		Version:    version,
+		TFLib:      os.Getenv("WAYPOINTMU_TFLIB"),
+		LocalEcho:  st.LocalEcho,
+		Quit:       func() { wailsruntime.Quit(ctx) },
+		Worlds:     func() []gtfparser.WorldInfo { return tfWorlds(cfg) },
+		PermFile:   filepath.Join(dir, "client-grants.json"),
+		HistoryDir: config.HistoryDir(dir),
+		HistoryMax: func() int { return cfg.Settings().HistoryMax },
 	})
+	if err == nil {
+		applyEngineSettings(eng, cfg)
+	}
 	return cfg, eng, err
+}
+
+// tfWorlds are the saved worlds as TinyFugue knows them (no keychain password: the window's
+// Connect supplies it).
+func tfWorlds(cfg *config.Store) []gtfparser.WorldInfo {
+	var out []gtfparser.WorldInfo
+	for _, w := range cfg.Worlds() {
+		t := gtfparser.WorldInfo{Name: config.TFWorldName(w.Name), Host: w.Host, Port: strconv.Itoa(w.Port), SSL: w.TLS, Password: cfg.FilePassword(w.ID)}
+		if w.Login != nil {
+			t.Character = w.Login.CharName
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// applyEngineSettings pushes the settings the engine uses: script limits (global and per world),
+// MXP and Pueblo.
+func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
+	st := cfg.Settings()
+	per := map[string]core.ScriptLimits{}
+	for _, w := range cfg.Worlds() {
+		if w.ScriptLimits != nil {
+			per[w.ID] = *w.ScriptLimits
+		}
+	}
+	if err := e.SetScriptLimits(st.ScriptLimits, per); err != nil {
+		slog.Warn("script limits", "err", err)
+	}
+	mxp, pueblo := st.Mxp, st.Pueblo
+	if mxp == "" {
+		mxp = "auto"
+	}
+	if pueblo == "" {
+		pueblo = "auto"
+	}
+	e.Exec("", "/set mxp="+mxp)
+	e.Exec("", "/set pueblo="+pueblo)
 }
 
 // shutdown is called by Wails on exit: close every connection.
@@ -213,6 +262,9 @@ type ConnectTarget struct {
 	Port    int    `json:"port,omitempty"`
 	TLS     bool   `json:"tls,omitempty"`
 	Name    string `json:"name,omitempty"`
+	// Character and Password log a quick connect in (TinyFugue's login); a reconnect logs in again.
+	Character string `json:"character,omitempty"`
+	Password  string `json:"password,omitempty"`
 }
 
 // Connect opens a connection.
@@ -221,7 +273,7 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 	if err != nil {
 		return engine.SessionInfo{}, err
 	}
-	spec := engine.WorldSpec{Host: t.Host, Port: t.Port, TLS: t.TLS, Name: t.Name}
+	spec := engine.WorldSpec{Host: t.Host, Port: t.Port, TLS: t.TLS, Name: t.Name, Character: t.Character, Password: t.Password}
 	if t.WorldID != "" {
 		cfg, err := a.config()
 		if err != nil {
@@ -231,9 +283,11 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 		if err != nil {
 			return engine.SessionInfo{}, err
 		}
-		spec = engine.WorldSpec{ID: w.ID, Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS, DevHTTP: w.DevHTTP}
+		spec = engine.WorldSpec{ID: w.ID, Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS, DevHTTP: w.DevHTTP,
+			Mxp: w.Mxp, Pueblo: w.Pueblo}
 		if w.Login != nil {
 			spec.Character = w.Login.CharName
+			spec.LoginTemplate, spec.LoginDelayMs = w.Login.Template, w.Login.DelayMs
 			if w.Login.HasPassword {
 				if pw, err := a.sec.Get(secrets.WorldKey(w.ID)); err == nil {
 					spec.Password = pw
@@ -241,6 +295,9 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 					slog.Warn("world password", "world", w.Name, "err", err)
 				}
 			}
+		}
+		if spec.Password == "" {
+			spec.Password = cfg.FilePassword(w.ID) // a world wpmu saved with its password in worlds.tf
 		}
 	}
 	return e.Connect(spec)
@@ -261,7 +318,6 @@ func (a *App) Dismiss(id string) error {
 	if err != nil {
 		return err
 	}
-	a.hist.clear(id)
 	return e.Dismiss(id)
 }
 
@@ -398,7 +454,13 @@ func (a *App) SaveWorld(w config.World) (config.World, error) {
 	if err != nil {
 		return config.World{}, err
 	}
-	return cfg.SaveWorld(w)
+	saved, err := cfg.SaveWorld(w)
+	if err == nil {
+		if e, err := a.engine(); err == nil {
+			applyEngineSettings(e, cfg)
+		}
+	}
+	return saved, err
 }
 
 // DeleteWorld removes a world and its password.
@@ -456,104 +518,9 @@ func (a *App) SaveSettings(s config.Settings) error {
 			kecho = "on"
 		}
 		e.Exec("", "/set kecho="+kecho)
+		applyEngineSettings(e, cfg)
 	}
 	return nil
-}
-
-// ---- input history (in memory per session; the engine's per-world history is phase 2) ----
-
-// HistoryEntry is one remembered input.
-type HistoryEntry struct {
-	ID   int    `json:"id"`
-	Ts   int64  `json:"ts"`
-	Text string `json:"text"`
-}
-
-// HistoryPage is a newest-first window onto matching entries.
-type HistoryPage struct {
-	Entries []HistoryEntry `json:"entries"`
-	Total   int            `json:"total"`
-}
-
-// HistoryOpts are the query options.
-type HistoryOpts struct {
-	Regex         bool `json:"regex"`
-	CaseSensitive bool `json:"caseSensitive"`
-	Limit         int  `json:"limit"`
-	Offset        int  `json:"offset"`
-}
-
-type history struct {
-	mu   sync.Mutex
-	m    map[string][]HistoryEntry
-	next int
-}
-
-const historyMax = 20000
-
-func (h *history) add(id, text string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.next++
-	l := append(h.m[id], HistoryEntry{ID: h.next, Ts: time.Now().UnixMilli(), Text: text})
-	if len(l) > historyMax {
-		l = l[len(l)-historyMax:]
-	}
-	h.m[id] = l
-}
-
-func (h *history) clear(id string) {
-	h.mu.Lock()
-	delete(h.m, id)
-	h.mu.Unlock()
-}
-
-func (h *history) query(id, q string, o HistoryOpts) (HistoryPage, error) {
-	match := func(s string) bool { return true }
-	switch {
-	case q == "":
-	case o.Regex:
-		expr := q
-		if !o.CaseSensitive {
-			expr = "(?i)" + expr
-		}
-		re, err := regexp.Compile(expr)
-		if err != nil {
-			return HistoryPage{}, err
-		}
-		match = re.MatchString
-	case o.CaseSensitive:
-		match = func(s string) bool { return strings.Contains(s, q) }
-	default:
-		lq := strings.ToLower(q)
-		match = func(s string) bool { return strings.Contains(strings.ToLower(s), lq) }
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	var all []HistoryEntry
-	l := h.m[id]
-	for i := len(l) - 1; i >= 0; i-- {
-		if match(l[i].Text) {
-			all = append(all, l[i])
-		}
-	}
-	p := HistoryPage{Total: len(all), Entries: []HistoryEntry{}}
-	limit := o.Limit
-	if limit <= 0 {
-		limit = 200
-	}
-	if o.Offset < len(all) {
-		p.Entries = all[o.Offset:min(len(all), o.Offset+limit)]
-	}
-	return p, nil
-}
-
-// RecordHistory remembers one input.
-func (a *App) RecordHistory(id, text string) { a.hist.add(id, text) }
-
-// History queries a session's input history, newest first.
-func (a *App) History(id, q string, o HistoryOpts) (HistoryPage, error) {
-	return a.hist.query(id, q, o)
 }
 
 // ---- the application ----

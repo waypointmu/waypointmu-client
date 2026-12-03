@@ -52,6 +52,11 @@ type session struct {
 	activeNotified bool
 	cols, rows     int
 	cmcpJS         bool // CMCP runs through the cmcp-0.2 extension for this connection
+
+	// what the window's world (or quick connect) asked for, kept across reconnects
+	mxpOwn, puebloOwn string // auto | on | off; "" = the TF variable
+	login             string // a login template ("" = TinyFugue's login hook)
+	loginDelay        time.Duration
 }
 
 func (s *session) id() string { return s.world.Name }
@@ -129,6 +134,7 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 		cols: e.caps.Cols, rows: e.caps.Rows}
 	if old != nil {
 		s.out, s.worldID = old.out, old.worldID
+		s.mxpOwn, s.puebloOwn, s.login, s.loginDelay = old.mxpOwn, old.puebloOwn, old.login, old.loginDelay
 		for i, x := range e.order {
 			if x == old {
 				e.order[i] = s
@@ -141,14 +147,15 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 		s.out = newRing(e.o.Scrollback)
 		e.order = append(e.order, s)
 	}
-	if id, ok := e.pendingWorldID[w.Name]; ok {
-		s.worldID = id
-		delete(e.pendingWorldID, w.Name)
+	if p, ok := e.pending[w.Name]; ok {
+		s.worldID, s.mxpOwn, s.puebloOwn = p.ID, p.Mxp, p.Pueblo
+		s.login, s.loginDelay = loginTemplate(p.LoginTemplate), time.Duration(p.LoginDelayMs)*time.Millisecond
+		delete(e.pending, w.Name)
 	}
 	if o.Quiet && !o.NoLogin && w.Character != "" {
 		s.numquiet = 25
 	}
-	s.dec = line.NewDecoder(line.Options{Client: WireName, Version: e.o.Version, MXP: line.Off, Pueblo: line.Off})
+	s.dec = e.newDecoder(s)
 	e.sessions[w.Name] = s
 	cw := e.in.CurrentWorld()
 	if o.Foreground || (!o.Background && (e.fg == nil || cw == "" || cw == e.fg.id())) {
@@ -175,6 +182,7 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 		},
 	}
 	env := e.connEnv()
+	tr.Without = e.mxpWithout(s)
 	go func() {
 		defer cancel()
 		conn, err := e.o.Dialer.Dial(ctx, w, env, tr)
@@ -215,8 +223,12 @@ func (e *Engine) connected(s *session, conn *gnet.Conn, err error) {
 	e.publish(s)
 	e.fireWorld(s, gtfparser.HookEvent{Name: "CONNECT", Args: []string{w.Name}, World: w.Name})
 	e.luaEvent(w.Name, "connect", map[string]any{"world": w.Name})
-	if !s.opts.NoLogin && w.Character != "" && w.Password != "" && loginOn(e.in.Var("login")) {
-		e.withWorld(s, func() { e.in.FireHookArgs("LOGIN", w.Name, w.Character, w.Password) })
+	if !s.opts.NoLogin && w.Character != "" && loginOn(e.in.Var("login")) {
+		if s.login != "" {
+			e.templateLogin(s)
+		} else if w.Password != "" {
+			e.withWorld(s, func() { e.in.FireHookArgs("LOGIN", w.Name, w.Character, w.Password) })
+		}
 	}
 	s.pump = wsess.StartPump(e.loop, e.nextSource(), conn, inboxCap, func(batch []gnet.Event) {
 		for _, ev := range batch {
@@ -299,12 +311,13 @@ func (e *Engine) onNet(s *session, ev gnet.Event) {
 		e.zombie(s)
 		e.fireWorld(s, gtfparser.HookEvent{Name: "DISCONNECT", Args: []string{s.id()}, World: s.id()})
 		e.luaEvent(s.id(), "disconnect", map[string]any{"world": s.id()})
-		e.cmcpStop(s.id(), "disconnected")
 	}
 }
 
 func (e *Engine) onMessage(s *session, m gnet.Message) {
 	switch m.Proto {
+	case "mxp":
+		e.mxpOption(s, m.Name)
 	case "gmcp":
 		e.gmcpFeed(s, m.Name, m.Raw)
 		arg := m.Name
@@ -329,7 +342,9 @@ func (s *session) feed(txt string) {
 		ln := strings.TrimRight(s.pend[:i], "\r")
 		s.pend = s.pend[i+1:]
 		s.setPrompt("")
-		s.e.processLine(s, ln)
+		for _, spans := range s.e.decodeLines(s, ln) {
+			s.e.processLine(s, spans)
+		}
 	}
 	if s.pendT != nil {
 		s.pendT.Stop()
@@ -366,7 +381,14 @@ func (s *session) promptEnd() {
 	}
 	raw := strings.TrimRight(s.pend, "\r")
 	s.pend = ""
-	plain := spansText(decodeSpans(s.dec, raw))
+	ls := s.e.decodeLines(s, raw)
+	if len(ls) != 1 { // markup that broke or swallowed the prompt: show it as lines
+		for _, spans := range ls {
+			s.e.processLine(s, spans)
+		}
+		return
+	}
+	plain := spansText(ls[0])
 	s.e.withWorld(s, func() {
 		if r := s.e.in.FireHookArgs("PROMPT", plain); r.Count == 0 {
 			s.setPrompt(plain)
@@ -379,28 +401,16 @@ func (s *session) flushPartial() {
 	if s.pend != "" {
 		ln := s.pend
 		s.pend = ""
-		s.e.processLine(s, ln)
+		for _, spans := range s.e.decodeLines(s, ln) {
+			s.e.processLine(s, spans)
+		}
 	}
 	s.prompt = ""
 }
 
-// decodeSpans decodes one raw game line (ANSI SGR; MXP and Pueblo come in phase 2).
-func decodeSpans(d *line.Decoder, raw string) []gui.Span {
-	res := d.Decode(raw)
-	var out []gui.Span
-	for _, l := range res.Lines {
-		out = append(out, gui.SpansFrom(l.Spans)...)
-	}
-	if len(out) == 0 {
-		out = []gui.Span{{S: ""}}
-	}
-	return out
-}
-
 // processLine is the pipeline for one line received from a world: TF's triggers and gags, then
 // Lua's and JS's (decision C14), attributes, display, history.
-func (e *Engine) processLine(s *session, raw string) {
-	spans := decodeSpans(s.dec, raw)
+func (e *Engine) processLine(s *session, spans []gui.Span) {
 	plain := spansText(spans)
 	var res *gtfparser.LineResult
 	e.withWorld(s, func() { res = e.in.ProcessText(gtfparser.LineInput{Text: plain, World: s.id()}) })
@@ -535,6 +545,7 @@ func (e *Engine) zombie(s *session) {
 		s.endReason = "closed"
 	}
 	s.close()
+	e.cmcpStop(s.id(), "disconnected")
 	e.gm.Drop(s.id())
 	e.publish(s)
 	e.in.WorldClosed(s.id())

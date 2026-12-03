@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDefaultsAndRoundTrip(t *testing.T) {
@@ -107,64 +108,6 @@ func TestValidation(t *testing.T) {
 	}
 }
 
-func TestCorruptAndFutureVersion(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "worlds.json"), []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s, err := Open(dir)
-	if err != nil || len(s.Worlds()) != 0 {
-		t.Fatalf("corrupt should reset: %v", err)
-	}
-	m, _ := filepath.Glob(filepath.Join(dir, "worlds.json.corrupt-*"))
-	if len(m) != 1 {
-		t.Fatal("corrupt file not preserved")
-	}
-	_ = os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"version": 99, "settings": {}}`), 0o600)
-	if _, err := Open(dir); err == nil {
-		t.Fatal("future version must be an error")
-	}
-}
-
-func TestMigrateUnversioned(t *testing.T) {
-	dir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(dir, "worlds.json"), []byte(`{"worlds":[{"id":"x","name":"a","host":"h","port":5,"tlsVerify":"strict","encoding":"utf-8","via":"direct","tls":false}]}`), 0o600)
-	s, err := Open(dir)
-	if err != nil || len(s.Worlds()) != 1 {
-		t.Fatalf("migrate: %v", err)
-	}
-	_, _ = s.SaveWorld(s.Worlds()[0])
-	b, _ := os.ReadFile(filepath.Join(dir, "worlds.json"))
-	if !strings.Contains(string(b), `"version": 1`) {
-		t.Fatal("version not written")
-	}
-}
-
-func TestPartialSettingsKeepDefaults(t *testing.T) {
-	dir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"version":1,"settings":{"theme":"light"}}`), 0o600)
-	s, _ := Open(dir)
-	if st := s.Settings(); st.Theme != "light" || st.ScrollbackLines != 20000 || !st.Linkify {
-		t.Fatalf("%+v", st)
-	}
-}
-
-func TestOldSettingsFileGetsCommandWindowDefaults(t *testing.T) {
-	dir := t.TempDir()
-	old := `{"version":1,"settings":{"theme":"light","fontFamily":"x","fontSize":14,"scrollbackLines":20000,"defaultEncoding":"utf-8","truecolor":true}}`
-	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(old), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s, err := Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st := s.Settings()
-	if st.Theme != "light" || !st.SoftcodeJoin || !st.StripBlankLines || st.HistoryMax != 20000 || st.EditorHeight != 240 || st.InputHeight != 0 {
-		t.Fatalf("%+v", st)
-	}
-}
-
 func TestSeedWorldsOnlyOnAFirstRun(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Open(dir)
@@ -183,7 +126,7 @@ func TestSeedWorldsOnlyOnAFirstRun(t *testing.T) {
 	}
 	s2, _ := Open(dir)
 	if ok, _ := s2.SeedWorlds(defs); ok || len(s2.Worlds()) != 0 {
-		t.Fatalf("seeded again over a worlds.json: %+v", s2.Worlds())
+		t.Fatalf("seeded again over a world file: %+v", s2.Worlds())
 	}
 }
 
@@ -226,22 +169,65 @@ func TestWorldsAlwaysHaveAGroup(t *testing.T) {
 	}
 }
 
-// A settings file from a build that had the "Follow the system" theme: it is migrated to the dark theme, so nobody is
-// left with the blinding white window a light desktop gave them.
-func TestSystemThemeMigratesToDark(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "settings.json"),
-		[]byte(`{"version":1,"theme":"system","fontSize":14,"scrollbackLines":20000,"defaultEncoding":"utf-8"}`), 0o600); err != nil {
+// legacyStore migrates a folder holding the given old-format files and opens the result.
+func legacyStore(t *testing.T, files map[string]string) (*Store, string) {
+	t.Helper()
+	legacy, dir := t.TempDir(), t.TempDir()
+	for n, c := range files {
+		if err := os.WriteFile(filepath.Join(legacy, n), []byte(c), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Migrate(dir, legacy); err != nil {
 		t.Fatal(err)
 	}
 	s, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return s, dir
+}
+
+func TestCorruptAndFutureVersion(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ClientFileName), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(dir)
+	if err != nil || len(s.Worlds()) != 0 || s.Settings().Theme != "dark" {
+		t.Fatalf("corrupt should reset: %v", err)
+	}
+	m, _ := filepath.Glob(filepath.Join(dir, ClientFileName+".corrupt-*"))
+	if len(m) != 1 {
+		t.Fatal("corrupt file not preserved")
+	}
+	_ = os.WriteFile(filepath.Join(dir, ClientFileName), []byte(`{"version": 99}`), 0o600)
+	if _, err := Open(dir); err == nil {
+		t.Fatal("future version must be an error")
+	}
+}
+
+func TestPartialSettingsKeepDefaults(t *testing.T) {
+	s, _ := legacyStore(t, map[string]string{"settings.json": `{"version":1,"settings":{"theme":"light"}}`})
+	if st := s.Settings(); st.Theme != "light" || st.ScrollbackLines != 20000 || !st.Linkify {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestOldSettingsFileGetsCommandWindowDefaults(t *testing.T) {
+	s, _ := legacyStore(t, map[string]string{"settings.json": `{"version":1,"settings":{"theme":"light","fontFamily":"x","fontSize":14,"scrollbackLines":20000,"defaultEncoding":"utf-8","truecolor":true}}`})
+	st := s.Settings()
+	if st.Theme != "light" || !st.SoftcodeJoin || !st.StripBlankLines || st.HistoryMax != 20000 || st.EditorHeight != 240 || st.InputHeight != 0 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+// A settings file from a build that had the "Follow the system" theme becomes dark.
+func TestSystemThemeMigratesToDark(t *testing.T) {
+	s, _ := legacyStore(t, map[string]string{"settings.json": `{"version":1,"settings":{"theme":"system","fontSize":14,"scrollbackLines":20000,"defaultEncoding":"utf-8"}}`})
 	if got := s.Settings().Theme; got != "dark" {
 		t.Fatalf("theme %q, want dark", got)
 	}
-	// and it cannot be saved back
 	st := s.Settings()
 	st.Theme = "system"
 	if err := s.SaveSettings(st); err != nil {
@@ -249,5 +235,61 @@ func TestSystemThemeMigratesToDark(t *testing.T) {
 	}
 	if got := s.Settings().Theme; got != "dark" {
 		t.Fatalf("saved theme %q, want dark", got)
+	}
+}
+
+// The world list is worlds.tf in TinyFugue's /saveworld format, shared with wpmu: a world either
+// program adds shows up in the other, the client's own fields survive a /saveworld from wpmu, and
+// no password the client knows is written there.
+func TestSharedWorldFile(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Open(dir)
+	w, err := s.SaveWorld(World{Name: "Test Game", Host: "127.0.0.1", Port: 4101, Notes: "mine",
+		Login: &Login{Template: "connect {name} {password}", CharName: "alice"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.SetHasPassword(w.ID, true)
+	b, _ := os.ReadFile(filepath.Join(dir, WorldFileName))
+	if !strings.Contains(string(b), `/test addworld("Test_Game", "", "127.0.0.1", "4101", "alice", "")`) {
+		t.Fatalf("worlds.tf:\n%s", b)
+	}
+	// wpmu adds a world (with its own password) and rewrites the file as /saveworld does
+	content := string(b) + `/test addworld("nexus", "tiny", "nexus.example", "4201", "bob", "pw", "", "x")` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, WorldFileName), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	future := time.Now().Add(2 * time.Second)
+	_ = os.Chtimes(filepath.Join(dir, WorldFileName), future, future)
+	ws := s.Worlds()
+	if len(ws) != 2 || ws[0].Notes != "mine" || !ws[0].Login.HasPassword || ws[1].Name != "nexus" || !ws[1].TLS || ws[1].Login.CharName != "bob" {
+		t.Fatalf("%+v", ws)
+	}
+	if s.FilePassword(ws[1].ID) != "pw" {
+		t.Fatal("wpmu's password not used")
+	}
+	// the client edits wpmu's world: its type and password stay in the file
+	ws[1].Notes = "theirs"
+	if _, err := s.SaveWorld(ws[1]); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(filepath.Join(dir, WorldFileName))
+	if !strings.Contains(string(b), `/test addworld("nexus", "tiny", "nexus.example", "4201", "bob", "pw", "", "x")`) {
+		t.Fatalf("wpmu's record changed:\n%s", b)
+	}
+	// a restart sees the same
+	s2, _ := Open(dir)
+	if got := s2.Worlds(); len(got) != 2 || got[1].Notes != "theirs" || got[0].ID != w.ID {
+		t.Fatalf("%+v", got)
+	}
+	// a rename moves the record
+	got := s2.Worlds()[0]
+	got.Name = "Renamed"
+	if _, err := s2.SaveWorld(got); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(filepath.Join(dir, WorldFileName))
+	if strings.Contains(string(b), "Test_Game") || !strings.Contains(string(b), `"Renamed"`) {
+		t.Fatalf("rename:\n%s", b)
 	}
 }

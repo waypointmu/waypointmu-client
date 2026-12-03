@@ -42,7 +42,7 @@ type Options struct {
 	Home string
 	// TFLib is the TinyFugue library folder (holding stdlib.tf); "" finds it (libs.go).
 	TFLib string
-	// NoRC skips the personal startup files (~/.tfrc, ~/.wpmurc).
+	// NoRC skips the client's startup file (~/.wpmu/clientrc).
 	NoRC bool
 	// LocalEcho shows typed lines in the output (TF's %kecho).
 	LocalEcho bool
@@ -54,6 +54,15 @@ type Options struct {
 	Now func() time.Time
 	// Quit is called when TF's /quit runs.
 	Quit func()
+	// Worlds are the saved worlds (~/.wpmu/worlds.tf), defined in TinyFugue at start so /connect
+	// knows them.
+	Worlds func() []gtfparser.WorldInfo
+	// PermFile is where remembered permission grants are kept (permissions.json); "" keeps none.
+	PermFile string
+	// HistoryDir holds each world's command history (<config>/history); "" keeps none on disk.
+	HistoryDir string
+	// HistoryMax is how many entries each world's history keeps (default 20000).
+	HistoryMax func() int
 }
 
 // Engine is the running assembly.
@@ -70,7 +79,7 @@ type Engine struct {
 
 	// loop-owned
 	sessions       map[string]*session
-	pendingWorldID map[string]string // world name -> the saved world being connected
+	pending        map[string]WorldSpec // world name -> what the window asked for (saved world, protocols, login)
 	devHTTP        map[string]bool   // worlds whose CMCP downloads may use plain http (loopback only)
 	order          []*session
 	fg             *session
@@ -81,6 +90,10 @@ type Engine struct {
 	quitting       bool
 	help           helpData
 	timer          timerState // the interpreter's next /repeat or /quote
+	asks           permAsks   // permission prompts waiting for the window
+	lim            limitsState
+	hist           *historyStore
+	histOnce       sync.Once
 
 	running  atomic.Bool
 	done     chan struct{}
@@ -113,7 +126,7 @@ func New(o Options) (*Engine, error) {
 	if o.Dialer == nil {
 		o.Dialer = NetDialer{}
 	}
-	e := &Engine{o: o, sessions: map[string]*session{}, pendingWorldID: map[string]string{}, devHTTP: map[string]bool{}, done: make(chan struct{}), started: o.Now()}
+	e := &Engine{o: o, sessions: map[string]*session{}, pending: map[string]WorldSpec{}, devHTTP: map[string]bool{}, done: make(chan struct{}), started: o.Now()}
 	e.srcNext.Store(uint32(srcNet))
 	e.console = newRing(o.Scrollback)
 	e.caps = display.GUICaps(100, 40, false)
@@ -253,11 +266,8 @@ func (e *Engine) loadLibrary() {
 	if dir == "" {
 		dir = FindTFLib(e.o.Home)
 	}
-	e.libDir = dir
 	if dir != "" {
-		e.in.LibDirs = append([]string{dir}, e.in.LibDirs...)
-		e.in.SetVar("TFLIBDIR", dir)
-		e.in.SetVar("TFHELP", filepath.Join(dir, "tf-help"))
+		e.useTFLib(dir)
 	}
 	e.in.SetVar("HOME", e.o.Home)
 	e.in.SetVar("TERM", "xterm-256color")
@@ -267,14 +277,13 @@ func (e *Engine) loadLibrary() {
 		e.in.Exec("/set kecho=on")
 	}
 	if dir == "" {
-		e.echo("% The TinyFugue library (tf-lib) is not installed, so TF compatibility is limited. Type /fetch_libs to download it (to ~/.wpmu/libs, shared with wpmu).")
+		e.echo("% The TinyFugue library (tf-lib) is not installed, so TF compatibility is limited. Help > Libraries (or /fetch_libs) downloads it to ~/.wpmu/libs, shared with wpmu.")
 	} else {
-		std := filepath.Join(dir, "stdlib.tf")
-		if _, err := os.Stat(std); err == nil {
-			e.echo("% Loading commands from " + std + ".")
-			if err := e.in.LoadFile(std); err != nil {
-				e.echo("% " + err.Error())
-			}
+		e.loadStdlib(dir)
+	}
+	if e.o.Worlds != nil {
+		for _, w := range e.o.Worlds() {
+			e.in.DefineWorld(w)
 		}
 	}
 	if !e.o.NoRC {
@@ -293,23 +302,36 @@ func (e *Engine) banner() {
 	}
 }
 
-// loadRC loads TinyFugue's rc file as tf does (the first of ~/.tfrc, ~/tfrc), then ~/.wpmurc.
+// clientRC is the client's own TinyFugue startup file in ~/.wpmu (wpmu's is ~/.wpmurc).
+const clientRC = "clientrc"
+
+// clientRCTemplate is written on the first start, so the file is there to edit.
+const clientRCTemplate = `;;; ~/.wpmu/clientrc: the WaypointMU Client's TinyFugue startup file.
+;;;
+;;; The client runs this file, and only this file, when it starts. It does not read ~/.tfrc or
+;;; ~/.wpmurc: those are wpmu's (the terminal client reads ~/.tfrc, then ~/.wpmurc).
+;;; To share your TinyFugue settings with wpmu, load them from here:
+;;;
+;;;   /load ~/.tfrc
+;;;
+;;; Anything TinyFugue understands works here: /def, /bind, /set, /addworld, /load.
+;;; Worlds you add in the Worlds dialog are kept in ~/.wpmu/worlds.tf, shared with wpmu.
+`
+
+// loadRC runs ~/.wpmu/clientrc, creating the commented template when there is none.
 func (e *Engine) loadRC() {
-	load := func(p string) {
-		e.echo("% Loading commands from " + p + ".")
-		if err := e.in.LoadFile(p); err != nil {
-			e.echo("% " + err.Error())
+	p := filepath.Join(wpmuHome(e.o.Home), clientRC)
+	if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err == nil {
+			_ = os.WriteFile(p, []byte(clientRCTemplate), 0o644)
 		}
 	}
-	for _, n := range []string{".tfrc", "tfrc"} {
-		p := filepath.Join(e.o.Home, n)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			load(p)
-			break
-		}
+	if !fileExists(p) {
+		return
 	}
-	if p := filepath.Join(e.o.Home, ".wpmurc"); fileExists(p) {
-		load(p)
+	e.echo("% Loading commands from " + p + ".")
+	if err := e.in.LoadFile(p); err != nil {
+		e.echo("% " + err.Error())
 	}
 }
 

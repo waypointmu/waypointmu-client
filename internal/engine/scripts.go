@@ -13,17 +13,14 @@ package engine
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
-	"net"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/core"
 	"github.com/itsnotyoutoday/waypointmu/display"
 	"github.com/itsnotyoutoday/waypointmu/fetch"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
@@ -59,9 +56,11 @@ type scripts struct {
 	pending map[string][]func(*js.Realm)
 	files   map[string]map[string]*js.Realm
 	cmcp    map[string]*js.Realm
-	loading map[string]bool
+	loading map[string]*session          // the connection cmcp-0.2 is being loaded for, per world
+	held    map[string][][2]string        // GMCP (name, raw) received while cmcp-0.2 loads (fed when it has)
 	auto    map[string][]perm.Capability
 	noted   map[string]bool
+	bus     *eventBus
 }
 
 // scr returns the shared state, creating it on first use.
@@ -71,7 +70,8 @@ func (e *Engine) scr() *scripts {
 	}
 	sc := &scripts{off: map[string]bool{}, wms: map[string]*wm.WM{}, console: map[string]*js.Realm{},
 		pending: map[string][]func(*js.Realm){}, files: map[string]map[string]*js.Realm{}, cmcp: map[string]*js.Realm{},
-		loading: map[string]bool{}, auto: map[string][]perm.Capability{}, noted: map[string]bool{}}
+		loading: map[string]*session{}, held: map[string][][2]string{}, auto: map[string][]perm.Capability{}, noted: map[string]bool{}}
+	sc.bus = newEventBus(e.forwardJSEvent)
 	sc.reg = trigger.New(trigger.Options{Timers: e.loop})
 	sc.trees = ui.NewTrees(ui.Options{
 		Events: uiSink(func(o ui.Owner, ev ui.Event) {
@@ -88,6 +88,7 @@ func (e *Engine) scr() *scripts {
 		e.postLayouts()
 	})
 	sc.pm = perm.NewManager(perm.Options{Asker: jsAsker{e}})
+	sc.pm.Load(e.loadGrants())
 	e.sc = sc
 	return sc
 }
@@ -113,8 +114,6 @@ func (e *Engine) scriptsDisabled(world string) bool {
 	return e.sc != nil && (e.sc.allOff || e.sc.off[world])
 }
 
-// limits are the script limits for a world (core defaults; Preferences set them in phase 2).
-func (e *Engine) limits(string) core.ScriptLimits { return core.DefaultScriptLimits() }
 
 // ---- the trigger dispatch after TF ----
 
@@ -359,11 +358,12 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		GMCP:     e.gm,
 		UI:       sc.trees,
 		Perm:     sc.pm,
+		Events:   sc.bus,
 		Session:  func(world string) string { return world },
 		Display:  func(string) display.Caps { return e.caps },
 		Fetch: func(p perm.Principal) *fetch.Client {
 			return fetch.New(fetch.Config{CacheDir: filepath.Join(wpmuHome(e.o.Home), "cache", "fetch"),
-				AllowHTTP: e.allowHTTP(p.World), UserAgent: WireName + "/" + e.o.Version})
+				AllowHTTP: e.allowHTTP(p), UserAgent: WireName + "/" + e.o.Version})
 		},
 		Log: e.jsLog,
 		TF:  e.runTF,
@@ -740,11 +740,16 @@ func (e *Engine) gmcpOption(s *session, on bool) {
 }
 
 func (e *Engine) gmcpFeed(s *session, name, raw string) {
-	p := name
-	if raw != "" {
-		p += " " + raw
+	if sc := e.sc; sc != nil && sc.loading[s.id()] != nil {
+		// cmcp-0.2 is loading: it subscribes when it starts, so what arrives before is held for it
+		sc.held[s.id()] = append(sc.held[s.id()], [2]string{name, raw})
+	} else {
+		p := name
+		if raw != "" {
+			p += " " + raw
+		}
+		_, _ = e.gm.Feed(s.id(), []byte(p))
 	}
-	_, _ = e.gm.Feed(s.id(), []byte(p))
 	if e.luaActive(s.id()) {
 		data := json.RawMessage(raw)
 		if !json.Valid(data) {
@@ -754,125 +759,3 @@ func (e *Engine) gmcpFeed(s *session, name, raw string) {
 	}
 }
 
-// cmcpStart starts the cmcp-0.2 extension for s's world: it is granted what it always needs (its
-// Cobra and Sound namespaces, the Core.Supports gate, downloads from the game's own host) for this
-// world only; data packages its game declares are granted as it asks for them (jsAsker).
-func (e *Engine) cmcpStart(s *session) {
-	world := s.id()
-	if e.scriptsDisabled(world) {
-		return
-	}
-	if _, ok := e.scriptLib(cmcpExtID); !ok {
-		sc := e.scr()
-		if !sc.noted[world] {
-			sc.noted[world] = true
-			e.echoTo(s, "", "% The cmcp-0.2 extension is not installed, so CMCP 0.2 screens are off for "+world+" (/fetch_libs, or $WPMU_SCRIPTLIBS for a waypointmu-libs checkout).")
-		}
-		return
-	}
-	rs, err := e.jsRuntimes()
-	if err != nil {
-		e.echoTo(s, "", "% cmcp-0.2: "+err.Error())
-		return
-	}
-	sc := e.sc
-	if sc.cmcp[world] != nil || sc.loading[world] {
-		return
-	}
-	s.cmcpJS = true
-	p := perm.Principal{Kind: perm.Extension, ID: cmcpExtID, World: world}
-	for _, cp := range []perm.Capability{perm.GMCP("Cobra"), perm.GMCP("Sound"), perm.GMCPSupports, perm.Net(s.world.Host)} {
-		if err := sc.pm.Grant(p, cp, false); err == nil {
-			sc.auto[world] = append(sc.auto[world], cp)
-		}
-	}
-	e.wmFor(world)
-	sc.loading[world] = true
-	rs.World(world).LoadExtension(cmcpExtID, func(r *js.Realm, err error) {
-		delete(sc.loading, world)
-		if err != nil {
-			e.echoTo(s, "", "% cmcp-0.2: "+err.Error())
-			e.revokeAuto(world)
-			return
-		}
-		if e.scriptsDisabled(world) || !s.cmcpJS {
-			r.Close()
-			e.revokeAuto(world)
-			return
-		}
-		sc.cmcp[world] = r
-		e.postLayout(world)
-		e.afterTask()
-	})
-}
-
-func (e *Engine) cmcpStop(world, why string) {
-	sc := e.sc
-	if sc == nil {
-		return
-	}
-	if s := e.sessions[world]; s != nil {
-		s.cmcpJS = false
-	}
-	if r := sc.cmcp[world]; r != nil {
-		r.Close()
-		delete(sc.cmcp, world)
-	}
-	e.revokeAuto(world)
-	e.postLayout(world)
-	_ = why
-}
-
-func (e *Engine) revokeAuto(world string) {
-	sc := e.sc
-	p := perm.Principal{Kind: perm.Extension, ID: cmcpExtID, World: world}
-	for _, cp := range sc.auto[world] {
-		_ = sc.pm.Revoke(p, cp)
-	}
-	delete(sc.auto, world)
-}
-
-// jsAsker answers permission questions from JS: cmcp-0.2 gets the GMCP data packages its game's
-// definition declares, for its world only and only while CMCP runs there; anything else is refused
-// with a note (the Ask prompt of the permission model comes with Preferences, phase 2).
-type jsAsker struct{ e *Engine }
-
-func (a jsAsker) Ask(q perm.Question, answer func(perm.Answer)) {
-	e := a.e
-	cp := string(q.Cap)
-	if q.Principal.Kind == perm.Extension && q.Principal.ID == cmcpExtID && strings.HasPrefix(cp, "gmcp:") && q.Cap != perm.GMCPSupports {
-		if s := e.sessions[q.Principal.World]; s != nil && s.cmcpJS && e.sc != nil {
-			e.sc.auto[q.Principal.World] = append(e.sc.auto[q.Principal.World], q.Cap)
-			answer(perm.AllowOnce)
-			return
-		}
-	}
-	e.echo(fmt.Sprintf("%% %s asks for %s (%s): refused; the WaypointMU Client has no permission prompt yet.", q.Principal.ID, cp, q.Why))
-	answer(perm.DenyAnswer)
-}
-
-// allowHTTP is the development switch for a world's downloads (fetch's AllowHTTP): the world was
-// opened as a local development game, or TF's %cmcp_dev_loopback_http is on, and its host is a
-// loopback address in either case.
-func (e *Engine) allowHTTP(world string) bool {
-	s := e.sessions[world]
-	if s == nil || !isLoopback(s.world.Host) {
-		return false
-	}
-	if e.devHTTP[world] {
-		return true
-	}
-	switch strings.ToLower(strings.TrimSpace(e.in.Var("cmcp_dev_loopback_http"))) {
-	case "on", "1", "yes", "true":
-		return true
-	}
-	return false
-}
-
-func isLoopback(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}

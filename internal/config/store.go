@@ -1,5 +1,16 @@
 package config
 
+// The WaypointMU Client's files live in ~/.wpmu, the folder it shares with wpmu (the way two
+// programs of one vendor share a folder with differently named config files):
+//
+//	shared       libs/ and libs.lock, cache/, cmcp/, lua/, js/ (the engine's), worlds.tf (worldfile.go)
+//	wpmu only    ~/.wpmurc, ~/.wpmu/worldsets.tf
+//	client only  ~/.wpmu/client.json (settings, window, squatters, the client's own world fields),
+//	             ~/.wpmu/clientrc (its TF startup file, after ~/.tfrc), client-history/,
+//	             client-grants.json
+//
+// Passwords are in the OS keychain (internal/secrets), never in these files.
+
 import (
 	"crypto/rand"
 	"encoding/hex"
@@ -8,19 +19,35 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/itsnotyoutoday/gtfparser"
 )
 
-// CurrentVersion is the on-disk schema version of every file.
+// CurrentVersion is the on-disk schema version of client.json (and of the legacy files).
 const CurrentVersion = 1
+
+// ClientFileName is the client's own settings file in ~/.wpmu.
+const ClientFileName = "client.json"
 
 // ErrNotFound is returned for unknown ids.
 var ErrNotFound = errors.New("config: not found")
 
-// DefaultDir is <os user config dir>/WaypointMU.
+// DefaultDir is ~/.wpmu.
 func DefaultDir() (string, error) {
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("config: %w", err)
+	}
+	return filepath.Join(h, ".wpmu"), nil
+}
+
+// OldDir is where the client kept its files before they moved to ~/.wpmu: <os user config
+// dir>/WaypointMU. Migrate reads it once.
+func OldDir() (string, error) {
 	d, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("config: %w", err)
@@ -28,7 +55,7 @@ func DefaultDir() (string, error) {
 	return filepath.Join(d, "WaypointMU"), nil
 }
 
-// LegacyDir is squatClient's folder, <os user config dir>/SquatClient, imported once (ImportLegacy).
+// LegacyDir is squatClient's folder, <os user config dir>/SquatClient. Migrate reads it once.
 func LegacyDir() (string, error) {
 	d, err := os.UserConfigDir()
 	if err != nil {
@@ -37,43 +64,20 @@ func LegacyDir() (string, error) {
 	return filepath.Join(d, "SquatClient"), nil
 }
 
-// importedMarker records that the legacy folder was looked at (whether or not it had anything).
-const importedMarker = "imported-from-squatclient"
+// HistoryDir is where the client keeps each world's command history.
+func HistoryDir(dir string) string { return filepath.Join(dir, "client-history") }
 
-// legacyFiles are copied as they are: worlds and settings keep squatClient's schema (version 1),
-// which this client reads; window.json and files.json are geometry and recent files.
-var legacyFiles = []string{"worlds.json", "settings.json", "window.json", "files.json"}
-
-// ImportLegacy copies squatClient's user data from legacy into dir once (docs/design/12, "User data
-// to migrate on first start"): only when dir has no worlds.json of its own, never deleting or
-// changing anything in legacy, and recording that it ran so it never runs again. It returns the
-// files it copied.
-func ImportLegacy(dir, legacy string) ([]string, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("config: %w", err)
-	}
-	marker := filepath.Join(dir, importedMarker)
-	if _, err := os.Stat(marker); err == nil {
-		return nil, nil
-	}
-	var copied []string
-	if _, err := os.Stat(filepath.Join(dir, "worlds.json")); errors.Is(err, os.ErrNotExist) && legacy != "" {
-		for _, name := range legacyFiles {
-			b, err := os.ReadFile(filepath.Join(legacy, name))
-			if err != nil {
-				continue
-			}
-			if err := atomicWrite(filepath.Join(dir, name), b); err != nil {
-				return copied, err
-			}
-			copied = append(copied, name)
-		}
-	}
-	note := time.Now().UTC().Format(time.RFC3339) + " " + legacy + ": " + strings.Join(copied, " ") + "\n"
-	if err := atomicWrite(marker, []byte(note)); err != nil {
-		return copied, err
-	}
-	return copied, nil
+// clientFile is client.json.
+type clientFile struct {
+	Version    int        `json:"version"`
+	Settings   Settings   `json:"settings"`
+	Window     Window     `json:"window"`
+	Squatters  []Squatter `json:"squatters"`
+	LastFolder string     `json:"lastFolder,omitempty"`
+	// Worlds are the client's own fields of each world, keyed by its TF name in worlds.tf.
+	Worlds map[string]World `json:"worlds"`
+	// MigratedFrom records the folders Migrate read.
+	MigratedFrom []string `json:"migratedFrom,omitempty"`
 }
 
 // Store is safe for concurrent use.
@@ -81,96 +85,151 @@ type Store struct {
 	dir string
 	mu  sync.Mutex
 
-	worlds    []World
-	squatters []Squatter
-	settings  Settings
-	window    Window
+	cf     clientFile
+	worlds []World                        // in worlds.tf order
+	tf     map[string]gtfparser.WorldInfo // the file's records, by TF name (kept whole when written back)
+	stamp  time.Time                      // worlds.tf's mtime when read
 }
 
-type worldsFile struct {
-	Version int     `json:"version"`
-	Worlds  []World `json:"worlds"`
-}
-type squattersFile struct {
-	Version   int        `json:"version"`
-	Squatters []Squatter `json:"squatters"`
-}
-type settingsFile struct {
-	Version  int      `json:"version"`
-	Settings Settings `json:"settings"`
-}
-type windowFile struct {
-	Version int    `json:"version"`
-	Window  Window `json:"window"`
-}
+func (s *Store) worldPath() string  { return filepath.Join(s.dir, WorldFileName) }
+func (s *Store) clientPath() string { return filepath.Join(s.dir, ClientFileName) }
 
-// Open loads (creating the directory if needed) the store in dir. A corrupt
-// file is moved aside as <name>.corrupt-<unix> and replaced by defaults; a file
-// from a newer version is an error (it is never overwritten).
+// Open loads the store in dir (creating it if needed). A corrupt client.json is moved aside as
+// client.json.corrupt-<unix> and replaced by defaults; a newer version is an error (never
+// overwritten).
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
-	s := &Store{dir: dir, settings: DefaultSettings()}
-	var wf worldsFile
-	if err := s.load("worlds.json", &wf, &wf.Version); err != nil {
+	s := &Store{dir: dir}
+	s.cf = clientFile{Settings: DefaultSettings(), Worlds: map[string]World{}}
+	b, err := os.ReadFile(s.clientPath())
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return nil, fmt.Errorf("config: %w", err)
+	default:
+		cf := clientFile{Settings: DefaultSettings()}
+		if err := json.Unmarshal(b, &cf); err != nil {
+			_ = os.Rename(s.clientPath(), fmt.Sprintf("%s.corrupt-%d", s.clientPath(), time.Now().Unix()))
+		} else {
+			if cf.Version > CurrentVersion {
+				return nil, fmt.Errorf("config: %s has version %d, newer than supported %d", ClientFileName, cf.Version, CurrentVersion)
+			}
+			if cf.Worlds == nil {
+				cf.Worlds = map[string]World{}
+			}
+			s.cf = cf
+		}
+	}
+	s.cf.Version = CurrentVersion
+	s.cf.Settings.migrate()
+	if err := s.reloadWorlds(true); err != nil {
 		return nil, err
 	}
-	s.worlds = cloneWorlds(wf.Worlds)
-	var sq squattersFile
-	if err := s.load("squatters.json", &sq, &sq.Version); err != nil {
-		return nil, err
-	}
-	s.squatters = sq.Squatters
-	sf := settingsFile{Settings: DefaultSettings()}
-	if err := s.load("settings.json", &sf, &sf.Version); err != nil {
-		return nil, err
-	}
-	sf.Settings.migrate()
-	s.settings = sf.Settings
-	var win windowFile
-	if err := s.load("window.json", &win, &win.Version); err != nil {
-		return nil, err
-	}
-	s.window = win.Window
 	return s, nil
 }
 
-// Dir returns the directory the store lives in.
+// Dir returns the directory the store lives in (~/.wpmu).
 func (s *Store) Dir() string { return s.dir }
 
-func (s *Store) load(name string, into any, version *int) error {
-	p := filepath.Join(s.dir, name)
-	b, err := os.ReadFile(p)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
+func (s *Store) saveClient() error {
+	b, err := json.MarshalIndent(s.cf, "", "  ")
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	if err := json.Unmarshal(b, into); err != nil {
-		_ = os.Rename(p, fmt.Sprintf("%s.corrupt-%d", p, time.Now().Unix()))
-		return nil // start from defaults; the bad file is preserved
+	return atomicWrite(s.clientPath(), append(b, '\n'))
+}
+
+// reloadWorlds reads worlds.tf again when it changed (wpmu saved it) and merges in the client's
+// own fields. A world wpmu added gets an id; one wpmu removed is forgotten. Caller holds mu.
+func (s *Store) reloadWorlds(force bool) error {
+	st, err := os.Stat(s.worldPath())
+	var mt time.Time
+	if err == nil {
+		mt = st.ModTime()
 	}
-	switch {
-	case *version > CurrentVersion:
-		return fmt.Errorf("config: %s has version %d, newer than supported %d", name, *version, CurrentVersion)
-	case *version < CurrentVersion:
-		// migrations: v0 (unversioned) -> v1 needs no structural change.
-		*version = CurrentVersion
+	if !force && mt.Equal(s.stamp) {
+		return nil
+	}
+	tfs, err := readWorldFile(s.worldPath())
+	if err != nil {
+		return fmt.Errorf("config: %s: %w", WorldFileName, err)
+	}
+	s.stamp = mt
+	s.tf = map[string]gtfparser.WorldInfo{}
+	s.worlds = s.worlds[:0]
+	keep := map[string]World{}
+	dirty := false
+	for _, t := range tfs {
+		s.tf[t.Name] = t
+		w, ok := s.cf.Worlds[t.Name]
+		if !ok {
+			w = World{ID: NewID(), Name: t.Name, TLSVerify: "strict", Encoding: "utf-8", Via: "direct"}
+			dirty = true
+		}
+		if TFWorldName(w.Name) != t.Name {
+			w.Name = t.Name
+		}
+		w.Host, w.TLS = t.Host, t.SSL
+		w.Port, _ = strconv.Atoi(t.Port)
+		if t.Character != "" || w.Login != nil {
+			l := Login{Template: "connect {name} {password}"}
+			if w.Login != nil {
+				l = *w.Login
+			}
+			l.CharName = t.Character
+			w.Login = &l
+		}
+		keep[t.Name] = w
+		s.worlds = append(s.worlds, w)
+	}
+	if len(keep) != len(s.cf.Worlds) {
+		dirty = true
+	}
+	s.cf.Worlds = keep
+	if dirty && fileExists(s.clientPath()) {
+		return s.saveClient()
 	}
 	return nil
 }
 
-func (s *Store) write(name string, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return fmt.Errorf("config: %w", err)
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// writeWorlds writes worlds.tf and client.json from s.tf, s.cf.Worlds and order. Caller holds mu.
+func (s *Store) writeWorlds(order []string) error {
+	ws := make([]gtfparser.WorldInfo, 0, len(order))
+	for _, n := range order {
+		ws = append(ws, s.tf[n])
 	}
-	return atomicWrite(filepath.Join(s.dir, name), append(b, '\n'))
+	if err := writeWorldFile(s.worldPath(), ws); err != nil {
+		return err
+	}
+	if st, err := os.Stat(s.worldPath()); err == nil {
+		s.stamp = st.ModTime()
+	}
+	s.worlds = s.worlds[:0]
+	for _, n := range order {
+		s.worlds = append(s.worlds, s.cf.Worlds[n])
+	}
+	return s.saveClient()
+}
+
+func (s *Store) order() []string {
+	out := make([]string, 0, len(s.worlds))
+	for _, w := range s.worlds {
+		out = append(out, TFWorldName(w.Name))
+	}
+	return out
 }
 
 func atomicWrite(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
@@ -211,10 +270,11 @@ func NewID() string {
 
 // ---- worlds -----------------------------------------------------------
 
-// Worlds returns a copy of the world list.
+// Worlds returns a copy of the world list (read again when wpmu changed worlds.tf).
 func (s *Store) Worlds() []World {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	_ = s.reloadWorlds(false)
 	return cloneWorlds(s.worlds)
 }
 
@@ -232,6 +292,10 @@ func cloneWorlds(in []World) []World {
 			l := *w.Login
 			out[i].Login = &l
 		}
+		if w.ScriptLimits != nil {
+			l := *w.ScriptLimits
+			out[i].ScriptLimits = &l
+		}
 	}
 	return out
 }
@@ -240,6 +304,7 @@ func cloneWorlds(in []World) []World {
 func (s *Store) World(id string) (World, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	_ = s.reloadWorlds(false)
 	for _, w := range s.worlds {
 		if w.ID == id {
 			return cloneWorlds([]World{w})[0], nil
@@ -248,12 +313,28 @@ func (s *Store) World(id string) (World, error) {
 	return World{}, ErrNotFound
 }
 
+// FilePassword is the password worlds.tf holds for a world, which only wpmu writes there ("" for
+// the client's own worlds, whose passwords are in the keychain).
+func (s *Store) FilePassword(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, w := range s.worlds {
+		if w.ID == id {
+			return s.tf[TFWorldName(w.Name)].Password
+		}
+	}
+	return ""
+}
+
 // Validate normalises and checks a world (defaults tlsVerify, encoding, via).
 func (w *World) Validate(defaultEncoding string) error {
 	w.Name = strings.TrimSpace(w.Name)
 	w.Host = strings.TrimSpace(w.Host)
 	if w.Name == "" {
 		return errors.New("world name is required")
+	}
+	if strings.EqualFold(TFWorldName(w.Name), "default") || strings.HasPrefix(w.Name, "(") {
+		return fmt.Errorf("%q cannot be a world name", w.Name)
 	}
 	if w.Host == "" {
 		return errors.New("host is required")
@@ -277,6 +358,13 @@ func (w *World) Validate(defaultEncoding string) error {
 	case "", "1", "2":
 	default:
 		return fmt.Errorf("bad cmcp version %q", w.Cmcp)
+	}
+	for _, v := range []string{w.Mxp, w.Pueblo} {
+		switch v {
+		case "", "auto", "on", "off":
+		default:
+			return fmt.Errorf("bad protocol setting %q (auto, on or off)", v)
+		}
 	}
 	if w.GameType == "auto" {
 		w.GameType = ""
@@ -306,9 +394,10 @@ func (w *World) Validate(defaultEncoding string) error {
 func (s *Store) SaveWorld(w World) (World, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := w.Validate(s.settings.DefaultEncoding); err != nil {
+	if err := w.Validate(s.cf.Settings.DefaultEncoding); err != nil {
 		return World{}, err
 	}
+	_ = s.reloadWorlds(false)
 	if w.ID == "" {
 		w.ID = NewID()
 	}
@@ -316,36 +405,48 @@ func (s *Store) SaveWorld(w World) (World, error) {
 	if w.Group == "" {
 		w.Group = DefaultGroup
 	}
+	name := TFWorldName(w.Name)
 	idx := -1
 	for i, old := range s.worlds {
 		if old.ID == w.ID {
 			idx = i
+		} else if TFWorldName(old.Name) == name {
+			return World{}, fmt.Errorf("there is already a world named %s", name)
 		}
 	}
-	if w.Login != nil {
-		if idx >= 0 && s.worlds[idx].Login != nil {
+	order := s.order()
+	prev := gtfparser.WorldInfo{}
+	if idx >= 0 {
+		oldName := order[idx]
+		prev = s.tf[oldName]
+		if w.Login != nil && s.worlds[idx].Login != nil {
 			w.Login.HasPassword = s.worlds[idx].Login.HasPassword
-		} else {
+		} else if w.Login != nil {
 			w.Login.HasPassword = false
 		}
-	}
-	next := cloneWorlds(s.worlds)
-	if idx >= 0 {
-		next[idx] = w
+		delete(s.tf, oldName)
+		delete(s.cf.Worlds, oldName)
+		order[idx] = name
 	} else {
-		next = append(next, w)
+		if w.Login != nil {
+			w.Login.HasPassword = false
+		}
+		order = append(order, name)
 	}
-	if err := s.write("worlds.json", worldsFile{Version: CurrentVersion, Worlds: next}); err != nil {
+	t := tfWorld(w, prev.Type, prev.Password)
+	t.MFile, t.SrcHost, t.NoProxy, t.Echo, t.Charset = prev.MFile, prev.SrcHost, prev.NoProxy, prev.Echo, prev.Charset
+	s.tf[name] = t
+	s.cf.Worlds[name] = cloneWorlds([]World{w})[0]
+	if err := s.writeWorlds(order); err != nil {
 		return World{}, err
 	}
-	s.worlds = next
 	return cloneWorlds([]World{w})[0], nil
 }
 
-// SeedWorlds saves the given worlds only on a first run (no worlds.json yet). A user who deleted every world has a worlds.json and gets nothing back.
+// SeedWorlds saves the given worlds only on a first run (no world file and no client file yet).
 // It reports whether it seeded.
 func (s *Store) SeedWorlds(defs []World) (bool, error) {
-	if _, err := os.Stat(filepath.Join(s.dir, "worlds.json")); err == nil {
+	if fileExists(s.worldPath()) || fileExists(s.clientPath()) {
 		return false, nil
 	}
 	s.mu.Lock()
@@ -366,43 +467,39 @@ func (s *Store) SeedWorlds(defs []World) (bool, error) {
 func (s *Store) DeleteWorld(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := make([]World, 0, len(s.worlds))
-	found := false
-	for _, w := range s.worlds {
-		if w.ID == id {
-			found = true
+	_ = s.reloadWorlds(false)
+	order := s.order()
+	for i, w := range s.worlds {
+		if w.ID != id {
 			continue
 		}
-		next = append(next, w)
+		name := order[i]
+		delete(s.tf, name)
+		delete(s.cf.Worlds, name)
+		return s.writeWorlds(append(order[:i:i], order[i+1:]...))
 	}
-	if !found {
-		return ErrNotFound
-	}
-	if err := s.write("worlds.json", worldsFile{Version: CurrentVersion, Worlds: next}); err != nil {
-		return err
-	}
-	s.worlds = next
-	return nil
+	return ErrNotFound
 }
 
 // SetHasPassword records whether the keychain holds a password for the world.
 func (s *Store) SetHasPassword(id string, has bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := cloneWorlds(s.worlds)
-	for i := range next {
-		if next[i].ID != id {
+	_ = s.reloadWorlds(false)
+	for _, w := range s.worlds {
+		if w.ID != id {
 			continue
 		}
-		if next[i].Login == nil {
-			next[i].Login = &Login{Template: "connect {name} {password}"}
+		name := TFWorldName(w.Name)
+		if w.Login == nil {
+			w.Login = &Login{Template: "connect {name} {password}"}
+		} else {
+			l := *w.Login
+			w.Login = &l
 		}
-		next[i].Login.HasPassword = has
-		if err := s.write("worlds.json", worldsFile{Version: CurrentVersion, Worlds: next}); err != nil {
-			return err
-		}
-		s.worlds = next
-		return nil
+		w.Login.HasPassword = has
+		s.cf.Worlds[name] = w
+		return s.writeWorlds(s.order())
 	}
 	return ErrNotFound
 }
@@ -413,7 +510,7 @@ func (s *Store) SetHasPassword(id string, has bool) error {
 func (s *Store) Settings() Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.settings
+	return s.cf.Settings
 }
 
 // SaveSettings validates and stores settings. Truecolor is always on.
@@ -437,14 +534,26 @@ func (s *Store) SaveSettings(in Settings) error {
 	if in.Theme == "" {
 		return errors.New("theme is required")
 	}
+	for _, v := range []string{in.Mxp, in.Pueblo} {
+		switch v {
+		case "", "auto", "on", "off":
+		default:
+			return fmt.Errorf("bad protocol setting %q (auto, on or off)", v)
+		}
+	}
+	if err := in.ScriptLimits.WithDefaults().Validate(); err != nil {
+		return err
+	}
 	var err error
 	if in.ScriptsDir, in.LibDirs, err = CleanScriptDirs(in.ScriptsDir, in.LibDirs); err != nil {
 		return err
 	}
-	if err := s.write("settings.json", settingsFile{Version: CurrentVersion, Settings: in}); err != nil {
+	old := s.cf.Settings
+	s.cf.Settings = in
+	if err := s.saveClient(); err != nil {
+		s.cf.Settings = old
 		return err
 	}
-	s.settings = in
 	return nil
 }
 
@@ -454,7 +563,7 @@ func (s *Store) SaveSettings(in Settings) error {
 func (s *Store) Squatters() []Squatter {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]Squatter(nil), s.squatters...)
+	return append([]Squatter(nil), s.cf.Squatters...)
 }
 
 // SaveSquatter adds or replaces a squatter (empty id = new).
@@ -464,7 +573,8 @@ func (s *Store) SaveSquatter(q Squatter) (Squatter, error) {
 	if q.ID == "" {
 		q.ID = NewID()
 	}
-	next := append([]Squatter(nil), s.squatters...)
+	old := s.cf.Squatters
+	next := append([]Squatter(nil), old...)
 	replaced := false
 	for i := range next {
 		if next[i].ID == q.ID {
@@ -474,10 +584,11 @@ func (s *Store) SaveSquatter(q Squatter) (Squatter, error) {
 	if !replaced {
 		next = append(next, q)
 	}
-	if err := s.write("squatters.json", squattersFile{Version: CurrentVersion, Squatters: next}); err != nil {
+	s.cf.Squatters = next
+	if err := s.saveClient(); err != nil {
+		s.cf.Squatters = old
 		return Squatter{}, err
 	}
-	s.squatters = next
 	return q, nil
 }
 
@@ -485,9 +596,10 @@ func (s *Store) SaveSquatter(q Squatter) (Squatter, error) {
 func (s *Store) DeleteSquatter(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := make([]Squatter, 0, len(s.squatters))
+	old := s.cf.Squatters
+	next := make([]Squatter, 0, len(old))
 	found := false
-	for _, q := range s.squatters {
+	for _, q := range old {
 		if q.ID == id {
 			found = true
 			continue
@@ -497,10 +609,11 @@ func (s *Store) DeleteSquatter(id string) error {
 	if !found {
 		return ErrNotFound
 	}
-	if err := s.write("squatters.json", squattersFile{Version: CurrentVersion, Squatters: next}); err != nil {
+	s.cf.Squatters = next
+	if err := s.saveClient(); err != nil {
+		s.cf.Squatters = old
 		return err
 	}
-	s.squatters = next
 	return nil
 }
 
@@ -510,7 +623,7 @@ func (s *Store) DeleteSquatter(id string) error {
 func (s *Store) Window() Window {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.window
+	return s.cf.Window
 }
 
 // SaveWindow stores window geometry.
@@ -518,9 +631,32 @@ func (s *Store) SaveWindow(w Window) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w.Valid = w.Width > 0 && w.Height > 0
-	if err := s.write("window.json", windowFile{Version: CurrentVersion, Window: w}); err != nil {
+	old := s.cf.Window
+	s.cf.Window = w
+	if err := s.saveClient(); err != nil {
+		s.cf.Window = old
 		return err
 	}
-	s.window = w
 	return nil
+}
+
+// ---- the file picker -------------------------------------------------------
+
+// LastFolder returns the folder the file picker last used ("" if none or it vanished).
+func (s *Store) LastFolder() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f := s.cf.LastFolder
+	if st, err := os.Stat(f); f == "" || err != nil || !st.IsDir() {
+		return ""
+	}
+	return f
+}
+
+// SetLastFolder remembers the folder of the last file the user chose.
+func (s *Store) SetLastFolder(dir string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cf.LastFolder = dir
+	return s.saveClient()
 }

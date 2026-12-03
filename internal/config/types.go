@@ -6,6 +6,8 @@
 // internal/secrets); only a HasPassword flag is.
 package config
 
+import "github.com/itsnotyoutoday/waypointmu/core"
+
 // Login mirrors the UI contract's WorldConfig.login.
 type Login struct {
 	Template    string `json:"template"`
@@ -43,6 +45,11 @@ type World struct {
 	// DevHTTP marks a local development game: its definition, packs and sounds may come over plain http from its own loopback origin (the host must be
 	// loopback; every other check stays). For testing a game on this machine without an https certificate.
 	DevHTTP bool `json:"devHttp,omitempty"`
+	// ScriptLimits overrides the global script limits for this world (a zero field inherits).
+	ScriptLimits *core.ScriptLimits `json:"scriptLimits,omitempty"`
+	// Mxp and Pueblo override the global protocol settings for this world: "" follows them; auto, on or off.
+	Mxp    string `json:"mxp,omitempty"`
+	Pueblo string `json:"pueblo,omitempty"`
 }
 
 // Squatter is a remote daemon entry (stored now, used when squatter
@@ -156,6 +163,15 @@ type Settings struct {
 	CmcpRoomScreens    bool           `json:"cmcpRoomScreens"`                // draw a screen for ship rooms, the turbolift, away teams (default off: only a console you man gets one)
 	CmcpStartCollapsed bool           `json:"cmcpStartCollapsed"`             // a console screen starts switched off
 	SoundCategoryV     map[string]int `json:"soundCategoryVolumes,omitempty"` // 0..100 per category (alert, weapons, hits, ui, comms, ...)
+
+	// ScriptLimits are the global limits that stop a runaway Lua or JavaScript package (a zero
+	// field is the default; Preferences > Advanced > Script limits).
+	ScriptLimits core.ScriptLimits `json:"scriptLimits"`
+	// Mxp and Pueblo: auto (default: the game turns it on), on or off.
+	Mxp    string `json:"mxp,omitempty"`
+	Pueblo string `json:"pueblo,omitempty"`
+	// LibsDeclined: the player said no to the first-run library download (asked again from Help).
+	LibsDeclined bool `json:"libsDeclined,omitempty"`
 }
 
 // CmcpThemes are the console themes of the WebGL consoles.
@@ -223,6 +239,9 @@ func DefaultSettings() Settings {
 		Theme: "dark", FontFamily: "JetBrains Mono, SF Mono, Menlo, Consolas, monospace", FontSize: 14,
 		ScrollbackLines: 20000, TaskbarFlash: true, IconBadge: true, Linkify: true, PauseOnScroll: true,
 		DefaultEncoding: "utf-8", Truecolor: true,
+		// bold text in bright colours and a minimum contrast keep a game's bold black (and dark blue)
+		// readable on the dark theme
+		BoldAsBright: true, MinContrast: 3,
 		EditorHeight: DefaultEditorH, SoftcodeJoin: true, StripBlankLines: true, HistoryMax: DefaultHistoryMax, WarnUnbalanced: true, AutoReconnectSquatters: true, TFHideQueries: true, LocalEcho: false,
 		Cmcp: true, ConsoleTheme: "tng", SoundVolume: 70, CmcpPortDefault: "balanced", CmcpPackConsent: "always", CmcpAlertRecolour: "theme", CmcpAlertPulse: "theme", CmcpAlertAmbient: "theme", CmcpHitShake: "theme", CmcpTextLayout: "auto", ConsoleThemeMode: "ship",
 	}

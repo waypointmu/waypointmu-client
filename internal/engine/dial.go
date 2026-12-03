@@ -27,6 +27,8 @@ type Dialer interface {
 type DialTrace struct {
 	Try    func(addr string)
 	Failed func(addr, why string)
+	// Without are the telnet options to refuse (MXP, option 91, when it is off).
+	Without []byte
 }
 
 // DialError says why a connection could not be made.
@@ -65,8 +67,11 @@ func (NetDialer) Dial(ctx context.Context, w gtfparser.WorldInfo, env *telnet.En
 		if tr != nil && tr.Try != nil {
 			tr.Try(addr)
 		}
-		// MXP (option 91) is refused until the GUI draws MXP links (phase 2)
-		conn, err := gnet.Dial(ctx, tp, ip, w.Port, gnet.Options{Env: env, Without: []byte{91}})
+		var without []byte
+		if tr != nil {
+			without = tr.Without
+		}
+		conn, err := gnet.Dial(ctx, tp, ip, w.Port, gnet.Options{Env: env, Without: without})
 		if err == nil {
 			return conn, nil
 		}
