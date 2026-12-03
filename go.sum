@@ -26,8 +26,6 @@ github.com/itsnotyoutoday/cmcp/sdks/go v0.0.3 h1:p6W+0QR4/aCsn9yop0teQP+6/UDByNC
 github.com/itsnotyoutoday/cmcp/sdks/go v0.0.3/go.mod h1:mfXT8RLT+8LNzBOK+5pepcloQHh9b/1oCzesG4hSNd4=
 github.com/itsnotyoutoday/gtfparser v0.0.13 h1:KQmFFk9AfLVpTw44D29MZTfHN/LP9rmzBHyN9+U8V44=
 github.com/itsnotyoutoday/gtfparser v0.0.13/go.mod h1:hEgn5xkOFqtna4Vf2A/HS1XvcSUep/dFddjUH2slacM=
-github.com/itsnotyoutoday/waypointmu v0.0.41 h1:SMHxIlRxzrp6UTgZg0kqQMTQnWKDrI23kxE8n6KuYJY=
-github.com/itsnotyoutoday/waypointmu v0.0.41/go.mod h1:s2n2XaUGaW8QXZGVCDhHcSMNtyTo3TAjWLTkHRWLNnQ=
 github.com/itsnotyoutoday/waypointmu v0.0.42 h1:dc5uAF/l9zUu9S2IS5ZaJBPlhtRZbuMnRAI8T/qi//4=
 github.com/itsnotyoutoday/waypointmu v0.0.42/go.mod h1:s2n2XaUGaW8QXZGVCDhHcSMNtyTo3TAjWLTkHRWLNnQ=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e h1:Q3+PugElBCf4PFpxhErSzU3/PY5sFL5Z6rfv4AbGAck=

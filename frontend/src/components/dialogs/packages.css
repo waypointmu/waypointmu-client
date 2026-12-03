@@ -24,6 +24,7 @@
   margin: 6px 0 0;
   padding-left: 18px;
   font-size: 0.9em;
+  overflow-wrap: anywhere;
 }
 .pkg-manager {
   display: flex;
