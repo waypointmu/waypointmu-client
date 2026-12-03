@@ -545,7 +545,7 @@ export function SettingsDialog() {
             </Field>
             <Field
               label="Console text position"
-              hint="Automatic (default): the game text beside the widgets in a wide window (1100 px and up), under them in a narrow one. Beside: always beside. Under: always under."
+              hint="Automatic (default): the game text under the screen, beside the widgets only when a screen is too dense for the band above it. Beside: always beside. Under: always under."
             >
               <select
                 aria-label="Console text position"
@@ -555,6 +555,20 @@ export function SettingsDialog() {
                 <option value="auto">Automatic (default)</option>
                 <option value="left">Beside the widgets</option>
                 <option value="stacked">Under the widgets</option>
+              </select>
+            </Field>
+            <Field
+              label="Console text size"
+              hint="How tall the game text under a console screen is: compact (about 20% of the screen), balanced (35%, default) or large (50%). Dragging the boundary above the text sets a height of your own; double-click it to go back to this size."
+            >
+              <select
+                aria-label="Console text size"
+                value={settings.cmcpPortDefault || 'balanced'}
+                onChange={(e) => update({ cmcpPortDefault: e.target.value as 'compact' | 'balanced' | 'large', screenTextHeight: 0 })}
+              >
+                <option value="compact">Compact</option>
+                <option value="balanced">Balanced (default)</option>
+                <option value="large">Large</option>
               </select>
             </Field>
             <Field

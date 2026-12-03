@@ -8,6 +8,7 @@ import { useModel, treeById } from './store';
 import './model.css';
 import type { Activation, Layout, Node, Placement } from './types';
 import { CONSOLE_WINDOW } from './types';
+import { isCmcpWindow } from '../cmcp/adapter';
 
 export type Activate = (session: string, a: Activation) => void;
 
@@ -28,11 +29,12 @@ const ROW = new Set(['row']);
 const CONTAINERS = new Set(['col', 'row', 'stack', 'grid', 'split', 'box', 'scroll', 'tabs', 'workspace', 'dialog', 'panel', 'frame']);
 const TEXTISH = new Set(['label', 'text', 'textport', 'rich', 'code', 'badge', 'notice', 'link']);
 
-/** The windows of a layout that this renderer draws: visible, not the console, in drawing order. */
+/** The windows of a layout that this renderer draws: visible, not the console, not cmcp-0.2's (squatClient's LCARS renderer draws
+ * those: cmcp/bridge.ts), in drawing order. */
 export function modelWindows(l: Layout | undefined): Placement[] {
   if (!l) return [];
   return (l.arrange?.windows ?? [])
-    .filter((p) => !p.hidden && p.window !== CONSOLE_WINDOW && !!l.trees?.[p.window])
+    .filter((p) => !p.hidden && p.window !== CONSOLE_WINDOW && !!l.trees?.[p.window] && !isCmcpWindow(p.window))
     .sort((a, b) => a.layer - b.layer || a.z - b.z);
 }
 

@@ -416,6 +416,10 @@ export interface EngineEvents {
   'model.update': ModelUpdate;
   /** A world's window-manager arrangement for this window. */
   'model.layout': ModelLayout;
+  /** An event the cmcp-0.2 extension raised for the window: cmcp.sound (pkg, message), cmcp.event (event), cmcp.notice (text), cmcp.echo (text). */
+  'cmcp-js': { session: string; name: string; args: unknown[] };
+  /** A world's window manager played one of its theme's sounds (a name of WMTheme.sounds). */
+  sound: { session: string; sound: string };
 }
 
 /** A file in the user's themes folder; `json` is its contents, validated by the window. */
@@ -1040,6 +1044,8 @@ export interface EngineAPI {
   model(): Promise<ModelState>;
   /** A click (or Enter, Space) on a widget of a tree, or a change of an input widget. */
   activate(sessionId: string, a: ModelActivation): Promise<void>;
+  /** Shows a screen of the world's cmcp-0.2 console (the frame's nav, the screen menu); "" returns to the game's choice. */
+  cmcpShow(sessionId: string, screen: string): Promise<void>;
   on<E extends EngineEventName>(event: E, cb: (payload: EngineEvents[E]) => void): () => void;
 }
 

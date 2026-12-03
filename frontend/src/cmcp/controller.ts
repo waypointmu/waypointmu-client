@@ -13,7 +13,7 @@ export const NOTICE_H = 26;
 export const NOTICE_MAX = 640;
 export type AlertRecolour = 'full' | 'edge' | 'off';
 import { skinFromTheme } from './skins/pack';
-import { setActiveCmcp, useAmbient, usePane, useScreenHelp, useShake, useThemeInUse } from './pane';
+import { setActiveCmcp, useAmbient, usePane, usePortSplit, useScreenHelp, useShake, useThemeInUse } from './pane';
 import { useSettings } from '../state/stores';
 import { diffOps, PORT_ID, SCENE, sceneOp, type Ease } from './ops';
 import { exitsOf, serverLevelOf, useCmcpDom } from './dom';
@@ -111,6 +111,12 @@ export class CmcpController {
 
   /** Draw every session again (the player changed what the client draws with). */
   private redrawAll = (): void => { for (const s of this.sess.values()) if (s.ui) this.onUi(s.ui); };
+  /** Draws every session again (the splitter moved, the font changed). */
+  redraw(): void { this.redrawAll(); }
+  /** The text height (CSS px) the player chose with the splitter on the port's top edge; 0 = the size choice (compact / balanced / large). */
+  portTextPx: (session: string) => number = () => 0;
+  /** true while the splitter is dragged: the port follows the pointer at once instead of gliding */
+  dragging = false;
 
   attach(): () => void {
     setActiveCmcp(this);
@@ -430,6 +436,7 @@ export class CmcpController {
 
   private close(s: SessionState, keepKey = false): void {
     useOverlays.getState().clear(s.id);
+    usePortSplit.getState().set(s.id, false);
     if (!s.open) return;
     this.rtFor(s.id).apply([{ op: 'clear', scene: SCENE }, { op: 'scene', scene: SCENE, open: false }]);
     s.open = false;
@@ -595,7 +602,9 @@ export class CmcpController {
     }
     const maxPortW = k > 0 ? ((t.portCapPx && t.portCapPx > 0 ? t.portCapPx : (skin.maxCols ?? 80) * 0.6 * fontPx) + 28) / k : Infinity;
     if (s.pageFor !== t.screen) { s.pageFor = t.screen; s.page = 0; } // the pages of a screen start at the first
-    const L = layoutSkinned(t.root, skin, screenName, s.log, t.view?.portDefault ?? 'balanced', maxPortW, t.layout === 'side', s.page);
+    const textPx = this.portTextPx(s.id);
+    const L = layoutSkinned(t.root, skin, screenName, s.log, t.view?.portDefault ?? 'balanced', maxPortW, t.layout === 'side', s.page, textPx > 0 && k > 0 ? textPx / k : undefined);
+    usePortSplit.getState().set(s.id, !!L && L.mode === 'stack' && !s.log);
     s.pageCount = L?.pages?.count ?? 0;
     if (L?.narrow && L.mode === 'side' && !s.narrowSaid) { s.narrowSaid = true; this.onHint?.('This window is narrow for the game\'s 80-column text: widen it, or set Settings > Console text position to "Under the widgets".'); }
     if (!L) return;
@@ -678,7 +687,7 @@ export class CmcpController {
     const ease: Ease = (id, prop) => {
       if (!slow) return 0;
       const calm = t.view?.calm ? 2.5 : 1; // calm mode: 2.5 times slower
-      if ((id === PORT_ID || id === 'portframe' || id === 'cw' || id === 'logsum') && /^(x|y|w|h|opacity)$/.test(prop)) return 0.35 * calm; // the animated LOG toggle (the Lua themes' portNode tween)
+      if ((id === PORT_ID || id === 'portframe' || id === 'cw' || id === 'logsum') && /^(x|y|w|h|opacity)$/.test(prop)) return this.dragging ? 0 : 0.35 * calm; // the animated LOG toggle (the Lua themes' portNode tween)
       if (id === 'shk' && /^(x|y)$/.test(prop)) return 0.03; // a shake sample glides in 30 ms
       if (pulsing && /^(fill|stroke|color)$/.test(prop)) return 0.06; // a pulse sample: a short smoothing glide
       if (palChanged && /^(fill|stroke|color)$/.test(prop)) return ((skin.motion?.alertMs ?? 900) / 1000) * calm;

@@ -117,7 +117,8 @@ function Workspace({ engine }: { engine: EngineAPI }) {
   const fg = useSessions((s) => s.fg);
   const session = useSessions((s) => (s.fg ? s.sessions[s.fg] : undefined));
   const consoleOpen = useUi((s) => s.consoleOpen);
-  // windows a script or extension opened in this world's window manager (waypointmu ui/wm)
+  // windows a script or extension opened in this world's window manager (waypointmu ui/wm). cmcp-0.2's console is not one of them:
+  // squatClient's LCARS renderer draws it over the text (the screen above, the game text in its port below; cmcp/bridge.ts)
   const hasWindows = useModel((s) => (fg ? modelWindows(s.layouts[fg]).length > 0 : false));
 
   // the Console is the screen while no world is open, and whenever its tab is picked

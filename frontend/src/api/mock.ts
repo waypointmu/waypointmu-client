@@ -1564,6 +1564,11 @@ export class MockEngine implements EngineAPI {
   async activate(session: string, a: Activation): Promise<void> {
     this.activations.push({ session, a });
   }
+  /** cmcp-0.2 screen choices: recorded (tests). */
+  shows: { session: string; screen: string }[] = [];
+  async cmcpShow(session: string, screen: string): Promise<void> {
+    this.shows.push({ session, screen });
+  }
 
   on<E extends EngineEventName>(event: E, cb: (payload: EngineEvents[E]) => void): () => void {
     let set = this.listeners.get(event);

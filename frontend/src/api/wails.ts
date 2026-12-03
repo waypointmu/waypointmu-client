@@ -209,6 +209,7 @@ export class WailsEngine implements EngineAPI {
       layouts: m?.layouts ?? [],
     }));
   activate = (id: string, a: Activation) => call<void>('Activate', id, a);
+  cmcpShow = (id: string, screen: string) => call<void>('CmcpShow', id, screen);
   appVersion = () => call<string>('AppVersion');
   buildInfo = () => call<{ commit: string; time: string }>('BuildInfo');
   quit = () => call<void>('Quit');

@@ -5,6 +5,7 @@ import { OutputPane } from '../../components/output/OutputPane';
 import { InputLine } from '../../components/input/InputLine';
 import { EndedBanner } from '../../components/tabs/EndedBanner';
 import { GfxPane, useGfxPortStore } from '../../gfx/GfxHost';
+import { PortSplitter } from '../../cmcp/PortSplitter';
 import { SearchBar } from '../../components/search/SearchBar';
 import { canType } from '../../lib/tfcontrol';
 import { useUi } from '../../state/stores';
@@ -65,6 +66,7 @@ export function Mush() {
       <div className="lay-output" ref={out} key={env.sessionId}>
         <OutputPane key={env.sessionId} sessionId={env.sessionId} />
       </div>
+      {store && <PortSplitter sessionId={env.sessionId} store={store} />}
     </div>
   );
 }
