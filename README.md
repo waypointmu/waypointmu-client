@@ -35,13 +35,17 @@ The window starts on the Home tab, where TinyFugue commands run with no world. C
 /connect mygame
 ```
 
-Reconnect on an ended tab opens it again as the world it was, so a quick connect or a TF world logs in again. A world's login template (world editor) replaces TinyFugue's `connect {name} {password}` when a game wants something else: one line per line, `{name}` and `{password}` substituted, the login delay between lines.
+An ended world keeps its command window, as in TinyFugue: `/connect` (or any command) runs there in that world's context, and a reconnect continues in the same tab with its scrollback. A slim strip over the faded output says why it ended, with Reconnect and Close tab (Esc hides it). Reconnect opens it again as the world it was, so a quick connect or a TF world logs in again. A world's login template (world editor) replaces TinyFugue's `connect {name} {password}` when a game wants something else: one line per line, `{name}` and `{password}` substituted, the login delay between lines.
 
 Everything typed goes through TinyFugue first (`/def`, `/bind`, `/set`, history, `%kecho`), then the send boundary (Lua and JS aliases). Game lines go through TF's triggers, then Lua's, then JavaScript's (decision C14). `/lua`, `/loadlua`, `/lua_reload`, `/js`, `/loadjs`, `/scripts on|off`, `/log` work as in wpmu. `/help` reads TinyFugue's manual. Each world's command history is kept on disk (`client-history/`) and survives a restart; lines carrying a password are not kept.
 
 **MXP and Pueblo** are decoded as wpmu decodes them (`%mxp` and `%pueblo`: auto, on, off; a world can override them). A link that sends is sent to the game as if typed, through the send boundary but never through TinyFugue, so a link cannot run a client command; a prompt link fills the input line; a URL opens after asking.
 
 **CMCP 0.2** comes only through the cmcp-0.2 extension (the GUI has no built-in client): when a game turns GMCP on, it runs for that world and its screen is drawn above the text, with the splitter between them remembered. A game on this machine (its host or the address the connection reached is loopback) may serve its definition and packs over plain http without `/set cmcp_dev_loopback_http=on`; the fetch layer still requires the origin the game announced.
+
+**Help** opens in a window of its own (a second process of the app on a local socket, so it can sit beside the game or on another monitor; its place is remembered). `/help <topic>` switches it; an example from a help page is put on the active world's input line, never run.
+
+**Layouts** (View > Layouts...) arrange the window's built-in components per world or per connection, as in squatClient: user files in `layouts/` in the data folder, compiled locally, never fetched, and run only after you allow that exact content.
 
 **Permissions.** A script or package asking for more than its world's sandbox (06) gets a prompt: Allow once, Always allow in this world, Deny. Remembered grants are listed in Preferences > Security, where they can be revoked.
 
