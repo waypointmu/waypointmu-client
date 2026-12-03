@@ -18,7 +18,7 @@ const STATE_LABEL = { connecting: 'Connecting', connected: 'Connected', ended: '
 const LINK_LABEL = {
   attached: 'Attached',
   detached: 'Detached',
-  unreachable: 'Squatter unreachable',
+  unreachable: 'Unreachable',
 } as const;
 
 /** How far the client goes in drawing this game's screens. A testing control: it changes nothing on the wire, only what the window draws with,
@@ -91,9 +91,16 @@ export function StatusBar() {
       )}
       {cur && cur.state !== 'ended' && <WorldMuteButton session={cur.id} />}
       {cur && cur.state !== 'ended' && <CmcpChip session={cur.id} />}
-      {cur?.link && cur.link !== 'attached' && (
-        <span className={`seg link ${cur.link}`} title="State of the connection to the squatter">
-          <StatusGlyph status={cur.link} /> {LINK_LABEL[cur.link]}
+      {cur?.link && (
+        <span
+          className={`seg link ${cur.link}`}
+          title={`This session runs in ${squatters.find((q) => q.id === cur.via)?.name ?? 'a squatter'}; the state of this window's link to it`}
+          data-testid="link-state"
+        >
+          <StatusGlyph status={cur.link === 'attached' ? 'connected' : cur.link} /> {LINK_LABEL[cur.link]}
+          {squatters.find((q) => q.id === cur.via)
+            ? ` ${cur.link === 'attached' ? 'to' : 'from'} ${squatters.find((q) => q.id === cur.via)?.name}`
+            : ''}
         </span>
       )}
       {cur?.tf && cur.state !== 'ended' && (

@@ -52,8 +52,8 @@ type World struct {
 	Pueblo string `json:"pueblo,omitempty"`
 }
 
-// Squatter is a remote daemon entry (stored now, used when squatter
-// connections land).
+// Squatter is an engine this client attaches to as a head (internal/attach): a wpmu with
+// squatter=on, usually `wpmu --headless`.
 type Squatter struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -61,8 +61,9 @@ type Squatter struct {
 	Port        int    `json:"port"`
 	Fingerprint string `json:"fingerprint,omitempty"`
 	Paired      bool   `json:"paired"`
-	// Kind is "squatterd" (the default; records from before kinds existed have none) or
-	// "tf-squatterd" (a TinyFugue bridge, docs/TF-SQUATTER.md in the daemon repository).
+	// Kind is "wpmu" (a wpmu engine, what the WaypointMU Client pairs with), "squatterd" (the
+	// default for records from before kinds existed) or "tf-squatterd" (squatClient's TinyFugue
+	// bridge).
 	Kind string `json:"kind,omitempty"`
 	// Automation (tf-squatterd only): "tf" (default: TinyFugue runs the triggers, this client
 	// only displays) or "client" (this client runs them while it is connected).
@@ -81,12 +82,13 @@ const FlavorGTF = "gtf"
 const (
 	KindSquatterd   = "squatterd"
 	KindTFSquatterd = "tf-squatterd"
+	KindWPMU        = "wpmu"
 )
 
 // KindOrDefault is the record's kind, defaulting old records to squatterd.
 func (q Squatter) KindOrDefault() string {
-	if q.Kind == KindTFSquatterd {
-		return KindTFSquatterd
+	if q.Kind == KindTFSquatterd || q.Kind == KindWPMU {
+		return q.Kind
 	}
 	return KindSquatterd
 }

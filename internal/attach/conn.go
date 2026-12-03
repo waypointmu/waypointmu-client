@@ -1,0 +1,510 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package attach
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/itsnotyoutoday/waypointmu/display"
+	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/itsnotyoutoday/waypointmu/front/remote"
+	"github.com/itsnotyoutoday/waypointmu/head"
+	"github.com/itsnotyoutoday/waypointmu/line"
+	"github.com/itsnotyoutoday/waypointmu/swp/proto"
+	"github.com/itsnotyoutoday/waypointmu/ui"
+
+	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
+	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+)
+
+// ringMax is how many lines a session keeps for the window's scrollback (the engine's ring holds
+// the rest; a reattach replays from the last line held).
+const ringMax = 5000
+
+// rsess is one session of an attached engine.
+type rsess struct {
+	info   proto.SessionInfo
+	lines  []gui.Line // the newest ringMax lines, by seq
+	acked  uint64
+	unread int
+	gone   bool // dismissed in this window
+}
+
+func (r *rsess) last() uint64 {
+	if len(r.lines) == 0 {
+		return 0
+	}
+	return r.lines[len(r.lines)-1].Seq
+}
+
+// conn is the link to one squatter: a remote.Link whose sink (the conn itself) renames what the
+// engine sends into the window's ids and hands it to a front/gui Head.
+type conn struct {
+	s    *Service
+	pre  prefixer
+	link *remote.Link
+	gh   *gui.Head
+
+	mu     sync.Mutex
+	q      config.Squatter
+	info   remote.Info
+	sess   map[string]*rsess // the engine's session id ->
+	order  []string
+	away   *awayRound
+	closed bool
+}
+
+func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string, suspended bool) *conn {
+	c := &conn{s: s, pre: prefixer(q.ID), q: q, sess: map[string]*rsess{}, info: remote.Info{State: remote.StateIdle}}
+	c.gh = gui.NewHead(gui.Options{ID: head.ID("gui:" + q.ID), Emit: gui.EmitFunc(c.emitGUI),
+		Input:    func(in head.Input) { c.link.Input(in) },
+		OnResync: func(string) { c.link.ModelGet() }})
+	caps := display.GUICaps(120, 40, false)
+	caps.Client.Name, caps.Client.Version = "WaypointMU Client", s.o.Version
+	c.link = remote.NewLink(remote.LinkConfig{
+		URL:           "wss://" + net.JoinHostPort(q.Host, strconv.Itoa(q.Port)) + s.o.Path,
+		Key:           key,
+		PairCode:      code,
+		DeviceName:    s.o.DeviceName,
+		ClientName:    "WaypointMU Client",
+		Fingerprint:   q.Fingerprint,
+		Display:       &caps,
+		Sink:          c,
+		AutoReconnect: s.o.Config.Settings().AutoReconnectSquatters,
+	})
+	if suspended {
+		// the window is suspended: the link connects but attaches nothing until Resume
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		c.link.Suspend(ctx)
+		cancel()
+	}
+	return c
+}
+
+func (c *conn) setSquatter(q config.Squatter) {
+	c.mu.Lock()
+	c.q = q
+	c.mu.Unlock()
+	c.emitState()
+}
+
+func (c *conn) connect(ctx context.Context, d time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	return c.link.Connect(ctx)
+}
+
+func (c *conn) close() {
+	c.mu.Lock()
+	c.closed = true
+	if c.away != nil {
+		c.away.stop()
+		c.away = nil
+	}
+	c.mu.Unlock()
+	c.link.Close()
+}
+
+// retryable is false when retrying cannot help (refused device, changed certificate).
+func (c *conn) retryable() bool {
+	in := c.link.Info()
+	return in.Problem != remote.ProblemAuth && in.Problem != remote.ProblemFingerprint
+}
+
+// why is a sentence for a failed connect.
+func (c *conn) why(err error) string {
+	if in := c.link.Info(); in.Message != "" {
+		return in.Message
+	}
+	return err.Error()
+}
+
+func (c *conn) suspend(ctx context.Context) int {
+	c.markAway()
+	return c.link.Suspend(ctx)
+}
+
+func (c *conn) resume(ctx context.Context) error { return c.link.Resume(ctx) }
+
+// ---- head.Head: what the link delivers ----
+
+// ID implements head.Head.
+func (c *conn) ID() head.ID { return c.gh.ID() }
+
+// Kind implements head.Head.
+func (c *conn) Kind() head.Kind { return head.GUI }
+
+// Close implements head.Head.
+func (c *conn) Close(reason string) { c.gh.Close(reason) }
+
+// Deliver implements head.Head (on the link's goroutine, one batch at a time).
+func (c *conn) Deliver(batch []head.Message) error {
+	var fwd []head.Message
+	touched := map[string]bool{}
+	gotLines := false
+	for _, m := range batch {
+		switch p := m.Payload.(type) {
+		case remote.Info:
+			c.linkState(p)
+		case proto.SessionInfo:
+			c.sessionState(p)
+		case remote.Removed:
+			c.removed(p.Session)
+		case remote.Gap:
+			c.s.emit("notice", map[string]string{"level": "warn", "session": c.pre.id(p.Session),
+				"text": fmt.Sprintf("%d lines were lost while this window was away: the engine no longer had them", p.Missed)})
+		case line.Line:
+			if p.Gagged {
+				continue
+			}
+			if p.Session == "" {
+				p.Session = m.Session
+			}
+			gl := gui.LineFrom(p, "")
+			if p.Seq == 0 || m.Class == head.Ephemeral {
+				// the link's own notes ("not connected: resume first"): shown, never kept
+				gl.Session = c.pre.id(gl.Session)
+				fwd = append(fwd, head.Message{Class: m.Class, Session: gl.Session, Payload: gl})
+				continue
+			}
+			if c.record(&gl) {
+				touched[p.Session] = true
+				gotLines = true
+				fwd = append(fwd, head.Message{Class: m.Class, Session: gl.Session, Seq: gl.Seq, Payload: gl})
+			}
+		case gui.Lines: // lines with no session (ext.head head.lines: the engine's own text)
+			ls := make(gui.Lines, 0, len(p))
+			for _, l := range p {
+				l.Session = c.pre.id(l.Session)
+				ls = append(ls, l)
+			}
+			fwd = append(fwd, head.Message{Class: m.Class, Payload: ls})
+		case proto.GmcpMsg:
+			var data any
+			_ = json.Unmarshal(p.Data, &data)
+			c.s.emit("gmcp", map[string]any{"session": c.pre.id(m.Session), "package": p.Package, "data": data})
+		case proto.MsdpMsg:
+			c.s.emit("msdp", map[string]any{"session": c.pre.id(m.Session), "vars": p.Vars})
+		case ui.Snapshot:
+			trees := make([]ui.TreeSnapshot, len(p.Trees))
+			for i, t := range p.Trees {
+				t.Session = c.sessionID(t.Session)
+				trees[i] = t
+			}
+			fwd = append(fwd, head.Message{Class: m.Class, Payload: c.pre.snapshot(ui.Snapshot{Trees: trees})})
+		case ui.Update:
+			ps := make([]ui.Patch, len(p.Patches))
+			for i, x := range p.Patches {
+				x.Session = c.sessionID(x.Session)
+				ps[i] = x
+			}
+			p.Patches = ps
+			fwd = append(fwd, head.Message{Class: m.Class, Payload: c.pre.update(p)})
+		case gui.Layout:
+			p.Session = c.sessionID(p.Session)
+			fwd = append(fwd, head.Message{Class: m.Class, Session: c.pre.id(p.Session), Payload: c.pre.layout(p)})
+		case gui.Event:
+			p.Data = c.pre.eventData(p.Data)
+			fwd = append(fwd, head.Message{Class: m.Class, Session: c.pre.id(m.Session), Payload: p})
+		case display.Caps:
+			fwd = append(fwd, m)
+		}
+	}
+	if len(fwd) > 0 {
+		if err := c.gh.Deliver(fwd); err != nil && !errors.Is(err, gui.ErrClosed) {
+			return err
+		}
+	}
+	for rid := range touched {
+		c.emitSession(rid)
+	}
+	if gotLines {
+		c.awayActivity()
+	}
+	return nil
+}
+
+// sessionID is the engine's session id for a session named in the model stream. wpmu names a
+// world's trees and window-manager layout by the world ("live") while SWP names the session by its
+// id: a name that is no session id but is a session's world name is that session.
+func (c *conn) sessionID(s string) string {
+	if s == "" {
+		return s
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.sess[s]; ok {
+		return s
+	}
+	for _, rid := range c.order {
+		if r := c.sess[rid]; r != nil && r.info.Name == s {
+			return rid
+		}
+	}
+	return s
+}
+
+// emitGUI is the gui Head's output: every event goes to the window as it is, except the snapshot,
+// which names its source so the window replaces only this engine's trees.
+func (c *conn) emitGUI(name string, data any) {
+	if s, ok := data.(ui.Snapshot); ok && name == gui.EvSnapshot {
+		c.s.emit(name, sourced(c.q.ID, s))
+		return
+	}
+	c.s.emit(name, data)
+}
+
+// record keeps a line in its session's ring; false for one already held (a replay's seam).
+func (c *conn) record(l *gui.Line) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	rid := l.Session
+	r := c.sess[rid]
+	if r == nil {
+		r = &rsess{info: proto.SessionInfo{ID: rid, Name: rid, State: proto.StateConnected}}
+		c.sess[rid] = r
+		c.order = append(c.order, rid)
+	}
+	if l.Seq != 0 && l.Seq <= r.last() {
+		return false
+	}
+	l.Session = c.pre.id(rid)
+	r.lines = append(r.lines, *l)
+	if len(r.lines) > ringMax {
+		r.lines = slices.Clone(r.lines[len(r.lines)-ringMax:])
+	}
+	if l.Kind == gui.KindGame && l.Seq > r.acked {
+		r.unread++
+	}
+	if l.Kind == gui.KindGame {
+		if t := l.Text(); t != "" {
+			r.info.LastText = t
+		}
+	}
+	r.gone = false
+	return true
+}
+
+func (c *conn) linkState(in remote.Info) {
+	c.mu.Lock()
+	was := c.info.State
+	c.info = in
+	for _, s := range in.Sessions {
+		if r := c.sess[s.ID]; r != nil {
+			r.info = s
+		}
+	}
+	ids := slices.Clone(c.order)
+	c.mu.Unlock()
+	switch {
+	case was == remote.StateAttached && in.State != remote.StateAttached:
+		c.markAway() // detached or lost: what arrives from now is "while you were away"
+	case in.State == remote.StateAttached && was != remote.StateAttached:
+		c.startAway()
+	}
+	c.emitState()
+	for _, rid := range ids {
+		c.emitSession(rid)
+	}
+}
+
+func (c *conn) sessionState(s proto.SessionInfo) {
+	c.mu.Lock()
+	r := c.sess[s.ID]
+	if r == nil {
+		r = &rsess{}
+		c.sess[s.ID] = r
+		c.order = append(c.order, s.ID)
+		// a session seen for the first time: what the engine counts unread for this device is
+		// unread here; the rest of its backlog has been seen
+		if s.LastSeq >= s.Unread {
+			r.acked = s.LastSeq - s.Unread
+		}
+	}
+	if s.State == proto.StateEnded && r.info.State != proto.StateEnded {
+		r.gone = false // an end is news even for a dismissed tab
+	}
+	r.info = s
+	c.mu.Unlock()
+	c.emitSession(s.ID)
+	c.emitState()
+}
+
+func (c *conn) removed(rid string) {
+	c.mu.Lock()
+	delete(c.sess, rid)
+	c.order = slices.DeleteFunc(c.order, func(id string) bool { return id == rid })
+	c.mu.Unlock()
+	c.s.emit("session-removed", map[string]string{"id": c.pre.id(rid)})
+	c.emitState()
+}
+
+// removeAll takes every session of this link off the window (the squatter was removed).
+func (c *conn) removeAll() {
+	c.mu.Lock()
+	ids := slices.Clone(c.order)
+	c.sess, c.order = map[string]*rsess{}, nil
+	c.mu.Unlock()
+	for _, rid := range ids {
+		c.s.emit("session-removed", map[string]string{"id": c.pre.id(rid)})
+	}
+}
+
+func (c *conn) dismiss(rid string) {
+	c.mu.Lock()
+	if r := c.sess[rid]; r != nil {
+		r.gone = true
+	}
+	c.mu.Unlock()
+	c.s.emit("session-removed", map[string]string{"id": c.pre.id(rid)})
+}
+
+func (c *conn) remoteEcho(rid string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r := c.sess[rid]
+	return r != nil && r.info.RemoteEcho
+}
+
+func (c *conn) scrollback(rid string, before uint64, limit int) []gui.Line {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r := c.sess[rid]
+	if r == nil {
+		return nil
+	}
+	if limit <= 0 {
+		limit = 2000
+	}
+	end := len(r.lines)
+	if before > 0 {
+		end = 0
+		for end < len(r.lines) && r.lines[end].Seq < before {
+			end++
+		}
+	}
+	start := max(0, end-limit)
+	return slices.Clone(r.lines[start:end])
+}
+
+func (c *conn) ack(rid string, seq uint64) {
+	c.mu.Lock()
+	r := c.sess[rid]
+	changed := false
+	if r != nil && seq > r.acked {
+		r.acked = seq
+		n := 0
+		for _, l := range r.lines {
+			if l.Kind == gui.KindGame && l.Seq > seq {
+				n++
+			}
+		}
+		changed = n != r.unread
+		r.unread = n
+	}
+	c.mu.Unlock()
+	if changed {
+		c.emitSession(rid)
+	}
+}
+
+// ---- the window's view ----
+
+func (c *conn) linkName() string {
+	switch c.info.State {
+	case remote.StateAttached:
+		return "attached"
+	case remote.StateUnreachable:
+		return "unreachable"
+	case remote.StateConnecting, remote.StateIdle:
+		if !c.info.Suspended {
+			return "unreachable" // not attached yet: nothing live arrives
+		}
+	}
+	return "detached"
+}
+
+// infoLocked is a session as the window shows it (c.mu held).
+func (c *conn) infoLocked(rid string, r *rsess) engine.SessionInfo {
+	s := r.info
+	if s.ID == "" {
+		s.ID = rid
+	}
+	name := s.Name
+	if name == "" {
+		name = rid
+	}
+	state := s.State
+	if state == "" {
+		state = proto.StateConnected
+	}
+	in := engine.SessionInfo{ID: c.pre.id(rid), Name: name, Host: s.Host, Port: s.Port, TLS: s.TLS, State: state,
+		StartedAt: s.StartedAt, LastSeq: r.last(), Unread: r.unread, Attached: s.Attached, RemoteEcho: s.RemoteEcho,
+		Via: c.q.ID, Link: c.linkName(), EndedAt: s.EndedAt, EndReason: s.EndReason, EndDetail: s.EndDetail,
+		LastText: s.LastText}
+	if len(r.lines) > 0 {
+		in.FirstSeq = r.lines[0].Seq
+	}
+	if r.info.LastText != "" && in.LastText == "" {
+		in.LastText = r.info.LastText
+	}
+	return in
+}
+
+func (c *conn) sessionInfos() []engine.SessionInfo {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []engine.SessionInfo
+	for _, rid := range c.order {
+		if r := c.sess[rid]; r != nil && !r.gone {
+			out = append(out, c.infoLocked(rid, r))
+		}
+	}
+	return out
+}
+
+func (c *conn) emitSession(rid string) {
+	c.mu.Lock()
+	r := c.sess[rid]
+	if r == nil || r.gone {
+		c.mu.Unlock()
+		return
+	}
+	in := c.infoLocked(rid, r)
+	c.mu.Unlock()
+	c.s.emit("session", in)
+}
+
+func (c *conn) state() State {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := State{ID: c.q.ID, Name: c.q.Name, Host: c.q.Host, Port: c.q.Port, Problem: c.info.Problem,
+		Message: c.info.Message, Sessions: len(c.order), Suspended: c.info.Suspended}
+	switch c.info.State {
+	case remote.StateIdle:
+		st.State = SqIdle
+	case remote.StateConnecting:
+		st.State = SqConnecting
+	case remote.StateAttached, remote.StateDetached:
+		st.State = SqConnected
+	case remote.StateClosed:
+		st.State = SqDisconnected
+	default:
+		st.State = SqUnreachable
+		if c.info.Problem == remote.ProblemAuth || c.info.Problem == remote.ProblemFingerprint {
+			st.State = SqRefused
+		}
+	}
+	return st
+}
+
+func (c *conn) emitState() { c.s.emit("squatter", c.state()) }

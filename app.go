@@ -18,13 +18,14 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"github.com/itsnotyoutoday/waypointmu-client/internal/attach"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/diag"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/layouts"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/secrets"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 )
 
 // App is bound to the window as window.go.main.App.<Name>; arguments are positional. The methods
@@ -41,7 +42,8 @@ type App struct {
 
 	layOnce sync.Once
 	lay     *layouts.Manager
-	help    helpClient // the help window's process (helpwin.go)
+	help    helpClient      // the help window's process (helpwin.go)
+	att     *attach.Service // the engines this window is attached to (app_attach.go)
 }
 
 // NewApp creates the App; the engine is built in startup.
@@ -84,6 +86,7 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 	eng.Start()
+	a.startAttach(cfg)
 	a.watchFolders(ctx.Done())
 	startDesktop(func(name string, payload any) { wailsruntime.EventsEmit(ctx, name, payload) })
 }
@@ -180,6 +183,9 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 // shutdown is called by Wails on exit: close every connection.
 func (a *App) shutdown(context.Context) {
 	a.closeHelp()
+	if s, err := a.attachSvc(); err == nil {
+		s.Close()
+	}
 	if e, err := a.engine(); err == nil {
 		e.Close()
 	}
@@ -248,6 +254,7 @@ func (a *App) Hello() (HelloInfo, error) {
 		return HelloInfo{}, err
 	}
 	ss, fg := e.Sessions()
+	ss = append(ss, a.remoteSessions()...)
 	return HelloInfo{Version: version, Engine: engineVersion(), Sessions: nonNil(ss), Foreground: fg}, nil
 }
 
@@ -258,7 +265,7 @@ func (a *App) ListSessions() ([]engine.SessionInfo, error) {
 		return nil, err
 	}
 	ss, _ := e.Sessions()
-	return nonNil(ss), nil
+	return nonNil(append(ss, a.remoteSessions()...)), nil
 }
 
 // ConnectTarget is a saved world or a quick connect (frontend ConnectTarget).
@@ -271,9 +278,11 @@ type ConnectTarget struct {
 	// Character and Password log a quick connect in (TinyFugue's login); a reconnect logs in again.
 	Character string `json:"character,omitempty"`
 	Password  string `json:"password,omitempty"`
+	// Via overrides the world's route for this connection: "direct" or a squatter id.
+	Via string `json:"via,omitempty"`
 }
 
-// Connect opens a connection.
+// Connect opens a connection: here, or in the attached engine the world (or t.Via) names.
 func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 	e, err := a.engine()
 	if err != nil {
@@ -288,6 +297,17 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 		w, err := cfg.World(t.WorldID)
 		if err != nil {
 			return engine.SessionInfo{}, err
+		}
+		via := w.Via
+		if t.Via != "" {
+			via = t.Via
+		}
+		if via != "" && via != "direct" {
+			s, err := a.attachSvc()
+			if err != nil {
+				return engine.SessionInfo{}, err
+			}
+			return s.OpenWorld(via, proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS})
 		}
 		spec = engine.WorldSpec{ID: w.ID, Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS, DevHTTP: w.DevHTTP,
 			Mxp: w.Mxp, Pueblo: w.Pueblo}
@@ -311,6 +331,9 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 
 // Disconnect closes a session's connection.
 func (a *App) Disconnect(id string) error {
+	if r := a.remote(id); r != nil {
+		return r.Disconnect(id)
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -320,6 +343,9 @@ func (a *App) Disconnect(id string) error {
 
 // Dismiss closes a session's tab.
 func (a *App) Dismiss(id string) error {
+	if r := a.remote(id); r != nil {
+		return r.Dismiss(id)
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -329,6 +355,9 @@ func (a *App) Dismiss(id string) error {
 
 // Foreground brings a session to the front ("" = the console).
 func (a *App) Foreground(id string) error {
+	if r := a.remote(id); r != nil {
+		return r.Focus(id)
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -339,6 +368,14 @@ func (a *App) Foreground(id string) error {
 
 // Input is a line the player typed ("" = the console): TF runs it, as at tf's prompt.
 func (a *App) Input(id, text string) error {
+	if r := a.remote(id); r != nil {
+		for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+			if err := r.SendLine(id, l); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -351,6 +388,9 @@ func (a *App) Input(id, text string) error {
 
 // Resize is the output area's size in character cells.
 func (a *App) Resize(id string, cols, rows int) error {
+	if r := a.remote(id); r != nil {
+		return r.Resize(id, cols, rows)
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -361,6 +401,10 @@ func (a *App) Resize(id string, cols, rows int) error {
 
 // Scrollback returns up to limit lines older than beforeSeq (0 = the newest).
 func (a *App) Scrollback(id string, beforeSeq, limit int) ([]gui.Line, error) {
+	if r := a.remote(id); r != nil {
+		ls, err := r.Scrollback(id, uint64(max(beforeSeq, 0)), limit)
+		return nonNil(ls), err
+	}
 	e, err := a.engine()
 	if err != nil {
 		return nil, err
@@ -379,6 +423,9 @@ func (a *App) ConsoleLines(afterSeq int) ([]gui.Line, error) {
 
 // Ack records what the window has shown.
 func (a *App) Ack(id string, seq int) error {
+	if r := a.remote(id); r != nil {
+		return r.Ack(id, uint64(max(seq, 0)))
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -389,6 +436,9 @@ func (a *App) Ack(id string, seq int) error {
 
 // SendGmcp sends a GMCP message.
 func (a *App) SendGmcp(id, pkg, data string) error {
+	if a.remote(id) != nil {
+		return errors.New("GMCP to a session of another engine is not supported yet")
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -407,6 +457,10 @@ func (a *App) TfKeyBindings() ([]string, error) {
 
 // TfKey runs a bound key with the input line.
 func (a *App) TfKey(id, seq, text string, cursor int) (engine.KeyResult, error) {
+	if r := a.remote(id); r != nil {
+		// the engine that holds the session runs its own key bindings
+		return engine.KeyResult{Handled: true, Text: text, Cursor: cursor}, r.Key(id, seq)
+	}
 	e, err := a.engine()
 	if err != nil {
 		return engine.KeyResult{}, err
@@ -414,10 +468,16 @@ func (a *App) TfKey(id, seq, text string, cursor int) (engine.KeyResult, error) 
 	return e.Key(id, seq, text, cursor), nil
 }
 
-// ModelState is the widget trees and the window managers' arrangements.
+// ModelState is the widget trees and the window managers' arrangements: the local engine's and
+// every attached engine's (whose trees carry their source).
 type ModelState struct {
-	Snapshot ui.Snapshot  `json:"snapshot"`
-	Layouts  []gui.Layout `json:"layouts"`
+	Snapshot ModelSnapshot `json:"snapshot"`
+	Layouts  []gui.Layout  `json:"layouts"`
+}
+
+// ModelSnapshot is ui.Snapshot with each tree's source ("" for the local engine).
+type ModelSnapshot struct {
+	Trees []attach.SourcedTree `json:"trees"`
 }
 
 // Model returns what the window draws besides text.
@@ -427,14 +487,23 @@ func (a *App) Model() (ModelState, error) {
 		return ModelState{}, err
 	}
 	s, ls := e.Model()
-	if s.Trees == nil {
-		s.Trees = []ui.TreeSnapshot{}
+	trees := attach.LocalTrees(s)
+	if r, err := a.attachSvc(); err == nil {
+		rt, rl := r.Model()
+		trees, ls = append(trees, rt...), append(ls, rl...)
 	}
-	return ModelState{Snapshot: s, Layouts: nonNil(ls)}, nil
+	return ModelState{Snapshot: ModelSnapshot{Trees: nonNil(trees)}, Layouts: nonNil(ls)}, nil
 }
 
 // Activate is a click on a widget.
 func (a *App) Activate(id string, act gui.Activation) error {
+	if attach.IsRemote(act.Tree) || attach.IsRemote(id) {
+		r, err := a.attachSvc()
+		if err != nil {
+			return err
+		}
+		return r.Activate(id, act)
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err

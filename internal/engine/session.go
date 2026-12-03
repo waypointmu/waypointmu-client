@@ -88,11 +88,14 @@ type SessionInfo struct {
 	Attached   int    `json:"attached"`
 	RemoteEcho bool   `json:"remoteEcho"`
 	Via        string `json:"via"`
-	WorldID    string `json:"worldId,omitempty"`
-	EndedAt    int64  `json:"endedAt,omitempty"`
-	EndReason  string `json:"endReason,omitempty"`
-	EndDetail  string `json:"endDetail,omitempty"`
-	LastText   string `json:"lastText,omitempty"`
+	// Link is set for a session of another engine this window is attached to (internal/attach):
+	// attached, detached (suspended) or unreachable.
+	Link      string `json:"link,omitempty"`
+	WorldID   string `json:"worldId,omitempty"`
+	EndedAt   int64  `json:"endedAt,omitempty"`
+	EndReason string `json:"endReason,omitempty"`
+	EndDetail string `json:"endDetail,omitempty"`
+	LastText  string `json:"lastText,omitempty"`
 }
 
 func (s *session) info() SessionInfo {

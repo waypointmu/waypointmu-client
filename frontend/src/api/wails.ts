@@ -48,6 +48,7 @@ import type {
   SessionInfo,
   Settings,
   SquatterConfig,
+  SquatterKind,
   TFExecResult,
   TFKeyResult,
   TFScript,
@@ -235,8 +236,16 @@ export class WailsEngine implements EngineAPI {
 
   // ---- asked for at start-up: harmless empty answers
   cmcpState = (..._a: unknown[]): Promise<CmcpUI | null> => Promise.resolve(null);
-  listSquatters = (..._a: unknown[]): Promise<SquatterConfig[]> => Promise.resolve([]);
-  nudgeSquatters = (..._a: unknown[]): Promise<number> => Promise.resolve(0);
+  // remote attach (app_attach.go): the engines this window is a head of
+  listSquatters = () => list(call<SquatterConfig[] | null>('ListSquatters')).catch(() => [] as SquatterConfig[]);
+  nudgeSquatters = () => call<number>('NudgeSquatters').catch(() => 0);
+  pairSquatter = (host: string, port: number, name: string, pairCode: string, kind?: SquatterKind | 'gtf') =>
+    call<{ id: string; fingerprint: string }>('PairSquatter', host, port, name, pairCode, kind ?? 'wpmu');
+  confirmSquatter = (id: string, accept: boolean) => call<void>('ConfirmSquatter', id, accept);
+  removeSquatter = (id: string) => call<void>('RemoveSquatter', id);
+  reconnectSquatter = (id: string) => call<void>('ReconnectSquatter', id);
+  suspend = () => call<number>('Suspend');
+  resume = () => call<void>('Resume');
   listLayouts = () => list(call<LayoutInfo[] | null>('ListLayouts')).catch(() => [] as LayoutInfo[]);
   layoutStarters = () => list(call<LayoutStarter[] | null>('LayoutStarters')).catch(() => [] as LayoutStarter[]);
   listThemes = () => list(call<ThemeFile[] | null>('ListThemes')).catch(() => [] as ThemeFile[]);
@@ -254,10 +263,6 @@ export class WailsEngine implements EngineAPI {
   search = (..._a: unknown[]): Promise<SearchHit[]> => Promise.resolve([]);
 
   // ---- not yet (phase 2 and later): rejected
-  pairSquatter = (..._a: unknown[]) => notYet<{ id: string; fingerprint: string }>();
-  confirmSquatter = (..._a: unknown[]) => notYet<void>();
-  removeSquatter = (..._a: unknown[]) => notYet<void>();
-  reconnectSquatter = (..._a: unknown[]) => notYet<void>();
   setControl = (..._a: unknown[]) => notYet<void>();
   controlPreset = (..._a: unknown[]) => notYet<void>();
   setSquatterAutomation = (..._a: unknown[]) => notYet<void>();
@@ -311,8 +316,6 @@ export class WailsEngine implements EngineAPI {
   saveTheme = (id: string, json: string) => call<void>('SaveTheme', id, json);
   deleteTheme = (id: string) => call<void>('DeleteTheme', id);
   setSessionWorld = (..._a: unknown[]) => notYet<void>();
-  suspend = (..._a: unknown[]) => notYet<number>();
-  resume = (..._a: unknown[]) => notYet<void>();
   saveTextFile = (..._a: unknown[]) => notYet<string>();
   deleteHistory = (id: string, entry: number) => call<void>('DeleteHistory', sid(id), entry);
   clearHistory = (id: string) => call<void>('ClearHistory', sid(id));

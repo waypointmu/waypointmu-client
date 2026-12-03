@@ -291,10 +291,10 @@ export function WorldManager() {
                   ))}
                 </select>
               </Field>
-              {!squatters.some((s) => s.kind === 'tf-squatterd') && (
+              {squatters.length === 0 && (
                 <p className="hint wide">
-                  Squatters are not available in the WaypointMU Client yet: every world connects directly from
-                  this computer.
+                  To keep a world connected while this window is closed, run it in a wpmu (wpmu --headless) and pair
+                  with it in Squatters (the &#9729; button); then pick it in Connect via.
                 </p>
               )}
               <Field

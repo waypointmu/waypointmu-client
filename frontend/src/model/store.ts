@@ -22,7 +22,12 @@ export const useModel = create<ModelStore>((set, get) => ({
   trees: [],
   layouts: {},
   error: '',
-  setSnapshot: (s) => set({ trees: [...(s.trees ?? [])], error: '' }),
+  setSnapshot: (s) => {
+    // the local engine and every attached one send their own snapshots: replace only that source's
+    const src = s.source ?? '';
+    const keep = get().trees.filter((t) => treeSource(t) !== src);
+    set({ trees: [...keep, ...(s.trees ?? [])], error: '' });
+  },
   applyUpdate: (u) => {
     try {
       set({ trees: applyUpdate(get().trees, u), error: '' });
@@ -41,6 +46,19 @@ export const useModel = create<ModelStore>((set, get) => ({
   },
   reset: () => set({ trees: [], layouts: {}, error: '' }),
 }));
+
+/**
+ * The engine a tree comes from: "" for the local engine, else the squatter id. A tree an attached
+ * engine mounted by an update has no source field, but its id is "@<squatter>/<id>".
+ */
+export function treeSource(t: TreeSnapshot): string {
+  if (t.source) return t.source;
+  if (t.id.startsWith('@')) {
+    const i = t.id.indexOf('/');
+    if (i > 1) return t.id.slice(1, i);
+  }
+  return '';
+}
 
 export function treeById(trees: readonly TreeSnapshot[], id: string): TreeSnapshot | undefined {
   return trees.find((t) => t.id === id);

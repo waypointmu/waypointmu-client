@@ -196,10 +196,17 @@ describe('help content', () => {
     expect(missing.map(displayBinding)).toEqual([]);
   });
 
-  it('says squatters are not available yet and keeps their topic ids', () => {
+  it('describes squatters as built (pairing, links, Suspend/Resume, the away summary) and keeps their topic ids', () => {
     for (const id of ['squatter', 'squatter/routing', 'squatter/tinyfugue']) {
-      expect(getTopic(id)?.body, id).toMatch(/not available in the WaypointMU Client yet/);
+      const body = getTopic(id)?.body ?? '';
+      expect(body, id).not.toBe('');
+      expect(body, id).not.toMatch(/not available in the WaypointMU Client yet/);
     }
+    const sq = getTopic('squatter')?.body ?? '';
+    for (const s of ['wpmu --pair', 'fingerprint', 'Suspend', 'Resume', 'While you were away', 'Unreachable', 'Trust and pair', 'marked secret']) {
+      expect(sq, s).toContain(s);
+    }
+    expect(getTopic('squatter/routing')?.body ?? '').toContain('Connect via');
   });
 
   it('describes the startup files, libraries and disconnect behaviour', () => {

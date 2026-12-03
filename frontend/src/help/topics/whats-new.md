@@ -28,7 +28,7 @@ The WaypointMU Client is the desktop client of WaypointMU. This release puts the
 
 ## Not here yet
 
-Squatters (remote sessions), the Object Editor and the diagnostics log of the old client are not in the WaypointMU Client yet.
+The Object Editor and the diagnostics log of the old client are not in the WaypointMU Client yet. Squatters are: pair a `wpmu --headless` and its sessions open here (see [Squatter](help:squatter)).
 
 ## What next
 

@@ -45,6 +45,7 @@ export const MENUS: readonly Menu[] = [
         needsSession: true,
       },
       'sep',
+      { label: 'Squatters...', key: 'q', action: 'squatters' },
       { label: 'Suspend (detach from squatters)', key: 'S', shortcut: 'Ctrl+Shift+D', action: 'suspend' },
       { label: 'Resume', key: 'R', shortcut: 'Ctrl+Shift+R', action: 'resume' },
       'sep',

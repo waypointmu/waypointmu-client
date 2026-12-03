@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/itsnotyoutoday/waypointmu-client/internal/attach"
+	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
+	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+)
+
+// Remote attach (internal/attach): the window is also a head of the engines it is paired with (a
+// `wpmu --headless` here or elsewhere). Their sessions have ids "@<squatter>/<id>"; the methods in
+// app.go hand those to the attach service, everything else to the local engine.
+
+// startAttach makes the attach service and connects the paired squatters.
+func (a *App) startAttach(cfg *config.Store) {
+	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: version})
+	a.mu.Lock()
+	a.att = s
+	a.mu.Unlock()
+	s.Start()
+}
+
+func (a *App) attachSvc() (*attach.Service, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.att == nil {
+		return nil, errNotReady
+	}
+	return a.att, nil
+}
+
+// remote is the attach service when id is an attached engine's session, else nil.
+func (a *App) remote(id string) *attach.Service {
+	if !attach.IsRemote(id) {
+		return nil
+	}
+	s, _ := a.attachSvc()
+	return s
+}
+
+// remoteSessions are the attached engines' sessions (none before startup).
+func (a *App) remoteSessions() []engine.SessionInfo {
+	if s, err := a.attachSvc(); err == nil {
+		return s.Sessions()
+	}
+	return nil
+}
+
+// ListSquatters lists the paired engines with their live state.
+func (a *App) ListSquatters() ([]attach.Squatter, error) {
+	s, err := a.attachSvc()
+	if err != nil {
+		return []attach.Squatter{}, nil
+	}
+	return s.List(), nil
+}
+
+// PairSquatter is step 1 of pairing: it reads the engine's certificate fingerprint for the person
+// to compare with what wpmu printed; the code is not sent yet.
+func (a *App) PairSquatter(host string, port int, name, code, kind string) (attach.PairResult, error) {
+	s, err := a.attachSvc()
+	if err != nil {
+		return attach.PairResult{}, err
+	}
+	return s.Pair(host, port, name, code, kind)
+}
+
+// ConfirmSquatter is step 2: trust the fingerprint and pair (accept), or forget the pairing.
+func (a *App) ConfirmSquatter(id string, accept bool) error {
+	s, err := a.attachSvc()
+	if err != nil {
+		return err
+	}
+	return s.Confirm(id, accept)
+}
+
+// RemoveSquatter forgets a paired engine on this device; its sessions keep running there.
+func (a *App) RemoveSquatter(id string) error {
+	s, err := a.attachSvc()
+	if err != nil {
+		return err
+	}
+	return s.Remove(id)
+}
+
+// ReconnectSquatter connects a paired engine now.
+func (a *App) ReconnectSquatter(id string) error {
+	s, err := a.attachSvc()
+	if err != nil {
+		return err
+	}
+	return s.Reconnect(id)
+}
+
+// NudgeSquatters retries lost links at once (the window was shown again, the network came back).
+func (a *App) NudgeSquatters() (int, error) {
+	s, err := a.attachSvc()
+	if err != nil {
+		return 0, nil
+	}
+	return s.Nudge(), nil
+}
+
+// Suspend detaches every attached engine's sessions (they keep running there) and minimises the
+// window, as squatClient's /suspend did. It returns how many sessions were detached.
+func (a *App) Suspend() (int, error) {
+	s, err := a.attachSvc()
+	if err != nil {
+		return 0, err
+	}
+	n := s.Suspend()
+	a.mu.RLock()
+	ctx := a.ctx
+	a.mu.RUnlock()
+	if ctx != nil {
+		wailsruntime.WindowMinimise(ctx)
+	}
+	return n, nil
+}
+
+// Resume re-attaches the sessions; what was missed is replayed and summarised ("While you were
+// away").
+func (a *App) Resume() error {
+	s, err := a.attachSvc()
+	if err != nil {
+		return err
+	}
+	return s.Resume()
+}

@@ -51,6 +51,8 @@ export interface Surface {
 
 export interface TreeSnapshot {
   id: string;
+  /** The attached engine (squatter id) the tree comes from; absent for the local engine's. */
+  source?: string;
   owner: string;
   session: string;
   surface: Surface;
@@ -60,6 +62,8 @@ export interface TreeSnapshot {
 
 export interface Snapshot {
   trees: TreeSnapshot[] | null;
+  /** An attached engine's snapshot replaces only that engine's trees; absent: the local engine's. */
+  source?: string;
 }
 
 export type PatchOp = 'mount' | 'unmount' | 'replace' | 'set_prop' | 'set_layout' | 'insert' | 'remove' | 'bind';

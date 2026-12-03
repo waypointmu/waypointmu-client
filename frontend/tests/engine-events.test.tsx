@@ -109,7 +109,7 @@ describe('events added by the Go app (UI-CONTRACT-NOTES 1, 3)', () => {
     const cur = useSessions.getState().sessions[id];
     act(() => useUi.getState().openDialog(null));
     push(e, 'session', { ...cur, via: 'sq1', link: 'unreachable' });
-    expect(document.querySelector('.seg.link.unreachable')?.textContent).toContain('unreachable');
+    expect(document.querySelector('.seg.link.unreachable')?.textContent).toMatch(/unreachable/i);
     expect(document.querySelector('.tab .badge.link')?.textContent).toBe('unreachable');
     push(e, 'suspend', { suspended: true });
     const btn = document.querySelector('.seg.suspended button') as HTMLButtonElement;

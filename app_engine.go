@@ -3,6 +3,8 @@
 package main
 
 import (
+	"errors"
+
 	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
 )
 
@@ -11,6 +13,9 @@ import (
 
 // RecordHistory remembers one input (an editor block is one entry) in the world's history.
 func (a *App) RecordHistory(id, text string) error {
+	if a.remote(id) != nil {
+		return nil // the engine that holds the session keeps its history
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -20,6 +25,9 @@ func (a *App) RecordHistory(id, text string) error {
 
 // History queries a session's world's history, newest first.
 func (a *App) History(id, q string, o engine.HistoryOpts) (engine.HistoryPage, error) {
+	if a.remote(id) != nil {
+		return engine.HistoryPage{Entries: []engine.HistoryEntry{}}, nil
+	}
 	e, err := a.engine()
 	if err != nil {
 		return engine.HistoryPage{Entries: []engine.HistoryEntry{}}, err
@@ -47,6 +55,9 @@ func (a *App) ClearHistory(id string) error {
 
 // Reconnect opens an ended session again as the world it was (login included).
 func (a *App) Reconnect(id string) (engine.SessionInfo, error) {
+	if a.remote(id) != nil {
+		return engine.SessionInfo{}, errors.New("reconnect this world in the engine that holds it (/connect there)")
+	}
 	e, err := a.engine()
 	if err != nil {
 		return engine.SessionInfo{}, err
@@ -56,6 +67,9 @@ func (a *App) Reconnect(id string) (engine.SessionInfo, error) {
 
 // SendLink is a click on an MXP or Pueblo link that sends text to the game.
 func (a *App) SendLink(id, text string) error {
+	if r := a.remote(id); r != nil {
+		return r.SendLine(id, text)
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -65,6 +79,9 @@ func (a *App) SendLink(id, text string) error {
 
 // CmcpShow shows a screen of the world's CMCP console ("" = the game's choice).
 func (a *App) CmcpShow(id, screen string) error {
+	if a.remote(id) != nil {
+		return nil // the attached engine's console shows its own screens
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err

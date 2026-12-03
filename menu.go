@@ -37,8 +37,10 @@ func buildMenu(a *App) *menu.Menu {
 	session.AddText("Worlds...", keys.CmdOrCtrl("o"), act("worlds"))
 	session.AddText("Connection Settings...", keys.CmdOrCtrl("i"), act("session-settings"))
 	session.AddSeparator()
-	// squatClient called Suspend/Resume in Go; the page owns the action now (as File > Suspend
-	// does on Windows and Linux) and reports what the engine allows.
+	// The engines this window attaches to (app_attach.go): pairing and the list, then Suspend and
+	// Resume. The page owns the actions (as File > Suspend does on Windows and Linux): it calls
+	// App.Suspend / App.Resume, which detach and re-attach every link (remote.Link).
+	session.AddText("Squatters...", nil, act("squatters"))
 	session.AddText("Suspend (detach from squatters)", keys.Combo("d", keys.CmdOrCtrlKey, keys.ShiftKey), act("suspend"))
 	session.AddText("Resume", keys.Combo("r", keys.CmdOrCtrlKey, keys.ShiftKey), act("resume"))
 	session.AddSeparator()

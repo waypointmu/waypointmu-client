@@ -273,6 +273,8 @@ export async function startController(
   setBufferCap(settings.scrollbackLines);
   ui.setWorlds(worlds);
   ui.setSquatters(squatters);
+  // a window that reloads while its squatter sessions are suspended keeps showing Resume
+  if (squatters.some((q) => q.suspended)) ui.setSuspended(true);
   useSessions.getState().setAll(sessions);
 
   const away = awaySessions(sessions);
@@ -426,10 +428,22 @@ export function handleMenuAction(action: string, controller: Controller): void {
       runUndoRedo(action);
       break;
     case 'suspend':
-      void engine?.suspend().catch((e: unknown) => u.toast('error', String(e)));
+      if (u.squatters.length === 0) {
+        u.toast('info', 'Nothing to suspend: this window is not attached to a wpmu (pair one in Squatters).');
+        break;
+      }
+      void engine
+        ?.suspend()
+        .then((n) =>
+          u.toast('info', n > 0 ? `Detached ${n} session${n === 1 ? '' : 's'}: ${n === 1 ? 'it keeps' : 'they keep'} running in wpmu. Resume to catch up.` : 'Suspended: no session was attached.'),
+        )
+        .catch((e: unknown) => u.toast('error', String(e instanceof Error ? e.message : e)));
+      break;
+    case 'squatters':
+      u.openDialog('squatters');
       break;
     case 'resume':
-      void engine?.resume().catch((e: unknown) => u.toast('error', String(e)));
+      void engine?.resume().catch((e: unknown) => u.toast('error', String(e instanceof Error ? e.message : e)));
       break;
     case 'quit':
       void engine?.quit().catch(() => undefined);

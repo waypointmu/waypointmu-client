@@ -1,0 +1,653 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package attach makes the WaypointMU Client a head of other engines: a `wpmu --headless` (or any
+// wpmu with squatter=on) on this machine or another one. For each paired squatter
+// (config.Squatter) it runs a waypointmu front/remote Link whose sink is a front/gui Head, so the
+// engine's sessions, text and widget trees (CMCP screens) show in the window beside the local
+// engine's, and what the window does goes back through the link. This finishes squatClient's
+// squatter feature: pairing with a confirmed fingerprint, the connection list, link states,
+// Suspend/Resume and the "While you were away" summary.
+//
+// Security is the link's: wss:// with the engine's certificate pinned by fingerprint (confirmed by
+// the person when pairing), a device key kept in the OS keychain that never leaves the machine, a
+// one-time pairing code sent once, and passwords (a session whose game turned echo off) sent with
+// SWP's noEcho.
+package attach
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/tls"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/itsnotyoutoday/waypointmu/front/remote"
+	"github.com/itsnotyoutoday/waypointmu/swp/auth"
+	"github.com/itsnotyoutoday/waypointmu/swp/proto"
+	"github.com/itsnotyoutoday/waypointmu/swp/tlsutil"
+	"github.com/itsnotyoutoday/waypointmu/ui"
+
+	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
+	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+	"github.com/itsnotyoutoday/waypointmu-client/internal/secrets"
+)
+
+// Config is the part of config.Store the service uses.
+type Config interface {
+	Squatters() []config.Squatter
+	SaveSquatter(config.Squatter) (config.Squatter, error)
+	DeleteSquatter(id string) error
+	Settings() config.Settings
+}
+
+// Options configure a Service.
+type Options struct {
+	Config  Config        // required
+	Secrets secrets.Store // the device key's home (required)
+	// Emit sends an event to the window (required). Called on the links' goroutines.
+	Emit func(name string, data any)
+	// DeviceName is how the engine lists this device (default "WaypointMU Client on <host>").
+	DeviceName string
+	// Version is this client's version (sent to the engine as part of the display record).
+	Version string
+	// Path is the engine's SWP path (default remote.EnginePath, wpmu's /tfsp).
+	Path string
+	// AwayQuiet is how long the replay after a resume must be quiet before the summary is made
+	// (default 1.5 s); AwayMax caps the wait (default 8 s).
+	AwayQuiet, AwayMax time.Duration
+}
+
+// Squatter is config.Squatter with its live state: the frontend's SquatterConfig.
+type Squatter struct {
+	config.Squatter
+	State     string   `json:"state"`
+	Problem   string   `json:"problem,omitempty"`
+	Message   string   `json:"message,omitempty"`
+	Sessions  int      `json:"sessions"`
+	Role      string   `json:"role,omitempty"`
+	Features  []string `json:"features,omitempty"`
+	Suspended bool     `json:"suspended,omitempty"`
+}
+
+// State is the payload of the window's "squatter" event.
+type State struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Host      string `json:"host"`
+	Port      int    `json:"port"`
+	State     string `json:"state"`
+	Problem   string `json:"problem,omitempty"`
+	Message   string `json:"message,omitempty"`
+	Sessions  int    `json:"sessions"`
+	Suspended bool   `json:"suspended"`
+}
+
+// Squatter states as the window shows them.
+const (
+	SqIdle         = "idle"
+	SqConnecting   = "connecting"
+	SqConnected    = "connected"
+	SqDisconnected = "disconnected"
+	SqUnreachable  = "unreachable"
+	SqRefused      = "refused" // the engine refused this device or its certificate changed: pair again
+)
+
+// PairResult is step 1 of pairing: the engine's certificate fingerprint for the person to confirm.
+type PairResult struct {
+	ID          string `json:"id"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+// DefaultPort is wpmu's squatter port.
+const DefaultPort = 10328
+
+const pairTTL = 10 * time.Minute // a pairing code lives 10 minutes on the engine
+
+type pendingPair struct {
+	q    config.Squatter
+	code string
+	at   time.Time
+}
+
+// Service runs the links to the paired engines.
+type Service struct {
+	o Options
+
+	keyMu sync.Mutex
+
+	mu        sync.Mutex
+	conns     map[string]*conn // squatter id ->
+	pending   map[string]pendingPair
+	suspended bool
+	closed    bool
+	ctx       context.Context
+	cancel    context.CancelFunc
+}
+
+// New returns a service; Start connects the paired squatters.
+func New(o Options) *Service {
+	if o.DeviceName == "" {
+		o.DeviceName = "WaypointMU Client"
+		if h, err := os.Hostname(); err == nil && h != "" {
+			o.DeviceName += " on " + h
+		}
+	}
+	if o.Path == "" {
+		o.Path = remote.EnginePath
+	}
+	if o.AwayQuiet <= 0 {
+		o.AwayQuiet = 1500 * time.Millisecond
+	}
+	if o.AwayMax <= 0 {
+		o.AwayMax = 8 * time.Second
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Service{o: o, conns: map[string]*conn{}, pending: map[string]pendingPair{}, ctx: ctx, cancel: cancel}
+}
+
+func (s *Service) emit(name string, data any) {
+	if s.o.Emit != nil {
+		s.o.Emit(name, data)
+	}
+}
+
+// Start makes a link for every paired squatter and connects them (in the background: a squatter
+// that does not answer shows as unreachable).
+func (s *Service) Start() {
+	for _, q := range s.o.Config.Squatters() {
+		if !q.Paired {
+			continue
+		}
+		c, err := s.add(q, "")
+		if err != nil {
+			s.emit("notice", map[string]string{"level": "error", "text": fmt.Sprintf("squatter %s: %v", q.Name, err)})
+			continue
+		}
+		go c.connect(s.ctx, 20*time.Second)
+	}
+}
+
+// Close ends every link; the sessions keep running in their engines.
+func (s *Service) Close() {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.closed = true
+	cs := s.connList()
+	s.mu.Unlock()
+	s.cancel()
+	for _, c := range cs {
+		c.close()
+	}
+}
+
+// connList is every link, in squatter order (s.mu held).
+func (s *Service) connList() []*conn {
+	out := make([]*conn, 0, len(s.conns))
+	for _, c := range s.conns {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].q.ID < out[j].q.ID })
+	return out
+}
+
+func (s *Service) conn(id string) *conn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.conns[id]
+}
+
+// connOf is the link holding a window session id, with the engine's own id.
+func (s *Service) connOf(id string) (*conn, string, error) {
+	q, rid, ok := Split(id)
+	if !ok {
+		return nil, "", fmt.Errorf("attach: %q is not a session of an attached engine", id)
+	}
+	c := s.conn(q)
+	if c == nil {
+		return nil, "", fmt.Errorf("attach: no squatter %s", q)
+	}
+	return c, rid, nil
+}
+
+// ---- the device key ----
+
+// DeviceKey returns this device's ed25519 key from the OS keychain, made on first use. There is no
+// plaintext fallback: a keychain failure is an error.
+func (s *Service) DeviceKey() (ed25519.PrivateKey, error) {
+	s.keyMu.Lock()
+	defer s.keyMu.Unlock()
+	v, err := s.o.Secrets.Get(secrets.DeviceKey)
+	switch {
+	case err == nil:
+		seed, derr := base64.StdEncoding.DecodeString(v)
+		if derr != nil || len(seed) != ed25519.SeedSize {
+			return nil, errors.New("the stored device key is corrupt; remove the keychain entry " + secrets.DeviceKey + " and pair again")
+		}
+		return ed25519.NewKeyFromSeed(seed), nil
+	case errors.Is(err, secrets.ErrNotFound):
+		k, gerr := auth.GenerateKey()
+		if gerr != nil {
+			return nil, gerr
+		}
+		if serr := s.o.Secrets.Set(secrets.DeviceKey, base64.StdEncoding.EncodeToString(k.Seed())); serr != nil {
+			return nil, fmt.Errorf("cannot keep the device key in the OS keychain: %w", serr)
+		}
+		return k, nil
+	}
+	return nil, fmt.Errorf("device key unavailable: %w", err)
+}
+
+// ---- pairing ----
+
+// Probe reads an engine's TLS certificate fingerprint (a TLS handshake only: nothing is sent).
+func Probe(ctx context.Context, host string, port int) (string, error) {
+	fp := ""
+	d := tls.Dialer{Config: tlsutil.PinnedConfig("", func(f string) { fp = f })}
+	c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return "", err
+	}
+	_ = c.Close()
+	if fp == "" {
+		return "", errors.New("the engine presented no certificate")
+	}
+	return fp, nil
+}
+
+// Pair is step 1 of trust on first use: it reads the engine's certificate fingerprint. The
+// pairing code is not sent; it is kept in memory until Confirm(id, true).
+func (s *Service) Pair(host string, port int, name, code, kind string) (PairResult, error) {
+	host, code, name = strings.TrimSpace(host), strings.TrimSpace(code), strings.TrimSpace(name)
+	if port == 0 {
+		port = DefaultPort
+	}
+	if host == "" || port < 1 || port > 65535 {
+		return PairResult{}, errors.New("a host and a port between 1 and 65535 are required")
+	}
+	if code == "" {
+		return PairResult{}, errors.New("the pairing code is required: run /pair in wpmu, or `wpmu --pair` on the machine running `wpmu --headless`")
+	}
+	if name == "" {
+		name = host
+	}
+	q := config.Squatter{ID: "sq" + config.NewID(), Name: name, Host: host, Port: port, Kind: kindOf(kind)}
+	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+	defer cancel()
+	fp, err := Probe(ctx, host, port)
+	if err != nil {
+		return PairResult{}, fmt.Errorf("cannot reach %s:%d over TLS (is wpmu running with squatter=on, and is the port right?): %w", host, port, err)
+	}
+	q.Fingerprint = fp
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, p := range s.pending {
+		if time.Since(p.at) > pairTTL {
+			delete(s.pending, k)
+		}
+	}
+	s.pending[q.ID] = pendingPair{q: q, code: code, at: time.Now()}
+	return PairResult{ID: q.ID, Fingerprint: fp}, nil
+}
+
+func kindOf(k string) string {
+	switch k {
+	case config.KindSquatterd, config.KindTFSquatterd:
+		return k
+	}
+	return config.KindWPMU
+}
+
+// Confirm is step 2: with accept the fingerprint is pinned, the device key is made if needed and
+// the link connects with the pairing code. On success the squatter is stored as paired. Without
+// accept the pending pairing is dropped and the code is never sent.
+func (s *Service) Confirm(id string, accept bool) error {
+	s.mu.Lock()
+	p, ok := s.pending[id]
+	if ok {
+		delete(s.pending, id)
+	}
+	s.mu.Unlock()
+	if !ok {
+		return errors.New("no pairing is waiting (it may have expired): start again")
+	}
+	if !accept {
+		return nil
+	}
+	q, err := s.o.Config.SaveSquatter(p.q)
+	if err != nil {
+		return err
+	}
+	c, err := s.add(q, p.code)
+	if err != nil {
+		_ = s.o.Config.DeleteSquatter(q.ID)
+		return err
+	}
+	if err := c.connect(s.ctx, 20*time.Second); err != nil {
+		why := c.why(err)
+		s.drop(q.ID)
+		_ = s.o.Config.DeleteSquatter(q.ID)
+		return fmt.Errorf("pairing failed: %s", why)
+	}
+	q.Paired = true
+	if fp := c.link.Info().Fingerprint; fp != "" {
+		q.Fingerprint = fp
+	}
+	c.setSquatter(q)
+	_, err = s.o.Config.SaveSquatter(q)
+	return err
+}
+
+// add makes the link of a squatter (not connected yet).
+func (s *Service) add(q config.Squatter, code string) (*conn, error) {
+	key, err := s.DeviceKey()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errors.New("attach: closed")
+	}
+	if old := s.conns[q.ID]; old != nil {
+		return old, nil
+	}
+	c := newConn(s, q, key, code, s.suspended)
+	s.conns[q.ID] = c
+	return c, nil
+}
+
+// drop closes and forgets a link; its sessions leave the window.
+func (s *Service) drop(id string) {
+	s.mu.Lock()
+	c := s.conns[id]
+	delete(s.conns, id)
+	s.mu.Unlock()
+	if c != nil {
+		c.close()
+		c.removeAll()
+	}
+}
+
+// Remove forgets a squatter on this device. The engine keeps running its sessions (unpair the
+// device there with /squatter unpair).
+func (s *Service) Remove(id string) error {
+	s.drop(id)
+	if err := s.o.Config.DeleteSquatter(id); err != nil && !errors.Is(err, config.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
+// Reconnect connects a squatter now.
+func (s *Service) Reconnect(id string) error {
+	c := s.conn(id)
+	if c == nil {
+		for _, q := range s.o.Config.Squatters() {
+			if q.ID == id && q.Paired {
+				var err error
+				if c, err = s.add(q, ""); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if c == nil {
+		return fmt.Errorf("no paired squatter %s", id)
+	}
+	if err := c.connect(s.ctx, 20*time.Second); err != nil {
+		return errors.New(c.why(err))
+	}
+	return nil
+}
+
+// Nudge retries every unreachable link at once (the window came back, the network returned) and
+// returns how many it is retrying.
+func (s *Service) Nudge() int {
+	s.mu.Lock()
+	cs := s.connList()
+	s.mu.Unlock()
+	n := 0
+	for _, c := range cs {
+		if c.link.Info().State == remote.StateUnreachable && c.retryable() {
+			n++
+			go func() { _ = c.connect(s.ctx, 20*time.Second) }()
+		}
+	}
+	return n
+}
+
+// List is every stored squatter with its live state.
+func (s *Service) List() []Squatter {
+	out := []Squatter{}
+	for _, q := range s.o.Config.Squatters() {
+		v := Squatter{Squatter: q, State: SqIdle}
+		if c := s.conn(q.ID); c != nil {
+			st := c.state()
+			v.State, v.Problem, v.Message, v.Sessions, v.Suspended = st.State, st.Problem, st.Message, st.Sessions, st.Suspended
+			in := c.link.Info()
+			v.Role, v.Features = in.Role, in.Features
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// Suspended reports whether Suspend detached the sessions.
+func (s *Service) Suspended() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.suspended
+}
+
+// Suspend is squatClient's /suspend: every attached engine's sessions are detached (they keep
+// running there, recording what happens) and the links stay connected so session states still
+// arrive. It returns how many sessions were detached.
+func (s *Service) Suspend() int {
+	s.mu.Lock()
+	s.suspended = true
+	cs := s.connList()
+	s.mu.Unlock()
+	n := 0
+	ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+	defer cancel()
+	for _, c := range cs {
+		n += c.suspend(ctx)
+	}
+	s.emit("suspend", map[string]bool{"suspended": true})
+	return n
+}
+
+// Resume re-attaches every session from the last line this window holds; what was missed is
+// replayed from the engine's ring and summarised in the "While you were away" event. A link that
+// is down connects again first. The error is the first failure.
+func (s *Service) Resume() error {
+	s.mu.Lock()
+	s.suspended = false
+	cs := s.connList()
+	s.mu.Unlock()
+	s.emit("suspend", map[string]bool{"suspended": false})
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	var first error
+	for _, c := range cs {
+		if err := c.resume(ctx); err != nil && first == nil {
+			first = fmt.Errorf("%s: %s", c.q.Name, c.why(err))
+		}
+	}
+	return first
+}
+
+// ---- the sessions, for the window ----
+
+// Sessions lists the attached engines' sessions as the window shows them.
+func (s *Service) Sessions() []engine.SessionInfo {
+	s.mu.Lock()
+	cs := s.connList()
+	s.mu.Unlock()
+	var out []engine.SessionInfo
+	for _, c := range cs {
+		out = append(out, c.sessionInfos()...)
+	}
+	return out
+}
+
+// Owns reports whether a window session id is an attached engine's.
+func (s *Service) Owns(id string) bool { return IsRemote(id) }
+
+// SendLine is a line typed in a session. A session whose game turned echo off (a password
+// prompt) gets it with SWP's noEcho: the engine never records, echoes or logs it.
+func (s *Service) SendLine(id, text string) error {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return err
+	}
+	if c.remoteEcho(rid) {
+		c.link.SendSecret(rid, text)
+		return nil
+	}
+	c.gh.SendLine(rid, text)
+	return nil
+}
+
+// Key sends a key the window does not handle itself (TF /bind notation) to the engine's bindings.
+func (s *Service) Key(id, key string) error {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return err
+	}
+	c.gh.Key(rid, key)
+	return nil
+}
+
+// Resize reports a session's output area in character cells.
+func (s *Service) Resize(id string, cols, rows int) error {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return err
+	}
+	c.gh.Resize(rid, cols, rows, false)
+	return nil
+}
+
+// Focus tells the engine which session this window shows.
+func (s *Service) Focus(id string) error {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return err
+	}
+	c.gh.Focus(rid)
+	return nil
+}
+
+// Activate is a click on a widget of an attached engine's tree.
+func (s *Service) Activate(id string, a gui.Activation) error {
+	q, _, ok := Split(a.Tree)
+	if !ok {
+		if q, _, ok = Split(id); !ok {
+			return fmt.Errorf("attach: %q is not an attached engine's tree", a.Tree)
+		}
+	}
+	c := s.conn(q)
+	if c == nil {
+		return fmt.Errorf("attach: no squatter %s", q)
+	}
+	p := prefixer(q)
+	a.Tree = p.unid(a.Tree)
+	c.gh.Activate(p.unid(id), a)
+	return nil
+}
+
+// Scrollback is up to limit lines of a session older than beforeSeq (0: the newest), oldest first.
+func (s *Service) Scrollback(id string, beforeSeq uint64, limit int) ([]gui.Line, error) {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return nil, err
+	}
+	return c.scrollback(rid, beforeSeq, limit), nil
+}
+
+// OpenWorld asks an attached engine to connect a world (a world whose "Connect via" is that
+// squatter). The session runs in the engine; the window attaches to it like to every other.
+func (s *Service) OpenWorld(squatter string, w proto.World) (engine.SessionInfo, error) {
+	c := s.conn(squatter)
+	if c == nil {
+		return engine.SessionInfo{}, fmt.Errorf("the squatter this world connects through is not paired on this device (%s)", squatter)
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	if st := c.link.Info().State; st == remote.StateUnreachable || st == remote.StateIdle {
+		if err := c.link.Connect(ctx); err != nil {
+			return engine.SessionInfo{}, fmt.Errorf("%s: %s", c.q.Name, c.why(err))
+		}
+	}
+	in, err := c.link.OpenWorld(ctx, w)
+	if err != nil {
+		return engine.SessionInfo{}, fmt.Errorf("%s: %w", c.q.Name, err)
+	}
+	c.sessionState(in)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.infoLocked(in.ID, c.sess[in.ID]), nil
+}
+
+// Ack records what the window has shown of a session.
+func (s *Service) Ack(id string, seq uint64) error {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return err
+	}
+	c.ack(rid, seq)
+	return nil
+}
+
+// Disconnect asks the engine to close a session's game connection.
+func (s *Service) Disconnect(id string) error {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+	defer cancel()
+	return c.link.CloseWorld(ctx, rid)
+}
+
+// Dismiss takes an ended session off this window (the engine keeps its record until it is
+// dismissed there).
+func (s *Service) Dismiss(id string) error {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return err
+	}
+	c.dismiss(rid)
+	return nil
+}
+
+// Model is every attached engine's widget trees and layouts, for a window that (re)loads.
+func (s *Service) Model() ([]SourcedTree, []gui.Layout) {
+	s.mu.Lock()
+	cs := s.connList()
+	s.mu.Unlock()
+	var trees []SourcedTree
+	var ls []gui.Layout
+	for _, c := range cs {
+		snap, l := c.gh.Model()
+		trees = append(trees, sourced(c.q.ID, snap).Trees...)
+		ls = append(ls, l...)
+	}
+	return trees, ls
+}
+
+// LocalTrees wraps the local engine's trees in the same form (Source "").
+func LocalTrees(s ui.Snapshot) []SourcedTree { return sourced("", s).Trees }

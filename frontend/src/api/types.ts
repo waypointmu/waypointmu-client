@@ -195,9 +195,12 @@ export interface SquatterConfig {
   problem?: string;
   message?: string;
   sessions?: number;
+  /** Its sessions are detached by Suspend (they keep running there). */
+  suspended?: boolean;
 }
 
-export type SquatterKind = 'squatterd' | 'tf-squatterd';
+/** "wpmu" is a wpmu engine (usually `wpmu --headless`) this window attaches to as a head. */
+export type SquatterKind = 'wpmu' | 'squatterd' | 'tf-squatterd';
 
 export type SquatterState = 'idle' | 'connecting' | 'connected' | 'disconnected' | 'unreachable' | 'refused';
 
