@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/itsnotyoutoday/waypointmu/core"
@@ -192,7 +193,15 @@ func (e *Engine) FetchLibraries() ([]string, error) {
 	if err == nil {
 		_ = os.Remove(declinedFile(e.data))
 	}
-	_ = e.Do(e.useNewLibraries)
+	_ = e.Do(func() {
+		for _, d := range done {
+			e.echo("% " + d + ".")
+		}
+		if err != nil {
+			e.echo("% libraries: " + err.Error())
+		}
+		e.useNewLibraries()
+	})
 	return done, err
 }
 
@@ -243,6 +252,13 @@ func (e *Engine) useNewLibraries() {
 
 // useTFLib makes dir TinyFugue's library folder.
 func (e *Engine) useTFLib(dir string) {
+	// the library's local.tf is the user's own, normally absent (stdlib.tf loads it): provide it
+	// empty in a library downloaded to the data folder, as wpmu does; never in $TFLIBDIR
+	if rel, err := filepath.Rel(filepath.Join(e.data, "libs"), dir); err == nil && !strings.HasPrefix(rel, "..") {
+		if lt := filepath.Join(dir, "local.tf"); !fileExists(lt) {
+			_ = os.WriteFile(lt, nil, 0o644)
+		}
+	}
 	e.libDir = dir
 	e.in.LibDirs = append([]string{dir}, e.in.LibDirs...)
 	e.in.SetVar("TFLIBDIR", dir)

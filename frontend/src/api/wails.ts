@@ -96,6 +96,9 @@ function list<T>(p: Promise<T[] | null | undefined>): Promise<T[]> {
   return p.then((v) => v ?? []);
 }
 
+/** The Home tab's id in the window ('console') is "" (no world) to the engine. */
+const sid = (id: string): string => (id === 'console' ? '' : id);
+
 /** Calls a bound Go method; a missing binding rejects with NOT_YET. */
 function call<T>(method: string, ...args: unknown[]): Promise<T> {
   const fn = w().go?.main?.App?.[method];
@@ -183,7 +186,7 @@ export class WailsEngine implements EngineAPI {
   disconnect = (id: string) => call<void>('Disconnect', id);
   dismiss = (id: string) => call<void>('Dismiss', id);
   foreground = (id: string) => call<void>('Foreground', id);
-  input = (id: string, text: string) => call<void>('Input', id, text);
+  input = (id: string, text: string) => call<void>('Input', sid(id), text);
   consoleInput = (text: string) => call<void>('Input', '', text);
   resize = (id: string, cols: number, rows: number) => call<void>('Resize', id, cols, rows);
   scrollback = (id: string, opts: { beforeSeq?: number; limit: number }) =>
@@ -200,16 +203,16 @@ export class WailsEngine implements EngineAPI {
   answerPermission = (id: number, answer: PermAnswer) => call<void>('AnswerPermission', id, answer);
   grants = () => list(call<GrantInfo[] | null>('Grants'));
   revokeGrant = (g: GrantInfo) => call<void>('RevokeGrant', g);
-  recordHistory = (id: string, text: string) => call<void>('RecordHistory', id, text);
+  recordHistory = (id: string, text: string) => call<void>('RecordHistory', sid(id), text);
   history = (id: string, q: string, opts: HistoryQueryOpts) =>
-    call<HistoryPage | null>('History', id, q, opts).then((p) => ({
+    call<HistoryPage | null>('History', sid(id), q, opts).then((p) => ({
       entries: p?.entries ?? [],
       total: p?.total ?? 0,
     }));
   sendGmcp = (id: string, pkg: string, json: string) => call<void>('SendGmcp', id, pkg, json);
   tfKeyBindings = () => list(call<string[] | null>('TfKeyBindings'));
   tfKey = (id: string, seq: string, text: string, cursor: number) =>
-    call<TFKeyResult>('TfKey', id, seq, text, cursor);
+    call<TFKeyResult>('TfKey', sid(id), seq, text, cursor);
   model = (..._a: unknown[]) =>
     call<ModelState | null>('Model').then((m) => ({
       snapshot: { trees: m?.snapshot?.trees ?? [] },
@@ -234,9 +237,9 @@ export class WailsEngine implements EngineAPI {
   cmcpState = (..._a: unknown[]): Promise<CmcpUI | null> => Promise.resolve(null);
   listSquatters = (..._a: unknown[]): Promise<SquatterConfig[]> => Promise.resolve([]);
   nudgeSquatters = (..._a: unknown[]): Promise<number> => Promise.resolve(0);
-  listLayouts = (..._a: unknown[]): Promise<LayoutInfo[]> => Promise.resolve([]);
-  layoutStarters = (..._a: unknown[]): Promise<LayoutStarter[]> => Promise.resolve([]);
-  listThemes = (..._a: unknown[]): Promise<ThemeFile[]> => Promise.resolve([]);
+  listLayouts = () => list(call<LayoutInfo[] | null>('ListLayouts')).catch(() => [] as LayoutInfo[]);
+  layoutStarters = () => list(call<LayoutStarter[] | null>('LayoutStarters')).catch(() => [] as LayoutStarter[]);
+  listThemes = () => list(call<ThemeFile[] | null>('ListThemes')).catch(() => [] as ThemeFile[]);
   soundMuteState = (..._a: unknown[]): Promise<'' | 'global' | 'world'> => Promise.resolve('');
   gfxSnapshot = (..._a: unknown[]): Promise<GfxOp[]> => Promise.resolve([]);
   luaVars = (..._a: unknown[]): Promise<Record<string, unknown>> => Promise.resolve({});
@@ -297,22 +300,22 @@ export class WailsEngine implements EngineAPI {
   sendMsdp = (..._a: unknown[]) => notYet<void>();
   getSessionData = (..._a: unknown[]) => notYet<SessionData>();
   setGameType = (..._a: unknown[]) => notYet<void>();
-  loadLayout = (..._a: unknown[]) => notYet<LayoutBundle>();
-  allowLayout = (..._a: unknown[]) => notYet<void>();
-  readLayout = (..._a: unknown[]) => notYet<string>();
-  saveLayout = (..._a: unknown[]) => notYet<LayoutInfo>();
-  deleteLayout = (..._a: unknown[]) => notYet<void>();
-  layoutsDir = (..._a: unknown[]) => notYet<string>();
+  loadLayout = (id: string) => call<LayoutBundle>('LoadLayout', id);
+  allowLayout = (id: string, hash: string, allow: boolean) => call<void>('AllowLayout', id, hash, allow);
+  readLayout = (id: string) => call<string>('ReadLayout', id);
+  saveLayout = (id: string, source: string) => call<LayoutInfo>('SaveLayout', id, source);
+  deleteLayout = (id: string) => call<void>('DeleteLayout', id);
+  layoutsDir = () => call<string>('LayoutsDir');
   setLuaVar = (..._a: unknown[]) => notYet<void>();
-  themesDir = (..._a: unknown[]) => notYet<string>();
-  saveTheme = (..._a: unknown[]) => notYet<void>();
-  deleteTheme = (..._a: unknown[]) => notYet<void>();
+  themesDir = () => call<string>('ThemesDir');
+  saveTheme = (id: string, json: string) => call<void>('SaveTheme', id, json);
+  deleteTheme = (id: string) => call<void>('DeleteTheme', id);
   setSessionWorld = (..._a: unknown[]) => notYet<void>();
   suspend = (..._a: unknown[]) => notYet<number>();
   resume = (..._a: unknown[]) => notYet<void>();
   saveTextFile = (..._a: unknown[]) => notYet<string>();
-  deleteHistory = (id: string, entry: number) => call<void>('DeleteHistory', id, entry);
-  clearHistory = (id: string) => call<void>('ClearHistory', id);
+  deleteHistory = (id: string, entry: number) => call<void>('DeleteHistory', sid(id), entry);
+  clearHistory = (id: string) => call<void>('ClearHistory', sid(id));
   pickFile = (..._a: unknown[]) => notYet<string>();
   readTextFile = (..._a: unknown[]) => notYet<FileResult>();
   scriptFolders = (..._a: unknown[]) => notYet<ScriptFolders>();

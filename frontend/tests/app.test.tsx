@@ -66,7 +66,7 @@ describe('App smoke (mock mode)', () => {
     expect(await screen.findByTestId('console')).toBeInTheDocument();
     expect(await screen.findByText(/Loading commands from stdlib.tf/)).toBeInTheDocument();
     expect(screen.getByTestId('console-tab')).toHaveAttribute('aria-selected', 'true');
-    const input = screen.getByLabelText('Home command line');
+    const input = within(screen.getByTestId('console')).getByLabelText('Command input');
     await userEvent.type(input, '/version{Enter}');
     await waitFor(() => expect(e.consoleInputs).toEqual(['/version']));
     expect(await screen.findByText(/version: demo console/)).toBeInTheDocument(); // the engine's answer arrives as a console event
@@ -75,6 +75,31 @@ describe('App smoke (mock mode)', () => {
     await userEvent.click(worldTab);
     await waitFor(() => expect(screen.queryByTestId('console')).toBeNull());
     expect(worldTab).toHaveAttribute('aria-selected', 'true');
+  });
+
+  // Home and a world have the same command window: squatClient's InputLine with History, Multi-line and
+  // the drag-resize handle above it (its height saved). Phase 1 gave Home a bare <input>, so this checks both.
+  it('Home and a world have the same bottom bar, resizable', async () => {
+    await boot();
+    await userEvent.keyboard('{Escape}');
+    const bar = (root: HTMLElement) => ({
+      input: within(root).getByLabelText('Command input'),
+      history: within(root).getByRole('button', { name: 'Open history' }),
+      multi: within(root).getByRole('button', { name: 'Multi-line mode' }),
+      handle: root.querySelector('.inputdock .resize-handle'),
+    });
+    const world = bar(screen.getByRole('main'));
+    expect(world.handle).not.toBeNull();
+    await userEvent.click(screen.getByTestId('console-tab'));
+    const home = bar(await screen.findByTestId('console'));
+    expect(home.handle).not.toBeNull();
+    expect(home.input.tagName).toBe(world.input.tagName);
+    // dragging the handle up makes the input taller and saves the height
+    const h = home.handle as HTMLElement;
+    fireEvent.mouseDown(h, { button: 0, clientY: 500 });
+    fireEvent.mouseMove(window, { clientY: 400 });
+    fireEvent.mouseUp(window, { clientY: 400 });
+    await waitFor(() => expect(useSettings.getState().settings.inputHeight).toBeGreaterThan(0));
   });
 
   it('opens the "While you were away" summary at startup with unread and ended sessions', async () => {

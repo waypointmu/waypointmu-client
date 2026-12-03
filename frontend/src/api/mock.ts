@@ -1215,6 +1215,7 @@ export class MockEngine implements EngineAPI {
 
   // ---- I/O
   async input(sessionId: string, text: string): Promise<void> {
+    if (sessionId === 'console') return this.consoleInput(text); // the Home tab's command window
     const sd = this.must(sessionId);
     if (sd.info.state === 'ended') throw new Error('session_ended');
     this.sent.push({ session: sessionId, text });

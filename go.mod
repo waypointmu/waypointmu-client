@@ -3,6 +3,7 @@ module github.com/itsnotyoutoday/waypointmu-client
 go 1.27
 
 require (
+	github.com/evanw/esbuild v0.28.2
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/itsnotyoutoday/gtfparser v0.0.13
 	github.com/itsnotyoutoday/waypointmu v0.0.35

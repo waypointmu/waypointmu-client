@@ -18,11 +18,8 @@ export function AboutDialog() {
       <div className="about">
         <h2>WaypointMU{version ? ` ${version}` : ''}</h2>
         <p>A graphical client for MUDs, MUSHes and other MU* games.</p>
-        <p>
-          Free software, licensed GPL-3.0-or-later. Its scripting language is inspired by TinyFugue by Ken
-          Keys.
-        </p>
-        <p className="dim">Source: github.com/itsnotyoutoday/squatclient</p>
+        <p>Free software, licensed GPL-3.0-or-later.</p>
+        <p className="dim">Source: github.com/itsnotyoutoday/waypointmu-client</p>
         <div className="actions">
           <button type="button" className="primary" onClick={close} data-autofocus>
             Close

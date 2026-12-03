@@ -105,6 +105,11 @@ func (e *Engine) showHelp(topic string) {
 		}
 		return
 	}
+	if strings.TrimPrefix(topic, "/") == "copyright" {
+		// the help file is tf-lib's: its own notice, attached to that library
+		e.echo("The tf-lib library is TinyFugue's standard library; its notice follows.")
+		e.echo("")
+	}
 	for _, l := range body {
 		e.echo(l)
 	}

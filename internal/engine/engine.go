@@ -305,8 +305,8 @@ func (e *Engine) loadLibrary() {
 
 func (e *Engine) banner() {
 	for _, l := range []string{
-		fmt.Sprintf("WaypointMU Client %s, on the waypointmu engine (TinyFugue, Lua and JavaScript)", e.o.Version),
-		"Copyright (C) 2026 Rick Bird. GPL-3.0-or-later. TinyFugue by Ken Keys; type `/help copyright'.",
+		fmt.Sprintf("WaypointMU Client %s, on the waypointmu engine.", e.o.Version),
+		"Copyright (C) 2026 Rick Bird. GPL-3.0-or-later.",
 		"Type `/help' for TinyFugue help, `/lua <code>' or `/js <code>' to run a script.",
 		"",
 	} {

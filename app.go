@@ -21,6 +21,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/diag"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+	"github.com/itsnotyoutoday/waypointmu-client/internal/layouts"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/secrets"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/ui"
@@ -37,6 +38,9 @@ type App struct {
 	cfg     *config.Store
 	sec     secrets.Store
 	initErr error
+
+	layOnce sync.Once
+	lay     *layouts.Manager
 }
 
 // NewApp creates the App; the engine is built in startup.
@@ -79,6 +83,7 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 	eng.Start()
+	a.watchFolders(ctx.Done())
 	startDesktop(func(name string, payload any) { wailsruntime.EventsEmit(ctx, name, payload) })
 }
 

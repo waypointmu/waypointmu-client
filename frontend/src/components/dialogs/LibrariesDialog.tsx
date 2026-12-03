@@ -85,7 +85,8 @@ export function LibrariesDialog() {
             Not in the registry yet: {st.absent.filter((a) => !missing.some((m) => m.id === a)).join(', ')}.
           </p>
         )}
-        {done && (
+        {done && done.length === 0 && <p>Every library is installed.</p>}
+        {done && done.length > 0 && (
           <ul className="liblist">
             {done.map((d) => (
               <li key={d}>{d}</li>

@@ -349,6 +349,9 @@ func (e *Engine) histStore() *historyStore {
 
 // historyKeyOf resolves a session id to its world's history key.
 func (e *Engine) historyKeyOf(id string) (key string, remoteEcho bool, err error) {
+	if id == "" {
+		return "console", false, nil // the Home tab's command line
+	}
 	_ = e.Do(func() {
 		s := e.sessions[id]
 		if s == nil {
