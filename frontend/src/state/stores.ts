@@ -152,6 +152,10 @@ export interface UiState {
   sessionLayouts: Record<string, string>;
   /** The TinyFugue connection the rename dialog is about. */
   renameSession: string | null;
+  /** Where Preferences should open: a tab or row deep link (`prefs://security/granted`, `security`). */
+  prefsTarget: string | null;
+  /** Open Preferences, optionally at a tab or row (`prefs://<tab>[/<row>]`). */
+  openPrefs(target?: string): void;
   toasts: Toast[];
   now: number;
   setEngine(e: EngineAPI): void;
@@ -193,6 +197,11 @@ export const useUi = create<UiState>((set) => ({
   editWorldId: null,
   sessionLayouts: {},
   renameSession: null,
+  prefsTarget: null,
+  openPrefs: (target) => {
+    diagLog('ui', `dialog settings${target ? ` at ${target}` : ''}`);
+    set({ prefsTarget: target ?? null, dialog: 'settings' });
+  },
   toasts: [],
   now: Date.now(),
   setEngine: (engine) => set({ engine }),

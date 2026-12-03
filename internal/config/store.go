@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/itsnotyoutoday/waypointmu/core"
 	"github.com/itsnotyoutoday/waypointmu/paths"
 )
 
@@ -400,6 +401,14 @@ func (s *Store) SaveWorld(w World) (World, error) {
 	defer s.mu.Unlock()
 	if err := w.Validate(s.cf.Settings.DefaultEncoding); err != nil {
 		return World{}, err
+	}
+	// a per-world override is checked as it applies: the defaults, the global limits, the override
+	if w.ScriptLimits != nil {
+		if *w.ScriptLimits == (core.ScriptLimits{}) {
+			w.ScriptLimits = nil
+		} else if err := s.cf.Settings.ScriptLimits.WithDefaults().Merge(*w.ScriptLimits).Validate(); err != nil {
+			return World{}, err
+		}
 	}
 	_ = s.reloadWorlds(false)
 	if w.ID == "" {

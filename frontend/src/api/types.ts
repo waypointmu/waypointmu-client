@@ -120,7 +120,57 @@ export interface WorldConfig {
   cmcp?: '' | '1' | '2';
   /** A local development game: its definition, packs and sounds may come over plain http from its own loopback origin. */
   devHttp?: boolean;
+  /** This world's script limits; a field left out inherits the global value (Preferences > Advanced > Script limits). */
+  scriptLimits?: ScriptLimits;
+  /** MXP and Pueblo for this world: '' follows the global setting. */
+  mxp?: ProtocolMode | '';
+  pueblo?: ProtocolMode | '';
 }
+
+/** MXP and Pueblo: auto (the game turns it on), on or off. */
+export type ProtocolMode = 'auto' | 'on' | 'off';
+
+/**
+ * The limits that stop a runaway Lua or JavaScript package (Go core.ScriptLimits, docs/design/06
+ * "Limits"). Durations are text like "100ms" or "5s" (a plain number is milliseconds), sizes text
+ * like "64M"; a field left out is the default (globally) or the global value (in a world).
+ */
+export interface ScriptLimits {
+  script_soft_deadline?: string;
+  script_deadline?: string;
+  script_alias_deadline?: string;
+  script_load_deadline?: string;
+  script_memory?: string;
+  script_memory_ext?: string;
+  lua_max_instructions?: number;
+  script_send_rate?: number;
+  script_breach_max?: number;
+  script_breach_window?: string;
+}
+
+/** The engine asks the player for a permission (Wails event `perm-ask`, docs/design/06 "How a grant is asked"). */
+export interface PermQuestion {
+  id: number;
+  world: string;
+  /** the package or extension id */
+  subject: string;
+  kind: 'package' | 'extension';
+  /** its signer key or hash; '' = unsigned */
+  signer: string;
+  cap: string;
+  why: string;
+}
+
+/** A remembered permission grant (Preferences > Security > Granted permissions). */
+export interface GrantInfo {
+  world: string;
+  subject: string;
+  signer: string;
+  cap: string;
+  since: string;
+}
+
+export type PermAnswer = 'once' | 'always' | 'deny';
 
 export interface SquatterConfig {
   id: string;
@@ -242,6 +292,13 @@ export interface Settings {
   soundCategoryVolumes?: Record<string, number>;
   /** Height in px of the text under a world's screens (the drag splitter); 0 = the default (45%). */
   screenTextHeight?: number;
+  /** Global script limits (empty or absent = the defaults); a world may override each one. */
+  scriptLimits?: ScriptLimits;
+  /** MXP and Pueblo: auto (default), on or off; a world may override them. */
+  mxp?: ProtocolMode | '';
+  pueblo?: ProtocolMode | '';
+  /** The player said no to the first-run library download (asked again from Help). */
+  libsDeclined?: boolean;
 }
 
 /** Result of `readTextFile` (the /upload command). Failures are reported inside the result. */
@@ -343,6 +400,10 @@ import type {
 } from '../model/types';
 
 export interface EngineEvents {
+  /** A package or extension asks for a permission: one prompt at a time. */
+  'perm-ask': PermQuestion;
+  /** A permission question was answered (here or elsewhere): drop its prompt. */
+  'perm-answered': { id: number };
   /** The CMCP model of a session changed (throttled); `tree` is the bound console screen, null when none is up. */
   cmcp: CmcpUI;
   /** A CMCP sound, resolved by the Go side (local file, pack sample, recipe, bell) for the Web Audio engine. */
@@ -846,6 +907,14 @@ export interface EngineAPI {
   setWorldPassword(id: string, password: string): Promise<void>;
   getSettings(): Promise<Settings>;
   saveSettings(s: Settings): Promise<void>;
+  /** Permission questions waiting for an answer (asked again when the window loads). */
+  pendingPermissions(): Promise<PermQuestion[]>;
+  /** Answers a permission question. */
+  answerPermission(id: number, answer: PermAnswer): Promise<void>;
+  /** The remembered permission grants. */
+  grants(): Promise<GrantInfo[]>;
+  /** Removes a remembered grant; the package's next use of it fails (or asks again). */
+  revokeGrant(g: GrantInfo): Promise<void>;
   listSquatters(): Promise<SquatterConfig[]>;
   pairSquatter(
     host: string,

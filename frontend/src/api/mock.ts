@@ -2,7 +2,11 @@ import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types
 import type { Activation, ModelState } from '../model/types';
 import { DEFAULT_SETTINGS } from './types';
 import { GAME_TYPES } from '../lib/modules';
+import { mergeLimits, validateLimits } from '../lib/scriptLimits';
 import type {
+  GrantInfo,
+  PermAnswer,
+  PermQuestion,
   DiagInfo,
   DiagStatus,
   DiagZipOptions,
@@ -394,6 +398,10 @@ export class MockEngine implements EngineAPI {
     return this.worlds.map((w) => ({ ...w }));
   }
   async saveWorld(w: WorldConfig): Promise<WorldConfig> {
+    if (w.scriptLimits) {
+      const bad = validateLimits(mergeLimits(this.settings.scriptLimits ?? {}, w.scriptLimits));
+      if (bad) throw new Error(bad);
+    }
     const saved: WorldConfig = { ...w, id: w.id || `w-${++this.counter}` };
     if (saved.login)
       saved.login = { ...saved.login, hasPassword: saved.login.hasPassword || this.passwords.has(saved.id) };
@@ -421,7 +429,50 @@ export class MockEngine implements EngineAPI {
     return { ...this.settings };
   }
   async saveSettings(s: Settings): Promise<void> {
+    // App.SaveSettings checks the limits (core.ScriptLimits.Validate); so does the mock
+    const bad = validateLimits(s.scriptLimits ?? {});
+    if (bad) throw new Error(bad);
     this.settings = { ...s };
+  }
+
+  // ---- permissions (docs/design/06 "Permissions")
+  private permQuestions: PermQuestion[] = [];
+  private permNext = 0;
+  private grantList: GrantInfo[] = [];
+  /** Every answer given, for tests. */
+  readonly permAnswers: { id: number; answer: PermAnswer }[] = [];
+  /** A package asks for a permission (demos and tests): emits `perm-ask`. */
+  askPermission(q: Omit<PermQuestion, 'id'>): PermQuestion {
+    const pq: PermQuestion = { ...q, id: ++this.permNext };
+    this.permQuestions.push(pq);
+    this.emit('perm-ask', pq);
+    return pq;
+  }
+  async pendingPermissions(): Promise<PermQuestion[]> {
+    return this.permQuestions.map((q) => ({ ...q }));
+  }
+  async answerPermission(id: number, answer: PermAnswer): Promise<void> {
+    const q = this.permQuestions.find((x) => x.id === id);
+    if (!q) throw new Error(`no permission question ${id}`);
+    this.permQuestions = this.permQuestions.filter((x) => x.id !== id);
+    this.permAnswers.push({ id, answer });
+    if (answer === 'always')
+      this.grantList.push({
+        world: q.world,
+        subject: q.subject,
+        signer: q.signer,
+        cap: q.cap,
+        since: new Date().toISOString().slice(0, 10),
+      });
+    this.emit('perm-answered', { id });
+  }
+  async grants(): Promise<GrantInfo[]> {
+    return this.grantList.map((g) => ({ ...g }));
+  }
+  async revokeGrant(g: GrantInfo): Promise<void> {
+    this.grantList = this.grantList.filter(
+      (x) => !(x.world === g.world && x.subject === g.subject && x.signer === g.signer && x.cap === g.cap),
+    );
   }
 
   // ---- squatters

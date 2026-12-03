@@ -52,16 +52,24 @@ describe('Settings tabs', () => {
     useSettings.setState({ settings: { ...DEFAULT_SETTINGS }, loaded: true });
     render(<SettingsDialog />);
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'General',
       'Appearance',
-      'Display & input',
-      'History & scripts',
-      'Squatters',
-      'Game consoles',
-      'Sound',
+      'Display',
+      'Input & editor',
+      'Connection',
+      'Game interfaces',
+      'Sound & media',
+      'Scripting',
+      'Packages',
+      'Extensions',
+      'Security',
+      'Accessibility',
+      'Advanced',
     ]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
     expect(screen.getByLabelText('Theme')).toBeTruthy();
     expect(screen.queryByLabelText('Master volume')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Sound' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Sound & media' }));
     expect(screen.getByLabelText('Master volume')).toBeTruthy();
     expect(screen.queryByLabelText('Theme')).toBeNull();
   });
