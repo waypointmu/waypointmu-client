@@ -78,22 +78,22 @@ type Engine struct {
 	libDir  string
 
 	// loop-owned
-	sessions       map[string]*session
-	pending        map[string]WorldSpec // world name -> what the window asked for (saved world, protocols, login)
-	devHTTP        map[string]bool   // worlds whose CMCP downloads may use plain http (loopback only)
-	order          []*session
-	fg             *session
-	xworld         string // the world whose text or event is being processed
-	console        *ring  // output with no world
-	caps           display.Caps
-	sc             *scripts // Lua, JS, the trigger registry, trees and window managers (scripts.go)
-	quitting       bool
-	help           helpData
-	timer          timerState // the interpreter's next /repeat or /quote
-	asks           permAsks   // permission prompts waiting for the window
-	lim            limitsState
-	hist           *historyStore
-	histOnce       sync.Once
+	sessions map[string]*session
+	pending  map[string]WorldSpec // world name -> what the window asked for (saved world, protocols, login)
+	devHTTP  map[string]bool      // worlds whose CMCP downloads may use plain http (loopback only)
+	order    []*session
+	fg       *session
+	xworld   string // the world whose text or event is being processed
+	console  *ring  // output with no world
+	caps     display.Caps
+	sc       *scripts // Lua, JS, the trigger registry, trees and window managers (scripts.go)
+	quitting bool
+	help     helpData
+	timer    timerState // the interpreter's next /repeat or /quote
+	asks     permAsks   // permission prompts waiting for the window
+	lim      limitsState
+	hist     *historyStore
+	histOnce sync.Once
 
 	running  atomic.Bool
 	done     chan struct{}

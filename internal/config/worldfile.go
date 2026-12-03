@@ -39,7 +39,7 @@ func TFWorldName(name string) string {
 
 type quietHost struct{}
 
-func (quietHost) Echo(string)               {}
+func (quietHost) Echo(string)              {}
 func (quietHost) Send(string, string) bool { return false }
 
 // readWorldFile reads the TF worlds of path (none when it does not exist).

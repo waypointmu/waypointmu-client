@@ -56,8 +56,8 @@ type scripts struct {
 	pending map[string][]func(*js.Realm)
 	files   map[string]map[string]*js.Realm
 	cmcp    map[string]*js.Realm
-	loading map[string]*session          // the connection cmcp-0.2 is being loaded for, per world
-	held    map[string][][2]string        // GMCP (name, raw) received while cmcp-0.2 loads (fed when it has)
+	loading map[string]*session    // the connection cmcp-0.2 is being loaded for, per world
+	held    map[string][][2]string // GMCP (name, raw) received while cmcp-0.2 loads (fed when it has)
 	auto    map[string][]perm.Capability
 	noted   map[string]bool
 	bus     *eventBus
@@ -113,7 +113,6 @@ func (f uiCommands) RunCommand(s string, o ui.Owner, c string, a map[string]ui.V
 func (e *Engine) scriptsDisabled(world string) bool {
 	return e.sc != nil && (e.sc.allOff || e.sc.off[world])
 }
-
 
 // ---- the trigger dispatch after TF ----
 
@@ -758,4 +757,3 @@ func (e *Engine) gmcpFeed(s *session, name, raw string) {
 		e.luaEvent(s.id(), "gmcp", proto.GmcpMsg{T: "gmcp", Session: s.id(), Package: name, Data: data})
 	}
 }
-
