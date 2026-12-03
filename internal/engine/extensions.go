@@ -33,6 +33,12 @@ var extensionAbout = map[string]string{
 	"wpmu-ui": "The widget toolkit JavaScript and CMCP screens draw with",
 }
 
+// extensionPerms are the permissions this client gives a known extension, shown when its folder
+// has no extension.json (a release installed from the registry carries only its code).
+var extensionPerms = map[string][]string{
+	cmcpExtID: {"gmcp:Cobra (per world)", "gmcp: the packages its game declares (automatic, per world, while CMCP runs)", "fetch: the game's packs and sounds"},
+}
+
 // notExtensions are libraries, not extensions.
 var notExtensions = map[string]bool{"tf-lib": true, mudletLuaID: true}
 
@@ -180,6 +186,16 @@ func (e *Engine) extensionViews(world string) []ExtView {
 				v.Description = strings.TrimPrefix(strings.TrimSuffix(v.Description, ":"), ": ")
 			}
 			v.Permissions = append(v.Permissions, m.Permissions...)
+		} else if p, ok := extensionPerms[id]; ok {
+			// an installed release carries no extension.json: what this client grants it
+			v.Permissions = append(v.Permissions, p...)
+		}
+		if v.Dev && v.Version == "" {
+			for _, le := range lock.Libs {
+				if sameDir(le.Dir, v.Dir) {
+					v.Version = le.Version // a development folder that is an installed release
+				}
+			}
 		}
 		e.extRuntime(world, &v)
 		sort.Strings(v.Grants)
