@@ -4,18 +4,18 @@
 
 extern void goNotifyClicked(char *session);
 
-void squatSetBadge(int n) {
+void wpmuSetBadge(int n) {
     dispatch_async(dispatch_get_main_queue(), ^{
         [[NSApp dockTile] setBadgeLabel:(n > 0 ? [NSString stringWithFormat:@"%d", n] : nil)];
     });
 }
 
-int squatHaveBundle(void) { return [[NSBundle mainBundle] bundleIdentifier] != nil; }
+int wpmuHaveBundle(void) { return [[NSBundle mainBundle] bundleIdentifier] != nil; }
 
-@interface SquatNotifyDelegate : NSObject <UNUserNotificationCenterDelegate>
+@interface WpmuNotifyDelegate : NSObject <UNUserNotificationCenterDelegate>
 @end
 
-@implementation SquatNotifyDelegate
+@implementation WpmuNotifyDelegate
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
        willPresentNotification:(UNNotification *)notification
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))done {
@@ -31,15 +31,15 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
 }
 @end
 
-static SquatNotifyDelegate *squatDelegate;
+static WpmuNotifyDelegate *wpmuDelegate;
 
-void squatNotify(const char *title, const char *body, const char *session) {
+void wpmuNotify(const char *title, const char *body, const char *session) {
     NSString *t = [NSString stringWithUTF8String:title], *b = [NSString stringWithUTF8String:body], *s = [NSString stringWithUTF8String:session];
     dispatch_async(dispatch_get_main_queue(), ^{
         UNUserNotificationCenter *c = [UNUserNotificationCenter currentNotificationCenter];
-        if (squatDelegate == nil) {
-            squatDelegate = [SquatNotifyDelegate new];
-            c.delegate = squatDelegate;
+        if (wpmuDelegate == nil) {
+            wpmuDelegate = [WpmuNotifyDelegate new];
+            c.delegate = wpmuDelegate;
         }
         [c requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge)
                          completionHandler:^(BOOL granted, NSError *err) {

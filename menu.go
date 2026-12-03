@@ -7,43 +7,73 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// buildMenu returns the native application menu. Items emit a `menu` event {action} the window
-// handles. macOS: WaypointMU (About, Settings..., Hide, Quit) | Session | Edit | View | Window |
-// Help. Windows and Linux: none here; the window draws its own menu bar.
+// buildMenu returns the native application menu. Items emit a `menu` event {action} which the
+// window handles (state/controller.ts handleMenuAction), so the native menu and the in-window one
+// (components/menu/MenuBar.tsx) do the same thing. The layout follows each platform's conventions:
+//
+//	macOS:           WaypointMU (About, Settings..., Hide, Quit) | Session | Edit | View | Window |
+//	                 Help (About is in the application menu, as on every Mac)
+//	Windows, Linux:  none here: the in-window menu bar (File | Edit | View | Help, About under Help)
+//
+// "Settings..." is the application's global settings; "Connection Settings..." is about the
+// connection in the foreground tab.
 func buildMenu(a *App) *menu.Menu {
 	if runtime.GOOS != "darwin" {
+		// No native menu: the page draws its own menu bar, styled for the platform, so it looks
+		// the same everywhere and is testable.
 		return nil
 	}
 	act := func(name string) menu.Callback {
 		return func(*menu.CallbackData) { a.emitMenu(name) }
 	}
 	m := menu.NewMenu()
-	m.Append(menu.AppMenu()) // About, Hide, Quit; "Settings..." (Cmd-,) is added natively (menu_darwin.m)
+	m.Append(menu.AppMenu()) // About, Hide, Quit (Cmd-Q); "Settings..." (Cmd-,) is added natively, see menu_darwin.m
+
 	session := m.AddSubmenu("Session")
 	session.AddText("New Connection...", keys.CmdOrCtrl("n"), act("quick-connect"))
 	session.AddText("Worlds...", keys.CmdOrCtrl("o"), act("worlds"))
 	session.AddText("Connection Settings...", keys.CmdOrCtrl("i"), act("session-settings"))
 	session.AddSeparator()
+	// squatClient called Suspend/Resume in Go; the page owns the action now (as File > Suspend
+	// does on Windows and Linux) and reports what the engine allows.
+	session.AddText("Suspend (detach from squatters)", keys.Combo("d", keys.CmdOrCtrlKey, keys.ShiftKey), act("suspend"))
+	session.AddText("Resume", keys.Combo("r", keys.CmdOrCtrlKey, keys.ShiftKey), act("resume"))
+	session.AddSeparator()
 	session.AddText("Close Session", keys.CmdOrCtrl("w"), func(*menu.CallbackData) { go a.closeSession() })
-	m.Append(menu.EditMenu())
+
+	m.Append(menu.EditMenu()) // Undo/Redo, Cut, Copy, Paste, Select All (menu_darwin.m re-wires Undo/Redo)
 	view := m.AddSubmenu("View")
 	view.AddText("Find...", nil, act("search"))
-	m.Append(menu.WindowMenu())
+	view.AddText("Object Editor", nil, act("editor")) // Cmd-E is handled by the page
+	view.AddText("Layouts...", nil, act("layouts"))
+	m.Append(menu.WindowMenu()) // Minimize, Zoom, Full Screen, ...
 	help := m.AddSubmenu("Help")
 	help.AddText("WaypointMU Help", nil, act("help"))
+	help.AddText("Libraries...", nil, act("libraries")) // the script libraries dialog (download, status)
 	help.AddText("Diagnostics...", nil, act("diagnostics"))
+	if diagLogAvailable { // as squatClient with the log compiled out: no menu entry
+		help.AddText("Send Diagnostics Log...", nil, act("diaglog"))
+	}
 	return m
 }
 
-// closeSession closes the foreground session's tab (disconnecting it first).
+// closeSession is Cmd-W. With a session open the page closes it (in the object editor the active
+// object tab; an ended session is dismissed, a live one disconnected). With none open, Cmd-W
+// quits, as in squatClient.
 func (a *App) closeSession() {
-	e, err := a.engine()
-	if err != nil {
-		return
+	if e, err := a.engine(); err == nil {
+		if l, _ := e.Sessions(); len(l) > 0 {
+			a.emitMenu("close-session")
+			return
+		}
 	}
-	if _, fg := e.Sessions(); fg != "" {
-		_ = e.Dismiss(fg)
+	a.mu.RLock()
+	ctx := a.ctx
+	a.mu.RUnlock()
+	if ctx != nil {
+		wailsruntime.Quit(ctx)
 	}
 }

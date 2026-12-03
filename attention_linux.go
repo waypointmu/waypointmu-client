@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && cgo
 
 package main
 
@@ -7,7 +7,7 @@ package main
 #include <gtk/gtk.h>
 
 // the GTK calls must run on the GTK main thread: queue them there
-static gboolean squat_urgency(gpointer on) {
+static gboolean wpmu_urgency(gpointer on) {
 	GList *l = gtk_window_list_toplevels();
 	for (GList *i = l; i != NULL; i = i->next) {
 		GtkWindow *w = GTK_WINDOW(i->data);
@@ -19,7 +19,7 @@ static gboolean squat_urgency(gpointer on) {
 	g_list_free(l);
 	return G_SOURCE_REMOVE;
 }
-static void squatUrgency(int on) { g_idle_add(squat_urgency, GINT_TO_POINTER(on)); }
+static void wpmuUrgency(int on) { g_idle_add(wpmu_urgency, GINT_TO_POINTER(on)); }
 */
 import "C"
 
@@ -27,8 +27,8 @@ import "C"
 // panels, i3bar and waybar workspaces); GNOME shows its "is ready" notice. The window manager clears it when the window is focused.
 func requestAttention(on bool) {
 	if on {
-		C.squatUrgency(1)
+		C.wpmuUrgency(1)
 	} else {
-		C.squatUrgency(0)
+		C.wpmuUrgency(0)
 	}
 }

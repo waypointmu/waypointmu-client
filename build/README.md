@@ -32,4 +32,20 @@ build with `wails build`.
 - `installer/*` - The files used to create the Windows installer. These are used when building using `wails build`.
 - `info.json` - Application details used for Windows builds. The data here will be used by the Windows installer,
   as well as the application itself (right click the exe -> properties -> details)
-- `wails.exe.manifest` - The main application manifest file.
+- `wails.exe.manifest` - The main application manifest file (assembly identity `com.itsnotyoutoday.waypointmu`).
+
+`make installer-windows` builds the NSIS installer (`build/bin/waypointmu-client-amd64-installer.exe`, makensis on
+PATH). It installs `waypointmu-client.exe` into `Program Files\itsnotyoutoday\WaypointMU`, Start menu and desktop
+shortcuts, the WebView2 runtime if missing, and the uninstall entry `itsnotyoutodayWaypointMU`. The script libraries
+(tf-lib, cmcp-0.2, wpmu-ui, mudlet-lua) are never in the program and not in the installer: the app's first start
+offers to download the signed libraries from the WaypointMU registry into the data folder (`%APPDATA%\WaypointMU`).
+The uninstaller removes the toast identity (`HKCU\Software\Classes\AppUserModelId\WaypointMU`) and leaves the data
+folder alone.
+
+## Linux
+
+- `waypointmu-client.desktop` - the menu entry. Notifications and the launcher badge are tied to its id,
+  `waypointmu-client` (`native_linux.go`, `internal/desktop`), so they need it installed.
+- `install.sh` - installs the program, the icon and the menu entry for the current user (`~/.local`, no root).
+
+`make package-linux` (on Linux) makes `build/bin/waypointmu-client-<version>-linux-amd64.tar.gz` with these and the icon.
