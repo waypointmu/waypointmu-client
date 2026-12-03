@@ -60,6 +60,9 @@ type World struct {
 	// MudletPush is what a package the game offers (Client.GUI) does: "" follows the global
 	// setting, never, ask or automatic.
 	MudletPush string `json:"mudletPush,omitempty"`
+	// AddonCommands overrides who may add addon commands in this world, by scope (user,
+	// installed, world): allow, ask or deny; a scope left out follows the global setting.
+	AddonCommands map[string]string `json:"addonCommands,omitempty"`
 	// Emoji and EmojiType override the global emoji settings for this world: "" follows them, "on"
 	// or "off" (waypointmu docs/design/18, A6).
 	Emoji     string `json:"emoji,omitempty"`
@@ -211,6 +214,10 @@ type Settings struct {
 	ScriptStackTraces bool   `json:"scriptStackTraces"`
 	// MudletPush is what a package a game offers does: never (default), ask or automatic.
 	MudletPush string `json:"mudletPush,omitempty"`
+	// AddonCommands is who may add addon commands to the toolbar and menu, by scope: user (your
+	// scripts, default allow), installed (packages you installed, default ask), world (packages a
+	// game delivered, default ask); allow, ask or deny (waypointmu 06 "Addon commands").
+	AddonCommands map[string]string `json:"addonCommands,omitempty"`
 	// LibsDeclined: the player said no to the first-run library download (asked again from Help).
 	LibsDeclined bool `json:"libsDeclined,omitempty"`
 }

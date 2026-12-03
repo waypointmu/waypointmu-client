@@ -2123,3 +2123,29 @@ h3.lay-panel-title {
 .endstrip .actions button { padding: 1px 8px; font-size: 12px; }
 .endstrip .actions .x { padding: 1px 6px; }
 .lay-output.ended { opacity: var(--ended-fade, 0.65); transition: opacity 0.2s; }
+
+/* Addon commands: the foreground world's toolbar strip (AddonCommandsBar) */
+.addon-commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 6px;
+  border-top: 1px solid var(--border, #444);
+  font-size: 0.9em;
+}
+.addon-commands .addon-cmd.checked {
+  font-weight: bold;
+}
+.addon-commands .addon-cmd.pulse {
+  animation: addon-cmd-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes addon-cmd-pulse {
+  from { background: #ff4444; }
+  to { background: #cc0000; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .addon-commands .addon-cmd.pulse {
+    animation: none;
+    outline: 2px solid #ff4444;
+  }
+}

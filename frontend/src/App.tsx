@@ -15,6 +15,7 @@ import { getOutput } from './components/output/handle';
 import { ConsoleView } from './components/console/ConsoleView';
 import { LayoutHost } from './layout/host';
 import { StatusBar } from './components/statusbar/StatusBar';
+import { AddonCommandsBar } from './components/AddonCommandsBar';
 import { TabBar } from './components/tabs/TabBar';
 import { MenuBar } from './components/menu/MenuBar';
 import { detectPlatform } from './lib/platform';
@@ -388,6 +389,7 @@ export function App({ engine }: { engine: EngineAPI }) {
               <Workspace engine={engine} />
             </DevToolsRow>
           )}
+          <AddonCommandsBar />
           <StatusBar />
           <LiveRegion />
           <Toasts />

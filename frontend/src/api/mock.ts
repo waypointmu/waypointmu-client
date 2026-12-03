@@ -8,6 +8,7 @@ import type { ScriptLogEntry } from './scripting';
 import { GAME_TYPES } from '../lib/modules';
 import { mergeLimits, validateLimits } from '../lib/scriptLimits';
 import type {
+  AddonCommand,
   GrantInfo,
   PermAnswer,
   PermQuestion,
@@ -464,6 +465,33 @@ export class MockEngine implements EngineAPI {
   private grantList: GrantInfo[] = [];
   /** Every answer given, for tests. */
   readonly permAnswers: { id: number; answer: PermAnswer }[] = [];
+  /** Addon commands by session (demos and tests: addAddonCommand). */
+  addonCmds: Record<string, AddonCommand[]> = {};
+  addonRuns: { session: string; id: number }[] = [];
+  private addonNext = 0;
+  /** A script adds a command (demos and tests): emits `addon-commands`. */
+  addAddonCommand(session: string, c: Partial<AddonCommand> & { name: string }): AddonCommand {
+    const cmd: AddonCommand = { package: '', menu: true, toolbar: true, enabled: true, ...c, id: ++this.addonNext };
+    (this.addonCmds[session] ??= []).push(cmd);
+    this.emit('addon-commands', { session });
+    return cmd;
+  }
+  async addonCommands(session: string): Promise<AddonCommand[]> {
+    return (this.addonCmds[session] ?? []).map((c) => ({ ...c }));
+  }
+  async runAddonCommand(session: string, id: number): Promise<void> {
+    const c = (this.addonCmds[session] ?? []).find((x) => x.id === id);
+    if (!c) throw new Error(`no command ${id}`);
+    if (!c.enabled) throw new Error(`the command "${c.name}" is switched off`);
+    this.addonRuns.push({ session, id });
+  }
+  async removeAddonCommand(session: string, id: number): Promise<boolean> {
+    const before = this.addonCmds[session]?.length ?? 0;
+    this.addonCmds[session] = (this.addonCmds[session] ?? []).filter((x) => x.id !== id);
+    const removed = this.addonCmds[session].length < before;
+    if (removed) this.emit('addon-commands', { session });
+    return removed;
+  }
   /** A package asks for a permission (demos and tests): emits `perm-ask`. */
   askPermission(q: Omit<PermQuestion, 'id'>): PermQuestion {
     const pq: PermQuestion = { ...q, id: ++this.permNext };

@@ -138,6 +138,8 @@ export interface WorldConfig {
   luaMode?: '' | 'native' | 'mudlet';
   /** What a package this game offers (Client.GUI) does: '' follows the global setting. */
   mudletPush?: MudletPush | '';
+  /** Who may add addon commands in this world, by scope; a scope left out follows the global setting. */
+  addonCommands?: AddonCommandPolicy;
   /** Emoji shortcodes and the picker in this world: '' follows the global setting (docs/design/18 A6). */
   emoji?: '' | 'on' | 'off';
   /** Typed emoticons in this world: '' follows the global setting. */
@@ -355,6 +357,8 @@ export interface Settings {
   scriptStackTraces?: boolean;
   /** What a package a game offers (Client.GUI) does: never (default), ask or automatic. */
   mudletPush?: MudletPush | '';
+  /** Who may add addon commands (toolbar buttons and menu items), by scope (waypointmu 06 "Addon commands"). */
+  addonCommands?: AddonCommandPolicy;
   /** Emoji shortcodes, the popup and the picker in the input bar (docs/design/18 A3). */
   emoji: boolean;
   /** Typed emoticons (":)" and the space after it) become emoji (A5). */
@@ -518,7 +522,32 @@ import type {
   Update as ModelUpdate,
 } from '../model/types';
 
+/** Who may add addon commands: allow, ask or deny ('' follows the default or the global setting). */
+export type AddonCommandDecision = '' | 'allow' | 'ask' | 'deny';
+/** The three scopes: your own scripts (default allow), packages you installed and packages a game delivered (default ask). */
+export type AddonCommandPolicy = Partial<Record<'user' | 'installed' | 'world', AddonCommandDecision>>;
+
+/** A command a world's script or package added (Mudlet's addCommand; waypointmu 16, 4.8). */
+export interface AddonCommand {
+  id: number;
+  name: string;
+  /** who added it ('' for your own scripts) */
+  package: string;
+  icon?: string;
+  tooltip?: string;
+  menuPath?: string;
+  shortcut?: string;
+  menu: boolean;
+  toolbar: boolean;
+  enabled: boolean;
+  checked?: boolean;
+  pinned?: boolean;
+  pulse?: boolean;
+}
+
 export interface EngineEvents extends MudletEvents {
+  /** A world's addon commands changed: read them again (addonCommands). */
+  'addon-commands': { session: string };
   /** A package or extension asks for a permission: one prompt at a time. */
   'perm-ask': PermQuestion;
   /** A permission question was answered (here or elsewhere): drop its prompt. */
@@ -1044,6 +1073,12 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   setWorldPassword(id: string, password: string): Promise<void>;
   getSettings(): Promise<Settings>;
   saveSettings(s: Settings): Promise<void>;
+  /** A world's addon commands (the toolbar strip). */
+  addonCommands(session: string): Promise<AddonCommand[]>;
+  /** Runs one (a click on its button). */
+  runAddonCommand(session: string, id: number): Promise<void>;
+  /** Removes one, whoever added it. */
+  removeAddonCommand(session: string, id: number): Promise<boolean>;
   /** Permission questions waiting for an answer (asked again when the window loads). */
   pendingPermissions(): Promise<PermQuestion[]>;
   /** Answers a permission question. */

@@ -392,6 +392,9 @@ func (w *World) Validate(defaultEncoding string) error {
 	default:
 		return fmt.Errorf("bad luaMode %q (native or mudlet)", w.LuaMode)
 	}
+	if err := validCommands(w.AddonCommands); err != nil {
+		return err
+	}
 	if err := validPush(w.MudletPush); err != nil {
 		return err
 	}
@@ -587,6 +590,9 @@ func (s *Store) SaveSettings(in Settings) error {
 			return fmt.Errorf("bad protocol setting %q (auto, on or off)", v)
 		}
 	}
+	if err := validCommands(in.AddonCommands); err != nil {
+		return err
+	}
 	if err := validPush(in.MudletPush); err != nil {
 		return err
 	}
@@ -775,6 +781,24 @@ func (s *Store) SaveDevToolsWindow(w Window) error {
 	if err := s.saveClient(); err != nil {
 		s.cf.DevToolsWin = old
 		return err
+	}
+	return nil
+}
+
+// validCommands checks an addon-commands policy: scopes user, installed, world; values allow, ask,
+// deny or "" (follow the default).
+func validCommands(m map[string]string) error {
+	for k, v := range m {
+		switch k {
+		case "user", "installed", "world":
+		default:
+			return fmt.Errorf("bad addonCommands scope %q (user, installed or world)", k)
+		}
+		switch v {
+		case "", "allow", "ask", "deny":
+		default:
+			return fmt.Errorf("bad addonCommands %s value %q (allow, ask or deny)", k, v)
+		}
 	}
 	return nil
 }

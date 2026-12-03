@@ -57,6 +57,9 @@ type mudletState struct {
 // lua_mode is its Lua dialect (Preferences > Scripting: langs.go luaMode).
 type WorldModes struct {
 	MudletPush string `json:"mudletPush,omitempty"` // never | ask | automatic ("" = %mudlet_push, else never)
+	// Commands is who may add addon commands, by scope (user, installed, world): allow, ask or
+	// deny ("" or missing = %commands_<scope>, else the default). Preferences > Scripting.
+	Commands map[string]string `json:"commands,omitempty"`
 }
 
 // SetWorldModes sets the global choice (%mudlet_push; "" leaves the variable as it is) and every
@@ -65,6 +68,11 @@ func (e *Engine) SetWorldModes(global WorldModes, byName map[string]WorldModes) 
 	_ = e.Do(func() {
 		if global.MudletPush != "" {
 			e.in.SetVar("mudlet_push", global.MudletPush)
+		}
+		for _, sc := range commandScopes {
+			if v := global.Commands[sc.String()]; v != "" {
+				e.in.SetVar(sc.Setting(), v)
+			}
 		}
 		e.mud.worldModes = byName
 	})
@@ -138,6 +146,8 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 		LayoutFile:  filepath.Join(e.mudletHome(world), "window-layout.json"),
 		Limits:      func() mudlet.UILimits { return mudlet.UILimitsFrom(e.limits(world)) },
 		Breach:      func(what string) { e.pkgOutput(world, "% Mudlet limit: "+what) },
+		// addon commands: who may add them (addoncmds.go)
+		CommandPermission: e.commandPermission(world),
 	}
 	if e.o.Clipboard != nil {
 		opts.Clipboard = e.o.Clipboard

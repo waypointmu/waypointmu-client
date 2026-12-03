@@ -717,6 +717,9 @@ func (e *Engine) wmFor(world string) *wm.WM {
 		if ev.Sound != "" {
 			e.emitOnce(world, "sound", map[string]any{"session": world, "sound": ev.Sound})
 		}
+		if ev.Kind == "commands" {
+			e.emitOnce(world, "addon-commands", map[string]any{"session": world})
+		}
 		e.postLayout(world)
 	}})
 	if err != nil {

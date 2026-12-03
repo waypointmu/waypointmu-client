@@ -3,6 +3,7 @@
 // show, and the installed libraries with a registry check for updates.
 import { useEffect, useState } from 'react';
 import type { LibEntry, ScriptErrorsWhere } from '../../../api/scripting';
+import type { AddonCommandDecision } from '../../../api/types';
 import { useUi } from '../../../state/stores';
 import { LIMITS, limitText } from '../../../lib/scriptLimits';
 import type { LimitDef } from '../../../lib/scriptLimits';
@@ -313,6 +314,50 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
 
   const where = (s.scriptErrors ?? 'output') as ScriptErrorsWhere;
 
+  // Addon commands: who may add toolbar buttons and menu items, by scope (waypointmu 06 "Addon commands").
+  const CMD_SCOPES: { scope: 'user' | 'installed' | 'world'; label: string; hint: string; def: 'allow' | 'ask' }[] = [
+    { scope: 'user', label: 'Your own scripts', hint: 'Lua, JavaScript and TF you wrote or typed (commands_user).', def: 'allow' },
+    {
+      scope: 'installed',
+      label: 'Packages and extensions you installed',
+      hint: 'Ask: once, at install or at their first command (commands_installed).',
+      def: 'ask',
+    },
+    {
+      scope: 'world',
+      label: 'Packages a game delivered',
+      hint: 'Mudlet packages a game offered and CMCP packages; Ask: once per package (commands_world).',
+      def: 'ask',
+    },
+  ];
+  const cmdRows: RowDef[] = CMD_SCOPES.map((d) => {
+    const global = s.addonCommands?.[d.scope] || '';
+    const own = w?.addonCommands?.[d.scope] || '';
+    const setGlobal = (v: AddonCommandDecision): void => c.update({ addonCommands: { ...s.addonCommands, [d.scope]: v } });
+    const setOwn = (v: AddonCommandDecision): void => c.updateWorld({ addonCommands: { ...w?.addonCommands, [d.scope]: v } });
+    return {
+      id: `commands-${d.scope}`,
+      label: d.label,
+      hint: d.hint,
+      keys: [`commands_${d.scope}`, 'addon commands', 'addCommand', 'toolbar', 'addonCommands'],
+      per: 'both',
+      overridden: inWorld && own !== '',
+      reset: () => setOwn(''),
+      control: (cid) => (
+        <select
+          id={cid}
+          value={inWorld ? own : global || d.def}
+          onChange={(e) => (inWorld ? setOwn : setGlobal)(e.target.value as AddonCommandDecision)}
+        >
+          {inWorld && <option value="">{`As in all worlds (${global || d.def})`}</option>}
+          <option value="allow">Allow</option>
+          <option value="ask">Ask</option>
+          <option value="deny">Deny</option>
+        </select>
+      ),
+    };
+  });
+
   return [
     {
       id: 'files',
@@ -416,6 +461,19 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
           keys: ['limits', 'tf', 'exempt'],
         },
         ...limitRows,
+      ],
+    },
+    {
+      id: 'addon-commands',
+      title: 'Addon commands',
+      rows: [
+        {
+          id: 'commands-about',
+          label: 'Who may add commands',
+          hint: 'Scripts and packages can add buttons to the toolbar above the status bar and items to the menu (Mudlet’s addCommand). Each shows who added it; right-click a button to remove it. Deny always wins. In wpmu: /set commands_installed=ask, /worldset <world> commands_world=deny.',
+          keys: ['addon commands', 'addCommand', 'toolbar', 'commands'],
+        },
+        ...cmdRows,
       ],
     },
     {

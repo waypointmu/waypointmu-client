@@ -42,7 +42,7 @@ var libNeeds = []pkg.Need{
 	{ID: boot.LibID, Range: "^0.1.0"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go)
 	{ID: cmcpExtID, Range: "^0.4.0"},
 	{ID: "wpmu-ui", Range: "^0.1.0"},
-	{ID: mudletLuaID, Range: "^4.22.1"}, // 4.22.1: Mudlet 4.22.0 plus the translations Adjustable.Container reads
+	{ID: mudletLuaID, Range: "^5.1.2"}, // 5.1.2: Mudlet 5.1.2 with its translations
 }
 
 // libProbe is the file that marks a folder as the library.

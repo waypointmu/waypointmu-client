@@ -30,17 +30,44 @@ func (c wailsClipboard) SetClipboardText(s string) error {
 // package a game offers does (Preferences > Security). A world's lua_mode is its Lua dialect
 // setting (Preferences > Scripting), else %lua_mode.
 func worldModes(cfg *config.Store) (engine.WorldModes, map[string]engine.WorldModes) {
-	global := engine.WorldModes{MudletPush: cfg.Settings().MudletPush}
+	global := engine.WorldModes{MudletPush: cfg.Settings().MudletPush, Commands: cfg.Settings().AddonCommands}
 	if global.MudletPush == "" {
 		global.MudletPush = "never"
 	}
 	by := map[string]engine.WorldModes{}
 	for _, w := range cfg.Worlds() {
-		if w.MudletPush != "" {
-			by[config.TFWorldName(w.Name)] = engine.WorldModes{MudletPush: w.MudletPush}
+		if w.MudletPush != "" || len(w.AddonCommands) > 0 {
+			by[config.TFWorldName(w.Name)] = engine.WorldModes{MudletPush: w.MudletPush, Commands: w.AddonCommands}
 		}
 	}
 	return global, by
+}
+
+// AddonCommands lists a world's addon commands (the toolbar strip; waypointmu 16, 4.8).
+func (a *App) AddonCommands(world string) ([]engine.AddonCommand, error) {
+	e, err := a.engine()
+	if err != nil {
+		return nil, err
+	}
+	return nonNil(e.AddonCommands(world)), nil
+}
+
+// RunAddonCommand runs one (a click on its button).
+func (a *App) RunAddonCommand(world string, id int) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.RunAddonCommand(world, id)
+}
+
+// RemoveAddonCommand removes one, whoever added it.
+func (a *App) RemoveAddonCommand(world string, id int) (bool, error) {
+	e, err := a.engine()
+	if err != nil {
+		return false, err
+	}
+	return e.RemoveAddonCommand(world, id), nil
 }
 
 // MudletLink is a click on a Mudlet link (echoLink, insertLink, a popup's entry).

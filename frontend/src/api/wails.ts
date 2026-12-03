@@ -4,6 +4,7 @@
 // the WaypointMU Client yet") or, where the UI asks for it at start-up, a harmless empty answer.
 import type { CmcpEventResult, CmcpUI } from '../cmcp/types';
 import type {
+  AddonCommand,
   ConnectTarget,
   DiagInfo,
   DiagReport,
@@ -257,6 +258,9 @@ export class WailsEngine implements EngineAPI {
   speechStop = (id: string) => call<void>('SpeechStop', sid(id));
   speechCancel = (id: string) => call<void>('SpeechCancel', sid(id));
   speechConsent = (allow: boolean) => call<void>('SpeechConsent', allow);
+  addonCommands = (id: string) => list(call<AddonCommand[] | null>('AddonCommands', sid(id)));
+  runAddonCommand = (id: string, cmd: number) => call<void>('RunAddonCommand', sid(id), cmd);
+  removeAddonCommand = (id: string, cmd: number) => call<boolean>('RemoveAddonCommand', sid(id), cmd);
   pendingPermissions = () => list(call<PermQuestion[] | null>('PendingPermissions'));
   answerPermission = (id: number, answer: PermAnswer) => call<void>('AnswerPermission', id, answer);
   trustCertificate = (world: string, worldId: string, mode: 'pin' | 'insecure') =>
