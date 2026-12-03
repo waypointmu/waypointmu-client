@@ -1,12 +1,29 @@
+import { useEffect, useState } from 'react';
 import type { SessionInfo } from '../../api/types';
 import { useSessions, useUi } from '../../state/stores';
 import { useControllerRef } from '../../state/controller-context';
 import { formatTime, humanizeReason } from '../../lib/humanize';
 
+/**
+ * The slim strip across the top of an ended world's output: "Disconnected · 10:51 PM · [Reconnect] [Close tab]".
+ * The command window below stays usable, as in TinyFugue: `/connect` (or any command) runs there in the world's
+ * context, and a reconnect continues in the same tab with its scrollback. Esc hides the strip.
+ */
 export function EndedBanner({ session }: { session: SessionInfo }) {
   const engine = useUi((s) => s.engine);
   const worlds = useUi((s) => s.worlds);
   const controller = useControllerRef();
+  const [hidden, setHidden] = useState(false);
+
+  // a new disconnect shows the strip again
+  useEffect(() => setHidden(false), [session.endedAt]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !e.defaultPrevented && useUi.getState().dialog === null) setHidden(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const reconnect = async (): Promise<void> => {
     if (!engine) return;
@@ -16,8 +33,6 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
       // (a quick connect, a /addworld world) reconnects as the world it was, so it logs in again
       const via = session.via || 'direct';
       const fresh = world ? await engine.connect({ worldId: world.id, via }) : await engine.reconnect(session.id);
-      // show the world just reconnected BEFORE the ended tab is closed: closing the tab you were on picks whatever sat beside it,
-      // and that choice would then be pushed to the engine and win
       useUi.getState().showConsole(false);
       useSessions.getState().setFg(fresh.id);
       if (fresh.id !== session.id) await controller?.dismiss(session.id); // the same tab when the world name is the same
@@ -26,22 +41,23 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
     }
   };
 
+  if (hidden) return null;
   return (
-    <div className="endbar" role="alert" data-testid="ended-banner">
-      <div className="msg">
-        <strong>{humanizeReason(session.endReason)}.</strong>
-        {session.endedAt !== undefined && <span className="dim"> Ended {formatTime(session.endedAt)}.</span>}
-        {session.endDetail && <span className="dim"> {session.endDetail}</span>}
-        {session.lastText && <div className="last dim">Last text: {session.lastText}</div>}
-      </div>
-      <div className="actions">
-        <button type="button" className="primary" onClick={() => void reconnect()}>
+    <div className="endstrip" role="status" data-testid="ended-banner">
+      <span className="what">{humanizeReason(session.endReason)}</span>
+      {session.endedAt !== undefined && <span className="dim"> · {formatTime(session.endedAt)}</span>}
+      {session.endDetail && <span className="dim detail"> · {session.endDetail}</span>}
+      <span className="actions">
+        <button type="button" onClick={() => void reconnect()}>
           Reconnect
         </button>
         <button type="button" onClick={() => void controller?.dismiss(session.id)}>
-          Dismiss
+          Close tab
         </button>
-      </div>
+        <button type="button" className="x" aria-label="Hide (Esc)" title="Hide (Esc)" onClick={() => setHidden(true)}>
+          &times;
+        </button>
+      </span>
     </div>
   );
 }

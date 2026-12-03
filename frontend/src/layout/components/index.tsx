@@ -43,6 +43,8 @@ export function Mush() {
   const searchOpen = useUi((s) => s.searchOpen);
   const store = useGfxPortStore(env.sessionId);
   const out = useRef<HTMLDivElement>(null);
+  const sess = useSession();
+  const ended = sess?.state === 'ended';
   useLayoutEffect(() => env.register('mush'), [env]);
   // a scene's text port: the text follows the (animated) rectangle by direct style writes, every frame
   useLayoutEffect(() => {
@@ -62,8 +64,9 @@ export function Mush() {
   return (
     <div className="lay-mush">
       {searchOpen && <SearchBar sessionId={env.sessionId} />}
+      {ended && sess && <EndedBanner session={sess} />}
       <GfxPane sessionId={env.sessionId} />
-      <div className="lay-output" ref={out} key={env.sessionId}>
+      <div className={ended ? 'lay-output ended' : 'lay-output'} ref={out} key={env.sessionId}>
         <OutputPane key={env.sessionId} sessionId={env.sessionId} />
       </div>
       {store && <PortSplitter sessionId={env.sessionId} store={store} />}
@@ -77,12 +80,12 @@ export function InputBar() {
   const s = useSession();
   useLayoutEffect(() => env.register('input'), [env]);
   if (!s) return null;
-  if (s.state === 'ended') return <EndedBanner session={s} />;
+  // an ended world keeps its command window, as in TinyFugue: /connect (or anything) runs right here
   return (
     <InputLine
       sessionId={env.sessionId}
       remoteEcho={s.remoteEcho}
-      disabled={s.state === 'connecting' || !canType(s)}
+      disabled={!canType(s)}
       disabledReason={
         canType(s)
           ? undefined

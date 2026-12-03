@@ -2104,3 +2104,22 @@ h3.lay-panel-title {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* an ended world: a slim strip over the output (components/tabs/EndedBanner.tsx), the output faded */
+.endstrip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  background: var(--ui-panel);
+  border-bottom: 1px solid var(--ui-border);
+  border-left: 3px solid var(--ui-danger);
+}
+.endstrip .what { font-weight: 600; }
+.endstrip .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.endstrip .actions { margin-left: auto; display: flex; gap: 6px; flex: none; }
+.endstrip .actions button { padding: 1px 8px; font-size: 12px; }
+.endstrip .actions .x { padding: 1px 6px; }
+.lay-output.ended { opacity: var(--ended-fade, 0.65); transition: opacity 0.2s; }
