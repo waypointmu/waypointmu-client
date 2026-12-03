@@ -13,7 +13,8 @@ import type {
   SpeechStatus,
   WorldConfig,
 } from '../../../api/types';
-import { DEFAULT_FONT } from '../../../api/types';
+import { DEFAULT_FONT, DIAG_LEVELS } from '../../../api/types';
+import type { DiagLevel } from '../../../api/types';
 import { allThemes } from '../../../themes';
 import { BUILTIN_LAYOUTS } from '../../../layout/builtin';
 import { useSessions, useSettings, useUi } from '../../../state/stores';
@@ -80,6 +81,36 @@ function BuildStamp() {
   return (
     <span className="hint" aria-label="Build">
       {b ? `build ${b.commit}, built ${b.time}` : 'unknown'}
+    </span>
+  );
+}
+
+/** The diagnostics log's level: recorded for this client (state.json), applied at once. */
+function DiagLevelSelect({ id }: { id: string }) {
+  const engine = useUi((s) => s.engine);
+  const [level, setLevel] = useState<DiagLevel | ''>('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    void engine
+      ?.diagInfo()
+      .then((i) => setLevel(i.enabled ? (i.level ?? 'normal') : 'off'))
+      .catch(() => undefined);
+  }, [engine]);
+  const change = (lv: DiagLevel): void => {
+    setLevel(lv);
+    setErr('');
+    void engine?.diagSetLevel(lv).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)));
+  };
+  return (
+    <span className="pref-stack">
+      <select id={id} value={level} disabled={!engine || level === ''} onChange={(e) => change(e.target.value as DiagLevel)}>
+        {DIAG_LEVELS.map((l) => (
+          <option key={l} value={l}>
+            {l === 'off' ? 'Off' : l === 'errors' ? 'Errors and warnings' : l === 'normal' ? 'Normal (and events)' : 'Verbose (and details)'}
+          </option>
+        ))}
+      </select>
+      {err && <span className="hint">{err}</span>}
     </span>
   );
 }
@@ -487,6 +518,13 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
               )}
             </span>
           ),
+        },
+        {
+          id: 'diaglog-level',
+          label: 'Diagnostics log',
+          hint: 'How much the diagnostics log keeps on this computer: errors and warnings; normal adds connections, library events and each start; verbose adds details. Files are kept 14 days. A /set diaglog in a startup file overrides it for that session.',
+          keys: ['diaglog', 'diagnostics log', 'log level', 'wpstate_diaglog'],
+          control: (cid) => <DiagLevelSelect id={cid} />,
         },
         {
           id: 'build',

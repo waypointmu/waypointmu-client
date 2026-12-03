@@ -24,6 +24,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/layouts"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/secrets"
+	"github.com/itsnotyoutoday/waypointmu/diaglog"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 )
@@ -39,6 +40,7 @@ type App struct {
 	cfg     *config.Store
 	sec     secrets.Store
 	initErr error
+	dlog    *diaglog.Log // the diagnostics log (app_dlog.go)
 
 	layOnce sync.Once
 	lay     *layouts.Manager
@@ -111,9 +113,18 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 			slog.Info("moved settings into ~/.wpmu", "files", got)
 		}
 	}
+	// the diagnostics log (app_dlog.go): an earlier crash goes in, this run's is caught
+	dl := openDiagLog(dir)
+	a.mu.Lock()
+	a.dlog = dl
+	a.mu.Unlock()
 	cfg, err := config.Open(dir)
 	if err != nil {
+		dl.Errorf("boot", "", "the settings could not be read: %v", err)
 		return nil, nil, err
+	}
+	for _, w := range cfg.Worlds() {
+		dl.AddSecret(cfg.FilePassword(w.ID)) // a world's password is never written, whatever surrounds it
 	}
 	// A GUI app has no useful working directory: a relative /load, /log or /save starts in the
 	// scripts folder (Settings > Scripts), else the config folder.
@@ -141,6 +152,13 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		// speech to text (internal/engine/speech.go)
 		SpeechConsent:  func() bool { return cfg.Settings().SpeechConsent },
 		SpeechLanguage: func() string { return cfg.Settings().SpeechLanguage },
+		Diag:           dl,
+		OpenFolder: func(p string) error {
+			if err := os.MkdirAll(p, 0o700); err != nil {
+				return err
+			}
+			return startShell(p, false)
+		},
 	})
 	if err == nil {
 		applyEngineSettings(eng, cfg)
@@ -208,6 +226,10 @@ func (a *App) shutdown(context.Context) {
 	}
 	if e, err := a.engine(); err == nil {
 		e.Close()
+	}
+	if l := a.diagLog(); l != nil {
+		l.ReleaseCrashes() // a clean exit: no crash to keep
+		l.Close()
 	}
 }
 
@@ -631,7 +653,7 @@ func (a *App) BuildInfo() map[string]string {
 // Diagnostics returns the platform facts for Help > Diagnostics.
 func (a *App) Diagnostics() diag.Report {
 	dir, _ := configDir()
-	return diag.Collect(diag.Input{Version: version, ConfigDir: dir, DataDir: dir, LogDir: dir})
+	return diag.Collect(diag.Input{Version: version, ConfigDir: dir, DataDir: dir, LogDir: diaglog.Dir(dir)})
 }
 
 // CopyText puts text on the system clipboard.

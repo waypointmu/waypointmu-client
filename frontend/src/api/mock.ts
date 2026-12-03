@@ -24,7 +24,9 @@ import type {
   ThemeFile,
   DiagReport,
   BugReportFile,
+  BugReportExtras,
   BugReportInfo,
+  DiagLevel,
   EditAttrFlagResult,
   EditAttrLockResult,
   EditAttrOwnerResult,
@@ -876,6 +878,7 @@ export class MockEngine implements EngineAPI {
   }
   diagState = {
     enabled: true,
+    level: 'normal' as DiagLevel,
     mode: 'always' as 'always' | 'optin' | 'off',
     lines: [] as string[],
     zips: [] as string[],
@@ -896,7 +899,13 @@ export class MockEngine implements EngineAPI {
       contactHost: 'mud.example.org',
       contactPort: 1701,
       folder: '/tmp/diagnostics',
+      level: this.diagState.enabled ? this.diagState.level : 'off',
+      maxDays: 14,
     };
+  }
+  async diagSetLevel(level: DiagLevel): Promise<void> {
+    this.diagState.level = level;
+    this.diagState.enabled = level !== 'off';
   }
   async diagStatus(): Promise<DiagStatus> {
     const bytes = this.diagState.lines.join('\n').length;
@@ -1199,7 +1208,24 @@ export class MockEngine implements EngineAPI {
       arch: 'none',
       canCapture: false,
       folder: '~/Downloads',
+      contactName: 'Someone',
+      contactHost: 'mud.example.org',
+      contactPort: 1701,
     };
+  }
+  /** test helper: what bugReportExtras answers */
+  bugExtras: BugReportExtras = {
+    diagLog: '',
+    diagLogNo: 'The browser preview has no diagnostics log.',
+    capture: '',
+    captureList: '',
+    captureFrames: 0,
+    captureNo: 'The browser preview has no DevTools capture.',
+    recording: false,
+    captureRedacts: 0,
+  };
+  async bugReportExtras(): Promise<BugReportExtras> {
+    return this.bugExtras;
   }
   async captureWindow(): Promise<string> {
     throw new Error('screenshots of the window are not available in the browser preview');

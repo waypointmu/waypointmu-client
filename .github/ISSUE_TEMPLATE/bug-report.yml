@@ -9,6 +9,7 @@ body:
       value: |
         Thank you for reporting a problem. **This repository is public: everything you write here, and every file you attach, can be read by anyone.**
         Look inside the zip before you attach it, and black out anything private in a screenshot (the client's screenshot editor can do that).
+        If you don't want to attach the file to a public issue, submit the issue without it and say so, or contact Nveid at startrekkin.net port 1701 to arrange another private way to deliver it.
   - type: textarea
     id: what
     attributes:
@@ -48,6 +49,6 @@ body:
     id: bundle
     attributes:
       label: "The report zip: drag it here (look inside it first)"
-      description: The waypointmu-bugreport-...zip the client saved in your Downloads folder (report.txt, and diagnostics.txt and screenshot.png if you chose them).
+      description: The waypointmu-bugreport-...zip (Tools > Report a Bug) or waypointmu-diagnostics-...zip (Help > Send Diagnostics Log) the client saved in your Downloads folder.
     validations:
       required: false

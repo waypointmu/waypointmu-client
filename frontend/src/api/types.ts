@@ -768,10 +768,18 @@ export type EngineEventName = keyof EngineEvents;
 
 // ---- diagnostics log (docs/DIAGNOSTICS.md)
 
+/** How much the diagnostics log keeps (/set diaglog, Preferences > General > Diagnostics). */
+export type DiagLevel = 'off' | 'errors' | 'normal' | 'verbose';
+export const DIAG_LEVELS: readonly DiagLevel[] = ['off', 'errors', 'normal', 'verbose'];
+
 export interface DiagInfo {
   mode: 'always' | 'optin' | 'off';
   available: boolean;
   enabled: boolean;
+  /** the level now in force */
+  level?: DiagLevel;
+  /** files older than this many days are deleted */
+  maxDays?: number;
   build: string;
   version: string;
   os: string;
@@ -791,7 +799,8 @@ export interface DiagSession {
 }
 export interface DiagStatus {
   info: DiagInfo;
-  log: { enabled: boolean; session: string; sessions: DiagSession[]; dropped: number; budget: number };
+  /** sessions are this client's log files, newest first (id = the file name, current = being written); total is the folder, both clients */
+  log: { enabled: boolean; session: string; sessions: DiagSession[]; dropped: number; budget: number; total?: number };
   redactions: number;
 }
 export interface DiagZipOptions {
@@ -1028,6 +1037,8 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   diagStatus(): Promise<DiagStatus>;
   /** the dialog's on/off switch (persists) */
   diagSetEnabled(on: boolean): Promise<void>;
+  /** set and record the level (Preferences > General > Diagnostics) */
+  diagSetLevel(level: DiagLevel): Promise<void>;
   /** delete every diagnostics log */
   diagClear(): Promise<void>;
   /** the last n lines of the current session that contain filter */
@@ -1188,6 +1199,8 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   diagnostics(): Promise<DiagReport>;
   /** Tools > Report a Bug: the build, the system and where the zip goes. */
   bugReportInfo(): Promise<BugReportInfo>;
+  /** the bug report's optional attachments: the diagnostics log's last day and the DevTools capture */
+  bugReportExtras(): Promise<BugReportExtras>;
   /** A PNG of the window as the user sees it, base64 (only when the user asks for a screenshot). */
   captureWindow(): Promise<string>;
   /** Write the confirmed files into the report zip in Downloads; resolves to its path. */
@@ -1334,11 +1347,31 @@ export interface BugReportInfo {
   /** a window screenshot is possible on this system (macOS, Windows) */
   canCapture: boolean;
   folder: string;
+  /** the private route for a report that should not be public */
+  contactName: string;
+  contactHost: string;
+  contactPort: number;
 }
 
-/** One file of a bug report zip: text, or a PNG as base64. The Go side accepts only report.txt, diagnostics.txt and screenshot.png. */
+/** BugReportExtras (bugreport.go): the optional attachments as they would go in. */
+export interface BugReportExtras {
+  /** diaglog.txt: the last day of the diagnostics log ("" when there is none; diagLogNo says why) */
+  diagLog: string;
+  diagLogNo: string;
+  /** the DevTools capture (.wpcap.zst) as base64 ("" when there is none; captureNo says why) */
+  capture: string;
+  /** its frames as text, for the review step */
+  captureList: string;
+  captureFrames: number;
+  captureNo: string;
+  /** DevTools was recording (the capture is ticked by default only then) */
+  recording: boolean;
+  captureRedacts: number;
+}
+
+/** One file of a bug report zip: text, or a PNG or the DevTools capture as base64. The Go side accepts only these names. */
 export interface BugReportFile {
-  name: 'report.txt' | 'diagnostics.txt' | 'screenshot.png';
+  name: 'report.txt' | 'diagnostics.txt' | 'diaglog.txt' | 'devtools-capture.wpcap.zst' | 'screenshot.png';
   text?: string;
   base64?: string;
 }

@@ -55,14 +55,13 @@ describe('wizard step logic', () => {
 describe('issue form URL', () => {
   it('is the template URL with every value encoded', () => {
     const u = buildIssueUrl({ ...info, errors: ['2026-11-15 12:00:00.000 [error] failed & broke = "x"'], note: 'it crashed: 100% & more' });
-    expect(u.startsWith('https://github.com/owner/repo/issues/new?template=diagnostics.yml&')).toBe(true);
+    expect(u.startsWith('https://github.com/owner/repo/issues/new?template=bug-report.yml&')).toBe(true);
     const q = new URL(u).searchParams;
-    expect(q.get('build')).toBe(info.build);
+    expect(q.get('version')).toBe(info.build);
     expect(q.get('os')).toBe('darwin arm64');
-    expect(q.get('mode')).toBe('always');
-    expect(q.get('what')).toBe('it crashed: 100% & more');
-    expect(q.get('summary')).toContain('failed & broke = "x"');
-    expect(q.get('title')).toContain('[alpha]');
+    expect(q.get('what')).toContain('it crashed: 100% & more');
+    expect(q.get('what')).toContain('failed & broke = "x"');
+    expect(q.get('title')).toContain('[client]');
     expect(u).not.toMatch(/[ "<>]/); // nothing raw
   });
   it('is capped however long the errors and the note are', () => {
@@ -70,7 +69,7 @@ describe('issue form URL', () => {
     const u = buildIssueUrl({ ...info, errors, note: 'n'.repeat(5000) });
     expect(u.length).toBeLessThanOrEqual(ISSUE_URL_MAX);
     const q = new URL(u).searchParams;
-    expect(q.get('build')).toBe(info.build); // the short fields survive
+    expect(q.get('version')).toBe(info.build); // the short fields survive
     expect(q.get('os')).toBe('darwin arm64');
   });
   it('never carries a secret, even from a note or an error line that still has one', () => {
@@ -84,9 +83,10 @@ describe('issue form URL', () => {
     expect(text).toContain('[redacted]');
   });
   it('puts the last error into the title and none of the log in the address', () => {
-    const f = issueFields({ ...info, errors: ['t [error] first', 't [error] the last one'] });
-    expect(f.title).toBe('[alpha] the last one');
-    expect(buildIssueUrl({ ...info, errors: [], note: '' })).not.toContain('summary=');
+    const line = (m: string): string => `2026-12-03 14:07:12.020 -06:00 #41 ERROR script  W: ${m}`;
+    const f = issueFields({ ...info, errors: [line('first'), line('the last one')] });
+    expect(f.title).toBe('[client] W: the last one');
+    expect(buildIssueUrl({ ...info, errors: [], note: '' })).not.toContain('Recent%20errors');
   });
   it('scrub keeps ordinary text and hashes', () => {
     expect(scrub('mute: session s2 is now audible')).toBe('mute: session s2 is now audible');
@@ -145,10 +145,11 @@ describe('DiagLogDialog', () => {
     return user;
   };
 
-  it('shows the state and the sizes of both sessions', async () => {
+  it('shows the state and the sizes of the files', async () => {
     await open();
-    expect(screen.getByText('This session')).toBeTruthy();
-    expect(screen.getByText('Previous session')).toBeTruthy();
+    expect(screen.getByText('s-now')).toBeTruthy();
+    expect(screen.getByText('s-prev')).toBeTruthy();
+    expect(screen.getByText('being written')).toBeTruthy();
     expect(screen.getByText(/2 secrets were removed/)).toBeTruthy();
   });
 
@@ -187,9 +188,9 @@ describe('DiagLogDialog', () => {
     const user = await open();
     await user.click(screen.getByRole('button', { name: 'Send...' }));
     // step 1
-    expect(screen.getByText(/can contain text the game sent you/)).toBeTruthy();
+    expect(screen.getByText(/never holds what you typed/)).toBeTruthy();
     await user.type(screen.getByLabelText('Add a note'), 'it went wrong, my password is hunter22');
-    await user.click(screen.getByLabelText(/Current session only/));
+    await user.click(screen.getByLabelText(/Today's log only/));
     const next = screen.getByRole('button', { name: 'Next' });
     await user.click(next);
     // step 2: Next is disabled until the zip is saved
@@ -205,7 +206,7 @@ describe('DiagLogDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Open GitHub issue form' }));
     await waitFor(() => expect(eng.diagState.opened).toHaveLength(1));
     const url = eng.diagState.opened[0];
-    expect(url).toContain('https://github.com/owner/repo/issues/new?template=diagnostics.yml');
+    expect(url).toContain('https://github.com/owner/repo/issues/new?template=bug-report.yml');
     expect(decodeURIComponent(url)).not.toContain('hunter22'); // the note is scrubbed before it reaches the address
     // the quick-connect link prefills and does not connect
     await user.click(screen.getByRole('button', { name: /Connect to mud\.example\.org 1701/ }));

@@ -75,7 +75,7 @@ export function DiagLogDialog() {
       <button
         type="button"
         onClick={() => {
-          useHelp.getState().go({ kind: 'topic', id: 'diagnostics' });
+          useHelp.getState().go({ kind: 'topic', id: 'diagnostics-log' });
           useUi.getState().openDialog('help');
         }}
       >
@@ -93,35 +93,34 @@ export function DiagLogDialog() {
   return (
     <Dialog title="Send Diagnostics Log" onClose={close} wide footer={footer}>
       <p className="dim diag-intro">
-        WaypointMU keeps a log of what it does (connections, sounds, packs, settings, errors). It stays on this computer. If something goes wrong, you can pack
-        it into a zip and attach it to a bug report. Nothing is ever uploaded by the app.
+        WaypointMU keeps a log of what goes wrong and what led up to it (errors, script errors, connections, library events, crashes). It stays on this
+        computer. If something goes wrong, you can pack it into a zip and attach it to a bug report. Nothing is ever uploaded by the app.
       </p>
       {status ? (
         <div className="diaglog-box" aria-label="Diagnostics log status">
           <p>
             <strong>Logging is {logging ? 'ON' : 'OFF'}.</strong>{' '}
-            {info?.mode === 'always' && 'This is an alpha build: it logs from the first start unless you turn it off here.'}
-            {info?.mode === 'optin' && 'It stays off until you turn it on.'}
+            {logging && info?.level && `Level: ${info.level} (Preferences > General > Diagnostics, or /set diaglog).`}
           </p>
           <table className="diaglog-sizes">
             <tbody>
               {status.log.sessions.length === 0 && (
                 <tr>
-                  <td colSpan={3}>No log on disk.</td>
+                  <td colSpan={3}>No log on disk yet.</td>
                 </tr>
               )}
               {status.log.sessions.map((s) => (
                 <tr key={s.id}>
-                  <td>{s.current ? 'This session' : 'Previous session'}</td>
+                  <td>{s.id}</td>
                   <td>{formatBytes(s.bytes)}</td>
-                  <td className="dim">{s.id}</td>
+                  <td className="dim">{s.current ? 'being written' : ''}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p className="dim">
-            Only this session and the one before are kept, up to {formatBytes(status.log.budget)} together. {status.redactions} secrets were removed from the log
-            as it was written.
+            Each day has its own file, kept {info?.maxDays ?? 14} days; the folder stays under {formatBytes(status.log.budget)} for both clients
+            together. {status.redactions} secrets were removed from what this run wrote. /diaglog does the same from the command line.
           </p>
         </div>
       ) : (
@@ -189,7 +188,7 @@ function LogViewer({ onBack, footer }: { onBack(): void; footer: React.ReactNode
         </button>
       </div>
       <textarea className="diag-report" readOnly spellCheck={false} wrap="off" aria-label="Diagnostics log, newest lines last" value={lines.join('\n')} />
-      <p className="dim">Showing the last {lines.length} matching lines of this session. The log can contain text the game sent you.</p>
+      <p className="dim">Showing the last {lines.length} matching lines.</p>
     </Dialog>
   );
 }
@@ -200,7 +199,9 @@ function Wizard({ status, onBack, footer }: { status: DiagStatus; onBack(): void
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const info = status.info;
-  const sessions = status.log.sessions.filter((s) => !w.currentOnly || s.current);
+  const today = new Date();
+  const day = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
+  const sessions = status.log.sessions.filter((s) => !w.currentOnly || s.id.includes(`-${day}`));
   const total = useMemo(() => sessions.reduce((n, s) => n + s.bytes, 0), [sessions]);
 
   const save = async (saveAs: boolean): Promise<void> => {
@@ -267,7 +268,7 @@ function Wizard({ status, onBack, footer }: { status: DiagStatus; onBack(): void
           <ul>
             {sessions.map((s) => (
               <li key={s.id}>
-                {s.current ? 'This session' : 'The previous session'}: {formatBytes(s.bytes)} ({s.segments} file{s.segments === 1 ? '' : 's'})
+                {s.id}: {formatBytes(s.bytes)}
               </li>
             ))}
             <li>Your build, operating system and settings summary (no passwords).</li>
@@ -277,11 +278,11 @@ function Wizard({ status, onBack, footer }: { status: DiagStatus; onBack(): void
             About {formatBytes(total)} before compression. {status.redactions} secrets (passwords, pairing codes, keys, tokens) were removed from the log.
           </p>
           <p className="diaglog-warn" role="note">
-            <strong>Check it before you share it.</strong> The log can contain text the game sent you (room descriptions, chat, mail). Only secrets of your own are
-            removed, not what other people said.
+            <strong>Check it before you share it.</strong> The log never holds what you typed or what a game sent, but a script error can quote a
+            script&apos;s own text, and world names and addresses are in it.
           </p>
           <label className="check">
-            <input type="checkbox" checked={w.currentOnly} onChange={(e) => setW(wizardSetIncluded(w, { currentOnly: e.target.checked }))} /> Current session only
+            <input type="checkbox" checked={w.currentOnly} onChange={(e) => setW(wizardSetIncluded(w, { currentOnly: e.target.checked }))} /> Today&apos;s log only
           </label>
           <label className="diaglog-note">
             Add a note (optional)

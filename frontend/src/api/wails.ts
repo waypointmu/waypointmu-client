@@ -8,9 +8,12 @@ import type {
   BugReportFile,
   BugReportInfo,
   ConnectTarget,
+  BugReportExtras,
   DiagInfo,
+  DiagLevel,
   DiagReport,
   DiagStatus,
+  DiagZipOptions,
   DiagZipResult,
   EditAttrFlagResult,
   EditAttrInfoResult,
@@ -148,7 +151,8 @@ const emptyDetails = (dbref: string): EditDetails => ({
 const noDetails = (dbref: string): Promise<EditDetailsResult> =>
   editUnavailable<EditDetailsResult>({ reply: '', details: emptyDetails(dbref) });
 
-/** The diagnostics log is not part of phase 1: reported as unavailable, so the UI hides it. */
+
+/** Without the App.DiagInfo binding (an older build, or the page alone) the log is reported unavailable, so the UI hides it. */
 const NO_DIAG: DiagInfo = {
   mode: 'off',
   available: false,
@@ -313,6 +317,7 @@ export class WailsEngine implements EngineAPI {
   diagnostics = () => call<DiagReport>('Diagnostics');
   // Tools > Report a Bug (bugreport.go)
   bugReportInfo = () => call<BugReportInfo>('BugReportInfo');
+  bugReportExtras = () => call<BugReportExtras>('BugReportExtras');
   captureWindow = () => call<string>('CaptureWindow');
   saveBugReport = (files: BugReportFile[], reveal: boolean) => call<string>('SaveBugReport', files, reveal);
   // the OS file manager and folder dialog (app_files.go, app_dlog.go)
@@ -339,8 +344,21 @@ export class WailsEngine implements EngineAPI {
   gfxSnapshot = (..._a: unknown[]): Promise<GfxOp[]> => Promise.resolve([]);
   luaVars = (..._a: unknown[]): Promise<Record<string, unknown>> => Promise.resolve({});
   setLayoutLua = (..._a: unknown[]): Promise<void> => Promise.resolve();
-  diagInfo = (..._a: unknown[]): Promise<DiagInfo> => Promise.resolve(NO_DIAG);
-  diagLog = (..._a: unknown[]): Promise<void> => Promise.resolve();
+  // the diagnostics log (app_dlog.go)
+  diagInfo = () => call<DiagInfo>('DiagInfo').catch(() => NO_DIAG);
+  diagLog = (layer: string, session: string, text: string) =>
+    call<void>('DiagLog', layer, session, text).catch(() => undefined);
+  diagStatus = () =>
+    call<DiagStatus>('DiagStatus').then((s) => ({ ...s, log: { ...s.log, sessions: s.log.sessions ?? [] } }));
+  diagSetEnabled = (on: boolean) => call<void>('DiagSetEnabled', on);
+  diagSetLevel = (level: DiagLevel) => call<void>('DiagSetLevel', level);
+  diagClear = () => call<void>('DiagClear');
+  diagView = (n: number, filter: string) => list(call<string[] | null>('DiagView', n, filter));
+  diagSnapshot = () => call<void>('DiagSnapshot');
+  diagSummary = () => list(call<string[] | null>('DiagSummary'));
+  diagBuildZip = (o: DiagZipOptions, saveAs: boolean) => call<DiagZipResult | null>('DiagBuildZip', o, saveAs);
+  diagDeleteZip = (path: string) => call<void>('DiagDeleteZip', path);
+  diagOpenUrl = (url: string) => call<void>('DiagOpenURL', url);
   clientLog = (..._a: unknown[]): Promise<void> => Promise.resolve();
   cmcpReducedMotion = (..._a: unknown[]): Promise<void> => Promise.resolve();
   cmcpViewport = (..._a: unknown[]): Promise<void> => Promise.resolve();
@@ -378,15 +396,6 @@ export class WailsEngine implements EngineAPI {
   cmcpPackConsent = (..._a: unknown[]) => notYet<void>();
   cmcpSprite = (..._a: unknown[]) => notYet<string>();
   setWorldSoundMuted = (..._a: unknown[]) => notYet<void>();
-  diagStatus = (..._a: unknown[]) => notYet<DiagStatus>();
-  diagSetEnabled = (..._a: unknown[]) => notYet<void>();
-  diagClear = (..._a: unknown[]) => notYet<void>();
-  diagView = (..._a: unknown[]) => notYet<string[]>();
-  diagSnapshot = (..._a: unknown[]) => notYet<void>();
-  diagSummary = (..._a: unknown[]) => notYet<string[]>();
-  diagBuildZip = (..._a: unknown[]) => notYet<DiagZipResult | null>();
-  diagDeleteZip = (..._a: unknown[]) => notYet<void>();
-  diagOpenUrl = (..._a: unknown[]) => notYet<void>();
   gfxEvent = (..._a: unknown[]) => notYet<void>();
   sendMsdp = (..._a: unknown[]) => notYet<void>();
   getSessionData = (..._a: unknown[]) => notYet<SessionData>();

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { BugReportFile, BugReportInfo } from '../api/types';
+import type { BugReportExtras, BugReportFile, BugReportInfo } from '../api/types';
 import type { DialogId } from '../state/stores';
 import { redact } from './redact';
 
@@ -35,6 +35,12 @@ export interface BugDraft {
   expected: string;
   /** the Help > Diagnostics report goes in (on by default: it holds nothing secret and is shown in full) */
   includeDiag: boolean;
+  /** the last day of the diagnostics log goes in (on by default, when there is one; shown in full) */
+  includeDiagLog: boolean;
+  /** the DevTools capture goes in (on by default only when DevTools was recording) */
+  includeCapture: boolean;
+  /** the attachments' defaults were set from what the client has (once per draft) */
+  extrasDefaulted: boolean;
   /** the screenshot goes in (off until the user takes one, and the user can untick it) */
   includeShot: boolean;
   /** the screenshot as edited (crop, redactions burned in), a PNG data URL; null = none taken */
@@ -54,6 +60,9 @@ export const emptyDraft = (): BugDraft => ({
   steps: '',
   expected: '',
   includeDiag: true,
+  includeDiagLog: true,
+  includeCapture: false,
+  extrasDefaulted: false,
   includeShot: false,
   shot: null,
   shotHistory: [],
@@ -96,12 +105,29 @@ export function reportText(d: BugDraft, info: BugReportInfo, now: Date = new Dat
   ].join('\n');
 }
 
+/** The zip's names for the diagnostics log and the DevTools capture (bugreport.go accepts these). */
+export const DIAGLOG_FILE = 'diaglog.txt';
+export const CAPTURE_FILE = 'devtools-capture.wpcap.zst';
+
 /** The files of the zip, in order, exactly as the review step shows them. */
-export function reportFiles(d: BugDraft, info: BugReportInfo, diagnostics: string, now?: Date): BugReportFile[] {
+export function reportFiles(
+  d: BugDraft,
+  info: BugReportInfo,
+  diagnostics: string,
+  extras?: BugReportExtras | null,
+  now?: Date,
+): BugReportFile[] {
   const files: BugReportFile[] = [{ name: 'report.txt', text: reportText(d, info, now) }];
   if (d.includeDiag && diagnostics) files.push({ name: 'diagnostics.txt', text: diagnostics });
+  if (d.includeDiagLog && extras?.diagLog) files.push({ name: DIAGLOG_FILE, text: extras.diagLog });
+  if (d.includeCapture && extras?.capture) files.push({ name: CAPTURE_FILE, base64: extras.capture });
   if (d.includeShot && d.shot) files.push({ name: 'screenshot.png', base64: base64OfDataUrl(d.shot) });
   return files;
+}
+
+/** The attachments' defaults once the client says what it has: the log on when there is one, the capture on only while recording. */
+export function extrasDefaults(x: BugReportExtras): Pick<BugDraft, 'includeDiagLog' | 'includeCapture' | 'extrasDefaulted'> {
+  return { includeDiagLog: x.diagLog !== '', includeCapture: x.recording && x.capture !== '', extrasDefaulted: true };
 }
 
 export function base64OfDataUrl(url: string): string {

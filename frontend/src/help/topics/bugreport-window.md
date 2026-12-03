@@ -16,12 +16,21 @@ Downloads folder, and you drag it into the form in your browser and submit it.
 2. **Attach.** Each attachment is your choice, for this report only.
    - **Diagnostics report**: the same report as [Diagnostics](help:diagnostics) (version, system, display, settings with secrets
      replaced, recent problems), without hostnames. It is ticked at first; untick it to leave it out.
+   - **Diagnostics log**: the last 24 hours of the [diagnostics log](help:diagnostics-log) (errors, script errors with their stacks,
+     connections, crashes), with passwords removed. Ticked when there is one; untick it to leave it out.
+   - **DevTools capture**: what Developer Tools recorded of the conversation between the game and the client, offered when it
+     recorded anything. It is ticked at first only if recording was on (Developer Tools, Network, Keep recording when closed). It holds
+     the game's text; passwords in login lines and GMCP logins are replaced, and what you typed while the game hid your typing was
+     never recorded.
    - **Screenshot**: none until you take one. Choose **The whole window** or one dialog (Settings, Worlds, Libraries and so on) and
      press **Take screenshot**. The report closes for a moment, the window is captured (for a dialog, the dialog is opened, captured
      and cropped to its frame) and the report comes back with the picture.
 3. **Review and send.** Everything the report holds is shown: the issue form's fields as they will be filled in, and each file of the
-   zip with its size and contents. Tick **I have read what will be included**, then choose **Save and open the issue form**, or
-   **Save the zip only** to send it another way.
+   zip with its size and contents (for the DevTools capture, the list of what it recorded). Tick **I have read what will be
+   included**, then choose **Save and open the issue form**, or **Save the zip only** to send it another way.
+
+The issue is public. If you don't want to attach the file to a public issue, submit the issue without it and say so, or contact Nveid
+at startrekkin.net port 1701 to arrange another private way to deliver it.
 
 ## Editing the screenshot
 
@@ -35,7 +44,8 @@ The screenshot shows what is on the screen. Look at it closely before you send i
 ## What never goes in
 
 - Passwords and lines typed while a game had echo off: the diagnostics report holds no game text, and its recent problems have
-  anything secret-looking replaced by `[redacted]`.
+  anything secret-looking replaced by `[redacted]`; the diagnostics log never holds what you typed, and the DevTools capture never
+  recorded what you typed with echo off.
 - Hostnames, world names and characters: the diagnostics report leaves them out.
 - A screenshot you did not take and keep in this report.
 

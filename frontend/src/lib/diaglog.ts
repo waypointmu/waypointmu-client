@@ -190,27 +190,27 @@ export interface IssueInfo {
 /** The longest issue-form address the walkthrough opens (browsers and GitHub cope with more, but a short address survives copying and redirects). */
 export const ISSUE_URL_MAX = 1800;
 
+/** The fields of the repository's bug-report.yml form (the same form Tools > Report a Bug fills in). */
 export interface IssueFields {
   title: string;
-  build: string;
+  version: string;
   os: string;
-  mode: string;
-  summary: string;
+  /** the note, then the last error lines of the log */
   what: string;
+  summary: string;
 }
 
 /** The text that goes into the form's fields, shortened so the whole address stays under the cap. The full log is never part of it. */
 export function issueFields(i: IssueInfo): IssueFields {
   const errs = i.errors.map((l) => scrub(l.trim())).filter(Boolean);
   const note = scrub(i.note.trim());
-  const firstErr = errs.length ? errs[errs.length - 1].replace(/^.*?\[error\]\s*/, '').slice(0, 70) : '';
+  const firstErr = errs.length ? errs[errs.length - 1].replace(/^.*?\b(?:ERROR|CRASH)\s+\S+\s+/, '').slice(0, 70) : '';
   return {
-    title: `[alpha] ${firstErr || 'problem report'}`,
-    build: scrub(i.build),
+    title: `[client] ${firstErr || 'diagnostics log'}`,
+    version: scrub(i.build),
     os: `${i.os} ${i.arch}`.trim(),
-    mode: `${i.mode}${i.worldType ? ' / ' + i.worldType : ''}`,
-    summary: errs.join('\n'),
     what: note,
+    summary: errs.join('\n'),
   };
 }
 
@@ -220,13 +220,15 @@ const enc = (kv: Record<string, string>): string =>
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
     .join('&');
 
-/** https://github.com/<repo>/issues/new?template=diagnostics.yml&title=...&build=...: every value URL-encoded, the length capped (the summary and the note shrink first). */
+/** https://github.com/<repo>/issues/new?template=bug-report.yml&title=...&version=...: every value URL-encoded, the length capped (the error lines and the note shrink first). */
 export function buildIssueUrl(i: IssueInfo): string {
   const f = issueFields(i);
-  const base = `https://github.com/${i.repoSlug}/issues/new?template=diagnostics.yml&`;
-  const make = (): string => base + enc({ title: f.title, build: f.build, os: f.os, mode: f.mode, summary: f.summary, what: f.what });
+  const base = `https://github.com/${i.repoSlug}/issues/new?template=bug-report.yml&`;
+  const what = (): string =>
+    [f.what, f.summary ? `Recent errors in the diagnostics log:\n${f.summary}` : ''].filter(Boolean).join('\n\n');
+  const make = (): string => base + enc({ title: f.title, version: f.version, os: f.os, what: what() });
   let url = make();
-  // shorten until it fits: the summary loses its oldest lines, then each field is cut in turn (summary, note, title); build, OS and mode stay
+  // shorten until it fits: the error lines lose the oldest first, then each field is cut in turn (errors, note, title); version and OS stay
   for (let guard = 0; url.length > ISSUE_URL_MAX && guard < 4000; guard++) {
     if (f.summary.includes('\n')) {
       f.summary = f.summary.slice(f.summary.indexOf('\n') + 1);

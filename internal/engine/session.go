@@ -147,6 +147,7 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 		return fmt.Errorf("socket to %s already exists", w.Name)
 	}
 	e.gm.Drop(w.Name)
+	e.diagSecret(w.Password) // the diagnostics log never writes it
 	now := e.o.Now()
 	s := &session{e: e, world: w, opts: o, state: gtfparser.SockResolving, started: now, lastRecv: now, lastSend: now,
 		cols: e.caps.Cols, rows: e.caps.Rows}
@@ -246,6 +247,7 @@ func (e *Engine) connected(s *session, conn *gnet.Conn, err error) {
 	w := s.world
 	s.conn = conn
 	e.devtoolsConnected(s)
+	e.diagConnected(s)
 	s.w = wsess.NewWriter(sendQueueCap, nil)
 	s.state = gtfparser.SockConnected
 	s.started = e.o.Now()
@@ -614,6 +616,7 @@ func (e *Engine) zombie(s *session) {
 	if s.endReason == "" {
 		s.endReason = "closed"
 	}
+	e.diagEnded(s)
 	s.close()
 	e.cmcpStop(s.id(), "disconnected")
 	e.gm.Drop(s.id())

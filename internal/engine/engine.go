@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/itsnotyoutoday/waypointmu/devtools"
+	"github.com/itsnotyoutoday/waypointmu/diaglog"
 	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
 	"github.com/itsnotyoutoday/waypointmu/ledger"
 	"os"
@@ -83,6 +84,10 @@ type Options struct {
 	// SpeechLanguage is the recognition language ("" = the system's). speech.go.
 	SpeechConsent  func() bool
 	SpeechLanguage func() string
+	// Diag is the diagnostics log (diaglog.go; the app opens it); nil keeps none.
+	Diag *diaglog.Log
+	// OpenFolder shows a folder in the file manager (/diaglog open); nil prints where it is.
+	OpenFolder func(string) error
 }
 
 // Engine is the running assembly.
@@ -208,6 +213,7 @@ func New(o Options) (*Engine, error) {
 	e.loadLibrary()
 	e.loop.Post(srcEngine, e.rearm)
 	e.initDevtools()
+	e.diagInstall()
 	return e, nil
 }
 

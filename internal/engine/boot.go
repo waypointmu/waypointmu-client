@@ -94,6 +94,7 @@ func (e *Engine) newBoot() {
 		Host:        bootHost{e},
 		Legacy:      boot.Legacy{Declined: declinedFile(e.data)},
 		Now:         e.o.Now,
+		Diag:        e.o.Diag,
 	})
 }
 

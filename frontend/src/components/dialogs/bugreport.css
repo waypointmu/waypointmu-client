@@ -129,3 +129,8 @@
 .bug-error {
   color: var(--ui-danger);
 }
+.bug-public {
+  border-left: 3px solid var(--warn, #c9a227);
+  padding: 4px 10px;
+  margin: 10px 0;
+}

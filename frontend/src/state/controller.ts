@@ -143,7 +143,7 @@ export async function startController(
   // the diagnostics log: the page's errors, its environment and its part of every snapshot (docs/DIAGNOSTICS.md)
   try {
     const info = await engine.diagInfo();
-    setDiagEngine(engine, info.available && info.enabled);
+    setDiagEngine(engine, info.available); // the Go side keeps what the level asks for
     useUi.setState({ diagAvailable: info.available });
     if (info.available) {
       offs.push(installDiagHooks());
