@@ -288,14 +288,28 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
       reset: () => c.saveLimit(def.name, ''),
       control: (cid) => (
         <span className="pref-buttons pscr-limit">
-          <LimitField
-            id={cid}
-            def={def}
-            value={inWorld ? own : global}
-            placeholder={inWorld ? (global !== undefined ? String(global) : def.shown) : def.shown}
-            error={c.limitErr[def.name]}
-            onCommit={(t) => c.saveLimit(def.name, t)}
-          />
+          {def.kind === 'switch' ? (
+            <select
+              id={cid}
+              value={limitText(inWorld ? own : global)}
+              onChange={(e) => c.saveLimit(def.name, e.target.value)}
+            >
+              <option value="">
+                {inWorld ? `As all worlds (${limitText(global) || def.shown})` : `Default (${def.shown})`}
+              </option>
+              <option value="off">Off</option>
+              <option value="on">On</option>
+            </select>
+          ) : (
+            <LimitField
+              id={cid}
+              def={def}
+              value={inWorld ? own : global}
+              placeholder={inWorld ? (global !== undefined ? String(global) : def.shown) : def.shown}
+              error={c.limitErr[def.name]}
+              onCommit={(t) => c.saveLimit(def.name, t)}
+            />
+          )}
           {!inWorld && (
             <button
               type="button"

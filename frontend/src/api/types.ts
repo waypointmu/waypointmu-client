@@ -170,6 +170,8 @@ export interface ScriptLimits {
   mudlet_max_windows?: number;
   mudlet_max_nodes?: number;
   mudlet_ui_rate?: number;
+  /** Mudlet Lua's debug reflection functions (debug.getupvalue, setupvalue...): "on" or "off". */
+  lua_debug_reflection?: 'on' | 'off';
 }
 
 /** The engine asks the player for a permission (Wails event `perm-ask`, docs/design/06 "How a grant is asked"). */

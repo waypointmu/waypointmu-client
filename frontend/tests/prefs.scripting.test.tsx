@@ -95,7 +95,7 @@ describe('Preferences > Scripting', () => {
       'Mudlet window changes per second',
     ])
       expect(screen.getByLabelText(n)).toBeTruthy();
-    expect((screen.getByLabelText('Mudlet windows per world') as HTMLInputElement).placeholder).toBe('500');
+    expect((screen.getByLabelText('Mudlet windows per world') as HTMLInputElement).placeholder).toBe('1000');
     expect(within(panel).getByText(/TinyFugue is exempt/)).toBeTruthy();
     expect(within(panel).getByText(/Default 3 \(script_breach_max\)/)).toBeTruthy();
     const win = screen.getByLabelText('Mudlet windows per world');
@@ -109,6 +109,19 @@ describe('Preferences > Scripting', () => {
     // Advanced keeps no limits
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
     expect(screen.queryByLabelText('Handler time limit')).toBeNull();
+  });
+
+  it('Lua debug and reflection functions: off by default, turned on and back to the default here', async () => {
+    openTab('Scripting');
+    const sel = screen.getByLabelText('Allow Lua debug and reflection functions') as HTMLSelectElement;
+    expect(sel.value).toBe('');
+    expect(within(sel).getByText('Default (off)')).toBeTruthy();
+    fireEvent.change(sel, { target: { value: 'on' } });
+    await waitFor(() =>
+      expect(useSettings.getState().settings.scriptLimits).toEqual({ lua_debug_reflection: 'on' }),
+    );
+    fireEvent.change(sel, { target: { value: '' } });
+    await waitFor(() => expect(useSettings.getState().settings.scriptLimits).toEqual({}));
   });
 
   it('where errors show and stack traces save; the Script log opens from here', () => {

@@ -6,7 +6,7 @@
 import type { ScriptLimits } from '../api/types';
 
 export type LimitName = keyof ScriptLimits;
-export type LimitKind = 'duration' | 'size' | 'count';
+export type LimitKind = 'duration' | 'size' | 'count' | 'switch';
 
 export interface LimitDef {
   name: LimitName;
@@ -94,7 +94,7 @@ export const LIMITS: LimitDef[] = [
     kind: 'count',
     label: 'Mudlet windows per world',
     hint: 'Labels, miniconsoles, gauges, user windows and command lines a world’s Mudlet scripts may create.',
-    shown: '500',
+    shown: '1000',
   },
   {
     name: 'mudlet_max_nodes',
@@ -107,8 +107,15 @@ export const LIMITS: LimitDef[] = [
     name: 'mudlet_ui_rate',
     kind: 'count',
     label: 'Mudlet window changes per second',
-    hint: 'Changes to Mudlet windows over this rate fail.',
+    hint: 'Changes to Mudlet windows over this rate fail (not counted while a package installs or loads).',
     shown: '20000',
+  },
+  {
+    name: 'lua_debug_reflection',
+    kind: 'switch',
+    label: 'Allow Lua debug and reflection functions',
+    hint: 'debug.getupvalue, setupvalue, setlocal, getfenv, setfenv and setmetatable for Mudlet Lua. Every Mudlet package of a world shares one Lua state, so with these one package can read and change another’s variables, a stored password included. Turn on only for a package you trust that needs them.',
+    shown: 'off',
   },
 ];
 
@@ -156,6 +163,8 @@ export function parseLimit(def: LimitDef, text: string): { value?: string | numb
         : { value: t };
     case 'count':
       return /^\d+$/.test(t) ? { value: Number(t) } : { error: `"${t}" is not a whole number` };
+    case 'switch':
+      return t === 'on' || t === 'off' ? { value: t } : { error: `"${t}" is not on or off` };
   }
 }
 
@@ -176,9 +185,10 @@ export const DEFAULT_LIMITS: Required<ScriptLimits> = {
   script_send_rate: 50,
   script_breach_max: 3,
   script_breach_window: '60s',
-  mudlet_max_windows: 500,
+  mudlet_max_windows: 1000,
   mudlet_max_nodes: 5000,
   mudlet_ui_rate: 20000,
+  lua_debug_reflection: 'off',
 };
 
 /** l with every set field of o applied (core.ScriptLimits.Merge). */
