@@ -36,6 +36,16 @@ func (e *Engine) setWorldFile() {
 	e.in.Exec("/edit WORLDFILE=" + filepath.ToSlash(shared))
 }
 
+// defineVer makes /ver return the TinyFugue release the language is compatible with, %TFVERSION
+// ("5.0 beta 8"), which is what scripts give /vercmp: the library's /ver cuts a version out of
+// real tf's /version text. wpmu does the same (its gtflib/wpmu/identity.tf).
+func (e *Engine) defineVer() {
+	if e.in.FindMacro("ver") != nil {
+		e.in.Exec("/undef ver")
+	}
+	e.in.Exec("/def -i ver = /result TFVERSION")
+}
+
 func missing(path string) bool {
 	_, err := os.Stat(path)
 	return os.IsNotExist(err)

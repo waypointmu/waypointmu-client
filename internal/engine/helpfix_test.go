@@ -157,10 +157,12 @@ func TestWorldFileIsShared(t *testing.T) {
 	}
 }
 
-// %version has the form the library's /ver reads ('version (.*). % Copyright' over /version's
-// output), so /ver answers instead of returning "".
+// /ver returned "": it now returns the TinyFugue release the language is compatible with, as in
+// wpmu, so /vercmp works. %version has wpmu's form ("<name> version <v>, compatible with ...").
 func TestVersionForVer(t *testing.T) {
 	e, r := newEngine(t)
+	e.Head().SendLine("", `/test echo(strcat("ver=", ver()))`)
+	eventually(t, r, "ver", func() bool { return r.has("|system|ver=" + TFVersion) })
 	e.Head().SendLine("", "/version")
 	eventually(t, r, "version", func() bool { return r.has("Copyright") })
 	var out []string
@@ -170,6 +172,6 @@ func TestVersionForVer(t *testing.T) {
 	joined := strings.Join(out, " ")
 	m := regexp.MustCompile(`version (.*)\. % Copyright`).FindStringSubmatch(joined)
 	if m == nil || !strings.HasPrefix(m[1], "test,") || !strings.Contains(m[1], "TinyFugue "+TFVersion) {
-		t.Fatalf("/ver would read %q from %q", m, joined)
+		t.Fatalf("/version's first line %q in %q", m, joined)
 	}
 }
