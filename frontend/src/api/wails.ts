@@ -219,6 +219,7 @@ export class WailsEngine implements EngineAPI {
     list(call<AskQuestion[] | null>('PendingQuestions')).then((qs) => qs.map((q) => ({ ...q, details: q.details ?? [] })));
   answerQuestion = (id: number, yes: boolean) => call<void>('AnswerQuestion', id, yes);
   bootMode = () => call<string>('BootMode');
+  claimAutoConnect = () => call<boolean>('ClaimAutoConnect');
   restartSafe = () => call<void>('RestartSafe');
   disconnect = (id: string) => call<void>('Disconnect', id);
   dismiss = (id: string) => call<void>('Dismiss', id);

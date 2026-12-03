@@ -70,6 +70,16 @@ func (a *App) SetLibAutoUpdate(id, v string) error {
 	return e.SetLibAutoUpdate(id, v)
 }
 
+// ClaimAutoConnect is true once, when start-up has reached its restore step: the window then
+// connects the worlds marked "connect at start".
+func (a *App) ClaimAutoConnect() bool {
+	e, err := a.engine()
+	if err != nil {
+		return false
+	}
+	return e.ClaimAutoConnect()
+}
+
 // BootMode is the start mode: "normal", or the modes in use (safe, no-stdlib, no-rc, no-ext).
 func (a *App) BootMode() string {
 	e, err := a.engine()

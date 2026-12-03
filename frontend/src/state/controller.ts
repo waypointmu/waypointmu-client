@@ -251,6 +251,8 @@ export async function startController(
       void reloadSession(session);
     }),
     engine.on('menu', ({ action }) => handleMenuAction(action, controller)),
+    // start-up's restore step (waypointmu docs/design/08): the worlds marked "connect at start"
+    engine.on('boot-restore', () => void autoConnect(engine)),
     engine.on('bell', (b) => {
       const s = useSessions.getState();
       if (b.session === s.fg && document.hasFocus()) return;
@@ -404,6 +406,18 @@ export async function startController(
  * A menu item was chosen. The native menu (macOS) sends it as a `menu` event; the in-window menu bar
  * (Windows and Linux) calls this directly.
  */
+/** Connects the worlds marked "connect at start", once per start (the engine hands out one claim). */
+export async function autoConnect(engine: EngineAPI): Promise<void> {
+  try {
+    if (!(await engine.claimAutoConnect())) return;
+    for (const w of await engine.listWorlds()) {
+      if (w.autoConnect && w.id) await engine.connect({ worldId: w.id }).catch(() => undefined);
+    }
+  } catch {
+    /* the engine is not ready: nothing to connect */
+  }
+}
+
 export function handleMenuAction(action: string, controller: Controller): void {
   const u = useUi.getState();
   const s = useSessions.getState();

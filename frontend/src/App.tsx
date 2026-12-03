@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { DevToolsRow } from './devtools/DevToolsRow';
 import { ResizeHandle } from './components/input/ResizeHandle';
 import type { EngineAPI } from './api/types';
-import { startController } from './state/controller';
+import { autoConnect, startController } from './state/controller';
 import type { Controller } from './state/controller';
 import { ControllerContext } from './state/controller-context';
 import { useSessions, useSettings, useUi } from './state/stores';
@@ -246,6 +246,7 @@ export function App({ engine }: { engine: EngineAPI }) {
           c = ctl;
           setController(ctl);
           void checkLibrariesAtStart(engine);
+          void autoConnect(engine); // worlds marked "connect at start", once start-up reached its restore step
         }
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));

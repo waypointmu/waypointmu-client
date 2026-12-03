@@ -1170,6 +1170,8 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   pendingQuestions(): Promise<AskQuestion[]>;
   /** Answers a question; closing its dialog is no. */
   answerQuestion(id: number, yes: boolean): Promise<void>;
+  /** True once, when start-up has reached its restore step: connect the worlds marked "connect at start". */
+  claimAutoConnect(): Promise<boolean>;
   /** The start mode: 'normal', or the modes in use ('safe', 'no-stdlib', 'no-rc', 'no-ext'). */
   bootMode(): Promise<string>;
   /** Starts the client again in safe mode (Help > Restart in Safe Mode) and quits this one. */

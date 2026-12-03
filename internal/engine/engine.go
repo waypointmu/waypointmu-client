@@ -119,14 +119,16 @@ type Engine struct {
 	qs          askState   // /wpask and /lib questions waiting for the window (boot.go)
 	boot        *boot.Boot // start-up: cairn-tf's entry point or the fixed order (boot.go)
 	led         *ledger.Ledger
-	sp          speechState // speech to text (speech.go)
-	lim         limitsState
-	pf          prefsState        // Preferences > Scripting (langs.go)
-	exts        *mpkg.ExtSwitches // the extension switches shared with wpmu (extensions.go)
-	hist        *historyStore
-	histOnce    sync.Once
-	mud         mudletState   // Mudlet mode (mudlet.go)
-	pkgs        *mpkg.Manager // packages (packages.go), created on first use
+	// the restore step (boot.go): reached, and claimed by the window
+	restoreReady, restoreClaimed bool
+	sp                           speechState // speech to text (speech.go)
+	lim                          limitsState
+	pf                           prefsState        // Preferences > Scripting (langs.go)
+	exts                         *mpkg.ExtSwitches // the extension switches shared with wpmu (extensions.go)
+	hist                         *historyStore
+	histOnce                     sync.Once
+	mud                          mudletState   // Mudlet mode (mudlet.go)
+	pkgs                         *mpkg.Manager // packages (packages.go), created on first use
 
 	dt           *devtools.Hub // Developer Tools (devtools.go)
 	dtEvaluating bool          // loop-owned: a DevTools evaluation is running

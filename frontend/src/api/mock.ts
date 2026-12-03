@@ -1262,6 +1262,9 @@ export class MockEngine implements EngineAPI {
     this.askAnswers.push({ id, yes });
     this.emit('wp-answered', { id });
   }
+  async claimAutoConnect(): Promise<boolean> {
+    return false;
+  }
   async bootMode(): Promise<string> {
     return 'normal';
   }

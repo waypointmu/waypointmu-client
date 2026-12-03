@@ -133,10 +133,23 @@ func (e *Engine) bootStep(name string) {
 	case boot.StepActivate:
 		// no global extension layer yet: cmcp-0.2 and Lua start per world (docs/design/08)
 	case boot.StepRestore:
+		e.restoreReady = true
 		e.emitOnce("", "boot-restore", map[string]any{})
 	case boot.StepDone:
 		e.emitOnce("", "boot-done", map[string]any{"mode": mode.String()})
 	}
+}
+
+// ClaimAutoConnect reports, once, that start-up has reached its restore step: the window then
+// connects the worlds marked "connect at start". A window that reloads, or a start with --no-ext
+// or --safe, gets false.
+func (e *Engine) ClaimAutoConnect() bool {
+	var ok bool
+	_ = e.Do(func() {
+		ok = e.restoreReady && !e.restoreClaimed
+		e.restoreClaimed = e.restoreClaimed || ok
+	})
+	return ok
 }
 
 // safeMode reports whether this start loads no libraries.
