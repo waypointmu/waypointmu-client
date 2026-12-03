@@ -2,7 +2,7 @@
 title: Using the client
 order: 4
 keywords: multi-line mode, upload, /upload, drag and drop, expand, collapse, brackets, code editor, resize, history browser, softcode, output, scrollback, search, pause, more, input, history, tabs, status bar, themes, colours, colors, 256, truecolor, utf-8, links, mxp, pueblo, find, home
-aliases: output, scrollback, input, history, tabs, status, statusbar, themes, theme, search, pause, more, mxp, pueblo, links
+aliases: client, the client, output, scrollback, input, tabs, status, statusbar, themes, theme, search, pause, more, mxp, pueblo, links
 ---
 
 ## The window
@@ -114,7 +114,7 @@ When the game turns off echo (for a password prompt) the input becomes a masked 
 
 ## Tabs
 
-Each world has a tab. Use Alt-1 to Alt-9 or Ctrl-Tab to switch. Unread lines in background tabs show as a badge, and with desktop notifications on you also get notified. A world that has disconnected keeps its tab and its command window; see [When a connection ends](help:connecting#when-a-connection-ends).
+Each world has a tab. Use Alt-1 to Alt-9 or Ctrl-Tab to switch. Unread lines in background tabs show as a badge, and with desktop notifications on you also get notified. A world that has disconnected keeps its tab and its command window; see [When a connection ends](help:worlds-window#when-a-connection-ends).
 
 ## The Home tab
 
@@ -128,7 +128,7 @@ Pick a theme in [Preferences](help:settings) (Appearance): **Dark**, **Light** o
 
 The client shows UTF-8 text with xterm-256 and 24-bit truecolour.
 
-**Why basic colours can differ between programs:** colours 0-15 (the plain `red`, `yellow`, ... and their bright versions) are not fixed: every terminal and theme chooses its own shades, and games that use them look different in different clients. Colours 16-255 (xterm-256) and truecolour are exact everywhere. The default dark theme uses a classic terminal palette so a game that sends basic colours looks as it does in a terminal; if a slot looks wrong, change it in a theme of your own. _Bold text uses bright colours_ makes bold text switch to the bright variant of the 8 basic colours, as in many terminals. In scripts you can use all of these colours; see [Attributes](help:scripting/attributes).
+**Why basic colours can differ between programs:** colours 0-15 (the plain `red`, `yellow`, ... and their bright versions) are not fixed: every terminal and theme chooses its own shades, and games that use them look different in different clients. Colours 16-255 (xterm-256) and truecolour are exact everywhere. The default dark theme uses a classic terminal palette so a game that sends basic colours looks as it does in a terminal; if a slot looks wrong, change it in a theme of your own. _Bold text uses bright colours_ makes bold text switch to the bright variant of the 8 basic colours, as in many terminals. In scripts you can use all of these colours; see [Attributes](help:lang-attributes).
 
 ## Accessibility
 
@@ -136,4 +136,4 @@ Dialogs trap keyboard focus and close with Escape, controls have labels, and _Sc
 
 ## What next
 
-Learn the keys in [Keyboard shortcuts](help:keys), tune the client in [Preferences](help:settings), or automate it with [the scripting language](help:scripting). If something looks wrong, see [Troubleshooting](help:troubleshooting).
+Learn the keys in [Keyboard shortcuts](help:keys), tune the client in [Preferences](help:settings), or automate it with [the scripting language](help:lang-overview). If something looks wrong, see [Troubleshooting](help:troubleshooting-window).

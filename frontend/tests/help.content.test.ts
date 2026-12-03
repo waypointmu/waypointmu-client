@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ALIASES, TOPICS, getTopic } from '../src/help/data';
+import { ALIASES, COMMANDS, TOPICS, getTopic } from '../src/help/data';
 import { normalizeKey, resolveQuery } from '../src/help/lookup';
 import { search } from '../src/help/search';
 import { renderMarkdown, renderTopic, sanitize } from '../src/help/render';
@@ -13,37 +14,50 @@ describe('help topic lookup', () => {
     return r.kind === 'topic' ? r.id : undefined;
   };
 
-  it('resolves TF-style command names, with or without a slash', () => {
-    expect(id('def')).toBe('scripting/macros-def');
-    expect(id('/def')).toBe('scripting/macros-def');
-    expect(id('  /DEF ')).toBe('scripting/macros-def');
-    expect(id('echo')).toBe('scripting/commands');
-    expect(id('/set')).toBe('scripting/variables');
-    expect(id('strlen')).toBe('scripting/functions');
-    expect(id('if')).toBe('scripting/control-flow');
+  it('resolves command and function names, with or without a slash or parentheses', () => {
+    expect(id('def')).toBe('cmd-def');
+    expect(id('/def')).toBe('cmd-def');
+    expect(id('  /DEF ')).toBe('cmd-def');
+    expect(id('echo')).toBe('cmd-echo');
+    expect(id('/set')).toBe('cmd-set');
+    expect(id('strlen')).toBe('fn-strings');
+    expect(id('strlen()')).toBe('fn-strings');
+    expect(id('if')).toBe('cmd-if');
+    expect(id('lua_reload')).toBe('cmd-lua');
+  });
+
+  it('keeps a typed slash: /hook is the command, hook the Hooks page', () => {
+    expect(id('/hook')).toBe('cmd-hook');
+    expect(id('hook')).toBe('lang-hooks');
+    expect(id('/prompt')).toBe('cmd-prompt');
   });
 
   it('resolves section and topic names', () => {
-    expect(id('expressions')).toBe('scripting/expressions');
-    expect(id('triggers')).toBe('scripting/macros-def');
+    expect(id('expressions')).toBe('lang-expressions');
+    expect(id('triggers')).toBe('lang-triggers');
+    expect(id('commands')).toBe('command-reference');
+    expect(id('section/commands')).toBe('section/commands');
     expect(id('lua')).toBe('lua');
     expect(id('keys')).toBe('keys');
     expect(id('squatter')).toBe('squatter');
     expect(id('Keyboard shortcuts')).toBe('keys');
     expect(id('squatter/routing')).toBe('squatter/routing');
-    expect(id('scripting')).toBe('scripting');
+    expect(id('scripting')).toBe('lang-overview');
+    expect(id('client')).toBe('using');
+    expect(id('install')).toBe('getting-started');
     expect(id('about')).toBe('about');
   });
 
   it('opens home for an empty query and honours help: prefixes and anchors', () => {
     expect(id('')).toBe('home');
     expect(id('help:keys')).toBe('keys');
-    const r = resolveQuery('help:connecting#when-a-connection-ends');
-    expect(r).toMatchObject({ kind: 'topic', id: 'connecting', anchor: 'when-a-connection-ends' });
+    const r = resolveQuery('help:worlds-window#when-a-connection-ends');
+    expect(r).toMatchObject({ kind: 'topic', id: 'worlds-window', anchor: 'when-a-connection-ends' });
   });
 
   it('remembers the looked-up term so the page can highlight it', () => {
-    expect(resolveQuery('/def')).toMatchObject({ id: 'scripting/macros-def', term: '/def' });
+    expect(resolveQuery('/def')).toMatchObject({ id: 'cmd-def', term: undefined });
+    expect(resolveQuery('define')).toMatchObject({ id: 'cmd-def', term: 'define' });
     expect(resolveQuery('keys')).toMatchObject({ id: 'keys', term: undefined });
   });
 
@@ -52,10 +66,20 @@ describe('help topic lookup', () => {
   });
 
   it('has only normalised alias keys that point at real topics', () => {
-    for (const [k, v] of Object.entries(ALIASES)) {
+    for (const [k, v] of Object.entries({ ...ALIASES, ...COMMANDS })) {
       expect(normalizeKey(k)).toBe(k);
       expect(getTopic(v), `${k} -> ${v}`).toBeDefined();
     }
+  });
+
+  it('answers every topic name of the TinyFugue manual with one of our topics', () => {
+    const names = readFileSync('src/help/shared/tf-manual-topics.txt', 'utf8')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
+    expect(names.length).toBeGreaterThan(500);
+    const missing = names.filter((n) => resolveQuery(n).kind !== 'topic');
+    expect(missing).toEqual([]);
   });
 });
 
@@ -76,12 +100,12 @@ describe('/help command parsing', () => {
 
 describe('help search', () => {
   it('ranks title matches above body mentions', () => {
-    expect(search('expressions')[0].topic).toBe('scripting/expressions');
+    expect(search('expressions')[0].topic).toBe('lang-expressions');
     expect(search('keyboard shortcuts')[0].topic).toBe('keys');
   });
   it('finds function names and Lua API names', () => {
-    expect(search('strlen')[0].topic).toBe('scripting/functions');
-    expect(search('wpmu.on')[0].topic).toMatch(/^lua\//);
+    expect(search('strlen')[0].topic).toBe('fn-strings');
+    expect(search('wpmu.store')[0].topic).toMatch(/^(storage|lua-api|js-api)$/);
   });
   it('ranks headings above body text', () => {
     const entries: Parameters<typeof search>[1] = [
@@ -97,7 +121,7 @@ describe('help search', () => {
     expect(search('   ')).toEqual([]);
   });
   it('returns an anchor and a snippet around the match', () => {
-    const r = search('clientrc').find((x) => x.topic === 'scripting');
+    const r = search('clientrc').find((x) => x.topic === 'startup');
     expect(r?.snippet.toLowerCase()).toContain('clientrc');
   });
 });
@@ -112,15 +136,21 @@ describe('help content', () => {
       'using',
       'keys',
       'settings',
-      'commands',
-      'scripting',
+      'window-commands',
+      'command-reference',
+      'lang-overview',
+      'fn-index',
       'lua',
+      'javascript',
       'compat',
+      'glossary',
+      'troubleshooting',
       'about',
     ]) {
       expect(getTopic(id), id).toBeDefined();
     }
-    expect(TOPICS.filter((t) => t.parent === 'scripting').length).toBeGreaterThanOrEqual(10);
+    expect(TOPICS.filter((t) => t.parent === 'section/scripting-language').length).toBeGreaterThanOrEqual(10);
+    expect(TOPICS.filter((t) => t.parent === 'section/commands').length).toBeGreaterThanOrEqual(80);
     expect(getTopic('squatter/routing')?.parent).toBe('squatter');
   });
 
@@ -160,10 +190,11 @@ describe('help content', () => {
   });
 
   it('calls the language TinyFugue-compatible and credits no author outside /help copyright', () => {
-    const top = getTopic('scripting')?.body.slice(0, 900) ?? '';
+    const top = getTopic('lang-overview')?.body.slice(0, 1500) ?? '';
     expect(top).toMatch(/TinyFugue-compatible/);
     for (const t of TOPICS) {
-      expect(t.body, t.id).not.toMatch(/Ken Keys|tinyfugue\.sourceforge\.net/);
+      expect(t.body, t.id).not.toMatch(/Ken Keys|hawkeye|tinyfugue\.sourceforge\.net/i);
+      expect(t.body, t.id).not.toMatch(/TinyFugue manual|tf-help/i);
       expect(t.body, t.id).not.toMatch(/SquatClient/i);
     }
   });
@@ -203,18 +234,28 @@ describe('help content', () => {
       expect(body, id).not.toMatch(/not available in the WaypointMU Client yet/);
     }
     const sq = getTopic('squatter')?.body ?? '';
-    for (const s of ['wpmu --pair', 'fingerprint', 'Suspend', 'Resume', 'While you were away', 'Unreachable', 'Trust and pair', 'marked secret']) {
+    for (const s of [
+      'wpmu --pair',
+      'fingerprint',
+      'Suspend',
+      'Resume',
+      'While you were away',
+      'Unreachable',
+      'Trust and pair',
+      'marked secret',
+    ]) {
       expect(sq, s).toContain(s);
     }
     expect(getTopic('squatter/routing')?.body ?? '').toContain('Connect via');
   });
 
   it('describes the startup files, libraries and disconnect behaviour', () => {
-    const sc = getTopic('scripting')?.body ?? '';
+    const sc = getTopic('startup')?.body ?? '';
     for (const s of ['~/.wpmurc', 'clientrc', '/load ~/.tfrc', 'wpmu_front']) expect(sc, s).toContain(s);
     const gs = getTopic('getting-started')?.body ?? '';
-    for (const s of ['/fetch_libs', 'Not now', 'tf-lib', 'cmcp-0.2', 'wpmu-ui', 'mudlet-lua']) expect(gs, s).toContain(s);
-    const c = getTopic('connecting')?.body ?? '';
+    for (const s of ['/fetch_libs', 'Not now', 'tf-lib', 'cmcp-0.2', 'wpmu-ui', 'mudlet-lua'])
+      expect(gs, s).toContain(s);
+    const c = getTopic('worlds-window')?.body ?? '';
     for (const s of ['worlds.tf', 'Reconnect', 'Close tab', 'same tab']) expect(c, s).toContain(s);
   });
 });

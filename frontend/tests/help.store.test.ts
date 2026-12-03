@@ -45,7 +45,7 @@ describe('help history', () => {
 
   it('a result opened from a search can go back to the results', () => {
     useHelp.getState().setSearch('def');
-    useHelp.getState().go(topic('scripting/macros-def'));
+    useHelp.getState().go(topic('cmd-def'));
     useHelp.getState().back();
     expect(currentView(useHelp.getState())).toEqual({ kind: 'search', query: 'def' });
   });

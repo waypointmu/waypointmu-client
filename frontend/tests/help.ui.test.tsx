@@ -8,6 +8,11 @@ import { clearHistories } from '../src/state/history';
 import { resetHelp } from '../src/help/store';
 import { openHelp } from '../src/help/command';
 import { stubLayout } from './helpers';
+import { getTopic } from '../src/help/data';
+
+/** The first code block of a topic, as the help shows it. */
+const firstCode = (id: string): string =>
+  /```[^\n]*\n([\s\S]*?)\n```/.exec(getTopic(id)?.body ?? '')?.[1] ?? '';
 
 // Load the lazy chunk (and its content) up front so the first test is not slowed by the import.
 beforeAll(async () => {
@@ -61,9 +66,9 @@ describe('/help interception', () => {
   it('opens a topic for TF-style names', async () => {
     await boot();
     const spy = vi.spyOn(engine, 'input');
-    await typeLine('/help /def');
+    await typeLine('/help define');
     const dlg = await helpDialog();
-    await waitFor(() => expect(heading(dlg)).toHaveTextContent('Macros: /def'));
+    await waitFor(() => expect(heading(dlg)).toHaveTextContent('/def'));
     // the looked-up term is highlighted
     expect(dlg.querySelector('mark.hit')).not.toBeNull();
     expect(spy).not.toHaveBeenCalled();
@@ -130,7 +135,7 @@ describe('help browser', () => {
     await userEvent.type(box, 'keychain');
     const results = await within(dlg).findByRole('region', { name: 'Search results' });
     const first = within(results).getAllByRole('button')[0];
-    expect(first).toHaveTextContent('Connecting and worlds');
+    expect(first).toHaveTextContent('The world manager');
     await userEvent.keyboard('{Escape}');
     expect(box).toHaveValue('');
     expect(screen.getByRole('dialog', { name: 'WaypointMU Help' })).toBeInTheDocument();
@@ -162,13 +167,13 @@ describe('help browser', () => {
     await userEvent.keyboard('{ArrowUp}');
     expect(items[0]).toHaveFocus();
     // expand a branch with Right, open it with Enter
-    const scripting = within(tree).getByRole('treeitem', { name: /The scripting language/ });
+    const scripting = within(tree).getByRole('treeitem', { name: /^Scripting language$/ });
     scripting.focus();
     expect(scripting).toHaveAttribute('aria-expanded', 'false');
     await userEvent.keyboard('{ArrowRight}');
     expect(scripting).toHaveAttribute('aria-expanded', 'true');
     await userEvent.keyboard('{Enter}');
-    expect(heading(dlg)).toHaveTextContent('The scripting language');
+    expect(heading(dlg)).toHaveTextContent('Scripting language');
   });
 
   it('opens external http(s) links in the system browser only and keeps internal links inside', async () => {
@@ -200,9 +205,10 @@ describe('help browser', () => {
     act(() => openHelp('scripting'));
     const dlg = await helpDialog();
     await waitFor(() => expect(heading(dlg)).toHaveTextContent('The scripting language'));
+    const first = firstCode('lang-overview');
     const btn = within(dlg).getAllByRole('button', { name: 'Insert code into input line' })[0];
     const code = (btn.closest('.codeblock')?.querySelector('code')?.textContent ?? '').replace(/\n$/, '');
-    expect(code).toContain('/set greeting=Hello');
+    expect(code).toBe(first);
     await userEvent.click(btn);
     expect(spy).not.toHaveBeenCalled();
     await userEvent.keyboard('{Escape}');
@@ -218,8 +224,9 @@ describe('help browser', () => {
     act(() => openHelp('scripting'));
     const dlg = await helpDialog();
     await waitFor(() => expect(heading(dlg)).toHaveTextContent('The scripting language'));
+    const first = firstCode('lang-overview');
     await userEvent.click(within(dlg).getAllByRole('button', { name: 'Copy code' })[0]);
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/set greeting=Hello'));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining(first.split('\n')[0]));
   });
 
   it('keeps the browser state when closed and reopened', async () => {

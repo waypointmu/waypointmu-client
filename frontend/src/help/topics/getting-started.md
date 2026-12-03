@@ -2,7 +2,7 @@
 title: Getting started
 order: 1
 keywords: first launch, quick connect, startrekkin, tutorial, begin, new user, libraries, download, fetch_libs
-aliases: start, quickstart, quick connect, first
+aliases: install, installing, start, quickstart, quick connect, first
 ---
 
 This page takes you from a fresh install to your first connection.
@@ -17,8 +17,8 @@ The client's script libraries are not built into the program. On the first start
 
 | Library    | What it gives you                                                 |
 | ---------- | ----------------------------------------------------------------- |
-| tf-lib     | TinyFugue's standard library and its manual                       |
-| cmcp-0.2   | the CMCP 0.2 console client; see [CMCP consoles](help:cmcp)       |
+| tf-lib     | TinyFugue's standard library                                      |
+| cmcp-0.2   | the CMCP 0.2 console client; see [CMCP consoles](help:cmcp-window)       |
 | wpmu-ui    | the widget toolkit consoles and script windows are drawn with     |
 | mudlet-lua | Mudlet's Lua library, for Mudlet-style Lua scripts                |
 
@@ -45,7 +45,7 @@ A new tab opens and the game's greeting appears. Type into the input line and pr
 A **world** is a saved connection. It remembers the host, port, encryption, text encoding and an optional login so you can reconnect with a double-click.
 
 1. Open the world manager with Ctrl-O (Cmd-O on macOS).
-2. Add a world and fill in the details; see [Connecting and worlds](help:connecting).
+2. Add a world and fill in the details; see [Connecting and worlds](help:worlds-window).
 3. Double-click the world to connect.
 
 TinyFugue's own commands work too, on Home or in any tab:
@@ -66,7 +66,7 @@ Anything you type is sent to the game, except lines that start with `/`. Those a
 | `/echo Hello`          | prints a note on your screen (nothing is sent to the game) |
 | `/lua wpmu.echo("hi")` | runs a line of Lua                                         |
 
-The full list is in [Commands](help:commands).
+The full list is in [Commands](help:command-reference).
 
 ## Things to try next
 
@@ -83,8 +83,8 @@ The full list is in [Commands](help:commands).
 
 - Press F1 or type `/help` at any time.
 - Type `/help` followed by a command name to read about it, for example `/help def`.
-- If something misbehaves, see [Troubleshooting](help:troubleshooting).
+- If something misbehaves, see [Troubleshooting](help:troubleshooting-window).
 
 ## What next
 
-Read [Connecting and worlds](help:connecting) to set up your games, then [Using the client](help:using) to learn the command window.
+Read [Connecting and worlds](help:worlds-window) to set up your games, then [Using the client](help:using) to learn the command window.

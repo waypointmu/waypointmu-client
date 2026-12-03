@@ -3,9 +3,13 @@ import { getTopic } from '../src/help/data';
 import { resolveQuery } from '../src/help/lookup';
 
 describe('editor help', () => {
-  it('has the editing topic, reachable as /help edit and /help /edit', () => {
+  it('has the editing topic; /help edit is the scripting language /edit command', () => {
     expect(getTopic('editing')).toBeDefined();
-    for (const q of ['edit', '/edit', 'editor view', 'Object Editor', 'Editing objects and attributes']) {
+    for (const q of ['edit', '/edit']) {
+      const r = resolveQuery(q);
+      expect(r.kind === 'topic' ? r.id : r.kind, q).toBe('cmd-edit');
+    }
+    for (const q of ['editor view', 'Object Editor', 'Editing objects and attributes']) {
       const r = resolveQuery(q);
       expect(r.kind === 'topic' ? r.id : r.kind, q).toBe('editing');
     }

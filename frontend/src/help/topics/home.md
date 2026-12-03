@@ -12,25 +12,26 @@ This help is built into the app. It works offline and everything in it is search
 ## Where to start
 
 - New here? Read [Getting started](help:getting-started).
-- Want to connect to a game? See [Connecting and worlds](help:connecting).
+- Want to connect to a game? See [Connecting to a game](help:connecting) and [The world manager](help:worlds-window).
 - Looking for a key? See [Keyboard shortcuts](help:keys).
-- Something not working? See [Troubleshooting](help:troubleshooting).
-- Want to automate things with triggers and macros? Start with [the scripting language](help:scripting), then [Lua and JavaScript](help:lua).
+- Something not working? See [Troubleshooting](help:troubleshooting) and [Troubleshooting the window](help:troubleshooting-window).
+- Want to automate things with triggers and macros? Start with [the scripting language](help:lang-overview), then [Lua and JavaScript](help:lua).
 - Unsure what a word means? See the [Glossary](help:glossary).
 
 ## All topics
 
 - [Getting started](help:getting-started): first launch, the libraries, quick connect, your first commands.
-- [Connecting and worlds](help:connecting): saved worlds, encryption, logins, passwords, disconnects.
+- [The world manager](help:worlds-window): saved worlds, encryption, logins, passwords, disconnects.
 - [Using the client](help:using): output, scrollback, the command window, history, tabs, themes, colours, links.
 - [Keyboard shortcuts](help:keys)
 - [Preferences](help:settings)
-- [Commands](help:commands): everything you can type that starts with `/`.
-- [The scripting language](help:scripting): macros, triggers, expressions, hooks, startup files.
-- [Lua and JavaScript](help:lua): the `wpmu` functions for larger scripts.
-- [TinyFugue Script Compatibility](help:compat): how the scripting language compares with TinyFugue.
-- [CMCP consoles and sound](help:cmcp) and [Layouts](help:layouts)
+- [Commands in the window](help:window-commands): what the window adds, and the [Command reference](help:command-reference): every command, each with its own page.
+- [The scripting language](help:lang-overview): macros, triggers, expressions, hooks, startup files; [Functions](help:fn-index) and [the TinyFugue library](help:lib-overview).
+- [Lua scripting](help:lua) and [JavaScript scripting](help:javascript): the `wpmu` functions for larger scripts.
+- [TinyFugue compatibility](help:compat): how the scripting language compares with TinyFugue.
+- [CMCP console protocol](help:cmcp), [CMCP in the window](help:cmcp-window) and [Layouts](help:layouts)
 - [What's new](help:whats-new), [Troubleshooting](help:troubleshooting), [Diagnostics](help:diagnostics), [Glossary](help:glossary)
+- [Security and permissions](help:security), [Copyright and licence](help:copyright)
 - [About and credits](help:about)
 
 ## Using this help
@@ -46,3 +47,5 @@ This help is built into the app. It works offline and everything in it is search
 | Try an example         | every code block has **Copy** and **Insert into input** buttons; Insert puts the text on your input line without sending it |
 
 The help window can stay open beside the game while you play; **Insert into input** puts an example on the main window's input line.
+
+These pages are WaypointMU's own help, the same as wpmu's `/help`: the topics under the sections below the window's own pages (Start here, Commands, Scripting language, Functions, Library, Lua and JavaScript, Console protocol, Reference, About) are shared by both clients.

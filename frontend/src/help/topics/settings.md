@@ -18,7 +18,7 @@ The window has a search box and thirteen tabs in four groups. At the top you can
 | Basics | Display         | scrollback lines in memory, pause output when scrolled up                                                          |
 | Basics | Input & editor  | _Show what I type_, command history size and the current world's history, editor mode options, keys               |
 | Play   | Connection      | defaults for new worlds, MXP and Pueblo                                                                            |
-| Play   | Game interfaces | CMCP: whether games may draw consoles, console theme, alerts; see [CMCP consoles](help:cmcp)                       |
+| Play   | Game interfaces | CMCP: whether games may draw consoles, console theme, alerts; see [CMCP consoles](help:cmcp-window)                       |
 | Play   | Sound & media   | volume, a volume per category, test sound, sound era, local sound folder, game media                               |
 | Code   | Scripting       | scripts folder, extra library folders, Lua and JavaScript on or off, the Lua dialect, **script limits**, script errors, the installed libraries |
 | Code   | Packages        | installed packages, sources and updates                                                                            |
@@ -41,7 +41,7 @@ When a script or package asks for more than its world allows (a network address,
 
 ## Languages
 
-Scripting > Languages switches **Lua** and **JavaScript** on or off, in every world or (This world) in one. A language that is off does not run at all there: no Lua state, or no JavaScript realm and so no client extension and no CMCP screens. **TinyFugue** is always on. `/scripts off` stops Lua and JavaScript at once for the session; see [Commands](help:commands). **Lua dialect** (wpmu's `lua_mode`) is per world: _Native_ is the WaypointMU Lua API, _Mudlet_ runs Mudlet's Lua API for Mudlet scripts and packages.
+Scripting > Languages switches **Lua** and **JavaScript** on or off, in every world or (This world) in one. A language that is off does not run at all there: no Lua state, or no JavaScript realm and so no client extension and no CMCP screens. **TinyFugue** is always on. `/scripts off` stops Lua and JavaScript at once for the session; see [Commands](help:command-reference). **Lua dialect** (wpmu's `lua_mode`) is per world: _Native_ is the WaypointMU Lua API, _Mudlet_ runs Mudlet's Lua API for Mudlet scripts and packages.
 
 ## Script limits
 
@@ -57,8 +57,8 @@ Extensions lists the client extensions: cmcp-0.2 (CMCP screens) and wpmu-ui (the
 
 ## Other places that hold settings
 
-Worlds ([Connecting and worlds](help:connecting)), your startup files and scripts ([the scripting language](help:scripting)), and TinyFugue variables set with `/set`.
+Worlds ([Connecting and worlds](help:worlds-window)), your startup files and scripts ([the scripting language](help:lang-overview)), and TinyFugue variables set with `/set`.
 
 ## What next
 
-See [Keyboard shortcuts](help:keys) or [Using the client](help:using). If a preference does not seem to work, see [Troubleshooting](help:troubleshooting).
+See [Keyboard shortcuts](help:keys) or [Using the client](help:using). If a preference does not seem to work, see [Troubleshooting](help:troubleshooting-window).

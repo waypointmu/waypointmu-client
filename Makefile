@@ -7,7 +7,7 @@ WAILS       ?= .tools/wails
 FRONTEND    := frontend
 export GOWORK := off
 
-.PHONY: dev build installer-windows package-linux frontend test test-go test-frontend lint lint-go lint-frontend run clean
+.PHONY: dev build installer-windows package-linux frontend help-sync test test-go test-frontend lint lint-go lint-frontend run clean
 
 .tools/wails: tools/wails/go.mod tools/wails/go.sum
 	cd tools/wails && go build -o ../../.tools/wails github.com/wailsapp/wails/v2/cmd/wails
@@ -59,6 +59,18 @@ frontend: $(FRONTEND)/node_modules
 $(FRONTEND)/node_modules: $(FRONTEND)/package.json
 	cd $(FRONTEND) && npm install
 	@touch $@
+
+# The shared help (the same pages wpmu shows) is the github.com/itsnotyoutoday/waypointmu/help module at the
+# version in go.mod. This copies its topics into the window's help; commit the result. A Go test fails when the
+# copy and the module differ. `npm run help:build` (run by dev, build and test) then regenerates the index.
+help-sync:
+	@go mod download github.com/itsnotyoutoday/waypointmu/help
+	@d=$$(go list -m -f '{{.Dir}}' github.com/itsnotyoutoday/waypointmu/help) && test -d "$$d/topics" && \
+	  mkdir -p frontend/src/help/shared/topics && \
+	  find frontend/src/help/shared/topics -name '*.md' -delete && \
+	  cp "$$d"/topics/*.md frontend/src/help/shared/topics/ && cp "$$d/tf-manual-topics.txt" frontend/src/help/shared/ && \
+	  chmod u+w frontend/src/help/shared/topics/*.md frontend/src/help/shared/tf-manual-topics.txt && \
+	  echo "help-sync: $$(ls frontend/src/help/shared/topics | wc -l | tr -d ' ') topics from $$d"
 
 test: test-go test-frontend
 

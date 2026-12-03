@@ -11,13 +11,15 @@ export interface HelpTopic {
   order: number;
   keywords: string[];
   aliases: string[];
-  source: 'authored' | 'imported';
+  source: 'authored' | 'shared';
   headings: HelpHeading[];
   body: string;
 }
 
 export interface HelpTopicsFile {
   aliases: Record<string, string>;
+  /** command names without the slash -> topic id: "/hook" typed with its slash finds /hook, not the Hooks page */
+  commands: Record<string, string>;
   topics: HelpTopic[];
 }
 

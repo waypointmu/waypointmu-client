@@ -11,18 +11,15 @@ const topic = (body: string, extra: Partial<{ id: string; title: string }> = {})
 });
 
 describe('help content guards (self-contained user guide)', () => {
-  it('passes for every shipped topic, authored and imported', () => {
+  it('passes for every shipped topic, this client and the shared ones', () => {
     expect(checkTopics(TOPICS)).toEqual([]);
   });
 
   it('has the expected new pages and a clickable compatibility page title', () => {
     for (const id of ['glossary', 'troubleshooting', 'whats-new']) expect(getTopic(id), id).toBeDefined();
-    expect(getTopic('compat')?.title).toBe('TinyFugue Script Compatibility');
-    // the scripting intro links to it
-    expect(getTopic('scripting')?.body).toContain('(help:compat)');
-    expect(getTopic('scripting/reference-overview')?.body).toContain(
-      '[TinyFugue Script Compatibility](help:compat)',
-    );
+    expect(getTopic('compat')?.title).toBe('TinyFugue compatibility');
+    // the scripting language overview links to it
+    expect(getTopic('lang-overview')?.body).toContain('(help:compat)');
   });
 
   it('rejects references to files, folders and documents outside the help', () => {

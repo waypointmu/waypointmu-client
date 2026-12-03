@@ -1,4 +1,4 @@
-import { ALIASES, HOME_ID, TOPICS, getTopic } from './data';
+import { ALIASES, COMMANDS, HOME_ID, TOPICS, getTopic } from './data';
 
 /** Keep identical to normalizeKey() in build/build-help.mjs. */
 export const normalizeKey = (s: string): string =>
@@ -9,18 +9,20 @@ export type Resolution =
 
 const lastSegment = (id: string): string => id.slice(id.lastIndexOf('/') + 1);
 
-function findTopicId(key: string): string | undefined {
+function findTopicId(key: string, slash = false): string | undefined {
+  if (slash && COMMANDS[key]) return COMMANDS[key];
   if (getTopic(key)) return key;
-  const seg = TOPICS.find((t) => lastSegment(t.id) === key);
+  const seg = TOPICS.find((t) => !t.id.startsWith('section/') && lastSegment(t.id) === key);
   if (seg) return seg.id;
-  const title = TOPICS.find((t) => normalizeKey(t.title) === key);
-  if (title) return title.id;
-  return ALIASES[key];
+  // names before titles: "hook" is the Hooks page although the /hook page is titled "/hook"
+  if (ALIASES[key]) return ALIASES[key];
+  return TOPICS.find((t) => normalizeKey(t.title) === key)?.id;
 }
 
 /**
- * Resolve what the user typed after `/help`: a topic id or title, a TinyFugue-style command or function
- * name (`def`, `/def`, `strlen`), an optional `#anchor`; anything else becomes a search.
+ * Resolve what the user typed after `/help`: a topic id or title, a command or function name (`def`, `/def`,
+ * `strlen`, `strlen()`; `/hook` with its slash is the command even though `hook` is the Hooks page), an
+ * optional `#anchor`; anything else becomes a search.
  */
 export function resolveQuery(raw: string): Resolution {
   let q = raw.trim();
@@ -31,7 +33,7 @@ export function resolveQuery(raw: string): Resolution {
   const namePart = hash >= 0 ? q.slice(0, hash) : q;
   const key = normalizeKey(namePart);
   if (!key && anchorPart !== undefined) return { kind: 'topic', id: HOME_ID, anchor: anchorPart };
-  const id = findTopicId(key);
+  const id = findTopicId(key, namePart.trim().startsWith('/')) ?? (COMMANDS[key] || undefined);
   if (!id) return { kind: 'search', query: q };
   const topic = getTopic(id);
   const exact = id === key || lastSegment(id) === key || (topic && normalizeKey(topic.title) === key);

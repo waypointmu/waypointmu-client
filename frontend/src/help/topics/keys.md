@@ -114,11 +114,11 @@ Focus the bar above the input (Tab to it), then:
 | Alt-Left, Alt-Right | back, forward in help history         |
 | Escape              | clear the search box, then close help |
 
-You can bind keys from scripts with `/bind`; see [Macros: /def](help:scripting/macros-def).
+You can bind keys from scripts with `/bind`; see [Macros: /def](help:cmd-def).
 
 ## What next
 
-If a key does not do what you expect, see [Troubleshooting](help:troubleshooting#ctrl-b-and-ctrl-f-do-not-scroll). To learn what the input line can do, read [Using the client](help:using).
+If a key does not do what you expect, see [Troubleshooting](help:troubleshooting-window#ctrl-b-and-ctrl-f-do-not-scroll). To learn what the input line can do, read [Using the client](help:using).
 
 ## Keys bound by scripts
 

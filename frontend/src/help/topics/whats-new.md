@@ -9,19 +9,19 @@ The WaypointMU Client is the desktop client of WaypointMU. This release puts the
 
 ## The engine
 
-- **TinyFugue-compatible commands** on the gtfparser engine, which runs TinyFugue's own library unchanged. See [Commands](help:commands).
+- **TinyFugue-compatible commands** on the gtfparser engine, which runs TinyFugue's own library unchanged. See [Commands](help:command-reference).
 - **Lua and JavaScript** with the `wpmu` API: `/lua`, `/loadlua`, `/lua_reload`, `/js`, `/loadjs`, and `/scripts on|off` to switch scripts off for one world or all. Lua scripts written for the old `squat` table still run (it is a deprecated name for `wpmu`). See [Lua and JavaScript](help:lua).
 - **MXP and Pueblo links**: a send link is sent as if you typed it, a prompt link fills the input line. See [Links in the output](help:using#links-in-the-output).
 
 ## Shared with wpmu
 
 - **Libraries on first run**: tf-lib, cmcp-0.2, wpmu-ui and mudlet-lua are downloaded once, signed and checked, from the Libraries dialog (later: Help > Libraries or `/fetch_libs`). See [Getting started](help:getting-started#the-libraries).
-- **One data folder**, `~/.wpmu`: the world list `worlds.tf`, the libraries and your scripts are the same in both clients. Startup files: the shared `~/.wpmurc`, then the client's own `~/.wpmu/clientrc`. See [Startup files](help:scripting#startup-files).
+- **One data folder**, `~/.wpmu`: the world list `worlds.tf`, the libraries and your scripts are the same in both clients. Startup files: the shared `~/.wpmurc`, then the client's own `~/.wpmu/clientrc`. See [Startup files](help:startup).
 
 ## The window
 
-- **CMCP 0.2 consoles** through the cmcp-0.2 extension: the screen above the text, a splitter between them, LOG and three sizes, four skins. See [CMCP consoles](help:cmcp).
-- **Disconnects** keep the world's tab and command window, with a slim **Disconnected** strip and a Reconnect that continues in the same tab. See [When a connection ends](help:connecting#when-a-connection-ends).
+- **CMCP 0.2 consoles** through the cmcp-0.2 extension: the screen above the text, a splitter between them, LOG and three sizes, four skins. See [CMCP consoles](help:cmcp-window).
+- **Disconnects** keep the world's tab and command window, with a slim **Disconnected** strip and a Reconnect that continues in the same tab. See [When a connection ends](help:worlds-window#when-a-connection-ends).
 - **Preferences** in a window of thirteen tabs, and a **permission prompt** (Allow once, Always in this world, Deny) when a script asks for more. See [Preferences](help:settings).
 - **History per world**, kept on disk, and **login templates** in the world editor.
 - **Help in a window of its own**, beside the game.

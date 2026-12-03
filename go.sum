@@ -28,6 +28,8 @@ github.com/itsnotyoutoday/gtfparser v0.0.13 h1:KQmFFk9AfLVpTw44D29MZTfHN/LP9rmzB
 github.com/itsnotyoutoday/gtfparser v0.0.13/go.mod h1:hEgn5xkOFqtna4Vf2A/HS1XvcSUep/dFddjUH2slacM=
 github.com/itsnotyoutoday/waypointmu v0.0.42 h1:dc5uAF/l9zUu9S2IS5ZaJBPlhtRZbuMnRAI8T/qi//4=
 github.com/itsnotyoutoday/waypointmu v0.0.42/go.mod h1:s2n2XaUGaW8QXZGVCDhHcSMNtyTo3TAjWLTkHRWLNnQ=
+github.com/itsnotyoutoday/waypointmu/help v0.0.2 h1:9o9crYXHxD/H1r9ca9NA3ZrHxoB3BGkE+0a8ZHFETU4=
+github.com/itsnotyoutoday/waypointmu/help v0.0.2/go.mod h1:MOLUsLiCzqfO4qU816/wq8548u9muqtOnCIEZGGtm1g=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e h1:Q3+PugElBCf4PFpxhErSzU3/PY5sFL5Z6rfv4AbGAck=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e/go.mod h1:alcuEEnZsY1WQsagKhZDsoPCRoOijYqhZvPwLG0kzVs=
 github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=

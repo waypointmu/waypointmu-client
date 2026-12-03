@@ -6,113 +6,82 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
-// /help reads the TinyFugue manual (tf-help in the tf-lib library, makehelp format: "&topic" header
-// lines, then the body). The window's own help browser (Help menu) covers the client itself; a
-// topic only the manual has is printed in the output, as tf does.
+// /help shows WaypointMU's own help (the shared topics both clients use, in the window's help
+// browser): the engine asks the window to open it at the topic. TinyFugue's manual is not used; the
+// only text taken from the tf-lib library is TinyFugue's original copyright notice, printed by
+// /help copyright, because that library is TinyFugue's.
 
-type helpData struct {
-	loaded bool
-	path   string
-	topics map[string][]string
-	order  []string
+type helpData struct{}
+
+// showHelp is /help run by the interpreter (a script, a key binding): the window opens its help at
+// the topic ("" the home page; a name that is no topic becomes a search).
+func (e *Engine) showHelp(topic string) {
+	topic = strings.TrimSpace(topic)
+	switch strings.ToLower(strings.TrimPrefix(topic, "/")) {
+	case "copyright", "copying", "warranty":
+		e.showCopyright()
+		return
+	}
+	e.emitOnce("", "help", map[string]any{"topic": topic})
 }
 
-func parseHelpFile(path string) (map[string][]string, []string, bool) {
-	topics := map[string][]string{}
+// showCopyright prints the tf-lib library's copyright notice (TinyFugue's, attached to that library)
+// and opens the help page about licences.
+func (e *Engine) showCopyright() {
+	if body, ok := e.tfLibNotice(); ok {
+		e.echo("The tf-lib library is TinyFugue's standard library; its notice follows.")
+		e.echo("")
+		for _, l := range body {
+			e.echo(l)
+		}
+	}
+	e.emitOnce("", "help", map[string]any{"topic": "copyright"})
+}
+
+// tfLibNotice reads the "copyright" entry of the tf-lib library's manual file (makehelp format:
+// "&name" header lines, then the body). Nothing else of that file is used.
+func (e *Engine) tfLibNotice() ([]string, bool) {
+	path := e.in.Var("TFHELP")
+	if path == "" && e.libDir != "" {
+		path = filepath.Join(e.libDir, "tf-help")
+	}
+	if path == "" {
+		return nil, false
+	}
 	f, err := os.Open(path)
 	if err != nil {
-		return topics, nil, false
+		return nil, false
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<16), 1<<20)
-	var heads, body, order []string
-	flush := func() {
-		for _, n := range heads {
-			topics[n] = body
-			order = append(order, n)
-		}
-		heads, body = nil, nil
-	}
-	inBody := false
+	var body []string
+	inHeads, want, found := false, false, false
 	for sc.Scan() {
 		l := sc.Text()
 		if strings.HasPrefix(l, "&") {
-			if inBody {
-				flush()
-				inBody = false
+			if found && !inHeads {
+				break
 			}
-			heads = append(heads, strings.ToLower(strings.TrimSpace(l[1:])))
+			if !inHeads {
+				want = false
+			}
+			inHeads = true
+			if strings.EqualFold(strings.TrimSpace(l[1:]), "copyright") {
+				want = true
+			}
 			continue
 		}
-		inBody = true
-		body = append(body, l)
-	}
-	flush()
-	return topics, order, true
-}
-
-func (e *Engine) helpFile() *helpData {
-	if e.help.loaded {
-		return &e.help
-	}
-	e.help.loaded = true
-	e.help.path = e.in.Var("TFHELP")
-	if e.help.path == "" && e.libDir != "" {
-		e.help.path = filepath.Join(e.libDir, "tf-help")
-	}
-	e.help.topics, e.help.order, _ = parseHelpFile(e.help.path)
-	return &e.help
-}
-
-func helpLookup(topics map[string][]string, topic string) ([]string, bool) {
-	for _, t := range []string{topic, "/" + topic, topic + "()", strings.TrimPrefix(topic, "/")} {
-		if b, ok := topics[t]; ok {
-			return b, true
+		inHeads = false
+		if want {
+			found = true
+			body = append(body, l)
 		}
 	}
-	return nil, false
-}
-
-// showHelp is /help: the TinyFugue manual's topic in the output.
-func (e *Engine) showHelp(topic string) {
-	h := e.helpFile()
-	topic = strings.ToLower(strings.TrimSpace(topic))
-	if topic == "" {
-		topic = "intro"
-	}
-	if len(h.topics) == 0 {
-		e.echo("% Help file " + h.path + " not found (the tf-lib library is not installed: /fetch_libs).")
-		return
-	}
-	body, ok := helpLookup(h.topics, topic)
-	if !ok {
-		var near []string
-		for _, n := range h.order {
-			if strings.HasPrefix(n, topic) || strings.HasPrefix(n, "/"+topic) {
-				near = append(near, n)
-			}
-		}
-		sort.Strings(near)
-		if len(near) > 0 {
-			e.echo("% Topics matching \"" + topic + "\": " + strings.Join(near, " "))
-		} else {
-			e.echo("% Help on subject " + topic + " not found.")
-		}
-		return
-	}
-	if strings.TrimPrefix(topic, "/") == "copyright" {
-		// the help file is tf-lib's: its own notice, attached to that library
-		e.echo("The tf-lib library is TinyFugue's standard library; its notice follows.")
-		e.echo("")
-	}
-	for _, l := range body {
-		e.echo(l)
-	}
+	return body, found && len(body) > 0
 }
 
 // Help implements tf.Output.

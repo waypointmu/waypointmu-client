@@ -5,6 +5,7 @@ import type { HelpTopic, HelpTopicsFile, SearchEntry, SearchIndexFile } from './
 const file = topicsFile as unknown as HelpTopicsFile;
 export const TOPICS: readonly HelpTopic[] = file.topics;
 export const ALIASES: Readonly<Record<string, string>> = file.aliases;
+export const COMMANDS: Readonly<Record<string, string>> = file.commands;
 export const SEARCH_ENTRIES: readonly SearchEntry[] = (indexFile as unknown as SearchIndexFile).entries;
 
 const byId = new Map(TOPICS.map((t) => [t.id, t]));

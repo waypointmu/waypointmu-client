@@ -59,4 +59,4 @@ Exactly one `<Mush />` (the output) and one `<InputBar />` are required. Compone
 
 Layouts are compiled in the app and never loaded from the network. A layout you did not write asks for your consent before it runs, and again if its contents change. Anything that must keep working with the window closed belongs in Lua or TinyFugue; the layout only draws and offers controls.
 
-See also [CMCP consoles and sound](help:cmcp) and [Preferences](help:settings).
+See also [CMCP consoles and sound](help:cmcp-window) and [Preferences](help:settings).
