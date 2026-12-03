@@ -38,7 +38,7 @@ In the layouts folder (shown in the manager), in the style of a single-file comp
 
 <lua>
 -- Lua, runs in the engine: works with no window open
-squat.on("gmcp", function(e) end)
+wpmu.on("gmcp", function(e) end)
 </lua>
 
 <style>
@@ -51,11 +51,11 @@ Exactly one `<Mush />` (the output) and one `<InputBar />` are required. Compone
 ## Data
 
 - **GMCP** packages are kept per session with the right merging (`useGmcp('Char.Vitals.hp')`). `/gmcp` shows what a game really sends.
-- **Variables** set by Lua or TinyFugue scripts feed gauges too, so a game without GMCP can have panels (`squat.var.set`).
-- JavaScript and Lua share variables both ways. Lua can open its own floating windows and docked panels: `squat.ui.window{...}` and `squat.ui.panel{...}` ([Lua scripting](help:lua)).
+- **Variables** set by Lua or TinyFugue scripts feed gauges too, so a game without GMCP can have panels (`wpmu.var.set`).
+- JavaScript and Lua share variables both ways. Lua can open its own floating windows and docked panels: `wpmu.ui.window{...}` and `wpmu.ui.panel{...}` ([Lua and JavaScript](help:lua)).
 
 ## Safety
 
 Layouts are compiled in the app and never loaded from the network. A layout you did not write asks for your consent before it runs, and again if its contents change. Anything that must keep working with the window closed belongs in Lua or TinyFugue; the layout only draws and offers controls.
 
-See also [CMCP consoles and sound](help:cmcp), [Graphics and consoles](help:graphics) and [Settings](help:settings).
+See also [CMCP consoles and sound](help:cmcp) and [Preferences](help:settings).

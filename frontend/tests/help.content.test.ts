@@ -38,8 +38,8 @@ describe('help topic lookup', () => {
   it('opens home for an empty query and honours help: prefixes and anchors', () => {
     expect(id('')).toBe('home');
     expect(id('help:keys')).toBe('keys');
-    const r = resolveQuery('help:squatter#suspend-and-detach');
-    expect(r).toMatchObject({ kind: 'topic', id: 'squatter', anchor: 'suspend-and-detach' });
+    const r = resolveQuery('help:connecting#when-a-connection-ends');
+    expect(r).toMatchObject({ kind: 'topic', id: 'connecting', anchor: 'when-a-connection-ends' });
   });
 
   it('remembers the looked-up term so the page can highlight it', () => {
@@ -78,11 +78,10 @@ describe('help search', () => {
   it('ranks title matches above body mentions', () => {
     expect(search('expressions')[0].topic).toBe('scripting/expressions');
     expect(search('keyboard shortcuts')[0].topic).toBe('keys');
-    expect(search('squatters routing')[0].topic).toBe('squatter/routing');
   });
   it('finds function names and Lua API names', () => {
     expect(search('strlen')[0].topic).toBe('scripting/functions');
-    expect(search('squat.on')[0].topic).toMatch(/^lua\//);
+    expect(search('wpmu.on')[0].topic).toMatch(/^lua\//);
   });
   it('ranks headings above body text', () => {
     const entries: Parameters<typeof search>[1] = [
@@ -94,12 +93,12 @@ describe('help search', () => {
   });
   it('requires every word to occur in a topic and returns nothing for gibberish', () => {
     expect(search('zzzxqv')).toEqual([]);
-    expect(search('squatterd zzzxqv')).toEqual([]);
+    expect(search('fetch_libs zzzxqv')).toEqual([]);
     expect(search('   ')).toEqual([]);
   });
   it('returns an anchor and a snippet around the match', () => {
-    const r = search('fingerprint').find((x) => x.topic === 'squatter');
-    expect(r?.snippet.toLowerCase()).toContain('fingerprint');
+    const r = search('clientrc').find((x) => x.topic === 'scripting');
+    expect(r?.snippet.toLowerCase()).toContain('clientrc');
   });
 });
 
@@ -160,29 +159,29 @@ describe('help content', () => {
     }
   });
 
-  it('credits Ken Keys and TinyFugue near the top of the scripting page', () => {
+  it('calls the language TinyFugue-compatible and credits no author outside /help copyright', () => {
     const top = getTopic('scripting')?.body.slice(0, 900) ?? '';
-    expect(top).toMatch(/original implementation/);
-    expect(top).toMatch(/inspired by/);
-    expect(top).toMatch(/closely compatible with TinyFugue/);
-    expect(top).toMatch(/Ken Keys/);
-    expect(top).toContain('tinyfugue.sourceforge.net');
-    expect(top).toMatch(/TinyFugue community/);
+    expect(top).toMatch(/TinyFugue-compatible/);
+    for (const t of TOPICS) {
+      expect(t.body, t.id).not.toMatch(/Ken Keys|tinyfugue\.sourceforge\.net/);
+      expect(t.body, t.id).not.toMatch(/SquatClient/i);
+    }
   });
 
-  it('credits TinyFugue, the licence, dependencies and repositories on the About page', () => {
+  it('credits the licence, dependencies and repositories on the About page', () => {
     const about = getTopic('about')?.body ?? '';
     for (const s of [
-      'Ken Keys',
-      'tinyfugue.sourceforge.net',
+      'WaypointMU Client',
+      '/help copyright',
       'GPL-3.0-or-later',
       'Wails',
       'React',
       'gopher-lua',
-      'coder/websocket',
+      'QuickJS',
+      'gtfparser',
       'go-keyring',
-      'github.com/itsnotyoutoday/squatclient',
-      'github.com/itsnotyoutoday/squatClientDaemon',
+      'github.com/itsnotyoutoday/waypointmu-client',
+      'github.com/itsnotyoutoday/waypointmu',
     ]) {
       expect(about, s).toContain(s);
     }
@@ -197,19 +196,19 @@ describe('help content', () => {
     expect(missing.map(displayBinding)).toEqual([]);
   });
 
-  it('explains squatter routing with the key points', () => {
-    const r = getTopic('squatter/routing')?.body ?? '';
-    for (const s of [
-      'Connect via',
-      'Direct',
-      'one hop',
-      'squatterd pair',
-      'ssh -N -L 10327:127.0.0.1:10327',
-      '/suspend',
-      'no game passwords',
-    ]) {
-      expect(r.toLowerCase(), s).toContain(s.toLowerCase());
+  it('says squatters are not available yet and keeps their topic ids', () => {
+    for (const id of ['squatter', 'squatter/routing', 'squatter/tinyfugue']) {
+      expect(getTopic(id)?.body, id).toMatch(/not available in the WaypointMU Client yet/);
     }
+  });
+
+  it('describes the startup files, libraries and disconnect behaviour', () => {
+    const sc = getTopic('scripting')?.body ?? '';
+    for (const s of ['~/.wpmurc', 'clientrc', '/load ~/.tfrc', 'wpmu_front']) expect(sc, s).toContain(s);
+    const gs = getTopic('getting-started')?.body ?? '';
+    for (const s of ['/fetch_libs', 'Not now', 'tf-lib', 'cmcp-0.2', 'wpmu-ui', 'mudlet-lua']) expect(gs, s).toContain(s);
+    const c = getTopic('connecting')?.body ?? '';
+    for (const s of ['worlds.tf', 'Reconnect', 'Close tab', 'same tab']) expect(c, s).toContain(s);
   });
 });
 

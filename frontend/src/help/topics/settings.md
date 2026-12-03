@@ -1,44 +1,52 @@
 ---
-title: Settings reference
+title: Preferences
 order: 6
-keywords: history size, editor, settings, preferences, font, theme, scrollback, contrast, timestamps, notifications, badge, taskbar, dark mode, high contrast, screen reader, encoding, linkify
+keywords: history size, editor, settings, preferences, font, theme, scrollback, contrast, timestamps, notifications, badge, taskbar, dark mode, high contrast, screen reader, encoding, linkify, security, grants, permissions, script limits, advanced, client.json
 aliases: settings, preferences, options, config
 ---
 
-Open settings with Ctrl-, (Cmd-, on macOS), the menu (Session, Settings) or the gear button. Changes apply immediately.
+Open **Preferences** with Ctrl-, (Cmd-, on macOS) or from the menu. Changes apply immediately and are kept in the client's settings file, `client.json`, in the data folder (`~/.wpmu`; on Windows `%APPDATA%\WaypointMU`).
 
-| Setting                                        | Meaning                                                                                                                                                                                                                                    | Default                                             |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| Theme                                          | Dark, Light, High contrast, or an imported theme. The window does not follow the operating system colour scheme: a light desktop gave people a window they could not read. | Dark                                                             |
-| Import theme (JSON)                            | add your own theme from JSON text                                                                                                                                                                                                          | none                                                |
-| Font family                                    | font stack for the output and input                                                                                                                                                                                                        | JetBrains Mono, SF Mono, Menlo, Consolas, monospace |
-| Font size (px)                                 | size of text in the output                                                                                                                                                                                                                 | 14                                                  |
-| Scrollback lines in memory                     | how many lines per tab are kept in memory; older history is fetched on demand                                                                                                                                                              | 20000                                               |
-| Minimum contrast                               | 0 turns it off; 4.5 meets WCAG AA; colours are adjusted to reach it                                                                                                                                                                        | 0                                                   |
-| Default encoding                               | UTF-8 or Latin-1 for new connections; a world can override it                                                                                                                                                                              | UTF-8                                               |
-| Show what I type (local echo)                  | show the lines you send in the output; a world can override it (world settings, Local echo); /kecho (TinyFugue's kecho) changes it everywhere; see Scripting, Defaults for every game                                                                        | on                                                  |
-| Show timestamps                                | prefix each line with its time                                                                                                                                                                                                             | off                                                 |
-| Bold text uses bright colours                  | bold basic colours become bright colours                                                                                                                                                                                                   | off                                                 |
-| Make bare URLs clickable                       | turn `http://` and `https://` text into links                                                                                                                                                                                              | on                                                  |
-| Pause output when scrolled up                  | freeze live output while you read older text                                                                                                                                                                                               | on                                                  |
-| Desktop notifications                          | a native desktop notification (click it to jump to that world) for a bell, or new text in a world you are not looking at, at most one a minute per world | off                                                 |
-| Show the unread count on the taskbar button / Dock icon | a red number on the taskbar button (Windows) or a badge on the Dock icon (Mac) for lines waiting in worlds you are not looking at | on |
-| Light up the taskbar button on new activity    | while the window is in the background, light its taskbar button (Windows: it flashes until you switch back; Mac: the Dock icon bounces once)                                                                                               | on                                                  |
-| Screen-reader mode                             | announce new lines to assistive technology                                                                                                                                                                                                 | off                                                 |
-| Command history size                           | entries kept per world, 100 to 1,000,000 (values outside are clamped; 0 is not allowed). Stored on disk for each world and shared by all its sessions; older entries are dropped first. Lowering it trims on the next write and at startup | 20000                                               |
-| History of the current world                   | shows how many entries the foreground world has stored, with a **Clear history** button (asks to confirm)                                                                                                                                  | -                                                   |
-| Delay between block lines                      | multi-line mode: milliseconds between the lines of a sent block (0 sends them at once); 0 to 10000                                                                                                                                         | 0                                                   |
-| Reconnect to squatters automatically           | bring a lost link to a squatter back by itself after sleep or a network drop; your games stay connected on the squatter meanwhile                                                                                                          | on                                                  |
-| Editor: join indented lines                    | a line starting with whitespace continues the previous line (leading whitespace removed, nothing inserted)                                                                                                                                 | on                                                  |
-| Editor: drop blank and @@ comment lines        | blank lines and lines holding only an `@@` comment are not sent                                                                                                                                                                            | on                                                  |
-| Editor: ask before sending unbalanced brackets | before sending from the editor, and in the [upload](help:using#uploading-a-file) dialog, check `( ) [ ] { }` and ask (_Fix first_ or _Send anyway_) when they do not balance                                                               | on                                                  |
+The window has a search box and thirteen tabs in four groups. At the top you can switch between **All worlds** and **This world**: a choice made for this world overrides the general one.
 
-The heights of the command window and the editor are set by dragging (see [Using the client](help:using#resizing-the-command-window)); they are saved as settings too.
+## The tabs
 
-The scrollback size is applied when the app starts. Truecolour is always on.
+| Group  | Tab             | What is there                                                                                                     |
+| ------ | --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Basics | General         | desktop notifications, the unread count on the Dock icon or taskbar button, taskbar flashing, diagnostics, about this build |
+| Basics | Appearance      | theme, themes folder, font family and size, bold uses bright colours, timestamps, clickable bare URLs, layout      |
+| Basics | Display         | scrollback lines in memory, pause output when scrolled up                                                          |
+| Basics | Input & editor  | _Show what I type_, command history size and the current world's history, editor mode options, keys               |
+| Play   | Connection      | defaults for new worlds, MXP and Pueblo                                                                            |
+| Play   | Game interfaces | CMCP: whether games may draw consoles, console theme, alerts; see [CMCP consoles](help:cmcp)                       |
+| Play   | Sound & media   | volume, a volume per category, test sound, sound era, local sound folder, game media                               |
+| Code   | Scripting       | scripts folder, extra library folders, the libraries, Lua and JavaScript on or off, script errors                  |
+| Code   | Packages        | installed packages, sources and updates                                                                            |
+| Code   | Extensions      | installed extensions such as cmcp-0.2                                                                              |
+| Safety | Security        | **granted permissions** (revoke them here), code the game sends, signatures and keys, disabled packages             |
+| Safety | Accessibility   | screen reader mode, motion, minimum contrast                                                                       |
+| Safety | Advanced        | **script limits** (time and memory a script may use), local development game                                       |
 
-Other places that hold settings: worlds ([Connecting and worlds](help:connecting)), squatters ([Squatter](help:squatter)) and scripts ([the scripting language](help:scripting)).
+## Show what I type
+
+_Show what I type_ (Input & editor) is TinyFugue's `kecho`: `/kecho on`, `/kecho off` or `/set kecho=on` change it from a script. A world can have its own choice (This world, or the world's **Local echo** field).
+
+## Command history
+
+_Command history size_ is how many entries each world keeps, 100 to 1,000,000 (default 20,000). History is stored on disk for each world and shared by all its tabs; older entries are dropped first. **Clear history** empties the current world's history after asking.
+
+## Permissions
+
+When a script or package asks for more than its world allows (a network address, for example), the client asks: **Allow once**, **Always in this world** or **Deny**. Remembered answers are listed in Security, where each can be revoked.
+
+## Script limits
+
+Advanced has the limits every Lua and JavaScript call runs under: how long a handler, an alias or a load may run, how much memory a script may use, and how often it may send. A script that keeps breaking them is switched off. `/scripts off` switches all scripts off at once; see [Commands](help:commands).
+
+## Other places that hold settings
+
+Worlds ([Connecting and worlds](help:connecting)), your startup files and scripts ([the scripting language](help:scripting)), and TinyFugue variables set with `/set`.
 
 ## What next
 
-See [Keyboard shortcuts](help:keys) or [Using the client](help:using). If a setting does not seem to work, see [Troubleshooting](help:troubleshooting).
+See [Keyboard shortcuts](help:keys) or [Using the client](help:using). If a preference does not seem to work, see [Troubleshooting](help:troubleshooting).

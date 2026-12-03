@@ -1,40 +1,34 @@
 ---
 title: What's new
 order: 12
-keywords: new, changes, changelog, release, recent, updates, features
+keywords: new, changes, changelog, release, recent, updates, features, waypointmu, phase 2, wpmu
 aliases: whats new, what's new, news, changes, changelog, new features
 ---
 
-Recent additions you can see and use.
+The WaypointMU Client is the desktop client of WaypointMU. This release puts the window on the **waypointmu engine**, the one wpmu runs on.
 
-## TinyFugue
+## The engine
 
-- **A new scripting engine.** TinyFugue scripts now run on the shared `gtfparser` engine, which runs TinyFugue's own library files unchanged. New: `/tf` and `/local` to choose where one command runs, `/stop` to interrupt a script, and more of TinyFugue's commands. See [Commands](help:commands).
-- **TinyFugue as a squatter.** Pair with a TinyFugue running on a server, see all its connections and choose who types and who runs triggers. See [TinyFugue as a squatter](help:squatter/tinyfugue).
+- **TinyFugue-compatible commands** on the gtfparser engine, which runs TinyFugue's own library unchanged. See [Commands](help:commands).
+- **Lua and JavaScript** with the `wpmu` API: `/lua`, `/loadlua`, `/lua_reload`, `/js`, `/loadjs`, and `/scripts on|off` to switch scripts off for one world or all. Lua scripts written for the old `squat` table still run (it is a deprecated name for `wpmu`). See [Lua and JavaScript](help:lua).
+- **MXP and Pueblo links**: a send link is sent as if you typed it, a prompt link fills the input line. See [Links in the output](help:using#links-in-the-output).
 
-## Command window
+## Shared with wpmu
 
-- **Resizable command window.** Drag the bar above the input to make it taller, up to about 70% of the window. Double-click the bar to reset it. See [Using the client](help:using#resizing-the-command-window).
-- **Multi-line mode.** A larger editor for writing several lines at once. Press the **Multi-line** button or Cmd/Ctrl-Shift-E. See [Using the client](help:using#multi-line-mode).
-- **Command history browser.** Press Ctrl-R (or Cmd-Shift-H) to search everything you have sent to a world, with regular expression and case options. See [Using the client](help:using#history-browser).
-- **Command history size.** Choose how many entries each world keeps in [Settings](help:settings).
+- **Libraries on first run**: tf-lib, cmcp-0.2, wpmu-ui and mudlet-lua are downloaded once, signed and checked, from the Libraries dialog (later: Help > Libraries or `/fetch_libs`). See [Getting started](help:getting-started#the-libraries).
+- **One data folder**, `~/.wpmu`: the world list `worlds.tf`, the libraries and your scripts are the same in both clients. Startup files: the shared `~/.wpmurc`, then the client's own `~/.wpmu/clientrc`. See [Startup files](help:scripting#startup-files).
 
-## Privacy
+## The window
 
-- **Password protection.** Login and password lines are masked on screen and never saved in history. Use `/secret text` to send anything else privately. See [Passwords](help:using#passwords).
+- **CMCP 0.2 consoles** through the cmcp-0.2 extension: the screen above the text, a splitter between them, LOG and three sizes, four skins. See [CMCP consoles](help:cmcp).
+- **Disconnects** keep the world's tab and command window, with a slim **Disconnected** strip and a Reconnect that continues in the same tab. See [When a connection ends](help:connecting#when-a-connection-ends).
+- **Preferences** in a window of thirteen tabs, and a **permission prompt** (Allow once, Always in this world, Deny) when a script asks for more. See [Preferences](help:settings).
+- **History per world**, kept on disk, and **login templates** in the world editor.
+- **Help in a window of its own**, beside the game.
 
-## Colours
+## Not here yet
 
-- **Terminal-matched colours.** The default dark theme uses a classic terminal palette so games that send the 16 basic colours look like they do in other clients. See [Colours](help:using#colours).
-- **`/colortest`.** Prints every colour mode so you can compare SquatClient with another program. See [Troubleshooting](help:troubleshooting#colours-look-different).
-
-## Writing softcode
-
-- **Code editor with MUSH syntax highlighting.** The code editor colours MUSH functions, brackets and comments so softcode is easier to read.
-
-## Help
-
-- This help was rewritten as a self-contained guide, with a [Troubleshooting](help:troubleshooting) page and a [Glossary](help:glossary). The scripting reference has a [TinyFugue Script Compatibility](help:compat) page.
+Squatters (remote sessions), the Object Editor and the diagnostics log of the old client are not in the WaypointMU Client yet.
 
 ## What next
 
