@@ -93,6 +93,7 @@ export const MENUS: readonly Menu[] = [
       { label: 'Show Panel Numbers', key: 'u', shortcut: 'Ctrl+X /', action: 'winnav-hints' },
       { label: 'Focus Mode', key: 'd', shortcut: 'Ctrl+X F', action: 'winnav-focus' },
       { label: 'Arrange Panel', key: 'A', shortcut: 'Ctrl+X W', action: 'winnav-mode' },
+      { label: 'Show Hints', key: 'H', action: 'hints-toggle' },
     ],
   },
   {

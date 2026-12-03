@@ -538,6 +538,16 @@ func (a *App) Model() (ModelState, error) {
 }
 
 // Activate is a click on a widget.
+// PanelPlace is a layout move on a world's panel (Window menu, window mode, a title drag): dock,
+// float, tab, untab, hide, show, reset, depth, cycle (19-window-management.md).
+func (a *App) PanelPlace(session, window, op, arg string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.PanelPlace(session, window, op, arg)
+}
+
 func (a *App) Activate(id string, act gui.Activation) error {
 	if attach.IsRemote(act.Tree) || attach.IsRemote(id) {
 		r, err := a.attachSvc()

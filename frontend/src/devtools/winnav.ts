@@ -2,7 +2,8 @@
 // docs/design/13-ui-api.md, "Panel focus"), the same keys (Ctrl-O, ^X n/p, the Ctrl-X family, Esc
 // Esc), the View menu's items, and wpmu.ui.focus from scripts (the engine's "winnav" event).
 import { dtApi } from './api';
-import { focusRing, useDevTools, type Place } from './store';
+import { cycles, focusRing, panelWindows, useDevTools, type Place } from './store';
+import { useHints } from './hints';
 import { isTfBound, tfKeySeq } from '../lib/tfkeys';
 import { useSessions, useUi } from '../state/stores';
 
@@ -14,7 +15,9 @@ export function focusPlace(p: Place): boolean {
   if (!focusRing().includes(p)) return false;
   s.setFocus(p);
   requestAnimationFrame(() => {
-    if (p === 'world') {
+    if (p.startsWith('win:')) {
+      document.querySelector<HTMLElement>(`.model-window[data-window="${CSS.escape(p.slice(4))}"]`)?.focus();
+    } else if (p === 'world') {
       document.querySelector<HTMLElement>('.inputline textarea, .inputline input')?.focus();
     } else {
       const panel = document.querySelector<HTMLElement>('.dt-panel');
@@ -54,17 +57,88 @@ export function showNumbers(): void {
   hintTimer = setTimeout(() => useDevTools.getState().setHints(false), 2000);
 }
 
+/** A layout move on one of the foreground world's panels (the engine pins it and saves it). */
+export function placePanel(window: string, op: string, arg = ''): boolean {
+  const engine = useUi.getState().engine;
+  const fg = useSessions.getState().fg;
+  if (!engine || !fg) return false;
+  void engine
+    .panelPlace(fg, window, op, arg)
+    .catch((e: unknown) => useUi.getState().toast('error', String(e)));
+  return true;
+}
+
+/** The next place in the ring that cycles (a game's panels are skipped; the world always stops). */
+function step(ring: Place[], at: number, d: number): Place {
+  for (let i = 1; i <= ring.length; i++) {
+    const p = ring[(at + d * i + ring.length * i) % ring.length];
+    if (p === 'world' || cycles(p)) return p;
+  }
+  return ring[at];
+}
+
+/** Window mode's keys on a world's panel: l r u d dock, f float, t tab with the panel beside it,
+ * Enter applies, Esc drops it (nothing is moved until Enter, so Esc restores exactly). */
+function arrangeKey(e: KeyboardEvent): boolean {
+  const s = useDevTools.getState();
+  const id = s.arrangeWin;
+  if (!id) return false;
+  e.preventDefault();
+  const edges: Record<string, string> = { l: 'left', r: 'right', u: 'top', d: 'bottom' };
+  if (e.key === 'Escape') {
+    s.setArrangeWin('');
+    return true;
+  }
+  if (e.key === 'Enter') {
+    if (s.pending) placePanel(id, s.pending.op, s.pending.arg);
+    s.setArrangeWin('');
+    return true;
+  }
+  if (edges[e.key]) s.setPending({ op: 'dock', arg: edges[e.key] });
+  else if (e.key === 'f') s.setPending({ op: 'float', arg: '' });
+  else if (e.key === 't') {
+    const wins = panelWindows();
+    const i = wins.findIndex((w) => w.window === id);
+    const other = wins[i + 1] ?? wins[i - 1];
+    if (other) s.setPending({ op: 'tab', arg: other.window });
+  } else if (e.key === '=') s.setPending({ op: 'reset', arg: '' });
+  else if (e.key === 'Tab') {
+    const wins = panelWindows();
+    const i = wins.findIndex((w) => w.window === id);
+    const next = wins[(i + 1) % Math.max(wins.length, 1)];
+    if (next) s.setArrangeWin(next.window);
+  }
+  return true; // every other key is swallowed
+}
+
 /** Runs one /winnav operation; false when it cannot happen here. */
 export function winnav(op: string, arg = ''): boolean {
   const s = useDevTools.getState();
   const ring = focusRing();
   const at = Math.max(0, ring.indexOf(s.focus));
+  const focusedWin = s.focus.startsWith('win:') ? s.focus.slice(4) : '';
   switch (op) {
     case 'next':
-      return focusPlace(ring[(at + 1) % ring.length]);
+      return focusPlace(step(ring, at, 1));
     case 'prev':
     case 'previous':
-      return focusPlace(ring[(at - 1 + ring.length) % ring.length]);
+      return focusPlace(step(ring, at, -1));
+    case 'tab': {
+      const p = panelWindows().find((w) => w.window === focusedWin);
+      const tabs = p?.tabs ?? [];
+      if (tabs.length < 2) return false;
+      const i = tabs.indexOf(focusedWin);
+      const next = tabs[(i + (arg === 'prev' ? tabs.length - 1 : 1)) % tabs.length];
+      return placePanel(next, 'tab', focusedWin);
+    }
+    case 'dock':
+      return !!focusedWin && placePanel(focusedWin, 'dock', arg);
+    case 'float':
+      return !!focusedWin && placePanel(focusedWin, 'float');
+    case 'hide':
+      return !!focusedWin && placePanel(focusedWin, 'hide') && focusPlace('world');
+    case 'reset':
+      return !!focusedWin && placePanel(focusedWin, 'reset');
     case 'world':
       s.setMenu(false);
       return focusPlace('world');
@@ -85,6 +159,7 @@ export function winnav(op: string, arg = ''): boolean {
       return !!p && focusPlace(p);
     }
     case 'close': {
+      if (!arg && focusedWin) return placePanel(focusedWin, 'hide') && focusPlace('world'); // a world's panel is hidden, never destroyed
       const target = arg ? arg.toLowerCase() : s.focus;
       if (target !== 'devtools' || !s.open) return false;
       openDevTools(false);
@@ -109,6 +184,10 @@ export function winnav(op: string, arg = ''): boolean {
       return true;
     }
     case 'mode':
+      if (focusedWin || (!s.open && panelWindows().length > 0)) {
+        s.setArrangeWin(focusedWin || panelWindows()[0].window);
+        return true;
+      }
       if (!s.open) return false;
       s.setArrange(s.width);
       focusPlace('devtools');
@@ -139,6 +218,8 @@ const FALLBACKS: Record<string, [string, string?]> = {
   '^X?': ['numbers'],
   '^Xf': ['focus', 'toggle'],
   '^Xm': ['menu'],
+  '^Xt': ['tab', 'next'],
+  '^XT': ['tab', 'prev'],
   '^X-': ['resize', '-40'],
   '^X+': ['resize', '+40'],
   '^X=': ['resize', '+40'],
@@ -202,6 +283,7 @@ export function panelKey(e: KeyboardEvent): boolean {
   if (e.defaultPrevented) return false;
   const s = useDevTools.getState();
   if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return false;
+  if (arrangeKey(e)) return true;
   if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     const now = Date.now();
     const twice = now - lastEsc <= 500;
@@ -230,6 +312,7 @@ export function panelKey(e: KeyboardEvent): boolean {
   const one = tfKeySeq(e) ?? (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 ? e.key : null);
   if (ctlX) {
     ctlX = false;
+    useHints.getState().setPrefix(false);
     e.preventDefault();
     if (one) runSeq('^X' + one);
     return true; // an unknown chord is dropped
@@ -239,6 +322,7 @@ export function panelKey(e: KeyboardEvent): boolean {
     // Ctrl-X with a selection stays Cut
     if (bound('^X')) return false;
     ctlX = true;
+    useHints.getState().setPrefix(true); // the hint strip shows the ^X keys
     e.preventDefault();
     return true;
   }

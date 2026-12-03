@@ -727,6 +727,7 @@ func (e *Engine) wmFor(world string) *wm.WM {
 		return nil
 	}
 	m.AttachHead(e.wmHead())
+	e.loadPanelProfile(world, m) // the player's layout of this world's panels (panels.go)
 	sc.wms[world] = m
 	return m
 }

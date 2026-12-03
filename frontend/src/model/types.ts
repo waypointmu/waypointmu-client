@@ -105,6 +105,8 @@ export interface Placement {
   hidden?: boolean;
   reason?: string;
   tabOf?: string;
+  edge?: string; // a docked window's edge (left, right, top, bottom)
+  tabs?: string[]; // its slot's windows when it holds several, in order
 }
 
 export interface Arrangement {

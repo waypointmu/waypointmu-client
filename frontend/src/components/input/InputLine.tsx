@@ -38,7 +38,7 @@ import {
   shortcodeWord,
   withSkinTone,
 } from '../../lib/emoji';
-import type { EmojiEntry, EmojiTable } from '../../lib/emoji';
+import type { EmojiEntry, EmojiMatch, EmojiTable } from '../../lib/emoji';
 import {
   SPEECH_INSERT_EVENT,
   listeningFor,
@@ -49,7 +49,7 @@ import {
   useSpeech,
 } from '../../state/speech';
 import type { SpeechInsertDetail } from '../../state/speech';
-import { EmojiPicker, loadTone } from './EmojiPicker';
+import { EmojiPicker, loadRecent, loadTone } from './EmojiPicker';
 import { MicIcon, SmileyIcon } from './icons';
 import './emoji-speech.css';
 
@@ -318,7 +318,29 @@ export function InputLine({
   }, [sessionId]);
 
   const word = pop && flags.emoji ? shortcodeWord(st.text, st.cursor) : null;
-  const matches = word && table && word.start === pop?.start ? table.complete(word.code, POPUP_MAX) : [];
+  // the popup's list is ranked by the engine (emoji.Suggest: an exact shortcode, then recent emoji,
+  // then common ones), so wpmu and the client rank alike; the local table answers until it arrives
+  const wordCode = word && table && word.start === pop?.start ? word.code : '';
+  const [ranked, setRanked] = useState<{ code: string; list: EmojiMatch[] } | null>(null);
+  useEffect(() => {
+    if (!wordCode || !engine || !table) return;
+    let live = true;
+    void engine
+      .emojiSuggest(wordCode, loadRecent(), POPUP_MAX)
+      .then((r) => {
+        if (!live) return;
+        const list = r
+          .map((x) => ({ entry: table.entryOf(x.char), code: x.code }))
+          .filter((m): m is EmojiMatch => !!m.entry);
+        setRanked({ code: wordCode, list });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [wordCode, engine, table]);
+  const matches =
+    !wordCode || !table ? [] : ranked?.code === wordCode ? ranked.list : table.complete(wordCode, POPUP_MAX);
   const popIndex = pop ? Math.min(pop.index, Math.max(0, matches.length - 1)) : 0;
 
   /** Put the popup's choice in place of ':abc'. */

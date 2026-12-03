@@ -1,4 +1,5 @@
 import { toggleDevTools, winnav } from '../devtools/winnav';
+import { toggleHints } from '../devtools/hints';
 import {
   installDiagHooks,
   logEnvironment,
@@ -454,6 +455,9 @@ export function handleMenuAction(action: string, controller: Controller): void {
       break;
     case 'winnav-focus':
       winnav('focus', 'toggle');
+      break;
+    case 'hints-toggle': // View > Show Hints: the hint strip above the input line
+      toggleHints();
       break;
     case 'about':
       u.openDialog('about');

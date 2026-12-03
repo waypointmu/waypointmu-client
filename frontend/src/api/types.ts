@@ -1004,7 +1004,13 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   /** A widget event of the current screen (path of the CmcpNode, event name, the widget's output). */
   cmcpEvent(session: string, path: string, event: string, value?: unknown): Promise<CmcpEventResult>;
   /** a widget event of an off-screen pane (panel, dock, float); pane is the context key */
-  cmcpPaneEvent(session: string, pane: string, path: string, event: string, value?: unknown): Promise<CmcpEventResult>;
+  cmcpPaneEvent(
+    session: string,
+    pane: string,
+    path: string,
+    event: string,
+    value?: unknown,
+  ): Promise<CmcpEventResult>;
   /** Sends a verb of the game's catalogue. */
   cmcpCommand(
     session: string,
@@ -1324,6 +1330,10 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   // ---- emoji and speech to text (docs/design/18)
   /** The engine's emoji table (gemoji): emoji \t category \t shortcodes \t tags \t "1" for a skin tone \t description. */
   emojiTable(): Promise<string>;
+  /** A layout move on a world's panel (docs/design/19): dock (arg edge), float, tab (arg the other window), untab, hide, show, reset, depth, cycle. */
+  panelPlace(session: string, window: string, op: string, arg: string): Promise<void>;
+  /** The shortcode popup's list, ranked by the engine's emoji.Suggest (the same as wpmu). */
+  emojiSuggest(prefix: string, recent: string[], max: number): Promise<{ char: string; code: string }[]>;
   /** Whether speech to text is available, and its state. */
   speechInfo(): Promise<SpeechStatus>;
   /** Starts listening for a session (the user's own capture). */

@@ -13,6 +13,26 @@ import (
 // shortcodes, tags, "1" when it takes a skin tone, name. The window indexes it once.
 func (a *App) EmojiTable() string { return emoji.Table() }
 
+// EmojiSuggestion is one entry of the shortcode popup.
+type EmojiSuggestion struct {
+	Char string `json:"char"`
+	Code string `json:"code"`
+}
+
+// EmojiSuggest is the shortcode popup's list for a typed prefix, ranked by the engine's
+// emoji.Suggest (an exact shortcode, then the player's recent emoji, then the common ones) so wpmu
+// and the WaypointMU Client rank the same way.
+func (a *App) EmojiSuggest(prefix string, recent []string, max int) []EmojiSuggestion {
+	if max <= 0 || max > 50 {
+		max = 8
+	}
+	out := []EmojiSuggestion{}
+	for _, m := range emoji.Suggest(prefix, recent, max) {
+		out = append(out, EmojiSuggestion{Char: m.Emoji.Char, Code: m.Code})
+	}
+	return out
+}
+
 // SpeechInfo says whether this build and platform can listen, and the recognizer's state.
 func (a *App) SpeechInfo() (engine.SpeechStatus, error) {
 	e, err := a.engine()

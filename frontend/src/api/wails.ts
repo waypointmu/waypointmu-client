@@ -208,12 +208,15 @@ export class WailsEngine implements EngineAPI {
     call<Record<string, number> | null>('PackageLeft', sid(world), name).then((m) => m ?? {});
   packageAction = (world: string, action: PackageAction, name: string) =>
     call<string>('PackageAction', sid(world), action, name);
-  packageInstall = (world: string, arg: string, origin = '') => call<string>('PackageInstall', sid(world), arg, origin);
+  packageInstall = (world: string, arg: string, origin = '') =>
+    call<string>('PackageInstall', sid(world), arg, origin);
   packageInstallData = (world: string, name: string, b64: string) =>
     call<string>('PackageInstallData', sid(world), name, b64);
   packageLink = (world: string, path: string) => call<string>('PackageLink', sid(world), path);
   pendingPackageConsents = () =>
-    list(call<PackageConsent[] | null>('PendingPackageConsents')).then((qs) => qs.map((q) => ({ ...q, lines: q.lines ?? [] })));
+    list(call<PackageConsent[] | null>('PendingPackageConsents')).then((qs) =>
+      qs.map((q) => ({ ...q, lines: q.lines ?? [] })),
+    );
   answerPackageConsent = (id: number, yes: boolean) => call<void>('AnswerPackageConsent', id, yes);
   mudletRepo = (world: string, refresh: boolean) =>
     call<RepoListing>('MudletRepo', sid(world), refresh).then((r) => ({ ...r, packages: r.packages ?? [] }));
@@ -223,7 +226,9 @@ export class WailsEngine implements EngineAPI {
   fetchLibraries = () => list(call<string[] | null>('FetchLibraries'));
   declineLibraries = () => call<void>('DeclineLibraries');
   pendingQuestions = () =>
-    list(call<AskQuestion[] | null>('PendingQuestions')).then((qs) => qs.map((q) => ({ ...q, details: q.details ?? [] })));
+    list(call<AskQuestion[] | null>('PendingQuestions')).then((qs) =>
+      qs.map((q) => ({ ...q, details: q.details ?? [] })),
+    );
   answerQuestion = (id: number, yes: boolean) => call<void>('AnswerQuestion', id, yes);
   bootMode = () => call<string>('BootMode');
   claimAutoConnect = () => call<boolean>('ClaimAutoConnect');
@@ -246,19 +251,21 @@ export class WailsEngine implements EngineAPI {
   saveSettings = (s: Settings) => call<void>('SaveSettings', s);
   // ---- emoji and speech to text (app_speech.go, docs/design/18)
   emojiTable = () => call<string>('EmojiTable');
+  panelPlace = (session: string, window: string, op: string, arg: string) =>
+    call<void>('PanelPlace', session, window, op, arg);
+  emojiSuggest = (prefix: string, recent: string[], max: number) =>
+    call<{ char: string; code: string }[] | null>('EmojiSuggest', prefix, recent, max).then((r) => r ?? []);
   speechInfo = () =>
-    call<SpeechStatus | null>('SpeechInfo').then(
-      (i): SpeechStatus => ({
-        available: !!i?.available,
-        compiled: !!i?.compiled,
-        backend: i?.backend ?? '',
-        onDevice: !!i?.onDevice,
-        why: i?.why ?? '',
-        state: i?.state ?? 'uninitialized',
-        owner: i?.owner ?? '',
-        consent: !!i?.consent,
-      }),
-    );
+    call<SpeechStatus | null>('SpeechInfo').then((i): SpeechStatus => ({
+      available: !!i?.available,
+      compiled: !!i?.compiled,
+      backend: i?.backend ?? '',
+      onDevice: !!i?.onDevice,
+      why: i?.why ?? '',
+      state: i?.state ?? 'uninitialized',
+      owner: i?.owner ?? '',
+      consent: !!i?.consent,
+    }));
   speechStart = (id: string, route: SpeechRoute, mode: 'ptt' | 'continuous') =>
     call<void>('SpeechStart', sid(id), route, mode);
   speechStop = (id: string) => call<void>('SpeechStop', sid(id));
@@ -328,7 +335,8 @@ export class WailsEngine implements EngineAPI {
   // ---- asked for at start-up: harmless empty answers
   cmcpState = (..._a: unknown[]): Promise<CmcpUI | null> => Promise.resolve(null);
   // remote attach (app_attach.go): the engines this window is a head of
-  listSquatters = () => list(call<SquatterConfig[] | null>('ListSquatters')).catch(() => [] as SquatterConfig[]);
+  listSquatters = () =>
+    list(call<SquatterConfig[] | null>('ListSquatters')).catch(() => [] as SquatterConfig[]);
   nudgeSquatters = () => call<number>('NudgeSquatters').catch(() => 0);
   pairSquatter = (host: string, port: number, name: string, pairCode: string, kind?: SquatterKind | 'gtf') =>
     call<{ id: string; fingerprint: string }>('PairSquatter', host, port, name, pairCode, kind ?? 'wpmu');
@@ -338,7 +346,8 @@ export class WailsEngine implements EngineAPI {
   suspend = () => call<number>('Suspend');
   resume = () => call<void>('Resume');
   listLayouts = () => list(call<LayoutInfo[] | null>('ListLayouts')).catch(() => [] as LayoutInfo[]);
-  layoutStarters = () => list(call<LayoutStarter[] | null>('LayoutStarters')).catch(() => [] as LayoutStarter[]);
+  layoutStarters = () =>
+    list(call<LayoutStarter[] | null>('LayoutStarters')).catch(() => [] as LayoutStarter[]);
   listThemes = () => list(call<ThemeFile[] | null>('ListThemes')).catch(() => [] as ThemeFile[]);
   soundMuteState = (..._a: unknown[]): Promise<'' | 'global' | 'world'> => Promise.resolve('');
   gfxSnapshot = (..._a: unknown[]): Promise<GfxOp[]> => Promise.resolve([]);
@@ -420,20 +429,35 @@ export class WailsEngine implements EngineAPI {
 
   // ---- the object editor: the object-editor extension replaces it (never rejects: check `ok`)
   editFetchObject = (_id: string, dbref: string) =>
-    editUnavailable<EditObjectResult>({ dbref, name: '', type: '', owner: '', flags: '', location: '', attrs: [] });
+    editUnavailable<EditObjectResult>({
+      dbref,
+      name: '',
+      type: '',
+      owner: '',
+      flags: '',
+      location: '',
+      attrs: [],
+    });
   editFetchAttr = (_id: string, dbref: string, attr: string) =>
     editUnavailable<EditAttrResult>({ dbref, name: attr, exists: false, value: '', editable: '' });
   editSaveAttr = (..._a: unknown[]) => editUnavailable<EditResult>({});
   editResolve = (..._a: unknown[]) => editUnavailable<EditResolveResult>({ dbref: '', name: '' });
   editControls = (..._a: unknown[]) => editUnavailable<EditControlsResult>({ controls: 'unknown' });
   editAttrInfo = (..._a: unknown[]) =>
-    editUnavailable<EditAttrInfoResult>({ known: false, flags: '', flagNames: '', owner: '', writable: 'unknown' });
+    editUnavailable<EditAttrInfoResult>({
+      known: false,
+      flags: '',
+      flagNames: '',
+      owner: '',
+      writable: 'unknown',
+    });
   editDetails = (_id: string, dbref: string) => noDetails(dbref);
   editListFlags = (..._a: unknown[]) => editUnavailable<EditCatalogResult>({ known: false, items: [] });
   editListPowers = (..._a: unknown[]) => editUnavailable<EditCatalogResult>({ known: false, items: [] });
   editSetFlag = (_id: string, dbref: string) => noDetails(dbref);
   editSetPower = (_id: string, dbref: string) => noDetails(dbref);
-  editSetAttrFlag = (..._a: unknown[]) => editUnavailable<EditAttrFlagResult>({ reply: '', known: false, flags: '', flagNames: '' });
+  editSetAttrFlag = (..._a: unknown[]) =>
+    editUnavailable<EditAttrFlagResult>({ reply: '', known: false, flags: '', flagNames: '' });
   editRename = (_id: string, dbref: string) => noDetails(dbref);
   editChown = (_id: string, dbref: string) => noDetails(dbref);
   editSetParent = (_id: string, dbref: string) => noDetails(dbref);
@@ -444,14 +468,16 @@ export class WailsEngine implements EngineAPI {
   editMove = (_id: string, dbref: string) => noDetails(dbref);
   editSetLockFlag = (_id: string, dbref: string) => noDetails(dbref);
   editTestLock = (..._a: unknown[]) => editUnavailable<EditTestLockResult>({ result: 'unknown', raw: '' });
-  editSetAttrLock = (..._a: unknown[]) => editUnavailable<EditAttrLockResult>({ locked: 'unknown', reply: '' });
+  editSetAttrLock = (..._a: unknown[]) =>
+    editUnavailable<EditAttrLockResult>({ locked: 'unknown', reply: '' });
   editAttrChown = (..._a: unknown[]) => editUnavailable<EditAttrOwnerResult>({ owner: '', reply: '' });
   editRenameAttr = (..._a: unknown[]) => editUnavailable<EditReplyResult>({ reply: '' });
   editDeleteAttr = (..._a: unknown[]) => editUnavailable<EditReplyResult>({ reply: '' });
   editSetWarnings = (_id: string, dbref: string) => noDetails(dbref);
   editWCheck = (..._a: unknown[]) => editUnavailable<EditLinesResult>({ lines: [] });
   editExamine = (..._a: unknown[]) => editUnavailable<EditExamineResult>({ lines: [] });
-  editSearchRooms = (..._a: unknown[]) => editUnavailable<EditSearchResult>({ items: [], restricted: false, truncated: false });
+  editSearchRooms = (..._a: unknown[]) =>
+    editUnavailable<EditSearchResult>({ items: [], restricted: false, truncated: false });
   editNearby = (..._a: unknown[]) =>
     editUnavailable<EditNearbyResult>({
       room: { dbref: '', name: '', type: '', owner: '' },

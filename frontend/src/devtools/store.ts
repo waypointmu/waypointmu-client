@@ -2,6 +2,10 @@
 // waypointmu docs/design/13-ui-api.md: the world's input and every panel in one ring), and what
 // the engine's hub sent.
 import { create } from 'zustand';
+import { useModel } from '../model/store';
+import type { Placement } from '../model/types';
+import { modelWindows } from '../model/ModelWindows';
+import { useSessions } from '../state/stores';
 import type { EventEntry, Frame, LogEntry, Msg, SessionInfo, Snapshot } from './types';
 
 export type DtTab = 'console' | 'net' | 'events' | 'elements' | 'sources' | 'storage' | 'perf';
@@ -15,8 +19,8 @@ export const DT_TABS: { id: DtTab; label: string }[] = [
   { id: 'perf', label: 'Performance' },
 ];
 
-/** A place in the focus ring: the world's input, or a panel. */
-export type Place = 'world' | 'devtools';
+/** A place in the focus ring: the world's input, DevTools, or a world's panel ("win:<id>"). */
+export type Place = 'world' | 'devtools' | `win:${string}`;
 
 const KEEP = 5000;
 const keep = <T>(a: T[]): T[] => (a.length > KEEP ? a.slice(a.length - KEEP) : a);
@@ -48,6 +52,8 @@ interface DevToolsState {
   hints: boolean; // the number badges (^X /, /winnav numbers)
   menu: boolean; // the panel menu (^X m)
   arrange: number | null; // window mode (^X w): the width to restore on Esc, null when off
+  arrangeWin: string; // window mode on a world's panel: its window id ("" when off)
+  pending: { op: string; arg: string } | null; // window mode's move, applied on Enter, dropped on Esc
   lang: string;
   world: string;
   paused: boolean;
@@ -71,6 +77,8 @@ interface DevToolsState {
   setHints(on: boolean): void;
   setMenu(on: boolean): void;
   setArrange(snapshot: number | null): void;
+  setArrangeWin(id: string): void;
+  setPending(p: { op: string; arg: string } | null): void;
   setLang(l: string): void;
   setWorld(w: string): void;
   setPaused(p: boolean): void;
@@ -89,6 +97,8 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
   hints: false,
   menu: false,
   arrange: null,
+  arrangeWin: '',
+  pending: null,
   lang: 'lua',
   world: '',
   paused: false,
@@ -118,6 +128,8 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
   setHints: (hints) => set({ hints }),
   setMenu: (menu) => set({ menu }),
   setArrange: (arrange) => set({ arrange }),
+  setArrangeWin: (arrangeWin) => set({ arrangeWin, pending: null }),
+  setPending: (pending) => set({ pending }),
   setLang: (lang) => set({ lang }),
   setWorld: (world) => set({ world }),
   setPaused: (paused) => {
@@ -174,8 +186,28 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
   },
 }));
 
-/** The focus ring as it stands: the world, then the docked DevTools when it is shown. */
+/** The focus ring as it stands: the world, the docked DevTools when it is shown, then the
+ * foreground world's panels (the window manager's windows this window draws) in reading order. */
 export function focusRing(): Place[] {
   const s = useDevTools.getState();
-  return s.open && !s.popped ? ['world', 'devtools'] : ['world'];
+  const ring: Place[] = s.open && !s.popped ? ['world', 'devtools'] : ['world'];
+  for (const w of panelWindows()) ring.push(`win:${w.window}`);
+  return ring;
+}
+
+/** Whether next/prev stop at a place: a game's panels are reached by number or click only (19 §2.1). */
+export function cycles(p: Place): boolean {
+  if (!p.startsWith('win:')) return true;
+  const fg = useSessions.getState().fg;
+  const owner = fg ? (useModel.getState().layouts[fg]?.owners?.[p.slice(4)] ?? '') : '';
+  return !owner.startsWith('pkg:') && !owner.startsWith('mudlet:');
+}
+
+/** The foreground world's panels, in reading order (left edge, then top). */
+export function panelWindows(): Placement[] {
+  const fg = useSessions.getState().fg;
+  if (!fg) return [];
+  return modelWindows(useModel.getState().layouts[fg])
+    .slice()
+    .sort((a, b) => a.box.X - b.box.X || a.box.Y - b.box.Y);
 }

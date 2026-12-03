@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { HintStrip } from '../../devtools/HintStrip';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { OutputPane } from '../../components/output/OutputPane';
@@ -59,7 +60,10 @@ export function Mush() {
     };
     apply(store.rect);
     const off = store.subscribe(apply);
-    return () => { off(); apply(null); }; // another session's text port must never leave its inset on this pane
+    return () => {
+      off();
+      apply(null);
+    }; // another session's text port must never leave its inset on this pane
   }, [store]);
   return (
     <div className="lay-mush">
@@ -82,16 +86,19 @@ export function InputBar() {
   if (!s) return null;
   // an ended world keeps its command window, as in TinyFugue: /connect (or anything) runs right here
   return (
-    <InputLine
-      sessionId={env.sessionId}
-      remoteEcho={s.remoteEcho}
-      disabled={!canType(s)}
-      disabledReason={
-        canType(s)
-          ? undefined
-          : 'TinyFugue has the keyboard. Use the control in the status bar to type from here.'
-      }
-    />
+    <>
+      <HintStrip />
+      <InputLine
+        sessionId={env.sessionId}
+        remoteEcho={s.remoteEcho}
+        disabled={!canType(s)}
+        disabledReason={
+          canType(s)
+            ? undefined
+            : 'TinyFugue has the keyboard. Use the control in the status bar to type from here.'
+        }
+      />
+    </>
   );
 }
 

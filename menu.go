@@ -64,11 +64,12 @@ func buildMenu(a *App) *menu.Menu {
 	view.AddText("Show Panel Numbers", nil, act("winnav-hints"))
 	view.AddText("Focus Mode", nil, act("winnav-focus"))
 	view.AddText("Arrange Panel", nil, act("winnav-mode"))
+	view.AddText("Show Hints", nil, act("hints-toggle")) // the hint strip above the input line (19-window-management.md)
 	tools := m.AddSubmenu("Tools")
 	tools.AddText("Developer Tools", keys.Combo("i", keys.CmdOrCtrlKey, keys.OptionOrAltKey), act("devtools"))
 	tools.AddSeparator()
 	tools.AddText("Report a Bug...", nil, act("bugreport")) // BugReportDialog.tsx; bugreport.go
-	m.Append(menu.WindowMenu()) // Minimize, Zoom, Full Screen, ...
+	m.Append(menu.WindowMenu())                             // Minimize, Zoom, Full Screen, ...
 	help := m.AddSubmenu("Help")
 	help.AddText("WaypointMU Help", nil, act("help"))
 	help.AddText("Libraries...", nil, act("libraries")) // the script libraries dialog (download, status)

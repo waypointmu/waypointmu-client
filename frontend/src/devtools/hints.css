@@ -1,0 +1,86 @@
+.hint-strip {
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 8px;
+  color: var(--muted, #8a8f98);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-top: 1px solid var(--border, rgba(128, 128, 128, 0.2));
+}
+.hint-strip .hint-focus {
+  color: var(--fg, inherit);
+  font-weight: 600;
+}
+.hint-strip .hint-key {
+  font-family: inherit;
+  font-size: 10px;
+  padding: 0 4px;
+  margin: 0 1px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
+  border-radius: 3px;
+  color: var(--focus, #4cd98a);
+}
+.model-window.mw-focused {
+  outline: 2px solid var(--focus, #4cd98a);
+  outline-offset: -2px;
+}
+.model-window.mw-arrange {
+  outline: 2px dashed var(--warn, #ffd25c);
+  outline-offset: -2px;
+}
+.mw-window-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mw-window-title .mw-title-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mw-window-title button,
+.mw-tabs button {
+  font-size: 10px;
+  padding: 0 4px;
+  background: none;
+  border: 1px solid transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.mw-window-title button:hover,
+.mw-tabs button:hover {
+  border-color: var(--border, rgba(128, 128, 128, 0.35));
+}
+.mw-tabs {
+  display: flex;
+  gap: 2px;
+  font-size: 11px;
+}
+.mw-tabs button[aria-selected='true'] {
+  font-weight: 700;
+  border-bottom: 2px solid var(--focus, #4cd98a);
+}
+.mw-dock-row {
+  display: flex;
+  flex-direction: row;
+  gap: 4px;
+  min-height: 0;
+  flex: 1;
+}
+.mw-dock-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.mw-badge {
+  background: var(--focus, #4cd98a);
+  color: #000;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  margin-right: 4px;
+}

@@ -475,7 +475,14 @@ export class MockEngine implements EngineAPI {
   private addonNext = 0;
   /** A script adds a command (demos and tests): emits `addon-commands`. */
   addAddonCommand(session: string, c: Partial<AddonCommand> & { name: string }): AddonCommand {
-    const cmd: AddonCommand = { package: '', menu: true, toolbar: true, enabled: true, ...c, id: ++this.addonNext };
+    const cmd: AddonCommand = {
+      package: '',
+      menu: true,
+      toolbar: true,
+      enabled: true,
+      ...c,
+      id: ++this.addonNext,
+    };
     (this.addonCmds[session] ??= []).push(cmd);
     this.emit('addon-commands', { session });
     return cmd;
@@ -772,7 +779,13 @@ export class MockEngine implements EngineAPI {
     this.cmcpCall('cmcpEvent', session, path, event, value);
     return { tickets: [] };
   }
-  async cmcpPaneEvent(session: string, pane: string, path: string, event: string, value?: unknown): Promise<CmcpEventResult> {
+  async cmcpPaneEvent(
+    session: string,
+    pane: string,
+    path: string,
+    event: string,
+    value?: unknown,
+  ): Promise<CmcpEventResult> {
     this.cmcpCall('cmcpPaneEvent', session, pane, path, event, value);
     return { tickets: [] };
   }
@@ -1253,7 +1266,9 @@ export class MockEngine implements EngineAPI {
     const old = this.sessions.get(sessionId);
     if (!old) throw new Error(`no session ${sessionId}`);
     const i = old.info;
-    return i.worldId ? this.connect({ worldId: i.worldId }) : this.connect({ host: i.host, port: i.port, tls: i.tls });
+    return i.worldId
+      ? this.connect({ worldId: i.worldId })
+      : this.connect({ host: i.host, port: i.port, tls: i.tls });
   }
   async sendLink(sessionId: string, text: string): Promise<void> {
     await this.input(sessionId, text);
@@ -1832,6 +1847,35 @@ export class MockEngine implements EngineAPI {
   emojiTSV = MOCK_EMOJI_TSV;
   async emojiTable(): Promise<string> {
     return this.emojiTSV;
+  }
+  /** Layout moves the window asked for (a test reads them). */
+  places: { session: string; window: string; op: string; arg: string }[] = [];
+  async panelPlace(session: string, window: string, op: string, arg: string): Promise<void> {
+    this.places.push({ session, window, op, arg });
+  }
+  /** The engine's ranking (emoji.Suggest), approximated over the mock's table: exact, recent, table order. */
+  async emojiSuggest(
+    prefix: string,
+    recent: string[],
+    max: number,
+  ): Promise<{ char: string; code: string }[]> {
+    const rows = this.emojiTSV
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => l.split('\t'))
+      .map((f) => ({ char: f[0], codes: (f[2] ?? '').split(' ').filter(Boolean) }));
+    const p = prefix.replace(/^:|:$/g, '');
+    const hits = rows.flatMap((r) => {
+      const code = r.codes.find((c) => c === p) ?? r.codes.find((c) => c.startsWith(p));
+      return code ? [{ char: r.char, code, exact: code === p }] : [];
+    });
+    const rank = (h: { char: string; exact: boolean }): number =>
+      h.exact ? -1 : recent.includes(h.char) ? recent.indexOf(h.char) : recent.length + 1;
+    return hits
+      .map((h, i) => ({ h, i }))
+      .sort((a, b) => rank(a.h) - rank(b.h) || a.i - b.i)
+      .slice(0, max)
+      .map(({ h }) => ({ char: h.char, code: h.code }));
   }
   /** What speechInfo answers; a test sets `available` to try the microphone. */
   speech: SpeechStatus = {
