@@ -71,7 +71,8 @@ func buildMenu(a *App) *menu.Menu {
 	help.AddText("WaypointMU Help", nil, act("help"))
 	help.AddText("Libraries...", nil, act("libraries")) // the script libraries dialog (download, status)
 	help.AddText("Diagnostics...", nil, act("diagnostics"))
-	if diagLogAvailable { // as squatClient with the log compiled out: no menu entry
+	help.AddText("Restart in Safe Mode", nil, func(*menu.CallbackData) { go a.RestartSafe() }) // no libraries or startup files: for repairs
+	if diagLogAvailable {                                                                      // as squatClient with the log compiled out: no menu entry
 		help.AddText("Send Diagnostics Log...", nil, act("diaglog"))
 	}
 	return m

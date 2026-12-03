@@ -254,6 +254,7 @@ func (e *Engine) connected(s *session, conn *gnet.Conn, err error) {
 	e.fireWorld(s, gtfparser.HookEvent{Name: "CONNECT", Args: []string{w.Name}, World: w.Name})
 	e.packagesConnect(w.Name)
 	e.luaEvent(w.Name, "connect", map[string]any{"world": w.Name})
+	e.fireWorld(s, gtfparser.HookEvent{Name: "WORLD_READY", Args: []string{w.Name}, World: w.Name})
 	if !s.opts.NoLogin && w.Character != "" && loginOn(e.in.Var("login")) {
 		if s.login != "" {
 			e.templateLogin(s)

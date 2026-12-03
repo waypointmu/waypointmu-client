@@ -48,6 +48,7 @@ import type {
   HistoryPage,
   HistoryQueryOpts,
   LibStatus,
+  AskQuestion,
   Line,
   LineKind,
   SearchHit,
@@ -501,6 +502,8 @@ export class MockEngine implements EngineAPI {
   }
   // ---- Preferences > Scripting and Extensions (mock-scripting.ts)
   libraries = () => this.scripting.libraries();
+  setLibDecision = (id: string, decision: string) => this.scripting.setLibDecision(id, decision);
+  setLibAutoUpdate = (id: string, v: string) => this.scripting.setLibAutoUpdate(id, v);
   checkLibraryUpdates = () => this.scripting.checkLibraryUpdates();
   updateLibraries = () => this.scripting.updateLibraries();
   libFolder = () => this.scripting.libFolder();
@@ -1239,6 +1242,31 @@ export class MockEngine implements EngineAPI {
   }
   async declineLibraries(): Promise<void> {
     /* nothing to remember in the mock */
+  }
+  askQuestions: AskQuestion[] = [];
+  askNext = 0;
+  readonly askAnswers: { id: number; yes: boolean }[] = [];
+  /** The start-up or a script asks a question (demos and tests): emits `wp-ask`. */
+  ask(q: Omit<AskQuestion, 'id'>): AskQuestion {
+    const aq: AskQuestion = { ...q, id: ++this.askNext };
+    this.askQuestions.push(aq);
+    this.emit('wp-ask', aq);
+    return aq;
+  }
+  async pendingQuestions(): Promise<AskQuestion[]> {
+    return this.askQuestions.map((q) => ({ ...q }));
+  }
+  async answerQuestion(id: number, yes: boolean): Promise<void> {
+    if (!this.askQuestions.some((q) => q.id === id)) throw new Error(`no question ${id}`);
+    this.askQuestions = this.askQuestions.filter((q) => q.id !== id);
+    this.askAnswers.push({ id, yes });
+    this.emit('wp-answered', { id });
+  }
+  async bootMode(): Promise<string> {
+    return 'normal';
+  }
+  async restartSafe(): Promise<void> {
+    /* the mock does not restart */
   }
   async connect(target: ConnectTarget): Promise<SessionInfo> {
     let sd: SessionData;

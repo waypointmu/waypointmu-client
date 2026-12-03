@@ -59,7 +59,14 @@ export class MockScripting implements ScriptingAPI {
   }
 
   async libraries(): Promise<LibEntry[]> {
-    return this.libs.map((l) => ({ ...l }));
+    return this.libs.map((l) => ({ decision: 'ask', autoUpdate: 'ask', ...l }));
+  }
+  async setLibDecision(id: string, decision: string): Promise<void> {
+    const l = this.libs.find((x) => x.id === id);
+    if (l) l.decision = decision;
+  }
+  async setLibAutoUpdate(id: string, v: string): Promise<void> {
+    for (const l of this.libs) if (!id || l.id === id) l.autoUpdate = v;
   }
   async checkLibraryUpdates(): Promise<LibEntry[]> {
     return this.libs.map((l) => {

@@ -20,6 +20,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
+	"github.com/itsnotyoutoday/waypointmu/ledger"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +39,7 @@ const mudletLuaID = "mudlet-lua"
 // library, the CMCP 0.2 client extension, the UI API it draws with, and Mudlet's Lua library.
 var libNeeds = []pkg.Need{
 	{ID: "tf-lib", Range: "^5.0.8"},
+	{ID: boot.LibID, Range: "^0.1.0"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go)
 	{ID: cmcpExtID, Range: "^0.4.0"},
 	{ID: "wpmu-ui", Range: "^0.1.0"},
 	{ID: mudletLuaID, Range: "^4.22.1"}, // 4.22.1: Mudlet 4.22.0 plus the translations Adjustable.Container reads
@@ -49,6 +52,8 @@ func libProbe(id string) string {
 		return "stdlib.tf"
 	case mudletLuaID:
 		return filepath.Join("lua", "LuaGlobal.lua")
+	case boot.LibID:
+		return boot.Common
 	}
 	return id + ".js"
 }
@@ -121,6 +126,9 @@ func FindTFLib(data string) string {
 // scriptLib finds an installed script library by id (its folder holds <id>.js): an extension's
 // development folder when one is set (Preferences > Extensions, /extensions dev), else findLib.
 func (e *Engine) scriptLib(id string) (string, bool) {
+	if e.safeMode() {
+		return "", false // safe mode: no libraries
+	}
 	if d, ok := e.devLib(id); ok {
 		return d, true
 	}
@@ -143,6 +151,7 @@ type LibStatus struct {
 	Missing  []LibInfo `json:"missing"`  // what would be downloaded
 	Absent   []string  `json:"absent"`   // ids not installed (including any the registry does not carry)
 	Declined bool      `json:"declined"` // "Not now" was chosen at a first-run prompt (here or in wpmu)
+	Cairn    bool      `json:"cairn"`    // cairn-tf, the boot layer, is missing (the start-up offers it here; it offers the rest)
 	Error    string    `json:"error,omitempty"`
 }
 
@@ -181,9 +190,16 @@ func (e *Engine) resolveMissing(ctx context.Context, needs []pkg.Need) ([]pkg.Mi
 // (the registry is asked when one is missing: this may take a few seconds). Not on the loop.
 func (e *Engine) LibraryStatus() LibStatus {
 	st := LibStatus{Missing: []LibInfo{}, Absent: []string{}}
-	_, err := os.Stat(declinedFile(e.data))
-	st.Declined = err == nil
+	st.Declined = e.ledger().Lib(boot.LibID).Decision == ledger.Declined
+	if !e.ledger().Exists() {
+		if _, err := os.Stat(declinedFile(e.data)); err == nil {
+			st.Declined = true // "Not now" from before the decisions file
+		}
+	}
 	needs := e.missingNeeds()
+	for _, n := range needs {
+		st.Cairn = st.Cairn || n.ID == boot.LibID
+	}
 	if len(needs) == 0 {
 		return st
 	}
@@ -202,12 +218,17 @@ func (e *Engine) LibraryStatus() LibStatus {
 	return st
 }
 
-// DeclineLibraries records "Not now" (wpmu's libs.declined: neither program asks at start again).
+// DeclineLibraries records "Not now" for the missing libraries in the decisions file both clients
+// share (~/.wpmu/state.json): neither program asks about them at start again.
 func (e *Engine) DeclineLibraries() error {
-	if err := os.MkdirAll(e.data, 0o755); err != nil {
-		return err
+	now := time.Now().Unix()
+	for _, n := range e.missingNeeds() {
+		if err := e.ledger().SetLib(n.ID, func(l *ledger.Lib) { l.Decision, l.LastOffered = ledger.Declined, now }); err != nil {
+			return err
+		}
 	}
-	return os.WriteFile(declinedFile(e.data), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644)
+	_ = e.Do(func() { e.boot.Poll() })
+	return nil
 }
 
 // FetchLibraries downloads and installs the missing libraries, then uses them at once: TF's
@@ -217,9 +238,6 @@ func (e *Engine) FetchLibraries() ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	done, err := e.fetchMissing(ctx)
-	if err == nil {
-		_ = os.Remove(declinedFile(e.data))
-	}
 	_ = e.Do(func() {
 		for _, d := range done {
 			e.echo("% " + d + ".")
@@ -317,9 +335,6 @@ func (e *Engine) cmdFetchLibs(string) {
 			e.echo("% /fetch_libs: " + err.Error())
 		case len(done) == 0:
 			e.echo("% Every library is installed.")
-		}
-		if err == nil {
-			_ = os.Remove(declinedFile(e.data))
 		}
 		e.useNewLibraries()
 		e.afterTask()

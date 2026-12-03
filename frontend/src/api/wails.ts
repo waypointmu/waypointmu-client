@@ -36,6 +36,7 @@ import type {
   HistoryPage,
   HistoryQueryOpts,
   LibStatus,
+  AskQuestion,
   LayoutBundle,
   LayoutInfo,
   LayoutStarter,
@@ -214,6 +215,11 @@ export class WailsEngine implements EngineAPI {
   libraryStatus = () => call<LibStatus>('LibraryStatus');
   fetchLibraries = () => list(call<string[] | null>('FetchLibraries'));
   declineLibraries = () => call<void>('DeclineLibraries');
+  pendingQuestions = () =>
+    list(call<AskQuestion[] | null>('PendingQuestions')).then((qs) => qs.map((q) => ({ ...q, details: q.details ?? [] })));
+  answerQuestion = (id: number, yes: boolean) => call<void>('AnswerQuestion', id, yes);
+  bootMode = () => call<string>('BootMode');
+  restartSafe = () => call<void>('RestartSafe');
   disconnect = (id: string) => call<void>('Disconnect', id);
   dismiss = (id: string) => call<void>('Dismiss', id);
   foreground = (id: string) => call<void>('Foreground', id);
@@ -258,6 +264,8 @@ export class WailsEngine implements EngineAPI {
   revokeGrant = (g: GrantInfo) => call<void>('RevokeGrant', g);
   // Preferences > Scripting and Extensions (app_scripting.go)
   libraries = () => list(call<LibEntry[] | null>('Libraries'));
+  setLibDecision = (id: string, decision: string) => call<void>('SetLibDecision', id, decision);
+  setLibAutoUpdate = (id: string, v: string) => call<void>('SetLibAutoUpdate', id, v);
   checkLibraryUpdates = () => list(call<LibEntry[] | null>('CheckLibraryUpdates'));
   updateLibraries = () => list(call<string[] | null>('UpdateLibraries'));
   libFolder = () => call<string>('LibFolder');

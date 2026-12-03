@@ -453,6 +453,9 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'libraries':
       u.openDialog('libraries');
       break;
+    case 'safe-restart': // no libraries, startup files or extensions: for repairs
+      void u.engine?.restartSafe();
+      break;
     case 'scriptlog':
       u.openDialog('scriptlog');
       break;

@@ -108,6 +108,7 @@ export const MENUS: readonly Menu[] = [
       'sep',
       { label: 'Libraries...', key: 'L', action: 'libraries' },
       { label: 'Diagnostics...', key: 'D', action: 'diagnostics' },
+      { label: 'Restart in Safe Mode', key: 'R', action: 'safe-restart' },
       { label: 'Send Diagnostics Log...', key: 'S', action: 'diaglog' },
       { label: 'About WaypointMU', key: 'A', action: 'about' },
     ],

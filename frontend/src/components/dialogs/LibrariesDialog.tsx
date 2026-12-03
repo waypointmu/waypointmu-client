@@ -6,6 +6,7 @@ import { BeaconLoader, BrandArt } from '../brand/Brand';
 
 /** What each library is for, in a line. */
 const PURPOSE: Record<string, string> = {
+  'cairn-tf': "WaypointMU's own TF library: the client's start-up (it offers the other libraries)",
   'tf-lib': "TinyFugue's own library: its standard macros, key bindings and help",
   'cmcp-0.2': 'draws the console screens of games that speak CMCP',
   'wpmu-ui': 'the screen and widget toolkit scripts and cmcp-0.2 draw with',
@@ -131,11 +132,14 @@ export function LibrariesDialog() {
   );
 }
 
-/** At start: open the dialog when a library is missing and the player has not said "Not now". */
+/**
+ * At start: open the dialog when cairn-tf, the start-up library, is missing and the player has not said
+ * "Not now". With cairn-tf installed, the start-up itself asks about the other libraries (AskPrompt).
+ */
 export async function checkLibrariesAtStart(engine: EngineAPI): Promise<void> {
   try {
     const st = await engine.libraryStatus();
-    if (st.missing.length > 0 && !st.declined && useUi.getState().dialog === null) useUi.getState().openDialog('libraries');
+    if (st.cairn && !st.declined && useUi.getState().dialog === null) useUi.getState().openDialog('libraries');
   } catch {
     /* the registry is out of reach: the output says how to fetch later */
   }

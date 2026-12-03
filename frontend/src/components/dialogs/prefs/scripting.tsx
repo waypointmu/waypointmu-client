@@ -145,6 +145,15 @@ export function LibrariesTable({ openFolder }: { openFolder(path: string): void 
   };
   const updates = (libs ?? []).filter((l) => l.update);
   const missing = (libs ?? []).filter((l) => !l.installed);
+  // the decisions both clients share (~/.wpmu/state.json): a change is written at once
+  const decide = (id: string, field: 'decision' | 'autoUpdate', v: string): void => {
+    if (!engine) return;
+    setErr('');
+    const write = field === 'decision' ? engine.setLibDecision(id, v) : engine.setLibAutoUpdate(id, v);
+    void write
+      .then(() => engine.libraries().then(setLibs))
+      .catch((e: unknown) => setErr(errText(e)));
+  };
   return (
     <div className="pref-stack">
       <table className="pref-table" aria-label="Built-in libraries">
@@ -154,6 +163,8 @@ export function LibrariesTable({ openFolder }: { openFolder(path: string): void 
             <th scope="col">Version</th>
             <th scope="col">Loaded from</th>
             <th scope="col">Signature</th>
+            <th scope="col">Decision</th>
+            <th scope="col">Updates</th>
             {checked && <th scope="col">Newest</th>}
           </tr>
         </thead>
@@ -175,6 +186,28 @@ export function LibrariesTable({ openFolder }: { openFolder(path: string): void 
                 )}
               </td>
               <td>{l.signed ? 'registry-signed' : l.installed ? 'unsigned (local copy)' : '—'}</td>
+              <td>
+                <select
+                  aria-label={`${l.id}: decision`}
+                  value={l.decision || 'ask'}
+                  onChange={(e) => decide(l.id, 'decision', e.target.value)}
+                >
+                  <option value="ask">Ask at start</option>
+                  <option value="installed">Installed</option>
+                  <option value="declined">Declined (do not ask)</option>
+                </select>
+              </td>
+              <td>
+                <select
+                  aria-label={`${l.id}: updates`}
+                  value={l.autoUpdate || 'ask'}
+                  onChange={(e) => decide(l.id, 'autoUpdate', e.target.value)}
+                >
+                  <option value="ask">Ask</option>
+                  <option value="on">Install automatically</option>
+                  <option value="off">Never</option>
+                </select>
+              </td>
               {checked && (
                 <td>
                   {l.latest ?? 'not in the registry'}
@@ -212,6 +245,10 @@ export function LibrariesTable({ openFolder }: { openFolder(path: string): void 
         >
           Show folder
         </button>
+      </span>
+      <span className="hint">
+        Decisions are shared with wpmu (in <code>state.json</code> in the data folder); a <code>/set wpstate_…</code> line in a
+        startup file overrides one for a session. See Help: How the clients start.
       </span>
       {checked && updates.length === 0 && !err && (
         <span className="hint">Every installed library is the newest release.</span>

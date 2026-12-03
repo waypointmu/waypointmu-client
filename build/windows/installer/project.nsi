@@ -38,9 +38,10 @@ Unicode true
 ## The toast identity the app registers on first notification (native_windows.go toastAUMID).
 !define WPMU_AUMID_KEY "Software\Classes\AppUserModelId\WaypointMU"
 ####
-## Libraries (tf-lib, cmcp-0.2, wpmu-ui, mudlet-lua) are never compiled into the program and this
-## installer does not carry or fetch them: the app's first start offers to download the signed
-## libraries from the WaypointMU registry into the data folder (%APPDATA%\WaypointMU, or
+## Libraries (cairn-tf, tf-lib, cmcp-0.2, wpmu-ui, mudlet-lua) are never compiled into the program
+## and this installer does not carry or fetch them: the app's first start offers cairn-tf, the TF
+## start-up library, which then offers the others; all are signed and downloaded from the WaypointMU
+## registry into the data folder (%APPDATA%\WaypointMU, or
 ## $WPMU_HOME), and checks their signatures. The installer runs elevated, so a fetch from here would
 ## write as the wrong user; the first-run dialog also covers portable copies and updates. The
 ## uninstaller leaves the data folder (worlds, settings, libraries, logs) alone.

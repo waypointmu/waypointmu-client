@@ -452,8 +452,24 @@ export interface LibInfo {
 export interface LibStatus {
   missing: LibInfo[];
   absent: string[];
+  /** "Not now" was chosen for cairn-tf (shared with wpmu in ~/.wpmu/state.json) */
   declined: boolean;
+  /** cairn-tf, the start-up library, is missing: the window offers it at start; it offers the rest */
+  cairn?: boolean;
   error?: string;
+}
+
+/**
+ * A yes/no question from the start-up or a script (/lib offer, /wpask: waypointmu lang/tf/boot), shown
+ * as a dialog (Wails event `wp-ask`). Closing the dialog answers no.
+ */
+export interface AskQuestion {
+  id: number;
+  title: string;
+  text: string;
+  details?: string[];
+  /** the answer Enter gives */
+  default: boolean;
 }
 
 /** A newest-first window onto the matching history entries; `total` counts all matches. */
@@ -507,6 +523,14 @@ export interface EngineEvents extends MudletEvents {
   'perm-ask': PermQuestion;
   /** A permission question was answered (here or elsewhere): drop its prompt. */
   'perm-answered': { id: number };
+  /** The start-up or a script asks a yes/no question (/lib offer, /wpask). */
+  'wp-ask': AskQuestion;
+  /** A question was answered: drop its dialog. */
+  'wp-answered': { id: number };
+  /** Start-up has reached its restore step (worlds that connect at start). */
+  'boot-restore': Record<string, never>;
+  /** Start-up has finished (WPMU_BOOT_DONE); mode is the start mode. */
+  'boot-done': { mode: string };
   /** A TLS certificate was refused: ask whether to pin it, connect insecurely, or not connect. */
   'tls-refused': TlsQuestion;
   /** The CMCP model of a session changed (throttled); `tree` is the bound console screen, null when none is up. */
@@ -1140,8 +1164,16 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   libraryStatus(): Promise<LibStatus>;
   /** Download and install the missing libraries; one line per library. */
   fetchLibraries(): Promise<string[]>;
-  /** "Not now" at the first-run library prompt (shared with wpmu: libs.declined). */
+  /** "Not now" at the first-run library prompt (shared with wpmu: ~/.wpmu/state.json). */
   declineLibraries(): Promise<void>;
+  /** Questions from the start-up or scripts waiting for an answer (asked again when the window loads). */
+  pendingQuestions(): Promise<AskQuestion[]>;
+  /** Answers a question; closing its dialog is no. */
+  answerQuestion(id: number, yes: boolean): Promise<void>;
+  /** The start mode: 'normal', or the modes in use ('safe', 'no-stdlib', 'no-rc', 'no-ext'). */
+  bootMode(): Promise<string>;
+  /** Starts the client again in safe mode (Help > Restart in Safe Mode) and quits this one. */
+  restartSafe(): Promise<void>;
   disconnect(sessionId: string): Promise<void>;
   dismiss(sessionId: string): Promise<void>;
   listSessions(): Promise<SessionInfo[]>;

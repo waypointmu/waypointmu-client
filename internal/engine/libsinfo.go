@@ -32,6 +32,10 @@ type LibEntry struct {
 	Installed bool   `json:"installed"`
 	Latest    string `json:"latest,omitempty"` // the registry's newest release in Range (after a check)
 	Update    bool   `json:"update,omitempty"` // Latest is newer than Version
+	// Decision and AutoUpdate are what the decisions file (~/.wpmu/state.json, shared with wpmu)
+	// records, or a session /set of %wpstate_* (lang/tf/boot): installed|declined|ask, ask|on|off.
+	Decision   string `json:"decision"`
+	AutoUpdate string `json:"autoUpdate"`
 }
 
 // libEntries lists libNeeds as installed (no network).
@@ -67,6 +71,7 @@ func (e *Engine) libEntries() []LibEntry {
 				le.Version = m.Version
 			}
 		}
+		le.Decision, le.AutoUpdate = e.libDecision(n.ID)
 		out = append(out, le)
 	}
 	return out

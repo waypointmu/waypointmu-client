@@ -129,6 +129,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		Emit:       gui.EmitFunc(func(name string, data any) { wailsruntime.EventsEmit(ctx, name, data) }),
 		Version:    version,
 		TFLib:      os.Getenv("WAYPOINTMU_TFLIB"),
+		Mode:       startMode,
 		LocalEcho:  st.LocalEcho,
 		Quit:       func() { wailsruntime.Quit(ctx) },
 		DataDir:    dir,

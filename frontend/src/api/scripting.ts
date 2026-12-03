@@ -19,6 +19,10 @@ export interface LibEntry {
   latest?: string;
   /** latest is newer than the installed version */
   update?: boolean;
+  /** what is recorded in ~/.wpmu/state.json (shared with wpmu): 'installed' | 'declined' | 'ask' */
+  decision?: string;
+  /** what happens when an update is out: 'ask' | 'on' | 'off' */
+  autoUpdate?: string;
 }
 
 /** One client extension (engine ExtView: waypointmu mpkg.ExtInfo and what the client adds). */
@@ -72,6 +76,10 @@ export type ScriptErrorsWhere = 'output' | 'log' | 'both';
 export interface ScriptingAPI {
   /** The libraries the client needs and what is installed of each (no network). */
   libraries(): Promise<LibEntry[]>;
+  /** Records a library's decision ('installed', 'declined', 'ask') in ~/.wpmu/state.json. */
+  setLibDecision(id: string, decision: string): Promise<void>;
+  /** Records a library's update preference ('ask', 'on', 'off'); id '' sets the default. */
+  setLibAutoUpdate(id: string, v: string): Promise<void>;
   /** The same with the registry's newest release of each (asks the registry). */
   checkLibraryUpdates(): Promise<LibEntry[]>;
   /** Install the newer releases (and any missing library); one line per library. */

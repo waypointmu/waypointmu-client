@@ -15,6 +15,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/itsnotyoutoday/waypointmu/devtools"
+	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
+	"github.com/itsnotyoutoday/waypointmu/ledger"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -53,6 +55,8 @@ type Options struct {
 	TFLib string
 	// NoRC skips the startup files (~/.wpmurc, ~/.wpmu/clientrc).
 	NoRC bool
+	// Mode is the start mode: --safe, --no-stdlib, --no-rc, --no-ext, --stdlib=<path> (boot.go).
+	Mode boot.Mode
 	// LocalEcho shows typed lines in the output (TF's %kecho).
 	LocalEcho bool
 	// Dialer opens connections (nil: the network).
@@ -108,10 +112,13 @@ type Engine struct {
 	sc          *scripts // Lua, JS, the trigger registry, trees and window managers (scripts.go)
 	quitting    bool
 	help        helpData
-	timer       timerState  // the interpreter's next /repeat or /quote
-	statusDirty bool        // something asked for a redraw: send the TF status fields again if they changed (statusline.go)
-	statusSig   string      // what was sent last
-	asks        permAsks    // permission prompts waiting for the window
+	timer       timerState // the interpreter's next /repeat or /quote
+	statusDirty bool       // something asked for a redraw: send the TF status fields again if they changed (statusline.go)
+	statusSig   string     // what was sent last
+	asks        permAsks   // permission prompts waiting for the window
+	qs          askState   // /wpask and /lib questions waiting for the window (boot.go)
+	boot        *boot.Boot // start-up: cairn-tf's entry point or the fixed order (boot.go)
+	led         *ledger.Ledger
 	sp          speechState // speech to text (speech.go)
 	lim         limitsState
 	pf          prefsState        // Preferences > Scripting (langs.go)
@@ -191,6 +198,7 @@ func New(o Options) (*Engine, error) {
 	e.in.Warn = func(s string) { e.echo("% " + s) }
 	e.in.EnableHookEvents("GMCP", "GMCP_LOGIN", "MSDP")
 	e.install()
+	e.newBoot() // /lib, /wpask, /wpstate, %wpstate_*
 	// the loop is not running yet: New is still the only goroutine touching the interpreter
 	if err := e.hub.Attach(e.gh, head.Info{Role: head.Local, Display: e.caps}); err != nil {
 		return nil, err
@@ -254,6 +262,9 @@ func (e *Engine) nextSource() core.Source { return core.Source(e.srcNext.Add(1))
 // afterTask runs after every unit of work: /quit, the interpreter's timers.
 func (e *Engine) afterTask() {
 	e.in.PollVars() // TF's variable hooks (%wpmu_front stays read-only)
+	if e.boot != nil {
+		e.boot.Poll() // the decisions file, when wpmu changed it
+	}
 	if e.in.Quit && !e.quitting {
 		e.quitting = true
 		if e.o.Quit != nil {
@@ -318,21 +329,9 @@ func (e *Engine) loadLibrary() {
 	if e.o.LocalEcho {
 		e.in.Exec("/set kecho=on")
 	}
-	if dir == "" {
-		e.echo("% The TinyFugue library (tf-lib) is not installed, so TF compatibility is limited. Help > Libraries (or /fetch_libs) downloads it to ~/.wpmu/libs, shared with wpmu.")
-	} else {
-		e.loadStdlib(dir)
-	}
-	e.setWorldFile()
-	e.defineVer()
-	if e.o.Worlds != nil {
-		for _, w := range e.o.Worlds() {
-			e.in.DefineWorld(w)
-		}
-	}
-	if !e.o.NoRC {
-		e.loadRC()
-	}
+	// TF is the boot layer (boot.go): cairn-tf's stdlib.wpmu-gui.tf loads tf-lib, the saved worlds
+	// and the startup files; without it the same steps run in the fixed order
+	e.boot.Start(e.cairnDir())
 }
 
 func (e *Engine) banner() {
