@@ -23,17 +23,21 @@ export interface SkinLayout { root: Placed; port: Rect4; mode: Mode; tree: CmcpN
  * layout. Rectangles of the result are in base units (x 4/3 = scene units). */
 export type PortDefault = 'compact' | 'balanced' | 'large';
 
-export function layoutSkinned(tree: CmcpNode, skin: Skin, screenName: string, logExpanded: boolean, portDefault: PortDefault = 'balanced', maxPortW = Infinity, preferSide = false, page = 0): SkinLayout | null {
+/** `portH`: the stacked text port's height in scene units chosen with the splitter (WaypointMU Client); absent = the size choice. */
+export function layoutSkinned(tree: CmcpNode, skin: Skin, screenName: string, logExpanded: boolean, portDefault: PortDefault = 'balanced', maxPortW = Infinity, preferSide = false, page = 0, portH?: number): SkinLayout | null {
   const find = (n: CmcpNode): string | null => { if (n.widget === 'textport') return n.path; for (const c of n.children ?? []) { const f = find(c); if (f) return f; } return null; };
   const tp = find(tree);
   if (!tp) return null;
   // the player's size choice for the default state (stacked): compact = the themes' own small text (182 of 900), balanced = 35%, large = 50% of the height
   const base = skin.port.rect;
-  const stackedH = portDefault === 'compact' ? 182 : portDefault === 'large' ? 450 : 315; // owner decision: compact ~20%, balanced ~35%, large ~50% of the height
+  const sizeH = portDefault === 'compact' ? 182 : portDefault === 'large' ? 450 : 315; // owner decision: compact ~20%, balanced ~35%, large ~50% of the height
+  // the splitter's height keeps at least 120 units of text and 96 units of widget band above it
+  const maxH = Math.max(120, base[1] + base[3] - skin.content[1] - 104);
+  const stackedH = portH && portH > 0 ? Math.round(Math.min(maxH, Math.max(120, portH))) : sizeH;
   const stacked: Rect4 = [base[0], base[1] + base[3] - stackedH, base[2], stackedH];
   const c0 = skin.content;
   const c: Rect4 = [c0[0], c0[1], c0[2], Math.max(96, stacked[1] - 8 - c0[1])];
-  const arranged = skin.arrange[screenName] !== undefined && portDefault === 'balanced'; // the arrangements are written for the balanced band
+  const arranged = skin.arrange[screenName] !== undefined && portDefault === 'balanced' && stackedH === sizeH; // the arrangements are written for the balanced band
   // port.max_cols: the side layout's text pane is as wide as max_cols columns (maxPortW, scene units) whenever the window leaves a widget column
   // beside it; a window too narrow for that many columns uses the stacked layout (the text then has the full width) instead of a pane that wraps the
   // game's 80-column boxes

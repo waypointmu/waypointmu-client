@@ -42,3 +42,10 @@ export const useShake = create<ShakeState>((set) => ({
   by: {},
   set: (session, v) => set((st) => (st.by[session]?.x === v?.x && st.by[session]?.y === v?.y ? st : { by: { ...st.by, [session]: v } })),
 }));
+
+/** Per session: whether the console's text port can be resized with the splitter on its top edge (the stacked layout, LOG not expanded). */
+interface PortSplitState { by: Record<string, boolean>; set(session: string, on: boolean): void }
+export const usePortSplit = create<PortSplitState>((set) => ({
+  by: {},
+  set: (session, on) => set((st) => (!!st.by[session] === on ? st : { by: { ...st.by, [session]: on } })),
+}));

@@ -184,6 +184,11 @@ export function GfxProvider({ engine, children }: { engine: EngineAPI; children:
     c.onHint = (text) => useUi.getState().toast('info', text);
     c.alertRecolour = () => useSettings.getState().settings.cmcpAlertRecolour || 'theme';
     c.startCollapsed = () => useSettings.getState().settings.cmcpStartCollapsed;
+    c.portTextPx = () => useSettings.getState().settings.screenTextHeight ?? 0;
+    // the splitter or the font changed: the port is laid out again
+    const offRedraw = useSettings.subscribe((st, prev) => {
+      if (st.settings.screenTextHeight !== prev.settings.screenTextHeight || st.settings.fontSize !== prev.settings.fontSize) c.redraw();
+    });
     cmcp.current = c;
     const off = c.attach();
     // sound: the Go side resolved what to play; this plays it, for the session in front only
@@ -208,7 +213,7 @@ export function GfxProvider({ engine, children }: { engine: EngineAPI; children:
     const offSet = useSettings.subscribe(applySettings);
     const offFg = useSessions.subscribe((st, prev) => { if (st.fg !== prev.fg) audio.setForeground(st.fg ?? ''); });
     void engine.listSessions().then((ss) => ss.forEach((x) => void c.sync(x.id))).catch(() => undefined);
-    return () => { off(); offProv(); offAudio(); offSet(); offFg(); audio.stopAll(50); setAudioEngine(null); window.removeEventListener('pointerdown', unlock, true); window.removeEventListener('keydown', unlock, true); cmcp.current = null; };
+    return () => { off(); offRedraw(); offProv(); offAudio(); offSet(); offFg(); audio.stopAll(50); setAudioEngine(null); window.removeEventListener('pointerdown', unlock, true); window.removeEventListener('keydown', unlock, true); cmcp.current = null; };
   }, [engine, get]);
   const peek = useCallback((session: string) => all.get(session), [all]);
   const drop = useCallback((session: string): void => {
