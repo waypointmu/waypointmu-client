@@ -31,6 +31,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/lang/lua"
 	"github.com/itsnotyoutoday/waypointmu/lang/tf"
 	"github.com/itsnotyoutoday/waypointmu/perm"
+	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 	"github.com/itsnotyoutoday/waypointmu/trigger"
 	"github.com/itsnotyoutoday/waypointmu/ui"
@@ -730,6 +731,19 @@ func (e *Engine) wmFor(world string) *wm.WM {
 		e.postLayout(world)
 	},
 		Policy: func(owner string) wm.Policy { return e.placePolicy(world, owner) }, // ui_place (panels.go)
+		// ui:focus (waypointmu 19 section 5.3): an extension needs it in its extension.json, then
+		// focus_installed decides (default ask, through the permission prompt); the player's own
+		// scripts follow focus_user (default allow); games never
+		FocusPolicy: wm.PermFocus(wm.FocusHost{Perm: sc.pm, World: world,
+			Declared: func(id string) bool {
+				dir, ok := e.scriptLib(id)
+				if !ok {
+					return false
+				}
+				m, _ := mpkg.ReadExtManifest(dir)
+				return m.Declares(string(perm.UIFocus))
+			},
+			Setting: func(s perm.CommandScope) string { return e.in.Var(s.FocusSetting()) }}),
 	})
 	if err != nil {
 		e.echo("% window manager: " + err.Error())

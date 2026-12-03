@@ -24,9 +24,9 @@ These two never depend on any library or setting.
 | Ctrl-X x, Ctrl-X Ctrl-X | back to the world's input |
 | Ctrl-X then an arrow | go to the panel in that direction |
 | Ctrl-X 0 | close the panel that has focus |
-| Ctrl-X / | show a number on every panel; press the number to go there (Ctrl-X ? works too) |
+| Ctrl-X / | show a number on every panel; press the number to go there (Ctrl-X ? works too). Panels that only show things, such as a `/panel` status box, get dimmed numbers after the others: their number opens their menu |
 | Ctrl-X 1 to Ctrl-X 9 | go straight to panel 1 to 9 (1 is the world) |
-| Ctrl-X m | the panel's menu: its tabs and actions (arrows, Enter, Esc) |
+| Ctrl-X m | the menu bar: the panel's own menu (the Developer Tools' tabs and actions), then Panel, Arrange, Layout and View for any panel; letters pick a menu or an item, arrows move, Enter runs, Esc closes |
 | Ctrl-X w | window mode: change the panel's size and place |
 | Ctrl-X - and Ctrl-X + | make the panel narrower or wider |
 | Ctrl-X t and Ctrl-X T | the next or previous tab, when panels share a place |
@@ -92,6 +92,7 @@ Move a key, like any binding:
 * The Developer Tools' size and place are kept in `state.json` in your data folder; everything else is kept per world in `panel-layouts/<world>.json` there, separately for wpmu and the WaypointMU Client.
 * On a narrow screen panels give way: below 100 columns one panel per side shows (the others become its tabs); below 72 columns panels open over the text one at a time, while they have the focus; below 40 columns or 12 rows only the world shows. Nothing of this is saved: a bigger window brings your layout back.
 * A game's panels are placed where the game proposes, within limits (at most 40% of the width and a third of the height, never leaving the text fewer than 40 columns or 8 rows); once you move or hide one, your choice wins. `/worldset ui_place=allow|ask|deny` decides what happens to a game's new panels. A game can never take the focus.
+* A script or extension that wants your keys for one of its panels asks first. Your own scripts may (`focus_user`, default `allow`); an extension may only when its `extension.json` lists `ui:focus`, and then `focus_installed` decides (default `ask`: the WaypointMU Client asks you and marks the panel for your attention meanwhile; wpmu has no prompt yet and answers no). Each is `allow`, `ask` or `deny`: `/set focus_installed=deny` for every world, `/worldset <world> focus_user=deny` for one. Packages a game sends you never get it, whatever these say.
 * The bar above the status line shows the keys for what you are doing; see [[/hints]].
 
 ## /winnav
@@ -116,7 +117,7 @@ Move a key, like any binding:
 /winnav layout save [name] | load name | list | delete name
 /winnav layout reset [-g] | export [file] [-p name] | import file
 /winnav mode [panel]
-/winnav menu
+/winnav menu [panel]
 /winnav zoom
 /winnav list
 /winnav keys
