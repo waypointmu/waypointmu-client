@@ -138,6 +138,8 @@ export interface WorldConfig {
   luaMode?: '' | 'native' | 'mudlet';
   /** What a package this game offers (Client.GUI) does: '' follows the global setting. */
   mudletPush?: MudletPush | '';
+  /** What a game's new panel does (waypointmu docs/design/19 §5.3): allow, ask or deny; '' follows the global setting. */
+  uiPlace?: UIPlace | '';
   /** Who may add addon commands in this world, by scope; a scope left out follows the global setting. */
   addonCommands?: AddonCommandPolicy;
   /** Emoji shortcodes and the picker in this world: '' follows the global setting (docs/design/18 A6). */
@@ -357,6 +359,8 @@ export interface Settings {
   scriptStackTraces?: boolean;
   /** What a package a game offers (Client.GUI) does: never (default), ask or automatic. */
   mudletPush?: MudletPush | '';
+  /** What a game's new panel does (waypointmu docs/design/19 §5.3): allow, ask or deny; '' follows the global setting. */
+  uiPlace?: UIPlace | '';
   /** Who may add addon commands (toolbar buttons and menu items), by scope (waypointmu 06 "Addon commands"). */
   addonCommands?: AddonCommandPolicy;
   /** Emoji shortcodes, the popup and the picker in the input bar (docs/design/18 A3). */
@@ -641,6 +645,12 @@ export interface EngineEvents extends MudletEvents {
   'model.update': ModelUpdate;
   /** A world's window-manager arrangement for this window. */
   'model.layout': ModelLayout;
+  /** A world's panels after each layout: their state (pending, hidden) and attention flags (docs/design/19). */
+  'model.panels': PanelsMsg;
+  /** One of a world's panels went into its own window (PanelPopOut). */
+  'panel-popped': PoppedPanel;
+  /** That window closed: the panel is back in the main window. */
+  'panel-docked': PoppedPanel;
   /** An event the cmcp-0.2 extension raised for the window: cmcp.sound (pkg, message), cmcp.event (event), cmcp.notice (text), cmcp.echo (text). */
   'cmcp-js': { session: string; name: string; args: unknown[] };
   /** A world's window manager played one of its theme's sounds (a name of WMTheme.sounds). */
@@ -1332,6 +1342,15 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   emojiTable(): Promise<string>;
   /** A layout move on a world's panel (docs/design/19): dock (arg edge), float, tab (arg the other window), untab, hide, show, reset, depth, cycle. */
   panelPlace(session: string, window: string, op: string, arg: string): Promise<void>;
+  /** Shows a package's pending panels in a world; always: its panels are placed from now on (the world's uiPlaceAllow). */
+  acceptPanels(session: string, owner: string, always: boolean): Promise<void>;
+  /** Pops one of a world's panels out into its own window (panelwin.go). */
+  panelPopOut(session: string, window: string, title: string): Promise<void>;
+  /** The panels out in their own windows. */
+  panelsPopped(): Promise<PoppedPanel[]>;
+  /** The hint strip's mode and category switches, kept in state.json (docs/design/19 §8.5). */
+  hintSettings(): Promise<HintSettings>;
+  setHintSettings(hs: HintSettings): Promise<void>;
   /** The shortcode popup's list, ranked by the engine's emoji.Suggest (the same as wpmu). */
   emojiSuggest(prefix: string, recent: string[], max: number): Promise<{ char: string; code: string }[]>;
   /** Whether speech to text is available, and its state. */
@@ -1467,3 +1486,38 @@ export const DEFAULT_SETTINGS: Settings = {
   speechLanguage: '',
   speechConsent: false,
 };
+
+/** One of a world's panels as the window lists it besides its layout (internal/engine panels.go PanelView). */
+export interface PanelView {
+  window: string;
+  key: string;
+  owner: string;
+  title: string;
+  state: 'shown' | 'hidden' | 'pending' | 'minimised' | string;
+  hiddenByUser?: boolean;
+  pinned?: boolean;
+  attention?: 'activity' | 'request' | 'urgent' | string;
+  attentionText?: string;
+  count?: number;
+  since?: number;
+}
+
+export interface PanelsMsg {
+  session: string;
+  panels: PanelView[];
+}
+
+export interface PoppedPanel {
+  session: string;
+  window: string;
+  title: string;
+}
+
+export interface HintSettings {
+  mode: 'auto' | 'on' | 'off';
+  /** false: the category is off */
+  categories: Record<string, boolean>;
+}
+
+/** A world's placement policy for game panels (ui_place). */
+export type UIPlace = 'allow' | 'ask' | 'deny';

@@ -28,6 +28,7 @@ import { extensionsSections } from './extensions';
 import { describeCap } from '../PermissionPrompt';
 import type { RowDef, SectionDef, TabDef } from './model';
 import type { MudletPush } from '../../../api/mudlet';
+import type { UIPlace } from '../../../api/types';
 import { keyName } from '../../../lib/keymap';
 
 export type Scope = 'global' | 'world';
@@ -285,6 +286,11 @@ function Select<T extends string>({
 }
 
 /** What a package a game offers (Client.GUI) does (mudlet_push). */
+const PLACE: [UIPlace, string][] = [
+  ['allow', 'Place them as the game proposes'],
+  ['ask', 'Ask before showing them'],
+  ['deny', 'Keep them hidden'],
+];
 const PUSH: [MudletPush, string][] = [
   ['never', 'Never (the game is told no)'],
   ['ask', 'Ask me'],
@@ -1375,6 +1381,26 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
               />
             ) : (
               <Select id={cid} value={(s.mudletPush || 'never') as MudletPush} options={PUSH} onChange={(v) => c.update({ mudletPush: v })} />
+            ),
+        },
+        {
+          id: 'ui-place',
+          label: 'Game panels',
+          hint: 'Panels a game’s package opens (maps, chat, gauges). Allow places them within the game’s share of the window; Ask keeps each new one pending (◆ in the hint strip: Show, Always for this package, Not now); Deny creates them hidden. Panels you have moved stay where you put them. In wpmu: /worldset <world> ui_place=ask.',
+          keys: ['uiPlace', 'ui_place', 'panels', 'placement', 'pending'],
+          per: 'both',
+          overridden: inWorld && !!w?.uiPlace,
+          reset: () => c.updateWorld({ uiPlace: '' }),
+          control: (cid) =>
+            inWorld ? (
+              <Select
+                id={cid}
+                value={(w?.uiPlace ?? '') as UIPlace | ''}
+                options={[['', `As in all worlds (${s.uiPlace || 'allow'})`], ...PLACE]}
+                onChange={(v) => c.updateWorld({ uiPlace: v })}
+              />
+            ) : (
+              <Select id={cid} value={(s.uiPlace || 'allow') as UIPlace} options={PLACE} onChange={(v) => c.update({ uiPlace: v })} />
             ),
         },
         notYet(

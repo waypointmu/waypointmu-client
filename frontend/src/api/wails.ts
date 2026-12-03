@@ -68,6 +68,7 @@ import type {
 } from './types';
 import type { PackageAction, PackageConsent, PackageInfo, RepoListing } from './mudlet';
 import type { Activation, ModelState } from '../model/types';
+import type { HintSettings, PoppedPanel } from './types';
 import type { ExtView, LibEntry, ScriptLogEntry } from './scripting';
 
 interface WailsApp {
@@ -253,6 +254,14 @@ export class WailsEngine implements EngineAPI {
   emojiTable = () => call<string>('EmojiTable');
   panelPlace = (session: string, window: string, op: string, arg: string) =>
     call<void>('PanelPlace', session, window, op, arg);
+  acceptPanels = (session: string, owner: string, always: boolean) =>
+    call<void>('AcceptPanels', session, owner, always);
+  panelPopOut = (session: string, window: string, title: string) =>
+    call<void>('PanelPopOut', session, window, title);
+  panelsPopped = () => call<PoppedPanel[] | null>('PanelsPopped').then((r) => r ?? []);
+  hintSettings = () =>
+    call<HintSettings>('HintSettings').then((h) => ({ mode: h?.mode ?? 'auto', categories: h?.categories ?? {} }));
+  setHintSettings = (hs: HintSettings) => call<void>('SetHintSettings', hs);
   emojiSuggest = (prefix: string, recent: string[], max: number) =>
     call<{ char: string; code: string }[] | null>('EmojiSuggest', prefix, recent, max).then((r) => r ?? []);
   speechInfo = () =>

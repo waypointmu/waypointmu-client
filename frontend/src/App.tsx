@@ -1,6 +1,5 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { DevToolsRow } from './devtools/DevToolsRow';
-import { ResizeHandle } from './components/input/ResizeHandle';
 import type { EngineAPI } from './api/types';
 import { autoConnect, startController } from './state/controller';
 import type { Controller } from './state/controller';
@@ -50,7 +49,7 @@ import { applyTfVar } from './lib/tfvars';
 import { GfxProvider } from './gfx/GfxHost';
 import { setTfBindings } from './lib/tfkeys';
 import { setMudletBindings } from './mudlet/keys';
-import { ModelWindows, modelWindows } from './model/ModelWindows';
+import { DockFrame, hasPanels } from './model/ModelWindows';
 import { followModel, useModel } from './model/store';
 import { BeaconLoader } from './components/brand/Brand';
 import { WindowControls } from './components/window/WindowControls';
@@ -61,6 +60,7 @@ import {
   titleBarMenu,
   useTitleBar,
 } from './lib/titlebar';
+import { loadHintSettings } from './devtools/hints';
 import './styles/app.css';
 // the WaypointMU theme's glass chrome: after app.css, so its rules win ties
 import './components/brand/theme-waypointmu.css';
@@ -149,7 +149,7 @@ function Workspace({ engine }: { engine: EngineAPI }) {
   const consoleOpen = useUi((s) => s.consoleOpen);
   // windows a script or extension opened in this world's window manager (waypointmu ui/wm). cmcp-0.2's console is not one of them:
   // squatClient's LCARS renderer draws it over the text (the screen above, the game text in its port below; cmcp/bridge.ts)
-  const hasWindows = useModel((s) => (fg ? modelWindows(s.layouts[fg]).length > 0 : false));
+  const hasWindows = useModel(() => (fg ? hasPanels(fg) : false));
 
   // the Console is the screen while no world is open, and whenever its tab is picked
   if (consoleOpen || !fg || !session) return <ConsoleView />;
@@ -161,68 +161,13 @@ function Workspace({ engine }: { engine: EngineAPI }) {
     </MudletFrame>
   );
   if (!hasWindows) return main;
-  return <ScreenSplit engine={engine} session={fg} main={main} />;
-}
-
-/**
- * A world with screens (cmcp-0.2, scripts' windows): the screen above, the text below, as squatClient
- * drew a console screen over its text port. The boundary drags with squatClient's ResizeHandle and the
- * text's height is remembered (settings.screenTextHeight; 0 = the balanced default, 45%).
- */
-function ScreenSplit({
-  engine,
-  session,
-  main,
-}: {
-  engine: EngineAPI;
-  session: string;
-  main: React.ReactNode;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const textRef = useRef<HTMLDivElement>(null);
-  const stored = useSettings((s) => s.settings.screenTextHeight ?? 0);
-  const fontSize = useSettings((s) => s.settings.fontSize);
-  const [total, setTotal] = useState(0);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    setTotal(el.clientHeight);
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setTotal(el.clientHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const lh = Math.round(fontSize * 1.4);
-  const min = lh * 4;
-  const max = Math.max(min, total - lh * 4);
-  const height = Math.min(max, Math.max(min, stored > 0 ? stored : Math.round(total * 0.45)));
-  const setHeight = (px: number, commit: boolean): void => {
-    const next = { ...useSettings.getState().settings, screenTextHeight: px };
-    useSettings.getState().set(next);
-    if (commit)
-      void engine.saveSettings(next).catch((e: unknown) => useUi.getState().toast('error', String(e)));
-  };
+  // the world's panels docked around its output and floating over it (waypointmu docs/design/19)
   return (
-    <div className="workspace-with-model" ref={box}>
-      <div className="workspace-screen">
-        <ModelWindows
-          session={session}
-          activate={(sid, a) => void engine.activate(sid, a).catch(() => undefined)}
-        />
-      </div>
-      <ResizeHandle
-        value={height}
-        measure={() => textRef.current?.offsetHeight || height}
-        min={min}
-        max={max}
-        lineHeight={lh}
-        onChange={setHeight}
-        onReset={() => setHeight(0, true)}
-      />
-      <div className="workspace-main" ref={textRef} style={{ height }}>
-        {main}
-      </div>
-    </div>
+    <DockFrame
+      session={fg}
+      main={main}
+      activate={(sid, a) => void engine.activate(sid, a).catch(() => undefined)}
+    />
   );
 }
 
@@ -288,6 +233,14 @@ export function App({ engine }: { engine: EngineAPI }) {
       .then(setTfBindings)
       .catch(() => undefined);
     const offModel = followModel(engine);
+    // the hint strip's settings (state.json) and the panels out in windows of their own
+    void loadHintSettings(engine).catch(() => undefined);
+    void engine
+      .panelsPopped()
+      .then((ps) => ps.forEach((p) => useModel.getState().setPopped(p, true)))
+      .catch(() => undefined);
+    const offPopped = engine.on('panel-popped', (p) => useModel.getState().setPopped(p, true));
+    const offDocked = engine.on('panel-docked', (p) => useModel.getState().setPopped(p, false));
     const tick = setInterval(() => useUi.getState().tick(), 1000);
     return () => {
       dead = true;
@@ -299,6 +252,8 @@ export function App({ engine }: { engine: EngineAPI }) {
       offKeys();
       offMudletKeys();
       offModel();
+      offPopped();
+      offDocked();
       clearInterval(tick);
       c?.dispose();
     };

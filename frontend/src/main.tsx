@@ -30,7 +30,11 @@ const devToolsApp = (window as unknown as { go?: { main?: { DevToolsApp?: unknow
 const helpApp = (
   window as unknown as { go?: { main?: { HelpApp?: { InitialTopic: () => Promise<string> } } } }
 ).go?.main?.HelpApp;
-if (devToolsApp) {
+// a world's panel popped out into its own process (panelwin.go)
+const panelApp = (window as unknown as { go?: { main?: { PanelApp?: unknown } } }).go?.main?.PanelApp;
+if (panelApp) {
+  void import('./model/panelWindow').then((m) => m.startPanelWindow(panelApp as never));
+} else if (devToolsApp) {
   void import('./devtools/window').then((m) => m.startDevToolsWindow());
 } else if (helpApp) {
   void import('./help/window').then((m) => m.startHelpWindow(helpApp));

@@ -720,8 +720,17 @@ func (e *Engine) wmFor(world string) *wm.WM {
 		if ev.Kind == "commands" {
 			e.emitOnce(world, "addon-commands", map[string]any{"session": world})
 		}
+		if ev.Kind == "panel" && ev.ByUser && (ev.Head == guiHead || ev.Head == "") {
+			// the player's placement, also one a script made for them (Mudlet's loadWindowLayout):
+			// kept in panel-layouts/<world>.json
+			if m := sc.wms[world]; m != nil {
+				_ = e.savePanelProfile(world, m)
+			}
+		}
 		e.postLayout(world)
-	}})
+	},
+		Policy: func(owner string) wm.Policy { return e.placePolicy(world, owner) }, // ui_place (panels.go)
+	})
 	if err != nil {
 		e.echo("% window manager: " + err.Error())
 		return nil
@@ -754,6 +763,8 @@ func (e *Engine) postLayout(world string) {
 		return
 	}
 	e.hub.Post(head.Message{Class: head.State, Session: world, Key: "layout", Payload: l})
+	e.hub.Post(head.Message{Class: head.State, Session: world, Key: "panels",
+		Payload: gui.Event{Name: "model.panels", Data: panelsView(world, m)}})
 }
 
 func (e *Engine) postLayouts() {

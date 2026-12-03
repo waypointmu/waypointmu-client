@@ -398,6 +398,9 @@ func (w *World) Validate(defaultEncoding string) error {
 	if err := validPush(w.MudletPush); err != nil {
 		return err
 	}
+	if err := validPlace(w.UIPlace); err != nil {
+		return err
+	}
 	if w.GameType == "auto" {
 		w.GameType = ""
 	}
@@ -596,6 +599,9 @@ func (s *Store) SaveSettings(in Settings) error {
 	if err := validPush(in.MudletPush); err != nil {
 		return err
 	}
+	if err := validPlace(in.UIPlace); err != nil {
+		return err
+	}
 	if err := in.ScriptLimits.WithDefaults().Validate(); err != nil {
 		return err
 	}
@@ -760,6 +766,15 @@ func validPush(push string) error {
 	case "", "never", "ask", "automatic":
 	default:
 		return fmt.Errorf("bad mudletPush %q (never, ask or automatic)", push)
+	}
+	return nil
+}
+
+func validPlace(v string) error {
+	switch v {
+	case "", "allow", "ask", "deny":
+	default:
+		return fmt.Errorf("bad uiPlace %q (allow, ask or deny)", v)
 	}
 	return nil
 }

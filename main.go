@@ -65,6 +65,10 @@ func main() {
 		runDevtoolsWindow(d) // the popped-out Developer Tools window's own process (devtoolswin.go)
 		return
 	}
+	if p, ok := parsePanelArgs(os.Args[1:]); ok {
+		runPanelWindow(p) // a world's panel popped out into its own window (panelwin.go)
+		return
+	}
 	if h, ok := parseHelpArgs(os.Args[1:]); ok {
 		runHelpWindow(h) // the help window's own process (helpwin.go)
 		return

@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { applyUpdate, SeqError } from './apply';
 import type { Layout, ModelState, Snapshot, TreeSnapshot, Update } from './types';
+import type { PanelsMsg, PanelView, PoppedPanel } from '../api/types';
 
 interface ModelStore {
   trees: TreeSnapshot[];
@@ -10,6 +11,12 @@ interface ModelStore {
   layouts: Record<string, Layout>;
   /** the last update that could not be applied (shown nowhere; for tests and diagnostics) */
   error: string;
+  /** session -> its panels' state and attention (model.panels; docs/design/19) */
+  panels: Record<string, PanelView[]>;
+  /** panels out in windows of their own ("<session>\u0000<window>"): the main window does not draw them */
+  popped: string[];
+  setPanels(m: PanelsMsg): void;
+  setPopped(p: PoppedPanel, out: boolean): void;
   setSnapshot(s: Snapshot): void;
   /** Applies an update; false when it did not follow the copy (the caller fetches a snapshot). */
   applyUpdate(u: Update): boolean;
@@ -22,6 +29,14 @@ export const useModel = create<ModelStore>((set, get) => ({
   trees: [],
   layouts: {},
   error: '',
+  panels: {},
+  popped: [],
+  setPanels: (m) => set({ panels: { ...get().panels, [m.session]: m.panels ?? [] } }),
+  setPopped: (p, out) => {
+    const k = poppedKey(p.session, p.window);
+    const rest = get().popped.filter((x) => x !== k);
+    set({ popped: out ? [...rest, k] : rest });
+  },
   setSnapshot: (s) => {
     // the local engine and every attached one send their own snapshots: replace only that source's
     const src = s.source ?? '';
@@ -44,7 +59,7 @@ export const useModel = create<ModelStore>((set, get) => ({
     for (const l of m.layouts ?? []) layouts[l.session] = l;
     set({ trees: [...(m.snapshot?.trees ?? [])], layouts, error: '' });
   },
-  reset: () => set({ trees: [], layouts: {}, error: '' }),
+  reset: () => set({ trees: [], layouts: {}, panels: {}, error: '' }),
 }));
 
 /**
@@ -60,6 +75,9 @@ export function treeSource(t: TreeSnapshot): string {
   return '';
 }
 
+/** The key of a popped-out panel in ModelStore.popped. */
+export const poppedKey = (session: string, window: string): string => `${session}\u0000${window}`;
+
 export function treeById(trees: readonly TreeSnapshot[], id: string): TreeSnapshot | undefined {
   return trees.find((t) => t.id === id);
 }
@@ -69,6 +87,7 @@ interface ModelSource {
   on(event: 'model.snapshot', cb: (p: Snapshot) => void): () => void;
   on(event: 'model.update', cb: (p: Update) => void): () => void;
   on(event: 'model.layout', cb: (p: Layout) => void): () => void;
+  on(event: 'model.panels', cb: (p: PanelsMsg) => void): () => void;
 }
 
 /**
@@ -92,6 +111,7 @@ export function followModel(engine: ModelSource): () => void {
       if (!st().applyUpdate(u)) reload();
     }),
     engine.on('model.layout', (l) => st().setLayout(l)),
+    engine.on('model.panels', (p) => st().setPanels(p)),
   ];
   reload();
   return () => {

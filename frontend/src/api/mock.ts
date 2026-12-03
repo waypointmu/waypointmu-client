@@ -3,6 +3,7 @@ import type { Activation, ModelState } from '../model/types';
 import { MockMudlet } from './mock-mudlet';
 import type { PackageAction, PackageConsent, PackageInfo, RepoListing } from './mudlet';
 import { DEFAULT_SETTINGS } from './types';
+import type { HintSettings, PoppedPanel } from './types';
 import { MockScripting } from './mock-scripting';
 import type { ScriptLogEntry } from './scripting';
 import { GAME_TYPES } from '../lib/modules';
@@ -1852,6 +1853,25 @@ export class MockEngine implements EngineAPI {
   places: { session: string; window: string; op: string; arg: string }[] = [];
   async panelPlace(session: string, window: string, op: string, arg: string): Promise<void> {
     this.places.push({ session, window, op, arg });
+  }
+  /** Accepted packages (a test reads them). */
+  accepted: { session: string; owner: string; always: boolean }[] = [];
+  async acceptPanels(session: string, owner: string, always: boolean): Promise<void> {
+    this.accepted.push({ session, owner, always });
+  }
+  popped: PoppedPanel[] = [];
+  async panelPopOut(session: string, window: string, title: string): Promise<void> {
+    this.popped.push({ session, window, title });
+  }
+  async panelsPopped(): Promise<PoppedPanel[]> {
+    return this.popped;
+  }
+  hints: HintSettings = { mode: 'auto', categories: {} };
+  async hintSettings(): Promise<HintSettings> {
+    return { ...this.hints, categories: { ...this.hints.categories } };
+  }
+  async setHintSettings(hs: HintSettings): Promise<void> {
+    this.hints = { ...hs, categories: { ...hs.categories } };
   }
   /** The engine's ranking (emoji.Suggest), approximated over the mock's table: exact, recent, table order. */
   async emojiSuggest(

@@ -63,6 +63,12 @@ type World struct {
 	// AddonCommands overrides who may add addon commands in this world, by scope (user,
 	// installed, world): allow, ask or deny; a scope left out follows the global setting.
 	AddonCommands map[string]string `json:"addonCommands,omitempty"`
+	// UIPlace is what a game's new panel does in this world (wpmu's world setting ui_place;
+	// waypointmu docs/design/19 §5.3): "" follows the global setting, allow, ask or deny.
+	UIPlace string `json:"uiPlace,omitempty"`
+	// UIPlaceAllow lists the packages (panel owners, "pkg:<name>") whose panels are always placed
+	// in this world, whatever UIPlace says: the pending notice's "Always for this package".
+	UIPlaceAllow []string `json:"uiPlaceAllow,omitempty"`
 	// Emoji and EmojiType override the global emoji settings for this world: "" follows them, "on"
 	// or "off" (waypointmu docs/design/18, A6).
 	Emoji     string `json:"emoji,omitempty"`
@@ -218,6 +224,10 @@ type Settings struct {
 	// scripts, default allow), installed (packages you installed, default ask), world (packages a
 	// game delivered, default ask); allow, ask or deny (waypointmu 06 "Addon commands").
 	AddonCommands map[string]string `json:"addonCommands,omitempty"`
+	// UIPlace is what a game's new panel does (waypointmu docs/design/19 §5.3): allow (default:
+	// placed as the game proposes, within the game budget), ask (pending until you show it) or
+	// deny (created hidden).
+	UIPlace string `json:"uiPlace,omitempty"`
 	// LibsDeclined: the player said no to the first-run library download (asked again from Help).
 	LibsDeclined bool `json:"libsDeclined,omitempty"`
 }

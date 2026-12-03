@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +47,7 @@ type App struct {
 	lay     *layouts.Manager
 	help    helpClient      // the help window's process (helpwin.go)
 	dtv     devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
+	pops    panelPops       // a world's panels popped out into windows of their own (panelwin.go)
 	att     *attach.Service // the engines this window is attached to (app_attach.go)
 }
 
@@ -137,7 +139,10 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	}
 	st := cfg.Settings()
 	eng, err := engine.New(engine.Options{
-		Emit:       gui.EmitFunc(func(name string, data any) { wailsruntime.EventsEmit(ctx, name, data) }),
+		Emit: gui.EmitFunc(func(name string, data any) {
+			wailsruntime.EventsEmit(ctx, name, data)
+			a.pops.tee(name, data) // popped-out panels follow the model stream (panelwin.go)
+		}),
 		Version:    version,
 		TFLib:      os.Getenv("WAYPOINTMU_TFLIB"),
 		Mode:       startMode,
@@ -221,6 +226,7 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 func (a *App) shutdown(context.Context) {
 	a.closeHelp()
 	a.closeDevtoolsPop()
+	a.closePanelPops()
 	if s, err := a.attachSvc(); err == nil {
 		s.Close()
 	}
@@ -546,6 +552,51 @@ func (a *App) PanelPlace(session, window, op, arg string) error {
 		return err
 	}
 	return e.PanelPlace(session, window, op, arg)
+}
+
+// AcceptPanels shows a package's pending panels in a world (the pending notice's Accept on every
+// panel of that owner); always also places that package's panels from now on (the world's
+// uiPlaceAllow, "Always for this package").
+func (a *App) AcceptPanels(session, owner string, always bool) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	if always {
+		cfg, err := a.config()
+		if err != nil {
+			return err
+		}
+		for _, w := range cfg.Worlds() {
+			if config.TFWorldName(w.Name) != session || slices.Contains(w.UIPlaceAllow, owner) {
+				continue
+			}
+			w.UIPlaceAllow = append(w.UIPlaceAllow, owner)
+			if _, err := cfg.SaveWorld(w); err != nil {
+				return err
+			}
+			applyEngineSettings(e, cfg)
+		}
+	}
+	return e.AcceptPanels(session, owner)
+}
+
+// HintSettings are the hint strip's mode and category switches (state.json, "gui" section).
+func (a *App) HintSettings() (engine.HintSettings, error) {
+	e, err := a.engine()
+	if err != nil {
+		return engine.HintSettings{Mode: "auto", Categories: map[string]bool{}}, err
+	}
+	return e.HintSettings(), nil
+}
+
+// SetHintSettings saves them.
+func (a *App) SetHintSettings(hs engine.HintSettings) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.SetHintSettings(hs)
 }
 
 func (a *App) Activate(id string, act gui.Activation) error {

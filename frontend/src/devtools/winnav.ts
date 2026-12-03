@@ -6,6 +6,8 @@ import { cycles, focusRing, panelWindows, useDevTools, type Place } from './stor
 import { useHints } from './hints';
 import { isTfBound, tfKeySeq } from '../lib/tfkeys';
 import { useSessions, useUi } from '../state/stores';
+import { useModel } from '../model/store';
+import { oldestFlag } from '../model/dock';
 
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -14,6 +16,13 @@ export function focusPlace(p: Place): boolean {
   const s = useDevTools.getState();
   if (!focusRing().includes(p)) return false;
   s.setFocus(p);
+  if (p.startsWith('win:')) {
+    // the window manager's focus too: it clears the panel's attention flag (19 §3.4)
+    const engine = useUi.getState().engine;
+    const fg = useSessions.getState().fg;
+    if (engine && fg)
+      void engine.activate(fg, { tree: '', node: '', event: 'focus', window: p.slice(4) }).catch(() => undefined);
+  }
   requestAnimationFrame(() => {
     if (p.startsWith('win:')) {
       document.querySelector<HTMLElement>(`.model-window[data-window="${CSS.escape(p.slice(4))}"]`)?.focus();
@@ -65,6 +74,34 @@ export function placePanel(window: string, op: string, arg = ''): boolean {
   void engine
     .panelPlace(fg, window, op, arg)
     .catch((e: unknown) => useUi.getState().toast('error', String(e)));
+  return true;
+}
+
+/** Pops one of the foreground world's panels out into its own window (panelwin.go). */
+export function popOutPanel(session: string, window: string, title: string): void {
+  const engine = useUi.getState().engine;
+  if (!engine) return;
+  void engine.panelPopOut(session, window, title).catch((e: unknown) => useUi.getState().toast('error', String(e)));
+}
+
+/** ^X a: the oldest flagged panel (a request, urgent or pending one first), shown if it is not, then focused. */
+function attention(): boolean {
+  const fg = useSessions.getState().fg;
+  if (!fg) return false;
+  const p = oldestFlag(useModel.getState().panels[fg] ?? []);
+  if (!p) return false;
+  if (p.state !== 'shown') placePanel(p.window, 'show');
+  const place = `win:${p.window}` as Place;
+  if (!focusPlace(place)) {
+    // shown on the next layout: focus it then
+    const off = useModel.subscribe((st) => {
+      if (focusRing().includes(place) || !st.layouts[fg]) {
+        off();
+        focusPlace(place);
+      }
+    });
+    setTimeout(off, 3000);
+  }
   return true;
 }
 
@@ -155,7 +192,10 @@ export function winnav(op: string, arg = ''): boolean {
         return true;
       }
       const n = Number(arg);
-      const p = Number.isInteger(n) && n >= 1 ? ring[n - 1] : ring.find((r) => r === arg.toLowerCase());
+      const p =
+        Number.isInteger(n) && n >= 1
+          ? ring[n - 1]
+          : ring.find((r) => r === arg.toLowerCase() || r === `win:${arg}`);
       return !!p && focusPlace(p);
     }
     case 'close': {
@@ -193,10 +233,22 @@ export function winnav(op: string, arg = ''): boolean {
       focusPlace('devtools');
       return true;
     case 'menu':
+      if (focusedWin) {
+        s.setMenu(true); // the panel menu on the world's panel (model/PanelMenu.tsx)
+        return true;
+      }
       if (!s.open) return false;
       focusPlace('devtools');
       s.setMenu(true);
       return true;
+    case 'attention':
+      return attention();
+    case 'popout': {
+      const fg = useSessions.getState().fg;
+      if (!focusedWin || !fg) return false;
+      popOutPanel(fg, focusedWin, useModel.getState().layouts[fg]?.titles?.[focusedWin] || focusedWin);
+      return focusPlace('world');
+    }
     case 'zoom':
       return false; // the window can be resized instead
   }
@@ -219,6 +271,7 @@ const FALLBACKS: Record<string, [string, string?]> = {
   '^Xf': ['focus', 'toggle'],
   '^Xm': ['menu'],
   '^Xt': ['tab', 'next'],
+  '^Xa': ['attention'],
   '^XT': ['tab', 'prev'],
   '^X-': ['resize', '-40'],
   '^X+': ['resize', '+40'],

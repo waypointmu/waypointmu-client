@@ -1,8 +1,11 @@
 // The hint strip's text (waypointmu docs/design/19-window-management.md §8.4-8.5): the same records
 // and choosing rules as the engine's hints service (waypointmu/hints), for the contexts the window
 // sees: the ^X prefix, window mode, the numbers, the panel menu, a focused panel, the world with
-// panels open. Keys are marked {like this} and drawn as key caps.
+// panels open. Keys are marked {like this} and drawn as key caps. The mode and the category switches
+// are kept in state.json's "gui" section through the engine (§8.5), not in this window's storage.
 import { create } from 'zustand';
+import type { HintSettings } from '../api/types';
+import { useUi } from '../state/stores';
 
 export type HintsMode = 'auto' | 'on' | 'off';
 
@@ -34,7 +37,7 @@ const BUILTIN: Hint[] = [
     context: 'winmode',
     category: 'windows',
     priority: 70,
-    text: '{l r u d} dock · {f} float · {t} tab · {Enter} keep · {Esc} cancel',
+    text: '{l r u d} dock · {f} float · {t} tab · {=} reset · {Enter} keep · {Esc} cancel',
   },
   {
     id: 'windows:numbers',
@@ -59,51 +62,60 @@ const BUILTIN: Hint[] = [
   },
 ];
 
-const ls = {
-  get: (k: string): string | null => {
-    try {
-      return localStorage.getItem(k);
-    } catch {
-      return null;
-    }
-  },
-  set: (k: string, v: string): void => {
-    try {
-      localStorage.setItem(k, v);
-    } catch {
-      /* private mode: not kept */
-    }
-  },
-};
-
 interface HintsState {
   mode: HintsMode;
   off: Record<string, boolean>; // categories turned off
   prefix: boolean; // ^X typed, the chord pending
+  /** what a mouse drag is doing ("38 cols · 42%"): shown before any hint while it lasts */
+  drag: string;
   setMode(m: HintsMode): void;
   setPrefix(on: boolean): void;
   setCategory(cat: string, on: boolean): void;
+  setDrag(text: string): void;
 }
 
-const savedMode = ls.get('wpmu.hints.mode');
+/** The settings as state.json keeps them (categories: false is off). */
+export function hintSettingsOf(mode: HintsMode, off: Record<string, boolean>): HintSettings {
+  const categories: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(off)) if (v) categories[k] = false;
+  return { mode, categories };
+}
+
+const save = (): void => {
+  const h = useHints.getState();
+  void useUi
+    .getState()
+    .engine?.setHintSettings(hintSettingsOf(h.mode, h.off))
+    .catch(() => undefined);
+};
 
 export const useHints = create<HintsState>((set, get) => ({
-  mode: savedMode === 'on' || savedMode === 'off' ? savedMode : 'auto',
-  off: JSON.parse(ls.get('wpmu.hints.off') ?? '{}') as Record<string, boolean>,
+  mode: 'auto',
+  off: {},
   prefix: false,
+  drag: '',
   setMode: (mode) => {
-    ls.set('wpmu.hints.mode', mode);
     set({ mode });
+    save();
   },
   setPrefix: (prefix) => set({ prefix }),
   setCategory: (cat, on) => {
     const off = { ...get().off };
     if (on) delete off[cat];
     else off[cat] = true;
-    ls.set('wpmu.hints.off', JSON.stringify(off));
     set({ off });
+    save();
   },
+  setDrag: (drag) => set({ drag }),
 }));
+
+/** Reads the saved settings (the window's start). */
+export async function loadHintSettings(engine: { hintSettings(): Promise<HintSettings> }): Promise<void> {
+  const hs = await engine.hintSettings();
+  const off: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(hs.categories ?? {})) if (v === false) off[k] = true;
+  useHints.setState({ mode: hs.mode === 'on' || hs.mode === 'off' ? hs.mode : 'auto', off });
+}
 
 /** View > Show Hints: auto or on becomes off; off becomes auto. */
 export function toggleHints(): void {

@@ -48,6 +48,7 @@ type mudletState struct {
 	charW, charH float64
 	fontPx       float64
 	worldModes   map[string]WorldModes // TF world name -> the saved world's choices
+	uiPlace      string                // the global ui_place (Preferences > Security)
 	consentNext  int
 	consents     map[int]*pkgConsent // consent questions the window has not answered yet
 	keysSent     map[string]string   // world -> the key bindings last sent to the window (mudletkeys)
@@ -60,6 +61,10 @@ type WorldModes struct {
 	// Commands is who may add addon commands, by scope (user, installed, world): allow, ask or
 	// deny ("" or missing = %commands_<scope>, else the default). Preferences > Scripting.
 	Commands map[string]string `json:"commands,omitempty"`
+	// UIPlace is what a game's new panel does (allow, ask, deny; "" = the global setting, else
+	// allow); UIPlaceAllow lists owners always placed (waypointmu docs/design/19 §5.3).
+	UIPlace      string   `json:"uiPlace,omitempty"`
+	UIPlaceAllow []string `json:"uiPlaceAllow,omitempty"`
 }
 
 // SetWorldModes sets the global choice (%mudlet_push; "" leaves the variable as it is) and every
@@ -75,6 +80,8 @@ func (e *Engine) SetWorldModes(global WorldModes, byName map[string]WorldModes) 
 			}
 		}
 		e.mud.worldModes = byName
+		e.mud.uiPlace = global.UIPlace
+		e.postLayouts() // a changed ui_place places pending or denied panels again
 	})
 }
 
