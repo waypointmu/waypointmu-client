@@ -225,6 +225,23 @@ export function InputLine({
     };
   }, [sessionId, key, engine]);
 
+  // Scripts read the input box (wpmu.input.get, Mudlet's getCmdLine): the engine keeps what it
+  // holds. Nothing typed at a password prompt is reported.
+  useEffect(() => {
+    if (!engine || sessionId === CONSOLE_ID || editor) return;
+    void engine.inputText(sessionId, remoteEcho ? '' : st.text).catch(() => undefined);
+  }, [engine, sessionId, editor, remoteEcho, st.text]);
+
+  // A script set the text (wpmu.input.set, Mudlet's printCmdLine and friends); select: all of it.
+  useEffect(() => {
+    if (!engine) return;
+    return engine.on('input-set', (p) => {
+      if (p.session !== sessionId || editor) return;
+      setSt(initialEdit(p.text));
+      if (p.select) selRef.current = [0, p.text.length];
+    });
+  }, [engine, sessionId, editor]);
+
   // Keep the draft on disk (debounced) while editing.
   useEffect(() => {
     const t = setTimeout(() => {

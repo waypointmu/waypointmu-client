@@ -458,6 +458,8 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 	rs, err := js.New(js.Options{
 		Focus:     e.focusAPI, // wpmu.ui.focus
 		Clipboard: func(_, text string) error { return e.setClipboard(text) },
+		Input:     engineInput{e},    // wpmu.input (scriptinput.go)
+		Settings:  scriptSettings{e}, // wpmu.settings
 		Storage:   sc.stores.Open,
 		Loop:      e.loop,
 		Src:       srcEngine,
