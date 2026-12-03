@@ -176,7 +176,11 @@ describe('Preferences: script limits', () => {
   });
 
   it('parses and validates like core.ScriptLimits', () => {
-    expect(LIMITS).toHaveLength(13);
+    expect(LIMITS).toHaveLength(14);
+    const sw = LIMITS[13];
+    expect(sw.name).toBe('lua_debug_reflection');
+    expect(parseLimit(sw, 'on')).toEqual({ value: 'on' });
+    expect(parseLimit(sw, 'maybe').error).toMatch(/not on or off/);
     const d = LIMITS[0];
     expect(parseLimit(d, '250')).toEqual({ value: '250' });
     expect(parseLimit(d, '1m30s')).toEqual({ value: '1m30s' });
