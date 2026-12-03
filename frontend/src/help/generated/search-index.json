@@ -1162,6 +1162,7 @@
 ["panels-focus","resizing-and-moving-with-the-mouse","b","Drag a floating panel's title to move it. Drag a docked panel's title to another edge to move it there, or to the middle to let it float; the place it will land is outlined."],
 ["panels-focus","resizing-and-moving-with-the-mouse","b","Esc while dragging puts everything back as it was. Whatever you keep is remembered like a keyboard change."],
 ["panels-focus","resizing-and-moving-with-the-mouse","b","Pointing needs the terminal to report mouse movement, which wpmu asks for only while panels or popups are on screen."],
+["panels-focus","resizing-and-moving-with-the-mouse","b","In the WaypointMU Client the same works with the mouse in the window, and a title dragged onto another panel's title joins its tabs. The ⇱ button on a panel's title pops it out into a window of its own; closing that window docks it again. Preferences > Security > Game panels sets what a game's new panels do (allow, ask or deny); with ask, they wait in a row above the game's text until you choose Show, Always for this package, or Not now."],
 ["panels-focus","window-mode","b","Ctrl-X w (or /winnav mode) shapes the panel with focus. Its border lights up and the status line shows -- WINDOW -- with the keys:"],
 ["panels-focus","window-mode","b","the arrows make it bigger or smaller as you watch (for a panel on the right, Left makes it wider); h, j and k work as arrows too;"],
 ["panels-focus","window-mode","b","l, r, u and d move it to the left, right, top or bottom edge;"],
