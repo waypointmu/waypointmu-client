@@ -309,7 +309,7 @@ func (e *Engine) banner() {
 	for _, l := range []string{
 		fmt.Sprintf("WaypointMU Client %s, on the waypointmu engine.", e.o.Version),
 		"Copyright (C) 2026 Rick Bird. GPL-3.0-or-later.",
-		"Type `/help' for TinyFugue help, `/lua <code>' or `/js <code>' to run a script.",
+		"Type `/help' for WaypointMU help.",
 		"",
 	} {
 		e.echo(l)
