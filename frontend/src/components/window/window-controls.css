@@ -1,0 +1,123 @@
+/* the integrated title bar's own window buttons (Windows and Linux; WindowControls.tsx) */
+.wincontrols {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  --wails-draggable: no-drag;
+}
+.wincontrols button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-text);
+  cursor: default;
+}
+.wincontrols svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+/* Windows: 46 x 32 caption buttons, the system's hover and pressed shades, red close */
+.wincontrols.win button {
+  width: 46px;
+  height: 32px;
+}
+.wincontrols.win button:hover {
+  background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+}
+.wincontrols.win button:active {
+  background: color-mix(in srgb, var(--ui-text) 18%, transparent);
+}
+.wincontrols.win .wc-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.wincontrols.win .wc-close:active {
+  background: #c84031;
+  color: #fff;
+}
+/* GTK: small round buttons */
+.wincontrols.gtk {
+  gap: 8px;
+  padding: 0 8px;
+  align-items: center;
+}
+.wincontrols.gtk button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+}
+.wincontrols.gtk button:hover {
+  background: color-mix(in srgb, var(--ui-text) 18%, transparent);
+}
+.wincontrols.gtk svg {
+  width: 8px;
+  height: 8px;
+  stroke-width: 1.4;
+  shape-rendering: auto;
+}
+.wincontrols button:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -2px;
+}
+
+/* the integrated title bar row (Windows and Linux): menus, tabs and buttons in one draggable row */
+.titlebar-row {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  min-height: 32px;
+  background: var(--ui-panel);
+  border-bottom: 1px solid var(--ui-border);
+  --wails-draggable: drag;
+  user-select: none;
+}
+.titlebar-row > .menubar {
+  border-bottom: 0;
+  background: transparent;
+  --wails-draggable: no-drag;
+}
+.titlebar-row > .tabbar {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+  background: transparent;
+  --wails-draggable: drag;
+}
+.titlebar-row > .tbspace {
+  flex: 1 1 auto;
+}
+html.win-maximised .titlebar-row {
+  /* no resize edge to leave room for at the top when maximised */
+  padding-top: 0;
+}
+html.tb-integrated:not(.win-maximised) .titlebar-row {
+  padding-top: 1px; /* the frameless window's top resize edge */
+}
+
+/* macOS integrated: the tabs in the traffic lights' row, starting to their right; the room goes away in full screen */
+html.mac-titlebar .app > header .tabbar {
+  padding-left: var(--mac-lights-inset, 78px);
+  min-height: var(--mac-titlebar-height, 28px);
+  box-sizing: border-box;
+  padding-top: 2px;
+  align-items: stretch;
+  --wails-draggable: drag;
+}
+html.mac-titlebar.win-fullscreen .app > header .tabbar {
+  padding-left: 4px;
+}
+
+/* empty parts of the tab bar drag the window; everything in it that does something does not */
+.tabbar > :not(.grow),
+html.mac-titlebar .tabbar > :not(.grow) {
+  --wails-draggable: no-drag;
+}

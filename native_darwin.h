@@ -15,4 +15,14 @@ void wpmuHelpAccessory(void);
 // when its window is shown).
 void wpmuActivate(void);
 
+// wpmuTitleBarInset is the room in points the traffic lights need at the left of a page that runs
+// under the title bar (the zoom button's right edge plus a margin); 0 without a window.
+int wpmuTitleBarInset(void);
+// wpmuTitleBarDoubleClick does what System Settings says a title-bar double-click does (zoom,
+// minimise or nothing) to the main window.
+void wpmuTitleBarDoubleClick(void);
+// wpmuSetAppearance makes the app's windows dark (1) or light (0), so the native title bar parts
+// (traffic lights, title) match the theme.
+void wpmuSetAppearance(int dark);
+
 #endif

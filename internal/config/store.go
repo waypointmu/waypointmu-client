@@ -534,6 +534,7 @@ func (s *Store) SaveSettings(in Settings) error {
 	in.Truecolor = true
 	in.migrate()
 	in.clampCommandWindow()
+	in.clampDialogSizes()
 	if in.ScrollbackLines < 100 {
 		return fmt.Errorf("scrollbackLines %d too small (min 100)", in.ScrollbackLines)
 	}
@@ -547,6 +548,11 @@ func (s *Store) SaveSettings(in Settings) error {
 	}
 	if in.Theme == "" {
 		return errors.New("theme is required")
+	}
+	switch in.TitleBar {
+	case "", "system", "themed", "integrated":
+	default:
+		return fmt.Errorf("bad titleBar %q (system, themed or integrated)", in.TitleBar)
 	}
 	for _, v := range []string{in.Mxp, in.Pueblo} {
 		switch v {

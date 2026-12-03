@@ -43,7 +43,17 @@ import { setTfBindings } from './lib/tfkeys';
 import { ModelWindows, modelWindows } from './model/ModelWindows';
 import { followModel, useModel } from './model/store';
 import { BeaconLoader } from './components/brand/Brand';
+import { WindowControls } from './components/window/WindowControls';
+import {
+  isTitleBarDrag,
+  syncTitleBarColours,
+  titleBarDoubleClick,
+  titleBarMenu,
+  useTitleBar,
+} from './lib/titlebar';
 import './styles/app.css';
+// the WaypointMU theme's glass chrome: after app.css, so its rules win ties
+import './components/brand/theme-waypointmu.css';
 
 // The help browser and its content load on first use, keeping the main bundle small.
 const HelpBrowser = lazy(() => import('./components/help/HelpBrowser'));
@@ -139,7 +149,15 @@ function Workspace({ engine }: { engine: EngineAPI }) {
  * drew a console screen over its text port. The boundary drags with squatClient's ResizeHandle and the
  * text's height is remembered (settings.screenTextHeight; 0 = the balanced default, 45%).
  */
-function ScreenSplit({ engine, session, main }: { engine: EngineAPI; session: string; main: React.ReactNode }) {
+function ScreenSplit({
+  engine,
+  session,
+  main,
+}: {
+  engine: EngineAPI;
+  session: string;
+  main: React.ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const stored = useSettings((s) => s.settings.screenTextHeight ?? 0);
@@ -161,12 +179,16 @@ function ScreenSplit({ engine, session, main }: { engine: EngineAPI; session: st
   const setHeight = (px: number, commit: boolean): void => {
     const next = { ...useSettings.getState().settings, screenTextHeight: px };
     useSettings.getState().set(next);
-    if (commit) void engine.saveSettings(next).catch((e: unknown) => useUi.getState().toast('error', String(e)));
+    if (commit)
+      void engine.saveSettings(next).catch((e: unknown) => useUi.getState().toast('error', String(e)));
   };
   return (
     <div className="workspace-with-model" ref={box}>
       <div className="workspace-screen">
-        <ModelWindows session={session} activate={(sid, a) => void engine.activate(sid, a).catch(() => undefined)} />
+        <ModelWindows
+          session={session}
+          activate={(sid, a) => void engine.activate(sid, a).catch(() => undefined)}
+        />
       </div>
       <ResizeHandle
         value={height}
@@ -254,7 +276,21 @@ export function App({ engine }: { engine: EngineAPI }) {
     };
   }, [engine]);
 
-  useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => {
+    applyTheme(theme);
+    syncTitleBarColours(theme); // the window frame follows the theme (titlebar.go)
+  }, [theme]);
+  const tb = useTitleBar();
+  const integratedRow = tb.known && tb.mode === 'integrated' && tb.os !== 'darwin';
+  // an empty part of the title bar: double-click does what the system does, right-click (Windows) opens the system menu
+  const onTitleBarDouble = (e: React.MouseEvent): void => {
+    if (isTitleBarDrag(e.target as Element)) titleBarDoubleClick();
+  };
+  const onTitleBarMenu = (e: React.MouseEvent): void => {
+    if (tb.os !== 'windows' || !isTitleBarDrag(e.target as Element)) return;
+    e.preventDefault();
+    titleBarMenu();
+  };
   useEffect(() => {
     document.title = unread > 0 ? `(${unread}) WaypointMU` : 'WaypointMU';
   }, [unread]);
@@ -270,7 +306,14 @@ export function App({ engine }: { engine: EngineAPI }) {
       <GfxProvider engine={engine}>
         <div
           className="app"
-          style={{ '--font': fontFamily, '--font-size': `${fontSize}px`, '--shake-x': `${shake?.x ?? 0}px`, '--shake-y': `${shake?.y ?? 0}px` } as React.CSSProperties}
+          style={
+            {
+              '--font': fontFamily,
+              '--font-size': `${fontSize}px`,
+              '--shake-x': `${shake?.x ?? 0}px`,
+              '--shake-y': `${shake?.y ?? 0}px`,
+            } as React.CSSProperties
+          }
         >
           <a
             className="skip"
@@ -282,12 +325,29 @@ export function App({ engine }: { engine: EngineAPI }) {
           >
             Skip to input
           </a>
-          <div className="titlestrip" aria-hidden="true" />
-          {platform !== 'mac' && <MenuBar platform={platform} />}
-          {view === 'terminal' && (
-            <header>
-              <TabBar />
+          {/* macOS: the room under the traffic lights when no tab bar takes it (the editor) */}
+          {view !== 'terminal' && <div className="titlestrip" aria-hidden="true" />}
+          {integratedRow ? (
+            // Windows and Linux, integrated: one frameless title row with the menus, the tabs and the window buttons
+            <header className="titlebar-row" onDoubleClick={onTitleBarDouble} onContextMenu={onTitleBarMenu}>
+              {tb.buttons === 'left' && <WindowControls />}
+              {platform !== 'mac' && <MenuBar platform={platform} />}
+              {view === 'terminal' ? <TabBar /> : <span className="tbspace" />}
+              {tb.buttons !== 'left' && <WindowControls />}
             </header>
+          ) : (
+            <>
+              {platform !== 'mac' && <MenuBar platform={platform} />}
+              {view === 'terminal' && (
+                <header
+                  onDoubleClick={
+                    tb.os === 'darwin' && tb.mode === 'integrated' ? onTitleBarDouble : undefined
+                  }
+                >
+                  <TabBar />
+                </header>
+              )}
+            </>
           )}
           {error ? (
             <p role="alert" className="err pad">

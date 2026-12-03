@@ -51,7 +51,7 @@ export function LibrariesDialog() {
   };
   const missing = st?.missing ?? [];
   return (
-    <Dialog title="Libraries" onClose={close}>
+    <Dialog title="Libraries" onClose={close} size="medium">
       <div className="form libraries">
         <BrandArt art="libraries" className="libraries-header" width={640} height={160} />
         {!st && !err && (

@@ -200,6 +200,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 // domReady restores the window position (the size is applied at creation).
 func (a *App) domReady(ctx context.Context) {
 	fixEditMenu(a.emitMenu)
+	a.screenshotAid(ctx)
 	cfg, err := a.config()
 	if err != nil {
 		return

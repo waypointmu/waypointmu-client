@@ -1,5 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import { useSettings, useUi } from '../../state/stores';
+import './dialog-frame.css';
 
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -10,22 +12,42 @@ export interface DialogProps {
   children: ReactNode;
   wide?: boolean;
   footer?: ReactNode;
-  /** Let the user resize the dialog from its bottom-right corner (default: on for wide dialogs). */
+  /** Let the user resize the dialog from its bottom-right corner (default: on for wide dialogs). The size the
+   * user chooses is kept in the settings (client.json), by title. */
   resizable?: boolean;
+  /**
+   * A fixed size, set by the window and never by the content, so changing a page, a tab or a selection inside
+   * never moves or resizes the dialog; the content pane scrolls instead (dialog-frame.css):
+   * prefs 960x680, large 900x640 (the default for wide dialogs), medium 640x560, small 520x460, each at most 90%
+   * of the window. Without one (short prompts) the dialog fits its content.
+   */
+  size?: DialogSizeName;
+}
+
+export type DialogSizeName = 'prefs' | 'large' | 'medium' | 'small';
+
+/** Keep (or with w = 0, forget) the size the user gave a resizable dialog. */
+function saveDialogSize(key: string, w: number, h: number): void {
+  const cur = useSettings.getState().settings;
+  const sizes = { ...(cur.dialogSizes ?? {}) };
+  if (w > 0 && h > 0) sizes[key] = { w, h };
+  else if (key in sizes) delete sizes[key];
+  else return;
+  const next = { ...cur, dialogSizes: sizes };
+  useSettings.getState().set(next);
+  void useUi
+    .getState()
+    .engine?.saveSettings(next)
+    .catch(() => undefined);
 }
 
 interface Pos {
   x: number;
   y: number;
 }
-interface Size {
-  width: string;
-  height: string;
-}
 
 /** Where each dialog was last left, kept for the lifetime of the app window (not saved to disk). */
 const rememberedPos = new Map<string, Pos>();
-const rememberedSize = new Map<string, Size>();
 /** Keep at least this much of a dragged dialog inside the window. */
 const KEEP_X = 80;
 const KEEP_Y = 40;
@@ -36,7 +58,8 @@ const NUDGE = 24;
  * Drag it by its title bar (double-click the title bar to put it back); Alt+Shift+Arrow keys move
  * it too. Large dialogs can be resized from the bottom-right corner.
  */
-export function Dialog({ title, onClose, children, wide, footer, resizable = wide }: DialogProps) {
+export function Dialog({ title, onClose, children, wide, footer, resizable = wide, size }: DialogProps) {
+  const fixed: DialogSizeName | undefined = size ?? (wide ? 'large' : undefined);
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [pos, setPos] = useState<Pos>(() => rememberedPos.get(title) ?? { x: 0, y: 0 });
@@ -97,27 +120,40 @@ export function Dialog({ title, onClose, children, wide, footer, resizable = wid
 
   const resetLayout = (): void => {
     rememberedPos.delete(title);
-    rememberedSize.delete(title);
     setPos({ x: 0, y: 0 });
     const el = ref.current;
     if (el) {
       el.style.width = '';
       el.style.height = '';
     }
+    if (resizable) saveDialogSize(title, 0, 0);
   };
 
-  // Remember (and restore) a user-resized size for this dialog.
+  // Restore the size the user gave this dialog, and keep a new one when a resize ends (the grip sets the
+  // inline size; the settings keep it in client.json).
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !resizable) return;
-    const saved = rememberedSize.get(title);
-    if (saved) {
-      el.style.width = saved.width;
-      el.style.height = saved.height;
+    const saved = useSettings.getState().settings.dialogSizes?.[title];
+    if (saved && saved.w > 0 && saved.h > 0) {
+      el.style.width = `${saved.w}px`;
+      el.style.height = `${saved.h}px`;
     }
+    let last = `${el.style.width}|${el.style.height}`;
+    const commit = (): void => {
+      const now = `${el.style.width}|${el.style.height}`;
+      if (now === last) return;
+      last = now;
+      saveDialogSize(
+        title,
+        Math.round(parseFloat(el.style.width) || 0),
+        Math.round(parseFloat(el.style.height) || 0),
+      );
+    };
+    document.addEventListener('mouseup', commit);
     return () => {
-      if (el.style.width || el.style.height)
-        rememberedSize.set(title, { width: el.style.width, height: el.style.height });
+      document.removeEventListener('mouseup', commit);
+      commit();
     };
   }, [title, resizable]);
 
@@ -174,7 +210,7 @@ export function Dialog({ title, onClose, children, wide, footer, resizable = wid
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
-        className={`dialog${wide ? ' wide' : ''}${resizable ? ' resizable' : ''}${dragging ? ' dragging' : ''}`}
+        className={`dialog${wide ? ' wide' : ''}${fixed ? ` fixed size-${fixed}` : ''}${resizable ? ' resizable' : ''}${dragging ? ' dragging' : ''}`}
         style={pos.x || pos.y ? { transform: `translate(${pos.x}px, ${pos.y}px)` } : undefined}
         role="dialog"
         aria-modal="true"

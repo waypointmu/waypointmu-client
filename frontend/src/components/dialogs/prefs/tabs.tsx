@@ -527,6 +527,29 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
           ),
         },
         {
+          id: 'title-bar',
+          label: 'Title bar',
+          hint: 'Integrated puts the tabs in the title bar, over the theme: on macOS beside the window buttons; on Windows and Linux the window is frameless and WaypointMU draws minimise, maximise and close (Aero Snap, Win+Arrow, the edges and the right-click window menu still work; Windows 11 shows its snap layouts only on a native maximise button, so not here). Themed keeps the system frame and colours it from the theme (Windows 11; earlier Windows gets the light or dark frame). System leaves the frame alone. The default is Integrated on macOS and Windows (Themed on Windows 10 before 1809) and System on Linux. Applies when WaypointMU next starts; the colours follow the theme at once.',
+          keys: ['titleBar', 'title bar', 'frame', 'frameless', 'window buttons', 'traffic lights'],
+          control: (cid) => (
+            <Select
+              id={cid}
+              value={s.titleBar ?? 'default'}
+              options={[
+                ['default', 'Default for this system'],
+                ['integrated', 'Integrated'],
+                ['themed', 'Themed'],
+                ['system', 'System'],
+              ]}
+              onChange={(v) =>
+                c.update({
+                  titleBar: v === 'default' ? undefined : (v as 'system' | 'themed' | 'integrated'),
+                })
+              }
+            />
+          ),
+        },
+        {
           id: 'themes-dir',
           label: 'Themes folder',
           hint: 'Put a theme here as name.json (or name/theme.json); it appears in the list at once. Empty = the default folder.',

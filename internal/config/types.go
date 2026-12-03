@@ -143,26 +143,28 @@ type Settings struct {
 	TFHideQueries bool `json:"tfHideQueries"`
 
 	// CMCP (the Cobra console protocol, cmcp/spec): consoles drawn from the game's data, and sound.
-	Cmcp               bool           `json:"cmcp"`         // advertise CMCP to games (Core.Supports.Set "Cobra 1"); off = text only
-	ConsoleTheme       string         `json:"consoleTheme"` // tng soft klingon romulan tos ferengi ops
-	UseShipTheme       bool           `json:"useShipTheme"` // follow the theme and era the ship/console suggest (6.6, 9.8)
-	SoundEra           string         `json:"soundEra"`     // "" = the game's era; tos tng ds9 voy klingon romulan ferengi
-	SoundFolder        string         `json:"soundFolder"`  // the player's local sound folder (never uploaded); "" = none
-	SoundVolume        int            `json:"soundVolume"`  // 0..100 master
-	SoundMuted         bool           `json:"soundMuted"`
-	ConsoleThemeMode   string         `json:"consoleThemeMode"`               // ship (default: follow the ship's suggested theme) | fixed (always ConsoleTheme)
-	CmcpPortDefault    string         `json:"cmcpPortDefault"`                // text view size: compact | balanced (default, 45%) | large (60%)
-	CmcpCalm           bool           `json:"cmcpCalm"`                       // eased motion 2.5x slower
-	ScreenTextHeight   int            `json:"screenTextHeight,omitempty"`     // px of the text under a world's screens (the splitter); 0 = 45%
-	CmcpPackConsent    string         `json:"cmcpPackConsent"`                // interface packs from games: always (default) | ask | never
-	CmcpTextLayout     string         `json:"cmcpTextLayout"`                 // auto (default) | left | stacked: the console text beside the widgets (wide windows) or under them
-	CmcpAlertAmbient   string         `json:"cmcpAlertAmbient"`               // theme (default) | on | off: the alert shows on every screen aboard
-	CmcpHitShake       string         `json:"cmcpHitShake"`                   // theme (default) | on | off: the display shakes when your ship is hit
-	CmcpAlertPulse     string         `json:"cmcpAlertPulse"`                 // theme (default) | on | off: whether a red alert pulses
-	CmcpAlertRecolour  string         `json:"cmcpAlertRecolour"`              // theme (default) | full | edge | off
-	CmcpRoomScreens    bool           `json:"cmcpRoomScreens"`                // draw a screen for ship rooms, the turbolift, away teams (default off: only a console you man gets one)
-	CmcpStartCollapsed bool           `json:"cmcpStartCollapsed"`             // a console screen starts switched off
-	SoundCategoryV     map[string]int `json:"soundCategoryVolumes,omitempty"` // 0..100 per category (alert, weapons, hits, ui, comms, ...)
+	Cmcp               bool                  `json:"cmcp"`         // advertise CMCP to games (Core.Supports.Set "Cobra 1"); off = text only
+	ConsoleTheme       string                `json:"consoleTheme"` // tng soft klingon romulan tos ferengi ops
+	UseShipTheme       bool                  `json:"useShipTheme"` // follow the theme and era the ship/console suggest (6.6, 9.8)
+	SoundEra           string                `json:"soundEra"`     // "" = the game's era; tos tng ds9 voy klingon romulan ferengi
+	SoundFolder        string                `json:"soundFolder"`  // the player's local sound folder (never uploaded); "" = none
+	SoundVolume        int                   `json:"soundVolume"`  // 0..100 master
+	SoundMuted         bool                  `json:"soundMuted"`
+	ConsoleThemeMode   string                `json:"consoleThemeMode"`               // ship (default: follow the ship's suggested theme) | fixed (always ConsoleTheme)
+	CmcpPortDefault    string                `json:"cmcpPortDefault"`                // text view size: compact | balanced (default, 45%) | large (60%)
+	CmcpCalm           bool                  `json:"cmcpCalm"`                       // eased motion 2.5x slower
+	ScreenTextHeight   int                   `json:"screenTextHeight,omitempty"`     // px of the text under a world's screens (the splitter); 0 = 45%
+	TitleBar           string                `json:"titleBar,omitempty"`             // system | themed | integrated; "" = the platform's default (integrated on macOS and Windows, system on Linux); applies at the next start
+	DialogSizes        map[string]DialogSize `json:"dialogSizes,omitempty"`          // the size the player dragged a resizable dialog to, by title
+	CmcpPackConsent    string                `json:"cmcpPackConsent"`                // interface packs from games: always (default) | ask | never
+	CmcpTextLayout     string                `json:"cmcpTextLayout"`                 // auto (default) | left | stacked: the console text beside the widgets (wide windows) or under them
+	CmcpAlertAmbient   string                `json:"cmcpAlertAmbient"`               // theme (default) | on | off: the alert shows on every screen aboard
+	CmcpHitShake       string                `json:"cmcpHitShake"`                   // theme (default) | on | off: the display shakes when your ship is hit
+	CmcpAlertPulse     string                `json:"cmcpAlertPulse"`                 // theme (default) | on | off: whether a red alert pulses
+	CmcpAlertRecolour  string                `json:"cmcpAlertRecolour"`              // theme (default) | full | edge | off
+	CmcpRoomScreens    bool                  `json:"cmcpRoomScreens"`                // draw a screen for ship rooms, the turbolift, away teams (default off: only a console you man gets one)
+	CmcpStartCollapsed bool                  `json:"cmcpStartCollapsed"`             // a console screen starts switched off
+	SoundCategoryV     map[string]int        `json:"soundCategoryVolumes,omitempty"` // 0..100 per category (alert, weapons, hits, ui, comms, ...)
 
 	// ScriptLimits are the global limits that stop a runaway Lua or JavaScript package (a zero
 	// field is the default; Preferences > Advanced > Script limits).
@@ -197,14 +199,35 @@ func clampInt(v, lo, hi int) int {
 	return v
 }
 
+// DefaultTheme is the theme of a new settings file: "waypointmu", the brand's navy with glass chrome.
+const DefaultTheme = "waypointmu"
+
 // migrate brings a settings file written by an older build up to date.
 //
 // The "system" theme followed the operating system's colour scheme and contrast preference. It is gone: on a machine set
 // to light (or to a high-contrast scheme) it gave people a blinding white window they never asked for. A saved "system"
-// becomes the normal dark theme, which anyone can change in Settings.
+// becomes the default theme (WaypointMU), which anyone can change in Settings. A saved "dark" stays dark.
 func (s *Settings) migrate() {
 	if s.Theme == "system" || s.Theme == "" {
-		s.Theme = "dark"
+		s.Theme = DefaultTheme
+	}
+}
+
+// DialogSize is a dialog's size in CSS pixels.
+type DialogSize struct {
+	W int `json:"w"`
+	H int `json:"h"`
+}
+
+// clampDialogSizes drops sizes that cannot be right (the window clamps the rest when it shows them).
+func (s *Settings) clampDialogSizes() {
+	for k, v := range s.DialogSizes {
+		if k == "" || len(k) > 100 || v.W < 200 || v.H < 150 || v.W > 20000 || v.H > 20000 {
+			delete(s.DialogSizes, k)
+		}
+	}
+	if len(s.DialogSizes) == 0 {
+		s.DialogSizes = nil
 	}
 }
 
@@ -236,7 +259,7 @@ func (s *Settings) clampCommandWindow() {
 // DefaultSettings matches DEFAULT_SETTINGS in the front end.
 func DefaultSettings() Settings {
 	return Settings{
-		Theme: "dark", FontFamily: "JetBrains Mono, SF Mono, Menlo, Consolas, monospace", FontSize: 14,
+		Theme: DefaultTheme, FontFamily: "JetBrains Mono, SF Mono, Menlo, Consolas, monospace", FontSize: 14,
 		ScrollbackLines: 20000, TaskbarFlash: true, IconBadge: true, Linkify: true, PauseOnScroll: true,
 		DefaultEncoding: "utf-8", Truecolor: true,
 		// bold text in bright colours and a minimum contrast keep a game's bold black (and dark blue)

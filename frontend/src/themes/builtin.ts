@@ -128,4 +128,34 @@ export const highContrast: Theme = {
   },
 };
 
-export const BUILTIN_THEMES: readonly Theme[] = [dark, light, highContrast];
+/**
+ * WaypointMU, the default: the brand's navy and its starfield behind the whole window, the chrome as
+ * glass over it (components/brand/theme-waypointmu.css). The game colours are the dark theme's; the text
+ * sits on a dimmed scrim, so it reads as on the dark theme.
+ */
+export const waypointmu: Theme = {
+  id: 'waypointmu',
+  name: 'WaypointMU (default)',
+  kind: 'dark',
+  fg: '#d8e2ef',
+  bg: '#0b1020',
+  cursor: '#ffb547',
+  selection: '#1f4466',
+  link: '#5fd4ff',
+  // the dark theme's palette, unchanged: it matches a classic terminal, so game colours look as in TinyFugue
+  ansi: [...dark.ansi],
+  chrome: {
+    panel: '#0f1630',
+    panelAlt: '#152043',
+    border: '#2a3a66',
+    text: '#e3ecf8',
+    textDim: '#93a6c2',
+    accent: '#2ee6d6',
+    accentText: '#04141a',
+    danger: '#ff6b6b',
+    warn: '#ffb547',
+    ok: '#3ddc97',
+  },
+};
+
+export const BUILTIN_THEMES: readonly Theme[] = [waypointmu, dark, light, highContrast];

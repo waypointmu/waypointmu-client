@@ -1,8 +1,8 @@
-import { BUILTIN_THEMES, dark } from './builtin';
+import { BUILTIN_THEMES, waypointmu } from './builtin';
 import type { Theme } from './schema';
 
 export * from './schema';
-export { BUILTIN_THEMES, dark, light, highContrast } from './builtin';
+export { BUILTIN_THEMES, waypointmu, dark, light, highContrast } from './builtin';
 
 import { create } from 'zustand';
 import type { ThemeFile } from '../api/types';
@@ -42,13 +42,13 @@ export function setFolderThemes(files: ThemeFile[]): ThemeProblem[] {
 
 export const allThemes = (): Theme[] => [...BUILTIN_THEMES, ...custom];
 
-/** The theme the player picked, or the dark theme when it names nothing we have.
+/** The theme the player picked, or the default (WaypointMU) when it names nothing we have.
  *
  * The window deliberately does NOT follow the operating system's colour scheme or contrast preference: a machine set to
  * light (or to a high-contrast scheme) gave people a blinding white window they never asked for. The high-contrast theme
- * is still in the list for anyone who wants it. A settings file that still says "system" is migrated to "dark" by the
- * engine, and the fallback here covers it too. */
-export const findTheme = (id: string): Theme => allThemes().find((t) => t.id === id) ?? dark;
+ * is still in the list for anyone who wants it. A settings file that still says "system" (or nothing) is migrated to
+ * "waypointmu" by the engine, and the fallback here covers it too. */
+export const findTheme = (id: string): Theme => allThemes().find((t) => t.id === id) ?? waypointmu;
 
 /** Apply a theme through CSS variables on `el` (default: <html>). Instant, no re-render needed for chrome. */
 export function applyTheme(theme: Theme, el: HTMLElement = document.documentElement): void {

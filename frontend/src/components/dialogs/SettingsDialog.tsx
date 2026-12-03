@@ -339,7 +339,7 @@ export function SettingsDialog() {
   };
 
   return (
-    <Dialog title="Preferences" onClose={() => useUi.getState().openDialog(null)} wide>
+    <Dialog title="Preferences" onClose={() => useUi.getState().openDialog(null)} wide size="prefs">
       <div className="prefs-top">
         <input
           type="search"

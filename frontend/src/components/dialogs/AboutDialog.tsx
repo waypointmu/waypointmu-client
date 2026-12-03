@@ -15,7 +15,7 @@ export function AboutDialog() {
   }, [engine]);
   const close = (): void => useUi.getState().openDialog(null);
   return (
-    <Dialog title="About WaypointMU" onClose={close}>
+    <Dialog title="About WaypointMU" onClose={close} size="small">
       <div className="about">
         <div className="about-art" aria-hidden="true">
           <BrandArt art="about" width={640} height={240} />

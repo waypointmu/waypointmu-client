@@ -292,6 +292,11 @@ export interface Settings {
   soundCategoryVolumes?: Record<string, number>;
   /** Height in px of the text under a world's screens (the drag splitter); 0 = the default (45%). */
   screenTextHeight?: number;
+  /** The window's title bar: system, themed or integrated; absent = the platform's default (integrated on macOS and
+   * Windows, system on Linux). Read when the window is made: a change applies at the next start. */
+  titleBar?: 'system' | 'themed' | 'integrated';
+  /** The size the player dragged a resizable dialog to, by dialog title (px); absent = the dialog's own size. */
+  dialogSizes?: Record<string, { w: number; h: number }>;
   /** Global script limits (empty or absent = the defaults); a world may override each one. */
   scriptLimits?: ScriptLimits;
   /** MXP and Pueblo: auto (default), on or off; a world may override them. */
@@ -1146,7 +1151,7 @@ export interface DiagReport {
 export const DEFAULT_FONT = 'JetBrains Mono, SF Mono, Menlo, Consolas, monospace';
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'dark',
+  theme: 'waypointmu',
   fontFamily: DEFAULT_FONT,
   fontSize: 14,
   scrollbackLines: 20000,

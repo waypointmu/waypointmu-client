@@ -16,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
 )
@@ -66,12 +67,21 @@ func main() {
 	}
 	a := NewApp()
 	width, height := 1100, 720
+	tbSetting, theme := "", ""
 	if dir, err := configDir(); err == nil {
 		if st, err := config.Open(dir); err == nil {
 			if w := st.Window(); w.Valid && w.Width >= 700 && w.Height >= 420 {
 				width, height = w.Width, w.Height
 			}
+			tbSetting, theme = st.Settings().TitleBar, st.Settings().Theme
 		}
+	}
+	// the title bar is chosen when the window is made (titlebar.go); its colours follow the theme later
+	activeTitleBar = effectiveTitleBar(tbSetting, runtime.GOOS, windowsBuildNumber())
+	tbColours := startTitleBarColours(theme)
+	bg := options.RGBA{R: bgR, G: bgG, B: bgB, A: 255}
+	if r, g, b, ok := rgbOf(tbColours.Caption); ok && activeTitleBar != titleBarSystem {
+		bg = options.RGBA{R: r, G: g, B: b, A: 255}
 	}
 	err := wails.Run(&options.App{
 		Title:            appName,
@@ -79,7 +89,7 @@ func main() {
 		Height:           height,
 		MinWidth:         700,
 		MinHeight:        420,
-		BackgroundColour: &options.RGBA{R: bgR, G: bgG, B: bgB, A: 255},
+		BackgroundColour: &bg,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		Menu:             buildMenu(a),
 		OnStartup:        a.startup,
@@ -87,10 +97,16 @@ func main() {
 		OnBeforeClose:    a.beforeClose,
 		OnShutdown:       a.shutdown,
 		Bind:             []any{a},
-		Frameless:        false,
+		Frameless:        activeTitleBar == titleBarIntegrated && runtime.GOOS != "darwin",
 		Linux:            &linux.Options{Icon: appIcon, ProgramName: "waypointmu-client"},
+		Windows: &windows.Options{
+			Theme: windowsTheme(activeTitleBar, tbColours),
+			// the class the frame code finds the window by is Wails' own; the page draws the caption
+			// buttons in integrated mode, with the native frame's edges, shadow and snapping kept
+			DisableFramelessWindowDecorations: false,
+		},
 		Mac: &mac.Options{
-			TitleBar:             mac.TitleBarHiddenInset(),
+			TitleBar:             macTitleBar(activeTitleBar),
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
 		},

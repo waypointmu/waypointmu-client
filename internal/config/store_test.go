@@ -17,7 +17,7 @@ func TestDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := s.Settings()
-	if st.Theme != "dark" || st.Notifications || !st.Truecolor || st.DefaultEncoding != "utf-8" || st.ScrollbackLines != 20000 || !st.Linkify || !st.PauseOnScroll {
+	if st.Theme != "waypointmu" || st.Notifications || !st.Truecolor || st.DefaultEncoding != "utf-8" || st.ScrollbackLines != 20000 || !st.Linkify || !st.PauseOnScroll {
 		t.Fatalf("bad defaults %+v", st)
 	}
 	w, err := s.SaveWorld(World{Name: " Trek ", Host: "startrekkin.net", Port: 1701, Login: &Login{Template: "connect {name} {password}", CharName: "kirk", HasPassword: true}})
@@ -196,7 +196,7 @@ func TestCorruptAndFutureVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := Open(dir)
-	if err != nil || len(s.Worlds()) != 0 || s.Settings().Theme != "dark" {
+	if err != nil || len(s.Worlds()) != 0 || s.Settings().Theme != "waypointmu" {
 		t.Fatalf("corrupt should reset: %v", err)
 	}
 	m, _ := filepath.Glob(filepath.Join(dir, ClientFileName+".corrupt-*"))
@@ -224,19 +224,19 @@ func TestOldSettingsFileGetsCommandWindowDefaults(t *testing.T) {
 	}
 }
 
-// A settings file from a build that had the "Follow the system" theme becomes dark.
-func TestSystemThemeMigratesToDark(t *testing.T) {
+// A settings file from a build that had the "Follow the system" theme becomes the default theme; a saved "dark" stays dark.
+func TestSystemThemeMigratesToDefault(t *testing.T) {
 	s, _ := legacyStore(t, map[string]string{"settings.json": `{"version":1,"settings":{"theme":"system","fontSize":14,"scrollbackLines":20000,"defaultEncoding":"utf-8"}}`})
-	if got := s.Settings().Theme; got != "dark" {
-		t.Fatalf("theme %q, want dark", got)
+	if got := s.Settings().Theme; got != "waypointmu" {
+		t.Fatalf("theme %q, want waypointmu", got)
 	}
 	st := s.Settings()
 	st.Theme = "system"
 	if err := s.SaveSettings(st); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Settings().Theme; got != "dark" {
-		t.Fatalf("saved theme %q, want dark", got)
+	if got := s.Settings().Theme; got != "waypointmu" {
+		t.Fatalf("saved theme %q, want waypointmu", got)
 	}
 }
 

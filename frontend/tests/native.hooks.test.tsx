@@ -5,7 +5,7 @@ import { MockEngine } from '../src/api/mock';
 import { resetStores, useSessions, useSettings } from '../src/state/stores';
 import { clearHistories } from '../src/state/history';
 import { findTheme } from '../src/themes';
-import { dark, highContrast, light } from '../src/themes/builtin';
+import { dark, highContrast, light, waypointmu } from '../src/themes/builtin';
 import { stubLayout } from './helpers';
 
 let engine: MockEngine;
@@ -68,21 +68,22 @@ describe('native notifications', () => {
 });
 
 describe('the window does not follow the system look', () => {
-  it('uses the dark theme by default, and the OS colour scheme does not change it', () => {
-    expect(useSettings.getState().settings.theme).toBe('dark');
+  it('uses the WaypointMU theme by default, and the OS colour scheme does not change it', () => {
+    expect(useSettings.getState().settings.theme).toBe('waypointmu');
     const mq = vi.spyOn(window, 'matchMedia').mockImplementation(
       (q: string) => ({ matches: q.includes('light') || q.includes('contrast'), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
     );
-    expect(findTheme(useSettings.getState().settings.theme)).toBe(dark);
+    expect(findTheme(useSettings.getState().settings.theme)).toBe(waypointmu);
     mq.mockRestore();
   });
 
-  it('migrates a settings file that still says "system" to the dark theme', () => {
-    expect(findTheme('system')).toBe(dark); // the engine rewrites it too; this is the belt and braces
+  it('migrates a settings file that still says "system" to the default theme', () => {
+    expect(findTheme('system')).toBe(waypointmu); // the engine rewrites it too; this is the belt and braces
   });
 
   it('still offers light and high contrast to anyone who picks them', () => {
     expect(findTheme('light')).toBe(light);
+    expect(findTheme('dark')).toBe(dark);
     expect(findTheme('high-contrast')).toBe(highContrast);
   });
 });

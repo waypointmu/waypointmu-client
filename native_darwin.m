@@ -82,3 +82,42 @@ void wpmuActivate(void) {
         }
     });
 }
+
+static NSWindow *wpmuMainWindow(void) {
+    NSWindow *w = [NSApp mainWindow];
+    if (w == nil) w = [NSApp keyWindow];
+    if (w == nil && [[NSApp windows] count] > 0) w = [[NSApp windows] objectAtIndex:0];
+    return w;
+}
+
+int wpmuTitleBarInset(void) {
+    __block int inset = 0;
+    void (^measure)(void) = ^{
+        NSWindow *w = wpmuMainWindow();
+        NSButton *zoom = [w standardWindowButton:NSWindowZoomButton];
+        if (zoom == nil || zoom.hidden) return;
+        NSRect r = [zoom convertRect:zoom.bounds toView:nil];
+        inset = (int)ceil(NSMaxX(r) + 14);
+    };
+    if ([NSThread isMainThread]) measure(); else dispatch_sync(dispatch_get_main_queue(), measure);
+    return inset;
+}
+
+void wpmuTitleBarDoubleClick(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSWindow *w = wpmuMainWindow();
+        if (w == nil) return;
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        NSString *action = [d stringForKey:@"AppleActionOnDoubleClick"];
+        if (action == nil && [d boolForKey:@"AppleMiniaturizeOnDoubleClick"]) action = @"Minimize";
+        if ([action isEqualToString:@"Minimize"]) [w performMiniaturize:nil];
+        else if ([action isEqualToString:@"None"]) return;
+        else [w performZoom:nil];
+    });
+}
+
+void wpmuSetAppearance(int dark) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSApp setAppearance:[NSAppearance appearanceNamed:(dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua)]];
+    });
+}
