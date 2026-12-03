@@ -372,6 +372,18 @@ func (w *World) Validate(defaultEncoding string) error {
 			return fmt.Errorf("bad protocol setting %q (auto, on or off)", v)
 		}
 	}
+	for _, v := range []string{w.Lua, w.JS} {
+		switch v {
+		case "", "on", "off":
+		default:
+			return fmt.Errorf("bad language switch %q (on or off)", v)
+		}
+	}
+	switch w.LuaMode {
+	case "", "native", "mudlet":
+	default:
+		return fmt.Errorf("bad luaMode %q (native or mudlet)", w.LuaMode)
+	}
 	if w.GameType == "auto" {
 		w.GameType = ""
 	}
@@ -563,6 +575,13 @@ func (s *Store) SaveSettings(in Settings) error {
 	}
 	if err := in.ScriptLimits.WithDefaults().Validate(); err != nil {
 		return err
+	}
+	switch in.ScriptErrors {
+	case "":
+		in.ScriptErrors = "output"
+	case "output", "log", "both":
+	default:
+		return fmt.Errorf("bad scriptErrors %q (output, log or both)", in.ScriptErrors)
 	}
 	var err error
 	if in.ScriptsDir, in.LibDirs, err = CleanScriptDirs(in.ScriptsDir, in.LibDirs); err != nil {

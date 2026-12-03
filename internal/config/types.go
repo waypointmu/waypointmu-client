@@ -50,6 +50,13 @@ type World struct {
 	// Mxp and Pueblo override the global protocol settings for this world: "" follows them; auto, on or off.
 	Mxp    string `json:"mxp,omitempty"`
 	Pueblo string `json:"pueblo,omitempty"`
+	// Lua and JS override the global language switches for this world (Preferences > Scripting >
+	// Languages): "" follows them, "on" or "off". TF cannot be switched off.
+	Lua string `json:"lua,omitempty"`
+	JS  string `json:"js,omitempty"`
+	// LuaMode is the world's Lua dialect (wpmu's world setting lua_mode): "" or "native" is the
+	// WaypointMU Lua API, "mudlet" runs Mudlet's Lua API in the world's Lua state.
+	LuaMode string `json:"luaMode,omitempty"`
 }
 
 // Squatter is an engine this client attaches to as a head (internal/attach): a wpmu with
@@ -174,6 +181,14 @@ type Settings struct {
 	// Mxp and Pueblo: auto (default: the game turns it on), on or off.
 	Mxp    string `json:"mxp,omitempty"`
 	Pueblo string `json:"pueblo,omitempty"`
+	// LuaOff and JSOff switch Lua and JavaScript off in every world (a world may switch them back
+	// on); TinyFugue is always on (Preferences > Scripting > Languages).
+	LuaOff bool `json:"luaOff,omitempty"`
+	JSOff  bool `json:"jsOff,omitempty"`
+	// ScriptErrors is where Lua and JavaScript errors show: "output" (default: the world's output),
+	// "log" (the Script log window) or "both". ScriptStackTraces keeps their stack traces.
+	ScriptErrors      string `json:"scriptErrors,omitempty"`
+	ScriptStackTraces bool   `json:"scriptStackTraces"`
 	// LibsDeclined: the player said no to the first-run library download (asked again from Help).
 	LibsDeclined bool `json:"libsDeclined,omitempty"`
 }
@@ -269,6 +284,7 @@ func DefaultSettings() Settings {
 		BoldAsBright: true, MinContrast: 3,
 		EditorHeight: DefaultEditorH, SoftcodeJoin: true, StripBlankLines: true, HistoryMax: DefaultHistoryMax, WarnUnbalanced: true, AutoReconnectSquatters: true, TFHideQueries: true, LocalEcho: false,
 		Cmcp: true, ConsoleTheme: "tng", SoundVolume: 70, CmcpPortDefault: "balanced", CmcpPackConsent: "always", CmcpAlertRecolour: "theme", CmcpAlertPulse: "theme", CmcpAlertAmbient: "theme", CmcpHitShake: "theme", CmcpTextLayout: "auto", ConsoleThemeMode: "ship",
+		ScriptErrors: "output", ScriptStackTraces: true,
 	}
 }
 

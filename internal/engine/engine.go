@@ -30,6 +30,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/head"
 	"github.com/itsnotyoutoday/waypointmu/lang/tf"
 	"github.com/itsnotyoutoday/waypointmu/paths"
+	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 	"github.com/itsnotyoutoday/waypointmu/ui"
 )
 
@@ -100,6 +101,8 @@ type Engine struct {
 	timer    timerState // the interpreter's next /repeat or /quote
 	asks     permAsks   // permission prompts waiting for the window
 	lim      limitsState
+	pf       prefsState        // Preferences > Scripting (langs.go)
+	exts     *mpkg.ExtSwitches // the extension switches shared with wpmu (extensions.go)
 	hist     *historyStore
 	histOnce sync.Once
 

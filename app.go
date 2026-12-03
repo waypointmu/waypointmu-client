@@ -178,6 +178,7 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 	}
 	e.Exec("", "/set mxp="+mxp)
 	e.Exec("", "/set pueblo="+pueblo)
+	applyScriptingSettings(e, cfg)
 }
 
 // shutdown is called by Wails on exit: close every connection.

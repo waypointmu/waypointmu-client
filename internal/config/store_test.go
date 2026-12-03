@@ -314,3 +314,39 @@ func TestWorldScriptLimitsValidated(t *testing.T) {
 		t.Fatalf("empty override kept: %v %+v", err, w.ScriptLimits)
 	}
 }
+
+// Preferences > Scripting: the language switches, the Lua dialect and where script errors show.
+func TestScriptingSettings(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Open(dir)
+	for _, w := range []World{
+		{Name: "a", Host: "h", Port: 1, Lua: "maybe"},
+		{Name: "a", Host: "h", Port: 1, JS: "yes"},
+		{Name: "a", Host: "h", Port: 1, LuaMode: "zmud"},
+	} {
+		if _, err := s.SaveWorld(w); err == nil {
+			t.Fatalf("want error for %+v", w)
+		}
+	}
+	w, err := s.SaveWorld(World{Name: "a", Host: "h", Port: 1, Lua: "off", JS: "on", LuaMode: "mudlet"})
+	if err != nil || w.Lua != "off" || w.JS != "on" || w.LuaMode != "mudlet" {
+		t.Fatalf("%+v %v", w, err)
+	}
+	d := DefaultSettings()
+	if d.ScriptErrors != "output" || !d.ScriptStackTraces || d.LuaOff || d.JSOff {
+		t.Fatalf("defaults %+v", d)
+	}
+	d.ScriptErrors = "elsewhere"
+	if s.SaveSettings(d) == nil {
+		t.Fatal("bad scriptErrors accepted")
+	}
+	d.ScriptErrors, d.LuaOff = "", true
+	if err := s.SaveSettings(d); err != nil || s.Settings().ScriptErrors != "output" || !s.Settings().LuaOff {
+		t.Fatalf("%+v %v", s.Settings(), err)
+	}
+	// a restart keeps them
+	s2, _ := Open(dir)
+	if got := s2.Worlds(); len(got) != 1 || got[0].LuaMode != "mudlet" || got[0].Lua != "off" || !s2.Settings().LuaOff {
+		t.Fatalf("%+v %+v", got, s2.Settings())
+	}
+}

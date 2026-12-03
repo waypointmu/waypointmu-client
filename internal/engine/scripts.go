@@ -122,7 +122,7 @@ func (e *Engine) scriptsDisabled(world string) bool {
 // ---- the trigger dispatch after TF ----
 
 func (e *Engine) luaActive(world string) bool {
-	if e.sc == nil || e.sc.lua == nil || e.scriptsDisabled(world) {
+	if e.sc == nil || e.sc.lua == nil || e.luaDisabled(world) {
 		return false
 	}
 	_, ok := e.sc.lua.Lookup(world)
@@ -130,7 +130,7 @@ func (e *Engine) luaActive(world string) bool {
 }
 
 func (e *Engine) jsActive(world string) bool {
-	if e.sc == nil || e.sc.rs == nil || e.scriptsDisabled(world) {
+	if e.sc == nil || e.sc.rs == nil || e.jsDisabled(world) {
 		return false
 	}
 	sc := e.sc
@@ -173,7 +173,7 @@ func (e *Engine) atSend(world, text string) (string, bool) {
 func (e *Engine) luaWorlds() *lua.Worlds {
 	sc := e.scr()
 	if sc.lua == nil {
-		sc.lua = lua.NewWorlds(func(string) lua.Host { return luaHost{e} }, lua.Options{
+		sc.lua = lua.NewWorlds(func(w string) lua.Host { return luaHost{e: e, w: w} }, lua.Options{
 			Script:   e.limits(""),
 			Watchdog: e.loop.Watchdog(),
 			Front:    tf.FrontGUI,
@@ -185,7 +185,7 @@ func (e *Engine) luaWorlds() *lua.Worlds {
 
 func (e *Engine) luaRuntime(world string) *lua.Runtime {
 	ws := e.luaWorlds()
-	if e.scriptsDisabled(world) {
+	if e.luaDisabled(world) {
 		return nil
 	}
 	return ws.Get(world)
@@ -212,13 +212,7 @@ func (e *Engine) scriptWorld() string {
 func (e *Engine) luaDir() string { return filepath.Join(e.data, "lua") }
 func (e *Engine) jsDir() string  { return filepath.Join(e.data, "js") }
 
-func (e *Engine) offNote(lang, world string) {
-	if world == "" {
-		e.echo("% " + lang + " is off (/scripts on to turn it back on).")
-	} else {
-		e.echo("% " + lang + " is off for " + world + " (/scripts on -w " + world + ").")
-	}
-}
+func (e *Engine) offNote(lang, world string) { e.echo(e.langOffNote(lang, world)) }
 
 func (e *Engine) cmdLua(args string) {
 	code := strings.TrimSpace(args)
@@ -261,8 +255,11 @@ func (e *Engine) cmdLuaReload(string) {
 	}
 }
 
-// luaHost adapts the engine to lang/lua's Host. On the loop.
-type luaHost struct{ e *Engine }
+// luaHost adapts the engine to lang/lua's Host for one world's state. On the loop.
+type luaHost struct {
+	e *Engine
+	w string
+}
 
 func (h luaHost) Echo(world string, spans []proto.Span) {
 	var b strings.Builder
@@ -277,18 +274,14 @@ func (h luaHost) Notify(title, body string) {
 }
 
 func (h luaHost) Log(level lua.LogLevel, plugin, text string) {
-	who := "lua"
-	if plugin != "" && plugin != "console" {
-		who = "lua " + plugin
-	}
+	lv := "info"
 	switch level {
 	case lua.LogError:
-		h.e.echo("% " + who + " error: " + text)
+		lv = "error"
 	case lua.LogWarn:
-		h.e.echo("% " + who + " warning: " + text)
-	default:
-		h.e.echo("% " + who + ": " + text)
+		lv = "warn"
 	}
+	h.e.scriptReport("lua", lv, plugin, h.w, text) // langs.go: where Preferences says
 }
 
 // Send sends straight to the world (a script's own send does not go through the aliases again).
@@ -388,23 +381,12 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 }
 
 func (e *Engine) jsLog(level, pkg, text string) {
-	who := "js"
-	if pkg != "" && pkg != "console" {
-		who = "js " + pkg
+	if level != "error" && level != "warn" && pkg != "" && pkg != "console" {
+		// an extension's progress notes (cmcp-0.2's downloads) stay out of the game output
+		slog.Info("js", "pkg", pkg, "text", text)
+		return
 	}
-	switch level {
-	case "error":
-		e.echo("% " + who + " error: " + text)
-	case "warn":
-		e.echo("% " + who + " warning: " + text)
-	default:
-		if pkg != "" && pkg != "console" {
-			// an extension's progress notes (cmcp-0.2's downloads) stay out of the game output
-			slog.Info("js", "pkg", pkg, "text", text)
-			return
-		}
-		e.echo("% " + who + ": " + text)
-	}
+	e.scriptReport("js", level, pkg, e.xworld, text) // langs.go: where Preferences says
 }
 
 // jsConsole runs fn with world's console realm, loading it first when needed.
@@ -431,7 +413,7 @@ func (e *Engine) jsConsole(world string, fn func(*js.Realm)) error {
 			e.echo("% js: " + err.Error())
 			return
 		}
-		if e.scriptsDisabled(world) {
+		if e.jsDisabled(world) {
 			r.Close()
 			return
 		}
@@ -451,7 +433,7 @@ func (e *Engine) cmdJS(args string) {
 		return
 	}
 	w := e.scriptWorld()
-	if e.scriptsDisabled(w) {
+	if e.jsDisabled(w) {
 		e.offNote("JS", w)
 		return
 	}
@@ -467,7 +449,7 @@ func (e *Engine) cmdLoadJS(args string) {
 		return
 	}
 	w := e.scriptWorld()
-	if e.scriptsDisabled(w) {
+	if e.jsDisabled(w) {
 		e.offNote("JS", w)
 		return
 	}
@@ -493,7 +475,7 @@ func (e *Engine) cmdLoadJS(args string) {
 			e.echo("% /loadjs " + name + ": " + err.Error())
 			return
 		}
-		if e.scriptsDisabled(w) {
+		if e.jsDisabled(w) {
 			r.Close()
 			return
 		}

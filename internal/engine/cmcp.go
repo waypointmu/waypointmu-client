@@ -49,7 +49,7 @@ func sortedKeys[V any](m map[string]V) []string {
 // installed (the GUI has no other presentation). The note that it is missing is given once.
 func (e *Engine) cmcpCanRun(s *session) bool {
 	world := s.id()
-	if !e.cmcpEnabled() || e.scriptsDisabled(world) {
+	if !e.cmcpEnabled() || e.jsDisabled(world) || !e.extEnabled(world, cmcpExtID) {
 		return false
 	}
 	if _, ok := e.scriptLib(cmcpExtID); !ok {
@@ -162,7 +162,7 @@ func (e *Engine) cmcpStart(s *session) {
 			e.revokeAuto(world)
 			return
 		}
-		if e.scriptsDisabled(world) || !s.cmcpJS || cur != s {
+		if e.jsDisabled(world) || !e.extEnabled(world, cmcpExtID) || !s.cmcpJS || cur != s {
 			// the connection it was loaded for ended (or scripts went off) while it loaded
 			r.Close()
 			if cur == s || cur == nil {

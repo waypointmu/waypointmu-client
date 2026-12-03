@@ -99,8 +99,14 @@ func FindTFLib(data string) string {
 	return d
 }
 
-// scriptLib finds an installed script library by id (its folder holds <id>.js).
-func (e *Engine) scriptLib(id string) (string, bool) { return findLib(e.data, id) }
+// scriptLib finds an installed script library by id (its folder holds <id>.js): an extension's
+// development folder when one is set (Preferences > Extensions, /extensions dev), else findLib.
+func (e *Engine) scriptLib(id string) (string, bool) {
+	if d, ok := e.devLib(id); ok {
+		return d, true
+	}
+	return findLib(e.data, id)
+}
 
 // ---- the window's library dialog ----
 
@@ -243,12 +249,7 @@ func (e *Engine) useNewLibraries() {
 	}
 	if e.cmcpEnabled() {
 		for _, s := range e.order {
-			if s.open() && e.gm.Enabled(s.id()) && e.cmcpCanRun(s) {
-				// GMCP is already on: the core declares the gate with Core.Supports.Add
-				e.cmcpCore(s)
-				e.sc.cm[s.id()].Option(true)
-				e.cmcpStart(s)
-			}
+			e.cmcpResume(s) // GMCP is already on: the core declares the gate with Core.Supports.Add
 		}
 	}
 }
