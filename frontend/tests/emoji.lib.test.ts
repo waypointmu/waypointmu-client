@@ -9,6 +9,7 @@ import {
   resetEmojiCache,
   shortcodeWord,
   withSkinTone,
+  gridFriendly,
 } from '../src/lib/emoji';
 import { MOCK_EMOJI_TSV } from '../src/api/mock-emoji';
 import { DEFAULT_SETTINGS } from '../src/api/types';
@@ -87,6 +88,19 @@ describe('the emoji table', () => {
     const b = await loadEmojiTable(fetch);
     expect(a).toBe(b);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('gridFriendly (what the category grids show)', () => {
+  it('leaves out joined sequences and regional-indicator flags', () => {
+    expect(gridFriendly('🇺🇸')).toBe(false);
+    expect(gridFriendly('👩\u200d💻')).toBe(false);
+    expect(gridFriendly('🏳️\u200d🌈')).toBe(false);
+  });
+  it('keeps the rest, text-presentation emoji included', () => {
+    expect(gridFriendly('🏁')).toBe(true);
+    expect(gridFriendly('❤️')).toBe(true);
+    expect(gridFriendly('😄')).toBe(true);
   });
 });
 

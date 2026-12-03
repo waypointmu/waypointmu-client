@@ -186,6 +186,19 @@ export function withSkinTone(emoji: string, tone: number): string {
   return first + String.fromCodePoint(0x1f3fa + tone) + rest;
 }
 
+/**
+ * Whether an emoji belongs in a category grid: not a joined (U+200D) sequence and not a flag made of
+ * regional indicators. Search still finds those.
+ */
+export function gridFriendly(emoji: string): boolean {
+  if (emoji.includes('\u200d')) return false;
+  for (const ch of emoji) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp >= 0x1f1e6 && cp <= 0x1f1ff) return false;
+  }
+  return true;
+}
+
 export const SKIN_TONES = ['Default', 'Light', 'Medium-light', 'Medium', 'Medium-dark', 'Dark'] as const;
 
 // ---------------------------------------------------------------- shortcodes while typing

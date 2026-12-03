@@ -806,9 +806,10 @@ export function InputLine({
   } as const;
 
   const openHistory = (): void => useUi.getState().openDialog('history');
-  const closePicker = useCallback((): void => {
+  // Escape gives the focus back to this input; a click elsewhere leaves it where it went
+  const closePicker = useCallback((refocus: boolean): void => {
     setPicker(false);
-    setTimeout(() => ref.current?.focus(), 0);
+    if (refocus) setTimeout(() => ref.current?.focus(), 0);
   }, []);
   const setPref = (p: Partial<EditorPrefs>): void => {
     const next = { ...prefs, ...p };
@@ -1042,6 +1043,7 @@ export function InputLine({
         <EmojiPicker
           table={table}
           exclude={pickerBtn}
+          emojiType={flags.emojiType}
           onClose={closePicker}
           onPick={(em, keep) => {
             insertAtCursor(em, !keep);

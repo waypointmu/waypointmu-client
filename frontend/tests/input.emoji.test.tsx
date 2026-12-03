@@ -239,6 +239,84 @@ describe('the emoji picker', () => {
   });
 });
 
+describe('the emoji picker (roomy, Auto tab, grid hygiene)', () => {
+  const openPicker = async (): Promise<HTMLElement> => {
+    await tableIn();
+    await userEvent.click(screen.getByRole('button', { name: 'Emoji' }));
+    return screen.findByRole('dialog', { name: 'Emoji picker' });
+  };
+
+  it('the header says whether typed emoticons are on in this world', async () => {
+    await boot();
+    let dlg = await openPicker();
+    expect(dlg).toHaveTextContent('Typed emoticons: off');
+    await userEvent.keyboard('{Escape}');
+    setSettings({ emojiType: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Emoji' }));
+    dlg = await screen.findByRole('dialog', { name: 'Emoji picker' });
+    expect(dlg).toHaveTextContent('Typed emoticons: on');
+  });
+
+  it('the Auto tab lists every typed emoticon with its emoji and name, and explains the closing colon', async () => {
+    await boot();
+    const dlg = await openPicker();
+    await userEvent.click(within(dlg).getByRole('tab', { name: 'Auto' }));
+    const auto = within(dlg).getByRole('group', { name: 'Typed emoticons' });
+    const rows = within(auto).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(19);
+    expect(rows[0]).toHaveTextContent(':)');
+    expect(rows[0]).toHaveTextContent('🙂');
+    expect(rows[0]).toHaveTextContent('slightly smiling face');
+    expect(within(auto).getByText('</3').closest('tr')).toHaveTextContent('broken heart');
+    expect(auto).toHaveTextContent('closing colon');
+    await userEvent.click(within(auto).getByRole('button', { name: 'Insert red heart (<3)' }));
+    expect(input()).toHaveValue('❤️');
+  });
+
+  it('category grids leave out flags made of regional indicators; search still finds them', async () => {
+    await boot();
+    const dlg = await openPicker();
+    await userEvent.click(within(dlg).getByRole('tab', { name: 'Flags' }));
+    const grid = within(dlg).getByRole('group', { name: 'Flags' });
+    expect(within(grid).getByRole('button', { name: /:checkered_flag:/ })).toBeInTheDocument();
+    expect(within(grid).queryByRole('button', { name: /:us:/ })).toBeNull();
+    await userEvent.type(within(dlg).getByRole('searchbox'), 'japan');
+    expect(within(dlg).getByRole('button', { name: /:jp:/ })).toBeInTheDocument();
+  });
+
+  it('PgDn and PgUp move a page in the grid', async () => {
+    await boot();
+    const dlg = await openPicker();
+    await userEvent.click(within(dlg).getByRole('tab', { name: 'Smileys & Emotion' }));
+    within(dlg).getByRole('searchbox').focus();
+    await userEvent.keyboard('{ArrowDown}');
+    const grid = within(dlg).getByRole('group', { name: 'Smileys & Emotion' });
+    const n = grid.querySelectorAll('[data-idx]').length;
+    await userEvent.keyboard('{PageDown}');
+    const at = Number((document.activeElement as HTMLElement).dataset.idx);
+    // a whole number of rows further down (8 columns when the layout is not measured)
+    expect(at).toBeGreaterThan(0);
+    expect(at === n - 1 || at % 8 === 0).toBe(true);
+    await userEvent.keyboard('{PageUp}');
+    expect(grid.querySelector('[data-idx="0"]')).toHaveFocus();
+  });
+
+  it('Escape gives the focus back to the input; a click elsewhere leaves it where it went', async () => {
+    await boot();
+    await openPicker();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(input()).toHaveFocus());
+    await userEvent.click(screen.getByRole('button', { name: 'Emoji' }));
+    await screen.findByRole('dialog', { name: 'Emoji picker' });
+    const history = screen.getByRole('button', { name: 'Open history' });
+    fireEvent.mouseDown(history);
+    history.focus();
+    expect(screen.queryByRole('dialog', { name: 'Emoji picker' })).toBeNull();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(history).toHaveFocus();
+  });
+});
+
 describe('speech to text in the input bar', () => {
   const available = (e: MockEngine): void => {
     e.speech = {
