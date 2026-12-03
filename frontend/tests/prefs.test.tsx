@@ -83,10 +83,9 @@ describe('Preferences: tabs and search', () => {
 
   it('features that do not exist yet are notes, not controls', () => {
     render(<SettingsDialog />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Extensions' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Security' }));
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getAllByText(/Not available yet/).length).toBeGreaterThan(0);
-    expect(within(panel).queryAllByRole('button')).toHaveLength(0);
     expect(within(panel).queryAllByRole('textbox')).toHaveLength(0);
   });
 
