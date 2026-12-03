@@ -122,7 +122,7 @@ func TestScriptErrorsLog(t *testing.T) {
 
 func TestStripStack(t *testing.T) {
 	for in, want := range map[string]string{
-		"x.lua:1: boom\nstack traceback:\n\t[C]: in ?": "x.lua:1: boom",
+		"x.lua:1: boom\nstack traceback:\n\t[C]: in ?":    "x.lua:1: boom",
 		"Error: bang\n    at f (a.js:1:2)\n    at <eval>": "Error: bang",
 		"plain": "plain",
 	} {
