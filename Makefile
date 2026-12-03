@@ -31,6 +31,8 @@ BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -
 build: frontend $(WAILS)
 	$(WAILS) build -s -skipbindings -ldflags "$(BUILD_LDFLAGS)"
 	@if [ -d build/bin/waypointmu-client.app ]; then rm -rf build/bin/WaypointMU.app; mv build/bin/waypointmu-client.app build/bin/WaypointMU.app; echo "built build/bin/WaypointMU.app"; fi
+	@# Wails makes the bundle's icon by scaling appicon.png; the iconutil set has the simpler 16/32 px drawings
+	@if [ -d build/bin/WaypointMU.app ] && [ -f build/darwin/iconfile.icns ]; then cp build/darwin/iconfile.icns build/bin/WaypointMU.app/Contents/Resources/iconfile.icns; fi
 
 # Packages (squatClient built these in CI; there is no CI here, so they are made locally).
 # Windows: the NSIS installer build/bin/waypointmu-client-amd64-installer.exe (needs makensis on
@@ -48,6 +50,7 @@ package-linux: frontend $(WAILS)
 	rm -rf build/bin/$(LINUX_PKG) && mkdir -p build/bin/$(LINUX_PKG)
 	cp build/bin/waypointmu-client build/linux/install.sh build/linux/waypointmu-client.desktop build/bin/$(LINUX_PKG)/
 	cp build/appicon.png build/bin/$(LINUX_PKG)/waypointmu-client.png
+	cp -R build/linux/icons build/bin/$(LINUX_PKG)/icons
 	tar -C build/bin -czf build/bin/$(LINUX_PKG).tar.gz $(LINUX_PKG)
 
 frontend: $(FRONTEND)/node_modules
