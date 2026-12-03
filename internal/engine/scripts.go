@@ -28,6 +28,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/head"
 	"github.com/itsnotyoutoday/waypointmu/lang/js"
 	"github.com/itsnotyoutoday/waypointmu/lang/lua"
+	"github.com/itsnotyoutoday/waypointmu/lang/tf"
 	"github.com/itsnotyoutoday/waypointmu/perm"
 	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 	"github.com/itsnotyoutoday/waypointmu/trigger"
@@ -171,6 +172,7 @@ func (e *Engine) luaWorlds() *lua.Worlds {
 		sc.lua = lua.NewWorlds(func(string) lua.Host { return luaHost{e} }, lua.Options{
 			Script:   e.limits(""),
 			Watchdog: e.loop.Watchdog(),
+			Front:    tf.FrontGUI,
 		})
 		_ = sc.reg.RegisterMatcher(lua.Matcher{Worlds: sc.lua})
 	}
@@ -203,8 +205,8 @@ func (e *Engine) scriptWorld() string {
 	return e.ForegroundWorld()
 }
 
-func (e *Engine) luaDir() string { return filepath.Join(wpmuHome(e.o.Home), "lua") }
-func (e *Engine) jsDir() string  { return filepath.Join(wpmuHome(e.o.Home), "js") }
+func (e *Engine) luaDir() string { return filepath.Join(e.data, "lua") }
+func (e *Engine) jsDir() string  { return filepath.Join(e.data, "js") }
 
 func (e *Engine) offNote(lang, world string) {
 	if world == "" {
@@ -352,16 +354,17 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Loop:     e.loop,
 		Src:      srcEngine,
 		Limits:   e.limits,
-		Cache:    js.NewCache(filepath.Join(wpmuHome(e.o.Home), "cache", "js"), nil),
+		Cache:    js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
 		Triggers: sc.reg,
 		GMCP:     e.gm,
 		UI:       sc.trees,
 		Perm:     sc.pm,
 		Events:   sc.bus,
+		Front:    tf.FrontGUI,
 		Session:  func(world string) string { return world },
 		Display:  func(string) display.Caps { return e.caps },
 		Fetch: func(p perm.Principal) *fetch.Client {
-			return fetch.New(fetch.Config{CacheDir: filepath.Join(wpmuHome(e.o.Home), "cache", "fetch"),
+			return fetch.New(fetch.Config{CacheDir: filepath.Join(e.data, "cache", "fetch"),
 				AllowHTTP: e.allowHTTP(p), UserAgent: WireName + "/" + e.o.Version})
 		},
 		Log: e.jsLog,

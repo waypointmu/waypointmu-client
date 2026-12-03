@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/itsnotyoutoday/gtfparser v0.0.13
-	github.com/itsnotyoutoday/waypointmu v0.0.33
+	github.com/itsnotyoutoday/waypointmu v0.0.35
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/zalando/go-keyring v0.2.8

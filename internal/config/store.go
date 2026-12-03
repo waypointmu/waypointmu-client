@@ -1,12 +1,14 @@
 package config
 
-// The WaypointMU Client's files live in ~/.wpmu, the folder it shares with wpmu (the way two
+// The WaypointMU Client's files live in the data folder it shares with wpmu (~/.wpmu; on Windows
+// %APPDATA%\WaypointMU, with startup files wpmurc.tf and clientrc.tf; see waypointmu/paths) (the way two
 // programs of one vendor share a folder with differently named config files):
 //
 //	shared       libs/ and libs.lock, cache/, cmcp/, lua/, js/ (the engine's), worlds.tf (worldfile.go)
-//	wpmu only    ~/.wpmurc, ~/.wpmu/worldsets.tf
+//	wpmu only    ~/.tfrc, ~/.wpmu/worldsets.tf, ~/.wpmu/grants.tf
+//	both         ~/.wpmurc, the shared startup file (the GUI reads it before clientrc)
 //	client only  ~/.wpmu/client.json (settings, window, squatters, the client's own world fields),
-//	             ~/.wpmu/clientrc (its TF startup file, after ~/.tfrc), client-history/,
+//	             ~/.wpmu/clientrc (its TF startup file; ~/.tfrc is never read), client-history/,
 //	             client-grants.json
 //
 // Passwords are in the OS keychain (internal/secrets), never in these files.
@@ -25,6 +27,7 @@ import (
 	"time"
 
 	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/itsnotyoutoday/waypointmu/paths"
 )
 
 // CurrentVersion is the on-disk schema version of client.json (and of the legacy files).
@@ -36,13 +39,14 @@ const ClientFileName = "client.json"
 // ErrNotFound is returned for unknown ids.
 var ErrNotFound = errors.New("config: not found")
 
-// DefaultDir is ~/.wpmu.
+// DefaultDir is the data folder shared with wpmu (waypointmu/paths.DataDir: ~/.wpmu,
+// %APPDATA%\WaypointMU on Windows, or $WPMU_HOME).
 func DefaultDir() (string, error) {
-	h, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("config: %w", err)
+	d := paths.DataDir()
+	if d == "" || d == ".wpmu" {
+		return "", errors.New("config: no home folder")
 	}
-	return filepath.Join(h, ".wpmu"), nil
+	return d, nil
 }
 
 // OldDir is where the client kept its files before they moved to ~/.wpmu: <os user config

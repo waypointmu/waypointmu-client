@@ -22,6 +22,10 @@ github.com/itsnotyoutoday/gtfparser v0.0.13 h1:KQmFFk9AfLVpTw44D29MZTfHN/LP9rmzB
 github.com/itsnotyoutoday/gtfparser v0.0.13/go.mod h1:hEgn5xkOFqtna4Vf2A/HS1XvcSUep/dFddjUH2slacM=
 github.com/itsnotyoutoday/waypointmu v0.0.33 h1:16rWOKLw0FMh4QAHNIGpWMibKUh+saIdQzbls5419JA=
 github.com/itsnotyoutoday/waypointmu v0.0.33/go.mod h1:jw7G/R8YfMJLPkChJ2b9Go4i3+BZACHjcesmG+AGRBo=
+github.com/itsnotyoutoday/waypointmu v0.0.34 h1:p2v06nhHzitOEGAh66XBvDXfFv6yGM0cZj7fH4Ro+4o=
+github.com/itsnotyoutoday/waypointmu v0.0.34/go.mod h1:jw7G/R8YfMJLPkChJ2b9Go4i3+BZACHjcesmG+AGRBo=
+github.com/itsnotyoutoday/waypointmu v0.0.35 h1:OlcWhVm6TKAKjwSJpqGv8RyD2xci31Wc6zuwvWoYYlE=
+github.com/itsnotyoutoday/waypointmu v0.0.35/go.mod h1:jw7G/R8YfMJLPkChJ2b9Go4i3+BZACHjcesmG+AGRBo=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e h1:Q3+PugElBCf4PFpxhErSzU3/PY5sFL5Z6rfv4AbGAck=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e/go.mod h1:alcuEEnZsY1WQsagKhZDsoPCRoOijYqhZvPwLG0kzVs=
 github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=

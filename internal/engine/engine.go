@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/gmcp"
 	"github.com/itsnotyoutoday/waypointmu/head"
 	"github.com/itsnotyoutoday/waypointmu/lang/tf"
+	"github.com/itsnotyoutoday/waypointmu/paths"
 	"github.com/itsnotyoutoday/waypointmu/ui"
 )
 
@@ -37,12 +39,15 @@ const WireName = "WaypointMU"
 type Options struct {
 	Emit    gui.Emitter // the window's events (required)
 	Version string      // the client's version
-	// Home is the user's home folder (default os.UserHomeDir): ~/.wpmu holds the downloaded script
-	// libraries, the Lua and JS script folders and the caches, shared with wpmu.
+	// Home is the user's home folder (default os.UserHomeDir).
 	Home string
+	// DataDir is the data folder shared with wpmu (default waypointmu/paths: ~/.wpmu, or
+	// %APPDATA%\WaypointMU on Windows, or $WPMU_HOME): the downloaded script libraries, the Lua and
+	// JS script folders, the caches and the startup file clientrc.
+	DataDir string
 	// TFLib is the TinyFugue library folder (holding stdlib.tf); "" finds it (libs.go).
 	TFLib string
-	// NoRC skips the client's startup file (~/.wpmu/clientrc).
+	// NoRC skips the startup files (~/.wpmurc, ~/.wpmu/clientrc).
 	NoRC bool
 	// LocalEcho shows typed lines in the output (TF's %kecho).
 	LocalEcho bool
@@ -76,6 +81,7 @@ type Engine struct {
 	gm      *gmcp.State
 	started time.Time
 	libDir  string
+	data    string // the data folder (Options.DataDir)
 
 	// loop-owned
 	sessions map[string]*session
@@ -120,6 +126,9 @@ func New(o Options) (*Engine, error) {
 	if o.Home == "" {
 		o.Home, _ = os.UserHomeDir()
 	}
+	if o.DataDir == "" {
+		o.DataDir = paths.DataDirFor(paths.Env{GOOS: runtime.GOOS, Home: o.Home, Getenv: os.Getenv})
+	}
 	if o.Scrollback <= 0 {
 		o.Scrollback = 20000
 	}
@@ -127,6 +136,7 @@ func New(o Options) (*Engine, error) {
 		o.Dialer = NetDialer{}
 	}
 	e := &Engine{o: o, sessions: map[string]*session{}, pending: map[string]WorldSpec{}, devHTTP: map[string]bool{}, done: make(chan struct{}), started: o.Now()}
+	e.data = o.DataDir
 	e.srcNext.Store(uint32(srcNet))
 	e.console = newRing(o.Scrollback)
 	e.caps = display.GUICaps(100, 40, false)
@@ -149,6 +159,7 @@ func New(o Options) (*Engine, error) {
 	e.host = tf.NewHost(e)
 	e.in = gtfparser.New(e.host, gtfparser.WithoutEnvironment())
 	e.host.Attach(e.in)
+	tf.SetFront(e.in, tf.FrontGUI) // %wpmu_front, before any startup file
 	for _, f := range []string{"256colors", "IPv6", "MCCPv2", "ssl"} {
 		e.in.SetFeature(f, true)
 	}
@@ -216,6 +227,7 @@ func (e *Engine) nextSource() core.Source { return core.Source(e.srcNext.Add(1))
 
 // afterTask runs after every unit of work: /quit, the interpreter's timers.
 func (e *Engine) afterTask() {
+	e.in.PollVars() // TF's variable hooks (%wpmu_front stays read-only)
 	if e.in.Quit && !e.quitting {
 		e.quitting = true
 		if e.o.Quit != nil {
@@ -264,7 +276,7 @@ func (e *Engine) loadLibrary() {
 	e.banner()
 	dir := e.o.TFLib
 	if dir == "" {
-		dir = FindTFLib(e.o.Home)
+		dir = FindTFLib(e.data)
 	}
 	if dir != "" {
 		e.useTFLib(dir)
@@ -302,36 +314,38 @@ func (e *Engine) banner() {
 	}
 }
 
-// clientRC is the client's own TinyFugue startup file in ~/.wpmu (wpmu's is ~/.wpmurc).
-const clientRC = "clientrc"
-
-// clientRCTemplate is written on the first start, so the file is there to edit.
-const clientRCTemplate = `;;; ~/.wpmu/clientrc: the WaypointMU Client's TinyFugue startup file.
-;;;
-;;; The client runs this file, and only this file, when it starts. It does not read ~/.tfrc or
-;;; ~/.wpmurc: those are wpmu's (the terminal client reads ~/.tfrc, then ~/.wpmurc).
-;;; To share your TinyFugue settings with wpmu, load them from here:
-;;;
-;;;   /load ~/.tfrc
-;;;
-;;; Anything TinyFugue understands works here: /def, /bind, /set, /addworld, /load.
-;;; Worlds you add in the Worlds dialog are kept in ~/.wpmu/worlds.tf, shared with wpmu.
-`
-
-// loadRC runs ~/.wpmu/clientrc, creating the commented template when there is none.
+// loadRC runs the GUI's startup files (waypointmu/paths): the shared WaypointMU file (~/.wpmurc;
+// wpmurc.tf in the data folder on Windows), then the client's own clientrc. TinyFugue's ~/.tfrc is
+// wpmu's and never read here. A missing file is created as a commented starter.
 func (e *Engine) loadRC() {
-	p := filepath.Join(wpmuHome(e.o.Home), clientRC)
-	if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err == nil {
-			_ = os.WriteFile(p, []byte(clientRCTemplate), 0o644)
+	env := paths.Env{GOOS: runtime.GOOS, Home: e.o.Home, Getenv: func(k string) string {
+		if k == "WPMU_HOME" {
+			return e.data
 		}
-	}
-	if !fileExists(p) {
-		return
-	}
-	e.echo("% Loading commands from " + p + ".")
-	if err := e.in.LoadFile(p); err != nil {
-		e.echo("% " + err.Error())
+		return os.Getenv(k)
+	}}
+	for _, rc := range paths.RCFilesFor(env, paths.GUI) {
+		p := ""
+		for _, c := range rc.Paths {
+			if fileExists(c) {
+				p = c
+				break
+			}
+		}
+		if p == "" && rc.Starter != "" && len(rc.Paths) > 0 {
+			if err := os.MkdirAll(filepath.Dir(rc.Paths[0]), 0o755); err == nil {
+				if err := os.WriteFile(rc.Paths[0], []byte(paths.Starter(rc.Starter)), 0o644); err == nil {
+					p = rc.Paths[0]
+				}
+			}
+		}
+		if p == "" {
+			continue
+		}
+		e.echo("% Loading commands from " + p + ".")
+		if err := e.in.LoadFile(p); err != nil {
+			e.echo("% " + err.Error())
+		}
 	}
 }
 

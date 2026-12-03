@@ -52,10 +52,9 @@ func libProbe(id string) string {
 	return id + ".js"
 }
 
-func wpmuHome(home string) string { return filepath.Join(home, ".wpmu") }
-
-func newLibs(home, version string) *pkg.Libs {
-	h := wpmuHome(home)
+// newLibs is the library store in the data folder.
+func newLibs(data, version string) *pkg.Libs {
+	h := data
 	return &pkg.Libs{
 		Home:  h,
 		Fetch: fetch.New(fetch.Config{CacheDir: filepath.Join(h, "cache", "fetch"), UserAgent: WireName + "/" + version}),
@@ -77,7 +76,7 @@ func devLib(id, probe string) (string, bool) {
 }
 
 // findLib finds an installed library by id: the development overrides, then ~/.wpmu/libs.
-func findLib(home, id string) (string, bool) {
+func findLib(data, id string) (string, bool) {
 	probe := libProbe(id)
 	if id == "tf-lib" {
 		if d := os.Getenv("TFLIBDIR"); d != "" {
@@ -87,20 +86,20 @@ func findLib(home, id string) (string, bool) {
 	if d, ok := devLib(id, probe); ok {
 		return d, true
 	}
-	if f, ok := newLibs(home, "").Find(pkg.Need{ID: id, Range: "*"}); ok && fileExists(filepath.Join(f.Dir, probe)) {
+	if f, ok := newLibs(data, "").Find(pkg.Need{ID: id, Range: "*"}); ok && fileExists(filepath.Join(f.Dir, probe)) {
 		return f.Dir, true
 	}
 	return "", false
 }
 
-// FindTFLib returns the tf library folder (holding stdlib.tf), or "" when none is installed.
-func FindTFLib(home string) string {
-	d, _ := findLib(home, "tf-lib")
+// FindTFLib returns the tf library folder (holding stdlib.tf) of a data folder, or "" when none is installed.
+func FindTFLib(data string) string {
+	d, _ := findLib(data, "tf-lib")
 	return d
 }
 
 // scriptLib finds an installed script library by id (its folder holds <id>.js).
-func (e *Engine) scriptLib(id string) (string, bool) { return findLib(e.o.Home, id) }
+func (e *Engine) scriptLib(id string) (string, bool) { return findLib(e.data, id) }
 
 // ---- the window's library dialog ----
 
@@ -124,18 +123,18 @@ type LibStatus struct {
 func (e *Engine) missingNeeds() []pkg.Need {
 	var out []pkg.Need
 	for _, n := range libNeeds {
-		if _, ok := findLib(e.o.Home, n.ID); !ok {
+		if _, ok := findLib(e.data, n.ID); !ok {
 			out = append(out, n)
 		}
 	}
 	return out
 }
 
-func declinedFile(home string) string { return filepath.Join(wpmuHome(home), "libs.declined") }
+func declinedFile(data string) string { return filepath.Join(data, "libs.declined") }
 
 // resolveMissing asks the registry for each missing library: one it does not carry is skipped.
 func (e *Engine) resolveMissing(ctx context.Context, needs []pkg.Need) ([]pkg.Missing, error) {
-	l := newLibs(e.o.Home, e.o.Version)
+	l := newLibs(e.data, e.o.Version)
 	var miss []pkg.Missing
 	for _, n := range needs {
 		m, err := l.Resolve(ctx, []pkg.Need{n})
@@ -154,7 +153,7 @@ func (e *Engine) resolveMissing(ctx context.Context, needs []pkg.Need) ([]pkg.Mi
 // (the registry is asked when one is missing: this may take a few seconds). Not on the loop.
 func (e *Engine) LibraryStatus() LibStatus {
 	st := LibStatus{Missing: []LibInfo{}, Absent: []string{}}
-	_, err := os.Stat(declinedFile(e.o.Home))
+	_, err := os.Stat(declinedFile(e.data))
 	st.Declined = err == nil
 	needs := e.missingNeeds()
 	if len(needs) == 0 {
@@ -177,10 +176,10 @@ func (e *Engine) LibraryStatus() LibStatus {
 
 // DeclineLibraries records "Not now" (wpmu's libs.declined: neither program asks at start again).
 func (e *Engine) DeclineLibraries() error {
-	if err := os.MkdirAll(wpmuHome(e.o.Home), 0o755); err != nil {
+	if err := os.MkdirAll(e.data, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(declinedFile(e.o.Home), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644)
+	return os.WriteFile(declinedFile(e.data), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644)
 }
 
 // FetchLibraries downloads and installs the missing libraries, then uses them at once: TF's
@@ -191,14 +190,14 @@ func (e *Engine) FetchLibraries() ([]string, error) {
 	defer cancel()
 	done, err := e.fetchMissing(ctx)
 	if err == nil {
-		_ = os.Remove(declinedFile(e.o.Home))
+		_ = os.Remove(declinedFile(e.data))
 	}
 	_ = e.Do(e.useNewLibraries)
 	return done, err
 }
 
 func (e *Engine) fetchMissing(ctx context.Context) ([]string, error) {
-	l := newLibs(e.o.Home, e.o.Version)
+	l := newLibs(e.data, e.o.Version)
 	needs := e.missingNeeds()
 	miss, err := e.resolveMissing(ctx, needs)
 	if err != nil {
@@ -228,7 +227,7 @@ func (e *Engine) fetchMissing(ctx context.Context) ([]string, error) {
 // and cmcp-0.2 for every world with GMCP on.
 func (e *Engine) useNewLibraries() {
 	if e.libDir == "" {
-		if dir := FindTFLib(e.o.Home); dir != "" {
+		if dir := FindTFLib(e.data); dir != "" {
 			e.useTFLib(dir)
 			e.loadStdlib(dir)
 		}
@@ -279,7 +278,7 @@ func (e *Engine) cmdFetchLibs(string) {
 			e.echo("% Every library is installed.")
 		}
 		if err == nil {
-			_ = os.Remove(declinedFile(e.o.Home))
+			_ = os.Remove(declinedFile(e.data))
 		}
 		e.useNewLibraries()
 		e.afterTask()

@@ -82,19 +82,16 @@ func (a *App) startup(ctx context.Context) {
 	startDesktop(func(name string, payload any) { wailsruntime.EventsEmit(ctx, name, payload) })
 }
 
-func configDir() (string, error) {
-	if d := os.Getenv("WAYPOINTMU_CONFIG_DIR"); d != "" {
-		return d, nil
-	}
-	return config.DefaultDir()
-}
+// configDir is the data folder shared with wpmu (waypointmu/paths: ~/.wpmu, %APPDATA%\WaypointMU
+// on Windows, or $WPMU_HOME), where client.json and the world list live.
+func configDir() (string, error) { return config.DefaultDir() }
 
 func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) {
 	dir, err := configDir()
 	if err != nil {
 		return nil, nil, err
 	}
-	if os.Getenv("WAYPOINTMU_CONFIG_DIR") == "" {
+	if os.Getenv("WPMU_HOME") == "" {
 		// once: the client's old folder (<config>/WaypointMU), else squatClient's
 		old, _ := config.OldDir()
 		legacy, _ := config.LegacyDir()
@@ -124,6 +121,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		TFLib:      os.Getenv("WAYPOINTMU_TFLIB"),
 		LocalEcho:  st.LocalEcho,
 		Quit:       func() { wailsruntime.Quit(ctx) },
+		DataDir:    dir,
 		Worlds:     func() []gtfparser.WorldInfo { return tfWorlds(cfg) },
 		PermFile:   filepath.Join(dir, "client-grants.json"),
 		HistoryDir: config.HistoryDir(dir),
