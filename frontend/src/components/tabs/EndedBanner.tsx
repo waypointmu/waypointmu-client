@@ -10,21 +10,17 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
 
   const reconnect = async (): Promise<void> => {
     if (!engine) return;
-    const world =
-      (session.worldId ? worlds.find((w) => w.id === session.worldId) : undefined) ??
-      worlds.find((w) => w.host === session.host && w.port === session.port);
+    const world = session.worldId ? worlds.find((w) => w.id === session.worldId) : undefined;
     try {
-      // keep the route this session really used: a world that is set to go through a squatter may have been connected to directly,
-      // and reconnecting it must not quietly take the squatter instead
+      // a saved world connects as saved now (edits and the keychain password apply); anything else
+      // (a quick connect, a /addworld world) reconnects as the world it was, so it logs in again
       const via = session.via || 'direct';
-      const fresh = await engine.connect(
-        world ? { worldId: world.id, via } : { host: session.host, port: session.port, tls: session.tls, via },
-      );
+      const fresh = world ? await engine.connect({ worldId: world.id, via }) : await engine.reconnect(session.id);
       // show the world just reconnected BEFORE the ended tab is closed: closing the tab you were on picks whatever sat beside it,
       // and that choice would then be pushed to the engine and win
       useUi.getState().showConsole(false);
       useSessions.getState().setFg(fresh.id);
-      await controller?.dismiss(session.id);
+      if (fresh.id !== session.id) await controller?.dismiss(session.id); // the same tab when the world name is the same
     } catch (e) {
       useUi.getState().toast('error', String(e));
     }

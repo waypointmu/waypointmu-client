@@ -117,6 +117,7 @@ export type DialogId =
   | 'diaglog'
   | 'layouts'
   | 'rename'
+  | 'libraries'
   | null;
 
 export interface Toast {

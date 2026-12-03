@@ -409,6 +409,9 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'diaglog':
       u.openDialog('diaglog');
       break;
+    case 'libraries':
+      u.openDialog('libraries');
+      break;
     case 'layouts':
       u.openDialog('layouts');
       break;

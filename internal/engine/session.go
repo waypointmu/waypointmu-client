@@ -583,6 +583,9 @@ func (e *Engine) foreground(s *session, quiet bool) {
 		e.publish(s)
 	}
 	e.hub.SetView(e.gh.ID(), name)
+	if e.xworld == "" {
+		e.in.SetWorld(name) // TF's current world is the foreground one for typed commands (/log -w, /recall)
+	}
 	e.emitEvent("", "foreground", "foreground", map[string]any{"session": name})
 	if !quiet {
 		e.in.FireHookArgs("WORLD", name)

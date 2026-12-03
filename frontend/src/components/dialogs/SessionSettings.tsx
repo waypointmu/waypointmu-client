@@ -87,16 +87,7 @@ export function SessionSettings() {
   const reconnect = async (): Promise<void> => {
     try {
       if (s.worldId) await engine.connect({ worldId: s.worldId, via: route }); // the route chosen here, not the world's saved one
-      else
-        await engine.connect({
-          host: s.host,
-          port: s.port,
-          tls: s.tls,
-          name: s.name,
-          ...(s.tlsVerify ? { tlsVerify: s.tlsVerify } : {}),
-          ...(s.encoding ? { encoding: s.encoding } : {}),
-          via: route,
-        });
+      else await engine.reconnect(s.id); // as the world it was: its character logs in again
       close();
     } catch (x) {
       fail(x);

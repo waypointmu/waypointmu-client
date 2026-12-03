@@ -2,6 +2,7 @@ import { memo } from 'react';
 import type { CSSProperties } from 'react';
 import type { HlRun } from '../../lib/runs';
 import { openExternal } from '../../api/wails';
+import { activateLink } from '../../lib/mxplinks';
 
 function runStyle(r: HlRun): CSSProperties | undefined {
   const st: CSSProperties = {};
@@ -30,7 +31,7 @@ function runClass(r: HlRun): string | undefined {
 const BLOCK_RUN = /^(?:▀+|▄+|█+| +)$/;
 
 function blockStyle(r: HlRun): CSSProperties | undefined {
-  if (r.link || r.hl || !BLOCK_RUN.test(r.text)) return undefined;
+  if (r.link || r.action || r.hl || !BLOCK_RUN.test(r.text)) return undefined;
   const ch = r.text[0];
   const fg = r.fg ?? 'currentColor';
   const bg = r.bg ?? 'transparent';
@@ -52,7 +53,22 @@ export const StyledRuns = memo(function StyledRuns({ runs }: { runs: readonly Hl
   return (
     <>
       {runs.map((r, i) =>
-        r.link ? (
+        r.action ? (
+          <a
+            key={i}
+            href="#"
+            role="button"
+            className={`link mxp ${runClass(r) ?? ''}`.trim()}
+            style={runStyle(r)}
+            title={r.hint || (r.action.kind === 'send' ? `Send: ${r.action.text}` : r.action.text)}
+            onClick={(e) => {
+              e.preventDefault();
+              if (r.action) activateLink(r.action.kind, r.action.text);
+            }}
+          >
+            {r.text}
+          </a>
+        ) : r.link ? (
           <a
             key={i}
             href={r.link}

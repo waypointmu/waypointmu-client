@@ -25,6 +25,9 @@ export interface Run {
   st?: boolean;
   blink?: boolean;
   link?: string; // validated http(s) URL only
+  /** An MXP or Pueblo link that sends its text to the game, or puts it on the input line. */
+  action?: { kind: 'send' | 'prompt'; text: string };
+  hint?: string;
 }
 
 /** Resolve a span's style to concrete colours/flags (no text). */
@@ -74,7 +77,10 @@ const sameStyle = (a: Run, b: Run): boolean =>
   a.u === b.u &&
   a.st === b.st &&
   a.blink === b.blink &&
-  a.link === b.link;
+  a.link === b.link &&
+  a.action?.kind === b.action?.kind &&
+  a.action?.text === b.action?.text &&
+  a.hint === b.hint;
 
 /** Spans -> merged styled runs (adjacent runs with identical resolved style are joined). */
 export function spansToRuns(spans: readonly Span[], theme: RenderTheme, opts: RenderOptions): Run[] {
@@ -88,6 +94,10 @@ export function spansToRuns(spans: readonly Span[], theme: RenderTheme, opts: Re
   for (const span of spans) {
     if (!span.s) continue;
     const style = resolveStyle(span, theme, opts);
+    if (span.link && (span.linkKind === 'send' || span.linkKind === 'prompt')) {
+      push({ ...style, text: span.s, action: { kind: span.linkKind, text: span.link }, ...(span.hint ? { hint: span.hint } : {}) });
+      continue;
+    }
     const spanLink = span.link ? safeUrl(span.link) : null;
     if (spanLink || !opts.linkify) {
       push({ ...style, text: span.s, ...(spanLink ? { link: spanLink } : {}) });

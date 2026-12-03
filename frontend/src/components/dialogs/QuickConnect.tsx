@@ -13,6 +13,8 @@ export function QuickConnect() {
   const [host, setHost] = useState(prefill?.host ?? '');
   const [port, setPort] = useState(prefill ? String(prefill.port) : '4201');
   const [tls, setTls] = useState(false);
+  const [character, setCharacter] = useState('');
+  const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const portNum = Number(port);
   const valid = host.trim() !== '' && Number.isInteger(portNum) && portNum > 0 && portNum < 65536;
@@ -21,7 +23,13 @@ export function QuickConnect() {
     e.preventDefault();
     if (!engine || !valid) return;
     try {
-      await engine.connect({ host: host.trim(), port: portNum, tls });
+      // with a character, TinyFugue's login hook logs in (and logs in again on Reconnect)
+      await engine.connect({
+        host: host.trim(),
+        port: portNum,
+        tls,
+        ...(character.trim() ? { character: character.trim(), password } : {}),
+      });
       close();
     } catch (x) {
       setErr(String(x));
@@ -45,6 +53,12 @@ export function QuickConnect() {
         <label className="check">
           <input type="checkbox" checked={tls} onChange={(e) => setTls(e.target.checked)} /> Use TLS
         </label>
+        <Field label="Character (optional)">
+          <input value={character} autoComplete="off" onChange={(e) => setCharacter(e.target.value)} />
+        </Field>
+        <Field label="Password (optional)">
+          <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
+        </Field>
         {err && (
           <p role="alert" className="err">
             {err}

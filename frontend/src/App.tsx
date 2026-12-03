@@ -25,6 +25,7 @@ import { AboutDialog } from './components/dialogs/AboutDialog';
 import { DiagnosticsDialog } from './components/dialogs/DiagnosticsDialog';
 import { DiagLogDialog } from './components/dialogs/DiagLogDialog';
 import { LayoutsDialog } from './components/dialogs/LayoutsDialog';
+import { LibrariesDialog, checkLibrariesAtStart } from './components/dialogs/LibrariesDialog';
 import { SquattersDialog } from './components/dialogs/SquattersDialog';
 import { RenameDialog } from './components/dialogs/RenameDialog';
 import { AwayDialog } from './components/dialogs/AwayDialog';
@@ -80,6 +81,8 @@ function Dialogs() {
       return <DiagLogDialog />;
     case 'layouts':
       return <LayoutsDialog />;
+    case 'libraries':
+      return <LibrariesDialog />;
     default:
       return null;
   }
@@ -201,6 +204,7 @@ export function App({ engine }: { engine: EngineAPI }) {
         else {
           c = ctl;
           setController(ctl);
+          void checkLibrariesAtStart(engine);
         }
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
@@ -217,6 +221,7 @@ export function App({ engine }: { engine: EngineAPI }) {
         'history',
         'about',
         'layouts',
+        'libraries',
       ] as const;
       const id = ids.find((x) => x === p.name);
       if (id) useUi.getState().openDialog(id);

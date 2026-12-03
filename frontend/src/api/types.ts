@@ -13,7 +13,11 @@ export interface Span {
   st?: true;
   blink?: true;
   rev?: true;
+  /** A URL, or for MXP/Pueblo links that send or prompt, the text (linkKind says which). */
   link?: string;
+  linkKind?: 'url' | 'send' | 'prompt';
+  /** The link's hint (tooltip). */
+  hint?: string;
 }
 
 export type LineKind = 'game' | 'echo' | 'system';
@@ -277,6 +281,23 @@ export interface HistoryQueryOpts {
   offset?: number;
 }
 
+/** One library the first-run dialog offers (engine LibInfo). */
+export interface LibInfo {
+  id: string;
+  version: string;
+  size: number;
+  licence: string;
+  url: string;
+}
+
+/** What the library dialog shows (engine LibStatus). */
+export interface LibStatus {
+  missing: LibInfo[];
+  absent: string[];
+  declined: boolean;
+  error?: string;
+}
+
 /** A newest-first window onto the matching history entries; `total` counts all matches. */
 export interface HistoryPage {
   entries: HistoryEntry[];
@@ -291,6 +312,8 @@ export type ConnectTarget =
       port: number;
       tls: boolean;
       /** Optional settings of an ad-hoc connection (kept when a quick connect is reconnected). */
+      character?: string;
+      password?: string;
       name?: string;
       tlsVerify?: string;
       encoding?: string;
@@ -918,6 +941,16 @@ export interface EngineAPI {
   /** Put text on the system clipboard (the web view may refuse its own clipboard). */
   copyText(text: string): Promise<void>;
   connect(target: ConnectTarget): Promise<SessionInfo>;
+  /** Open an ended session again as the world it was (a quick connect logs in again with its character). */
+  reconnect(sessionId: string): Promise<SessionInfo>;
+  /** A click on an MXP or Pueblo link that sends: the text goes to the game as typed, never through TinyFugue. */
+  sendLink(sessionId: string, text: string): Promise<void>;
+  /** The libraries that are not installed and what downloading them means (asks the registry when one is missing). */
+  libraryStatus(): Promise<LibStatus>;
+  /** Download and install the missing libraries; one line per library. */
+  fetchLibraries(): Promise<string[]>;
+  /** "Not now" at the first-run library prompt (shared with wpmu: libs.declined). */
+  declineLibraries(): Promise<void>;
   disconnect(sessionId: string): Promise<void>;
   dismiss(sessionId: string): Promise<void>;
   listSessions(): Promise<SessionInfo[]>;
@@ -1043,8 +1076,8 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 14,
   scrollbackLines: 20000,
   timestamps: false,
-  boldAsBright: false,
-  minContrast: 0,
+  boldAsBright: true,
+  minContrast: 3,
   linkify: true,
   notifications: false,
   taskbarFlash: true,

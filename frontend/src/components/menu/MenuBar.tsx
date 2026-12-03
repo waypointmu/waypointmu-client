@@ -89,6 +89,7 @@ export const MENUS: readonly Menu[] = [
     items: [
       { label: 'WaypointMU Help', key: 'H', shortcut: 'F1', action: 'help' },
       'sep',
+      { label: 'Libraries...', key: 'L', action: 'libraries' },
       { label: 'Diagnostics...', key: 'D', action: 'diagnostics' },
       { label: 'Send Diagnostics Log...', key: 'S', action: 'diaglog' },
       { label: 'About WaypointMU', key: 'A', action: 'about' },

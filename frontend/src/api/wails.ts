@@ -34,6 +34,7 @@ import type {
   GfxOp,
   HistoryPage,
   HistoryQueryOpts,
+  LibStatus,
   LayoutBundle,
   LayoutInfo,
   LayoutStarter,
@@ -171,6 +172,11 @@ export class WailsEngine implements EngineAPI {
     }));
   listSessions = () => list(call<SessionInfo[] | null>('ListSessions'));
   connect = (t: ConnectTarget) => call<SessionInfo>('Connect', t);
+  reconnect = (id: string) => call<SessionInfo>('Reconnect', id);
+  sendLink = (id: string, text: string) => call<void>('SendLink', id, text);
+  libraryStatus = () => call<LibStatus>('LibraryStatus');
+  fetchLibraries = () => list(call<string[] | null>('FetchLibraries'));
+  declineLibraries = () => call<void>('DeclineLibraries');
   disconnect = (id: string) => call<void>('Disconnect', id);
   dismiss = (id: string) => call<void>('Dismiss', id);
   foreground = (id: string) => call<void>('Foreground', id);
@@ -294,8 +300,8 @@ export class WailsEngine implements EngineAPI {
   suspend = (..._a: unknown[]) => notYet<number>();
   resume = (..._a: unknown[]) => notYet<void>();
   saveTextFile = (..._a: unknown[]) => notYet<string>();
-  deleteHistory = (..._a: unknown[]) => notYet<void>();
-  clearHistory = (..._a: unknown[]) => notYet<void>();
+  deleteHistory = (id: string, entry: number) => call<void>('DeleteHistory', id, entry);
+  clearHistory = (id: string) => call<void>('ClearHistory', id);
   pickFile = (..._a: unknown[]) => notYet<string>();
   readTextFile = (..._a: unknown[]) => notYet<FileResult>();
   pickFolder = (..._a: unknown[]) => notYet<string>();

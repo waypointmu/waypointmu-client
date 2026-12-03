@@ -38,6 +38,7 @@ import type {
   HistoryEntry,
   HistoryPage,
   HistoryQueryOpts,
+  LibStatus,
   Line,
   LineKind,
   SearchHit,
@@ -1069,6 +1070,24 @@ export class MockEngine implements EngineAPI {
   }
 
   // ---- sessions
+  async reconnect(sessionId: string): Promise<SessionInfo> {
+    const old = this.sessions.get(sessionId);
+    if (!old) throw new Error(`no session ${sessionId}`);
+    const i = old.info;
+    return i.worldId ? this.connect({ worldId: i.worldId }) : this.connect({ host: i.host, port: i.port, tls: i.tls });
+  }
+  async sendLink(sessionId: string, text: string): Promise<void> {
+    await this.input(sessionId, text);
+  }
+  async libraryStatus(): Promise<LibStatus> {
+    return { missing: [], absent: [], declined: false };
+  }
+  async fetchLibraries(): Promise<string[]> {
+    return [];
+  }
+  async declineLibraries(): Promise<void> {
+    /* nothing to remember in the mock */
+  }
   async connect(target: ConnectTarget): Promise<SessionInfo> {
     let sd: SessionData;
     if ('worldId' in target) {
