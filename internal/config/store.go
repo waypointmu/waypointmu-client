@@ -77,6 +77,7 @@ type clientFile struct {
 	Version    int        `json:"version"`
 	Settings   Settings   `json:"settings"`
 	Window     Window     `json:"window"`
+	HelpWin    Window     `json:"helpWindow"`
 	Squatters  []Squatter `json:"squatters"`
 	LastFolder string     `json:"lastFolder,omitempty"`
 	// Worlds are the client's own fields of each world, keyed by its TF name in worlds.tf.
@@ -648,6 +649,27 @@ func (s *Store) SaveWindow(w Window) error {
 	s.cf.Window = w
 	if err := s.saveClient(); err != nil {
 		s.cf.Window = old
+		return err
+	}
+	return nil
+}
+
+// HelpWindow returns the help window's saved place (Valid=false if none).
+func (s *Store) HelpWindow() Window {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cf.HelpWin
+}
+
+// SaveHelpWindow stores the help window's place.
+func (s *Store) SaveHelpWindow(w Window) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w.Valid = w.Width > 0 && w.Height > 0
+	old := s.cf.HelpWin
+	s.cf.HelpWin = w
+	if err := s.saveClient(); err != nil {
+		s.cf.HelpWin = old
 		return err
 	}
 	return nil

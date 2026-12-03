@@ -41,6 +41,7 @@ type App struct {
 
 	layOnce sync.Once
 	lay     *layouts.Manager
+	help    helpClient // the help window's process (helpwin.go)
 }
 
 // NewApp creates the App; the engine is built in startup.
@@ -178,6 +179,7 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 
 // shutdown is called by Wails on exit: close every connection.
 func (a *App) shutdown(context.Context) {
+	a.closeHelp()
 	if e, err := a.engine(); err == nil {
 		e.Close()
 	}

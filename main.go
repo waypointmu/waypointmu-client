@@ -60,6 +60,10 @@ func engineVersion() string {
 }
 
 func main() {
+	if h, ok := parseHelpArgs(os.Args[1:]); ok {
+		runHelpWindow(h) // the help window's own process (helpwin.go)
+		return
+	}
 	a := NewApp()
 	width, height := 1100, 720
 	if dir, err := configDir(); err == nil {

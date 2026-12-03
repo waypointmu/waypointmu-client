@@ -20,6 +20,11 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'hook') {
     };
   });
 }
+// the help window's own process (helpwin.go): only the help browser
+const helpApp = (window as unknown as { go?: { main?: { HelpApp?: { InitialTopic: () => Promise<string> } } } }).go?.main?.HelpApp;
+if (helpApp) {
+  void import('./help/window').then((m) => m.startHelpWindow(helpApp));
+} else {
 // the WaypointMU Client's engine: CMCP comes from the cmcp-0.2 extension through the widget-tree model; the bridge serves squatClient's
 // CMCP renderer from it (the mock keeps its own CMCP fixtures)
 const base = createEngine();
@@ -31,3 +36,4 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+}

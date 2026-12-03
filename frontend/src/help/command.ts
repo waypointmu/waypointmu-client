@@ -10,8 +10,22 @@ export function parseHelpCommand(line: string): string | null {
   return m ? (m[1] ?? '').trim() : null;
 }
 
-/** Open the help browser; `query` is what followed `/help` (empty opens the home page). */
+interface HelpBindings {
+  go?: { main?: { App?: { OpenHelpWindow?: (q: string) => Promise<void> }; HelpApp?: { Insert?: (t: string) => Promise<void> } } };
+}
+const bindings = (): HelpBindings => window as unknown as HelpBindings;
+
+/** Open the help browser; `query` is what followed `/help` (empty opens the home page). In the app it is a
+ * window of its own (movable, kept beside the game); without one (browser preview, tests) a dialog. */
 export function openHelp(query = ''): void {
+  const own = bindings().go?.main?.App?.OpenHelpWindow;
+  if (own) {
+    own(query).catch(() => {
+      useHelp.getState().request(query);
+      useUi.getState().openDialog('help');
+    });
+    return;
+  }
   useHelp.getState().request(query);
   useUi.getState().openDialog('help');
 }
@@ -24,6 +38,12 @@ export interface InsertDetail {
 
 /** Ask the current session's input line to insert text at its cursor (never sends). False if none accepted it. */
 export function insertIntoInput(text: string): boolean {
+  // in the help window, an example goes to the main window's input line (never run)
+  const remote = bindings().go?.main?.HelpApp?.Insert;
+  if (remote) {
+    void remote(text).catch(() => undefined);
+    return true;
+  }
   const detail: InsertDetail = { text, handled: false };
   window.dispatchEvent(new CustomEvent<InsertDetail>(INSERT_EVENT, { detail }));
   return detail.handled;
