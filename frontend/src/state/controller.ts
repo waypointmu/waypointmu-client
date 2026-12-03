@@ -429,6 +429,12 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'scriptlog':
       u.openDialog('scriptlog');
       break;
+    case 'packages':
+      u.openDialog('packages');
+      break;
+    case 'mudletrepo':
+      u.openDialog('mudletrepo');
+      break;
     case 'layouts':
       u.openDialog('layouts');
       break;

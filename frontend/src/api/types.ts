@@ -15,7 +15,7 @@ export interface Span {
   rev?: true;
   /** A URL, or for MXP/Pueblo links that send or prompt, the text (linkKind says which). */
   link?: string;
-  linkKind?: 'url' | 'send' | 'prompt';
+  linkKind?: 'url' | 'send' | 'prompt' | 'mudlet';
   /** The link's hint (tooltip). */
   hint?: string;
 }
@@ -57,6 +57,8 @@ export interface SessionInfo {
   endReason?: string;
   endDetail?: string;
   lastText?: string;
+  /** The world runs Mudlet mode now (its Lua has Mudlet's layer: keys, links, windows). */
+  mudlet?: boolean;
   /** Kind of game ("pennmush", "cobramush", "tinymux", "tinymush", "rhostmush", "mush", "other"); absent until detected. */
   gameType?: string;
   /** Module family of the game: "mush" for the MU* family; absent when unknown or not a MU*. */
@@ -130,6 +132,8 @@ export interface WorldConfig {
   js?: '' | 'on' | 'off';
   /** This world's Lua dialect (wpmu's lua_mode): '' or 'native', or 'mudlet'. */
   luaMode?: '' | 'native' | 'mudlet';
+  /** What a package this game offers (Client.GUI) does: '' follows the global setting. */
+  mudletPush?: MudletPush | '';
 }
 
 /** MXP and Pueblo: auto (the game turns it on), on or off. */
@@ -321,6 +325,8 @@ export interface Settings {
   /** Where Lua and JavaScript errors show (default output), and whether their stack traces are kept. */
   scriptErrors?: ScriptErrorsWhere;
   scriptStackTraces?: boolean;
+  /** What a package a game offers (Client.GUI) does: never (default), ask or automatic. */
+  mudletPush?: MudletPush | '';
 }
 
 /** Result of `readTextFile` (the /upload command). Failures are reported inside the result. */
@@ -412,6 +418,7 @@ export interface StatusField {
 }
 
 import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
+import type { MudletAPI, MudletEvents, MudletPush } from './mudlet';
 import type { SoundMsg } from '../cmcp/audio';
 import type { ScriptErrorsWhere, ScriptingAPI, ScriptLogEntry } from './scripting';
 import type {
@@ -422,7 +429,7 @@ import type {
   Update as ModelUpdate,
 } from '../model/types';
 
-export interface EngineEvents {
+export interface EngineEvents extends MudletEvents {
   /** A package or extension asks for a permission: one prompt at a time. */
   'perm-ask': PermQuestion;
   /** A permission question was answered (here or elsewhere): drop its prompt. */
@@ -849,7 +856,7 @@ export interface EditExamineResult extends EditResult {
 /** One operation of the graphics scene protocol. */
 export type GfxOp = { op: string; scene?: string } & Record<string, unknown>;
 
-export interface EngineAPI extends ScriptingAPI {
+export interface EngineAPI extends ScriptingAPI, MudletAPI {
   // ---- CMCP (docs/CMCP.md): the game's consoles, drawn from protocol data evaluated by the shared Go core
   /** The CMCP model of a session with its bound screen, or null when the game does not speak CMCP. */
   cmcpState(session: string): Promise<CmcpUI | null>;

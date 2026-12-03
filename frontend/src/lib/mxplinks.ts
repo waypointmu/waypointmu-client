@@ -4,7 +4,7 @@
 import { insertIntoInput } from '../help/command';
 import { useSessions, useUi } from '../state/stores';
 
-export function activateLink(kind: 'send' | 'prompt', text: string): void {
+export function activateLink(kind: 'send' | 'prompt' | 'mudlet', text: string): void {
   if (kind === 'prompt') {
     insertIntoInput(text);
     return;
@@ -12,5 +12,7 @@ export function activateLink(kind: 'send' | 'prompt', text: string): void {
   const engine = useUi.getState().engine;
   const session = useSessions.getState().fg;
   if (!engine || !session) return;
-  void engine.sendLink(session, text).catch((e: unknown) => useUi.getState().toast('error', String(e)));
+  // a Mudlet link (echoLink, insertLink: "mudlet:<n>") runs its code in the world's Mudlet layer
+  const sent = kind === 'mudlet' ? engine.mudletLink(session, text, 0) : engine.sendLink(session, text);
+  void sent.catch((e: unknown) => useUi.getState().toast('error', String(e)));
 }

@@ -60,7 +60,7 @@ export const StyledRuns = memo(function StyledRuns({ runs }: { runs: readonly Hl
             role="button"
             className={`link mxp ${runClass(r) ?? ''}`.trim()}
             style={runStyle(r)}
-            title={r.hint || (r.action.kind === 'send' ? `Send: ${r.action.text}` : r.action.text)}
+            title={r.hint || (r.action.kind === 'send' ? `Send: ${r.action.text}` : r.action.kind === 'mudlet' ? undefined : r.action.text)}
             onClick={(e) => {
               e.preventDefault();
               if (r.action) activateLink(r.action.kind, r.action.text);

@@ -1,0 +1,103 @@
+/* Package dialogs (PackageDialogs.tsx). */
+.pkg-warn {
+  border-left: 4px solid var(--danger, #d33);
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--danger, #d33) 12%, transparent);
+  font-weight: 600;
+}
+.pkg-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 8px 0;
+}
+.pkg-facts dt {
+  opacity: 0.75;
+}
+.pkg-facts dd {
+  margin: 0;
+}
+.pkg-break {
+  word-break: break-all;
+}
+.pkg-lines {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.9em;
+}
+.pkg-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.pkg-table-wrap {
+  max-height: 40vh;
+  overflow: auto;
+}
+.pkg-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pkg-table th,
+.pkg-table td {
+  text-align: left;
+  padding: 3px 8px;
+}
+.pkg-table tr.sel td {
+  background: color-mix(in srgb, var(--accent, #4a8) 20%, transparent);
+}
+.pkg-desc {
+  white-space: pre-wrap;
+  max-height: 10em;
+  overflow: auto;
+}
+.pkg-url {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.pkg-url input {
+  flex: 1;
+}
+.pkg-repo-bar {
+  display: flex;
+  gap: 6px;
+}
+.pkg-repo-bar input {
+  flex: 1;
+}
+.pkg-repo-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  max-height: 60vh;
+  overflow: auto;
+}
+.pkg-repo-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border, #333);
+}
+.pkg-repo-text {
+  flex: 1;
+  min-width: 0;
+}
+.pkg-repo-act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.pkg-icon {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex: none;
+}
+.pkg-icon-none {
+  display: inline-block;
+}

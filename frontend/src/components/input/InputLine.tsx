@@ -28,6 +28,7 @@ import type { InsertDetail } from '../../help/command';
 import { EditorPane, modLabel } from './EditorPane';
 import { PasswordInput } from './PasswordInput';
 import { ResizeHandle } from './ResizeHandle';
+import { mudletTakes, qtKeyOf } from '../../mudlet/keys';
 
 const NATIVE_DELETE = new Set(['Backspace', 'Delete', 'C-h', 'C-d']);
 const DEFAULT_EDITOR_H = 240;
@@ -367,6 +368,25 @@ export function InputLine({
     if (e.nativeEvent.isComposing || disabled) return;
     const name = keyName(e);
     const el = e.currentTarget;
+    // a world in Mudlet mode: function keys, the keypad and Alt+letter go to its key bindings first
+    const qk = session?.mudlet && engine ? qtKeyOf(e.nativeEvent) : null;
+    if (qk && engine && mudletTakes(qk, e.nativeEvent)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const at = el.selectionStart ?? st.cursor;
+      void engine
+        .mudletKey(sessionId, qk.code, qk.mods)
+        .then((took) => {
+          // no binding took it: a keypad digit is typed as usual
+          if (!took && qk.text)
+            setSt((s) => {
+              const c = Math.min(at, s.text.length);
+              return { ...s, text: s.text.slice(0, c) + qk.text + s.text.slice(c), cursor: c + qk.text.length, nav: NO_NAV };
+            });
+        })
+        .catch(() => undefined);
+      return;
+    }
     // keys a TinyFugue script bound (/bind, /def -b) run its macro, which may edit this very line
     const seq = hasTfBindings() ? tfKeySeq(e.nativeEvent) : null;
     if (seq && isTfBound(seq) && engine) {

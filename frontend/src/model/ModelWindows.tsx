@@ -9,6 +9,7 @@ import './model.css';
 import type { Activation, Layout, Node, Placement } from './types';
 import { CONSOLE_WINDOW } from './types';
 import { isCmcpWindow } from '../cmcp/adapter';
+import { isMudletWindow } from '../mudlet/MudletLayer';
 
 export type Activate = (session: string, a: Activation) => void;
 
@@ -34,7 +35,14 @@ const TEXTISH = new Set(['label', 'text', 'textport', 'rich', 'code', 'badge', '
 export function modelWindows(l: Layout | undefined): Placement[] {
   if (!l) return [];
   return (l.arrange?.windows ?? [])
-    .filter((p) => !p.hidden && p.window !== CONSOLE_WINDOW && !!l.trees?.[p.window] && !isCmcpWindow(p.window))
+    .filter(
+      (p) =>
+        !p.hidden &&
+        p.window !== CONSOLE_WINDOW &&
+        !!l.trees?.[p.window] &&
+        !isCmcpWindow(p.window) &&
+        !isMudletWindow(p.window), // Mudlet's layer, user windows and toolbars: mudlet/MudletLayer.tsx
+    )
     .sort((a, b) => a.layer - b.layer || a.z - b.z);
 }
 

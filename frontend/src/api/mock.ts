@@ -1,5 +1,7 @@
 import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { Activation, ModelState } from '../model/types';
+import { MockMudlet } from './mock-mudlet';
+import type { PackageAction, PackageConsent, PackageInfo, RepoListing } from './mudlet';
 import { DEFAULT_SETTINGS } from './types';
 import { MockScripting } from './mock-scripting';
 import type { ScriptLogEntry } from './scripting';
@@ -118,6 +120,8 @@ export class MockEngine implements EngineAPI {
   private settings: Settings = { ...DEFAULT_SETTINGS };
   /** Libraries, extensions and the Script log (Preferences > Scripting and Extensions). */
   readonly scripting = new MockScripting((id) => this.emit('extensions', { id }));
+  /** Packages and Mudlet's repository (mock-mudlet.ts). */
+  readonly mudlet = new MockMudlet((e, p) => this.emit(e, p as EngineEvents[typeof e]));
   private sessions = new Map<string, SessionData>();
   private passwords = new Map<string, string>();
   private counter = 0;
@@ -1152,6 +1156,52 @@ export class MockEngine implements EngineAPI {
   }
   async sendLink(sessionId: string, text: string): Promise<void> {
     await this.input(sessionId, text);
+  }
+  // ---- Mudlet mode and packages (mock-mudlet.ts)
+  async mudletLink(): Promise<void> {
+    /* the mock runs no Mudlet scripts */
+  }
+  async mudletKey(): Promise<boolean> {
+    return false;
+  }
+  async mudletMetrics(): Promise<void> {
+    /* nothing to size */
+  }
+  async mudletFile(): Promise<string> {
+    throw new Error('no Mudlet files in the mock');
+  }
+  async packages(world: string): Promise<PackageInfo[]> {
+    return this.mudlet.packages(world);
+  }
+  async packageLeft(): Promise<Record<string, number>> {
+    return {};
+  }
+  async packageAction(world: string, action: PackageAction, name: string): Promise<string> {
+    return this.mudlet.action(world, action, name);
+  }
+  packageInstall(world: string, arg: string): Promise<string> {
+    return this.mudlet.install(world, arg);
+  }
+  packageInstallData(world: string, name: string): Promise<string> {
+    return this.mudlet.install(world, name);
+  }
+  packageLink(world: string, path: string): Promise<string> {
+    return this.mudlet.install(world, path);
+  }
+  async pendingPackageConsents(): Promise<PackageConsent[]> {
+    return this.mudlet.pending();
+  }
+  async answerPackageConsent(id: number, yes: boolean): Promise<void> {
+    this.mudlet.answer(id, yes);
+  }
+  async mudletRepo(world: string): Promise<RepoListing> {
+    return this.mudlet.repo(world);
+  }
+  async mudletRepoIcon(): Promise<string> {
+    throw new Error('no icons in the mock');
+  }
+  async pickPackageFile(): Promise<string> {
+    return '';
   }
   async libraryStatus(): Promise<LibStatus> {
     return { missing: [], absent: [], declined: false };

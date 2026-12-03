@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { readDroppedFile } from '../../lib/upload/decode';
 import { openUpload, uploadDialogOpen } from '../../lib/upload/store';
 import { useSessions, useUi } from '../../state/stores';
+import { PACKAGE_FILE } from '../../api/mudlet';
+import { installDroppedPackage } from '../dialogs/PackageDialogs';
 
 const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
 
@@ -36,6 +38,10 @@ export function FileDrop() {
       const fg = useSessions.getState().fg;
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
+      if (PACKAGE_FILE.test(file.name)) {
+        void installDroppedPackage(file); // a Mudlet or WaypointMU package: into the foreground world, after the player agrees
+        return;
+      }
       if (uploadDialogOpen() || ui.dialog) {
         ui.toast('info', 'Close the open dialog before dropping a file.');
         return;

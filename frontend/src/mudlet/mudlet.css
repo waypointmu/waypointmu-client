@@ -1,0 +1,113 @@
+/* Mudlet's windows (MudletLayer.tsx). Mudlet styles its own elements: these rules only lay them out. */
+.ml-layer {
+  position: relative;
+  overflow: hidden;
+}
+.ml-main {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.ml-layer > * {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.ml-label {
+  white-space: pre-wrap;
+  line-height: 1.2;
+  user-select: none;
+}
+.ml-line {
+  min-height: 1em;
+}
+.ml-link {
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.ml-console,
+.ml-cmdline,
+.ml-editor,
+.ml-scroll {
+  pointer-events: auto;
+}
+.ml-console {
+  color: #c0c0c0;
+  font-family: var(--font, monospace);
+  line-height: 1.25;
+  padding: 2px 4px;
+}
+.ml-cmdline,
+.ml-editor {
+  font-family: var(--font, monospace);
+  font-size: inherit;
+  margin: 0;
+}
+.ml-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.ml-frame-mid {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.ml-frame-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.ml-dock {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+.ml-dock-left,
+.ml-dock-right {
+  flex-direction: column;
+}
+.ml-dock-left > .ml-userwin,
+.ml-dock-right > .ml-userwin {
+  flex: 1;
+}
+.ml-dock-top > .ml-userwin,
+.ml-dock-bottom > .ml-userwin {
+  flex: 1;
+}
+.ml-userwin {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--border, #333);
+  background: #000;
+}
+.ml-userwin-title {
+  font-size: 0.8em;
+  padding: 1px 6px;
+  background: var(--panel, #1b1b1b);
+  color: var(--fg-dim, #aaa);
+}
+.ml-userwin-body {
+  flex: 1;
+  min-height: 0;
+}
+.ml-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+}
+.ml-toolbar-v {
+  flex-direction: column;
+}
+.ml-button {
+  font-size: 0.85em;
+  padding: 1px 8px;
+}

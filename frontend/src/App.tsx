@@ -33,6 +33,8 @@ import { AwayDialog } from './components/dialogs/AwayDialog';
 import HistoryBrowser from './components/history/HistoryBrowser';
 import { UploadHost } from './components/upload/UploadDialog';
 import { PackConsentHost } from './components/dialogs/PackConsentDialog';
+import { MudletRepoBrowser, PackageConsentHost, PackageManager } from './components/dialogs/PackageDialogs';
+import { MudletFrame } from './mudlet/MudletLayer';
 import { PermissionPromptHost } from './components/dialogs/PermissionPrompt';
 import { AlertAmbientOverlay } from './components/AlertAmbientOverlay';
 import { ScreenHelpHost } from './components/dialogs/ScreenHelpDialog';
@@ -98,6 +100,10 @@ function Dialogs() {
       return <LibrariesDialog />;
     case 'scriptlog':
       return <ScriptLogDialog />;
+    case 'packages':
+      return <PackageManager />;
+    case 'mudletrepo':
+      return <MudletRepoBrowser />;
     default:
       return null;
   }
@@ -139,9 +145,11 @@ function Workspace({ engine }: { engine: EngineAPI }) {
   // the Console is the screen while no world is open, and whenever its tab is picked
   if (consoleOpen || !fg || !session) return <ConsoleView />;
   const main = (
-    <PaneHosts>
-      <LayoutHost session={session} />
-    </PaneHosts>
+    <MudletFrame session={fg}>
+      <PaneHosts>
+        <LayoutHost session={session} />
+      </PaneHosts>
+    </MudletFrame>
   );
   if (!hasWindows) return main;
   return <ScreenSplit engine={engine} session={fg} main={main} />;
@@ -250,6 +258,8 @@ export function App({ engine }: { engine: EngineAPI }) {
         'about',
         'layouts',
         'libraries',
+        'packages',
+        'mudletrepo',
       ] as const;
       // Preferences deep links: "prefs://security/granted", "prefs:security", "settings:security"
       const link = /^(?:prefs:(?:\/\/)?|settings:)(.+)$/.exec(p.name);
@@ -375,6 +385,7 @@ export function App({ engine }: { engine: EngineAPI }) {
           <Dialogs />
           <UploadHost />
           <PackConsentHost />
+          <PackageConsentHost />
           <PermissionPromptHost />
           <ScreenHelpHost />
           <AlertAmbientOverlay />

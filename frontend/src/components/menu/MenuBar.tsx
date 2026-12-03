@@ -83,6 +83,8 @@ export const MENUS: readonly Menu[] = [
       { label: 'Object Editor', key: 'O', shortcut: 'Ctrl+E', action: 'editor', needsSession: true },
       { label: 'Layouts...', key: 'L', action: 'layouts' },
       { label: 'Script Log...', key: 'S', action: 'scriptlog' },
+      { label: 'Packages...', key: 'P', action: 'packages', needsSession: true },
+      { label: 'Mudlet Repository...', key: 'M', action: 'mudletrepo' },
     ],
   },
   {

@@ -11,6 +11,7 @@ import { measureCells } from '../../lib/measure';
 import { useSearchHighlights } from '../search/search-state';
 import { useControllerRef } from '../../state/controller-context';
 import { WorldStartArt, WORLD_START_ART_HEIGHT } from '../brand/Brand';
+import { MudletOverlay, useMudletInsetStyle } from '../../mudlet/MudletLayer';
 
 const OVERSCAN = 20;
 const EMPTY_HIGHLIGHTS: readonly HighlightRange[] = [];
@@ -147,6 +148,8 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
   // Tell the engine our size (NAWS), debounced.
   const engine = useUi((s) => s.engine);
   const fontFamily = useSettings((s) => s.settings.fontFamily);
+  const mudlet = useSessions((s) => !!s.sessions[sessionId]?.mudlet);
+  const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = parentRef.current;
     if (!el || !engine || typeof ResizeObserver === 'undefined') return;
@@ -156,20 +159,28 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
       t = setTimeout(() => {
         const c = measureCells(el.clientWidth, el.clientHeight, fontFamily, fontSize, lineHeight);
         if (c) void engine.resize(sessionId, c.cols, c.rows).catch(() => undefined);
+        // a world in Mudlet mode: its scripts place their windows in px of the whole pane (getMainWindowSize, calcFontSize)
+        const wrap = wrapRef.current;
+        if (c && mudlet && wrap)
+          void engine
+            .mudletMetrics(wrap.clientWidth, wrap.clientHeight, el.clientWidth / c.cols, lineHeight, fontSize)
+            .catch(() => undefined);
       }, 250);
     });
     ro.observe(el);
+    if (wrapRef.current) ro.observe(wrapRef.current);
     return () => {
       clearTimeout(t);
       ro.disconnect();
     };
-  }, [engine, sessionId, fontFamily, fontSize, lineHeight]);
+  }, [engine, sessionId, fontFamily, fontSize, lineHeight, mudlet]);
+  const insetStyle = useMudletInsetStyle(sessionId);
 
   const items = virtualizer.getVirtualItems();
   const style = { height: `${virtualizer.getTotalSize()}px` };
 
   return (
-    <div className="output-wrap">
+    <div className="output-wrap" ref={wrapRef} style={insetStyle}>
       <div
         ref={parentRef}
         className="output"
@@ -207,6 +218,7 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
           })}
         </div>
       </div>
+      <MudletOverlay session={sessionId} />
       {pause.paused && (
         <button type="button" className="jump-live" onClick={() => getOutputJump(dispatch, scrollToBottom)}>
           {pause.unread > 0 ? `${pause.unread} new line${pause.unread === 1 ? '' : 's'}` : 'Paused'} &middot;

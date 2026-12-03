@@ -53,7 +53,9 @@ func buildMenu(a *App) *menu.Menu {
 	view.AddText("Layouts...", nil, act("layouts"))
 	// Lua and JavaScript errors (Preferences > Scripting > Errors)
 	view.AddText("Script Log...", nil, act("scriptlog"))
-	m.Append(menu.WindowMenu()) // Minimize, Zoom, Full Screen, ...
+	view.AddText("Packages...", nil, act("packages"))            // the foreground world's Package Manager
+	view.AddText("Mudlet Repository...", nil, act("mudletrepo")) // Mudlet's package repository
+	m.Append(menu.WindowMenu())                                  // Minimize, Zoom, Full Screen, ...
 	help := m.AddSubmenu("Help")
 	help.AddText("WaypointMU Help", nil, act("help"))
 	help.AddText("Libraries...", nil, act("libraries")) // the script libraries dialog (download, status)

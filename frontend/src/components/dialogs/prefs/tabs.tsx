@@ -25,7 +25,7 @@ import { scriptingSections } from './scripting';
 import { extensionsSections } from './extensions';
 import { describeCap } from '../PermissionPrompt';
 import type { RowDef, SectionDef, TabDef } from './model';
-import { EmptyArt } from '../../brand/Brand';
+import type { MudletPush } from '../../../api/mudlet';
 
 export type Scope = 'global' | 'world';
 
@@ -248,6 +248,13 @@ function Select<T extends string>({
     </select>
   );
 }
+
+/** What a package a game offers (Client.GUI) does (mudlet_push). */
+const PUSH: [MudletPush, string][] = [
+  ['never', 'Never (the game is told no)'],
+  ['ask', 'Ask me'],
+  ['automatic', 'Install it'],
+];
 
 const PROTO: [ProtocolMode, string][] = [
   ['auto', 'Automatic (the game turns it on)'],
@@ -1125,11 +1132,22 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
             'Not available yet: the list of Mudlet, JavaScript and CMCP packages per world.',
             ['mudlet', 'mpackage', 'wpk'],
           ),
-          // the note, with the empty state's picture
+          // the Package Manager and Mudlet's repository, per world (the foreground one)
           notYet: false,
+          label: 'Installed packages',
+          hint: 'Mudlet packages (.mpackage, .zip, .xml) and WaypointMU packages, per world: install, enable, disable, reload, update and uninstall them. Dropping a package file on the window installs it in the world in front.',
           group: true,
           wide: true,
-          control: () => <EmptyArt art="packages">No packages installed.</EmptyArt>,
+          control: () => (
+            <span className="pref-buttons">
+              <button type="button" onClick={() => useUi.getState().openDialog('packages')}>
+                Package Manager...
+              </button>
+              <button type="button" onClick={() => useUi.getState().openDialog('mudletrepo')}>
+                Mudlet repository...
+              </button>
+            </span>
+          ),
         },
       ],
     },
@@ -1163,11 +1181,31 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
       id: 'game-code',
       title: 'Code the game sends',
       rows: [
+        {
+          id: 'mudlet-push',
+          label: 'Mudlet packages a game offers',
+          hint: 'A game may offer its players a Mudlet interface package (Client.GUI). Such packages are unsigned; Ask shows where it comes from, its size and sha256 before anything is installed.',
+          keys: ['mudletPush', 'mudlet_push', 'mudlet', 'push', 'Client.GUI'],
+          per: 'both',
+          overridden: inWorld && !!w?.mudletPush,
+          reset: () => c.updateWorld({ mudletPush: '' }),
+          control: (cid) =>
+            inWorld ? (
+              <Select
+                id={cid}
+                value={(w?.mudletPush ?? '') as MudletPush | ''}
+                options={[['', `As in all worlds (${s.mudletPush || 'never'})`], ...PUSH]}
+                onChange={(v) => c.updateWorld({ mudletPush: v })}
+              />
+            ) : (
+              <Select id={cid} value={(s.mudletPush || 'never') as MudletPush} options={PUSH} onChange={(v) => c.update({ mudletPush: v })} />
+            ),
+        },
         notYet(
           'game-code',
-          'Mudlet packages, JavaScript packages, game media and plain http',
+          'JavaScript packages, game media and plain http',
           'Not available yet. Interface packs: Game interfaces, Accept interface packs.',
-          ['mudlet', 'push', 'Client.GUI', 'http', 'media'],
+          ['http', 'media'],
         ),
       ],
     },

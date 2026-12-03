@@ -119,6 +119,8 @@ export type DialogId =
   | 'rename'
   | 'libraries'
   | 'scriptlog'
+  | 'packages'
+  | 'mudletrepo'
   | null;
 
 export interface Toast {

@@ -83,11 +83,24 @@ describe('Preferences: tabs and search', () => {
 
   it('features that do not exist yet are notes, not controls', () => {
     render(<SettingsDialog />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Packages' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Extensions' }));
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getAllByText(/Not available yet/).length).toBeGreaterThan(0);
     expect(within(panel).queryAllByRole('button')).toHaveLength(0);
     expect(within(panel).queryAllByRole('textbox')).toHaveLength(0);
+  });
+
+  it('Packages opens the Package Manager and Mudlet’s repository; Security sets what game offers do', () => {
+    const save = vi.spyOn(engine, 'saveSettings');
+    render(<SettingsDialog />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Packages' }));
+    expect(screen.getByRole('button', { name: 'Package Manager...' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mudlet repository...' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Security' }));
+    const push = screen.getByLabelText('Mudlet packages a game offers') as HTMLSelectElement;
+    expect([...push.options].map((o) => o.value)).toEqual(['never', 'ask', 'automatic']);
+    fireEvent.change(push, { target: { value: 'ask' } });
+    expect(save.mock.calls.at(-1)?.[0]).toMatchObject({ mudletPush: 'ask' });
   });
 
   it('MXP and Pueblo save at once; accessibility contrast is a choice of levels', () => {

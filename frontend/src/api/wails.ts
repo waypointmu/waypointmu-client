@@ -57,6 +57,7 @@ import type {
   ThemeFile,
   WorldConfig,
 } from './types';
+import type { PackageAction, PackageConsent, PackageInfo, RepoListing } from './mudlet';
 import type { Activation, ModelState } from '../model/types';
 import type { ExtView, LibEntry, ScriptLogEntry } from './scripting';
 
@@ -182,6 +183,31 @@ export class WailsEngine implements EngineAPI {
   connect = (t: ConnectTarget) => call<SessionInfo>('Connect', t);
   reconnect = (id: string) => call<SessionInfo>('Reconnect', id);
   sendLink = (id: string, text: string) => call<void>('SendLink', id, text);
+  // ---- Mudlet mode and packages (app_mudlet.go)
+  mudletLink = (id: string, href: string, entry: number) => call<void>('MudletLink', sid(id), href, entry);
+  mudletKey = (id: string, code: number, mods: number) => call<boolean>('MudletKey', sid(id), code, mods);
+  mudletMetrics = (w: number, h: number, cw: number, ch: number, px: number) =>
+    call<void>('MudletMetrics', Math.round(w), Math.round(h), cw, ch, px);
+  mudletFile = (id: string, path: string) => call<string>('MudletFile', sid(id), path);
+  packages = (world: string) =>
+    list(call<PackageInfo[] | null>('Packages', sid(world))).then((ps) =>
+      ps.map((p) => ({ ...p, grants: p.grants ?? [], running: p.running ?? {} })),
+    );
+  packageLeft = (world: string, name: string) =>
+    call<Record<string, number> | null>('PackageLeft', sid(world), name).then((m) => m ?? {});
+  packageAction = (world: string, action: PackageAction, name: string) =>
+    call<string>('PackageAction', sid(world), action, name);
+  packageInstall = (world: string, arg: string, origin = '') => call<string>('PackageInstall', sid(world), arg, origin);
+  packageInstallData = (world: string, name: string, b64: string) =>
+    call<string>('PackageInstallData', sid(world), name, b64);
+  packageLink = (world: string, path: string) => call<string>('PackageLink', sid(world), path);
+  pendingPackageConsents = () =>
+    list(call<PackageConsent[] | null>('PendingPackageConsents')).then((qs) => qs.map((q) => ({ ...q, lines: q.lines ?? [] })));
+  answerPackageConsent = (id: number, yes: boolean) => call<void>('AnswerPackageConsent', id, yes);
+  mudletRepo = (world: string, refresh: boolean) =>
+    call<RepoListing>('MudletRepo', sid(world), refresh).then((r) => ({ ...r, packages: r.packages ?? [] }));
+  mudletRepoIcon = (world: string, name: string) => call<string>('MudletRepoIcon', sid(world), name);
+  pickPackageFile = () => call<string>('PickPackageFile');
   libraryStatus = () => call<LibStatus>('LibraryStatus');
   fetchLibraries = () => list(call<string[] | null>('FetchLibraries'));
   declineLibraries = () => call<void>('DeclineLibraries');
