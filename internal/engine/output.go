@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+import (
+	"strings"
+
+	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/itsnotyoutoday/waypointmu/head"
+	"github.com/itsnotyoutoday/waypointmu/lang/tf"
+	"github.com/itsnotyoutoday/waypointmu/line"
+)
+
+// ring keeps one screen's lines for the window's scrollback. Loop-owned.
+type ring struct {
+	lines []gui.Line
+	cap   int
+	seq   uint64 // the last seq handed out
+}
+
+func newRing(n int) *ring { return &ring{cap: n} }
+
+func (r *ring) add(l gui.Line) gui.Line {
+	r.seq++
+	l.Seq = r.seq
+	r.lines = append(r.lines, l)
+	if over := len(r.lines) - r.cap; over > 0 {
+		// trim in chunks so appends stay amortised O(1)
+		if over < r.cap/8 && len(r.lines) < r.cap+r.cap/8 {
+			return l
+		}
+		r.lines = append([]gui.Line(nil), r.lines[len(r.lines)-r.cap:]...)
+	}
+	return l
+}
+
+// before returns up to limit lines older than seq (0 = the newest), oldest first.
+func (r *ring) before(seq uint64, limit int) []gui.Line {
+	end := len(r.lines)
+	if seq > 0 {
+		for end > 0 && r.lines[end-1].Seq >= seq {
+			end--
+		}
+	}
+	start := max(end-limit, 0)
+	if start < len(r.lines)-r.cap {
+		start = len(r.lines) - r.cap
+	}
+	return append([]gui.Line(nil), r.lines[start:end]...)
+}
+
+// after returns the lines newer than seq.
+func (r *ring) after(seq uint64) []gui.Line {
+	i := len(r.lines)
+	for i > 0 && r.lines[i-1].Seq > seq {
+		i--
+	}
+	return append([]gui.Line(nil), r.lines[i:]...)
+}
+
+func (r *ring) first() uint64 {
+	if len(r.lines) == 0 {
+		return r.seq + 1
+	}
+	return r.lines[0].Seq
+}
+
+// ---- where output goes ----
+
+// screen is a session's output, or the console's when s is nil.
+func (e *Engine) ringOf(s *session) *ring {
+	if s == nil {
+		return e.console
+	}
+	return s.out
+}
+
+// show adds a line to s's screen (nil: the console) and forwards it to the heads.
+func (e *Engine) show(s *session, l gui.Line) {
+	l.Session = ""
+	if s != nil {
+		l.Session = s.id()
+	}
+	if l.Ts == 0 {
+		l.Ts = e.o.Now().UnixMilli()
+	}
+	l = e.ringOf(s).add(l)
+	if s != nil {
+		s.lastText = l.Text()
+		if s != e.fg && l.Kind == gui.KindGame {
+			s.unread++
+		}
+	}
+	e.hub.Post(head.Message{Class: head.Entry, Session: l.Session, Seq: l.Seq, Size: 64 + len(l.Spans)*24, Payload: l})
+}
+
+// screenFor is the screen of the world being processed, else the foreground one, else the console.
+func (e *Engine) screenFor() *session {
+	if cw := e.in.CurrentWorld(); cw != "" {
+		if s := e.sessions[cw]; s != nil {
+			return s
+		}
+	}
+	return e.fg
+}
+
+// echo shows text (one line per newline) as the client's own output on the current screen.
+func (e *Engine) echo(text string) { e.echoTo(e.screenFor(), "", text) }
+
+// echoTo shows text carrying a TF attribute list (/echo -a) on s's screen.
+func (e *Engine) echoTo(s *session, attrs, text string) {
+	for ln := range strings.SplitSeq(strings.TrimRight(text, "\n"), "\n") {
+		spans := ansiSpans(ln)
+		if attrs != "" {
+			if a, err := e.in.ParseAttrs(attrs); err == nil {
+				for i := range spans {
+					spans[i] = applyAttr(a, spans[i])
+				}
+			}
+		}
+		e.show(s, gui.Line{Kind: gui.KindSystem, Spans: spans})
+		if s == nil || s == e.fg {
+			e.in.RecordLocalLine(ln)
+		}
+	}
+}
+
+// ansiSpans decodes ANSI SGR in client-made text (scripts may print colours).
+func ansiSpans(text string) []gui.Span {
+	if !strings.Contains(text, "\x1b") {
+		return []gui.Span{{S: text}}
+	}
+	d := line.NewDecoder(line.Options{MXP: line.Off, Pueblo: line.Off})
+	res := d.Decode(text)
+	var out []gui.Span
+	for _, l := range res.Lines {
+		out = append(out, gui.SpansFrom(l.Spans)...)
+	}
+	if len(out) == 0 {
+		out = []gui.Span{{S: ""}}
+	}
+	return out
+}
+
+// attrSpans renders a TF attributed string.
+func (e *Engine) attrSpans(s gtfparser.AttrString) []gui.Span {
+	var out []gui.Span
+	for _, sp := range s.Spans(tf.AttrCtx(e.in)) {
+		out = append(out, applyAttr(sp.Attr, gui.Span{S: sp.Text}))
+	}
+	if len(out) == 0 {
+		out = []gui.Span{{S: ""}}
+	}
+	return out
+}
+
+// applyAttr applies a TF attribute to a span's style.
+func applyAttr(a gtfparser.Attr, s gui.Span) gui.Span {
+	if a&(gtfparser.AttrNone|gtfparser.AttrExclusive) != 0 {
+		s = gui.Span{S: s.S, Link: s.Link, LinkKind: s.LinkKind, Hint: s.Hint}
+	}
+	if a&gtfparser.AttrUnderline != 0 {
+		s.U = true
+	}
+	if a&gtfparser.AttrReverse != 0 {
+		s.Rev = true
+	}
+	if a&(gtfparser.AttrBold|gtfparser.AttrHilite) != 0 {
+		s.B = true
+	}
+	if a&gtfparser.AttrItalic != 0 {
+		s.I = true
+	}
+	if a.HasFg() {
+		s.Fg = a.FgColor()
+	}
+	if a.HasBg() {
+		s.Bg = a.BgColor()
+	}
+	return s
+}
+
+// overlay applies a trigger result's display attributes to the spans decoded from the line
+// (byte offsets in the plain text index both).
+func (e *Engine) overlay(spans []gui.Span, res *gtfparser.LineResult) []gui.Span {
+	if res.Substituted {
+		return e.attrSpans(res.Line)
+	}
+	tfs := res.Spans(e.in)
+	if len(tfs) == 0 || (len(tfs) == 1 && tfs[0].Attr&gtfparser.AttrDisplay == 0) {
+		return spans
+	}
+	out := spans
+	at := 0
+	for _, sp := range tfs {
+		end := at + len(sp.Text)
+		if sp.Attr&gtfparser.AttrDisplay != 0 && end > at {
+			out = splitAt(splitAt(out, at), end)
+			pos := 0
+			for i := range out {
+				n := len(out[i].S)
+				if pos >= at && pos+n <= end && n > 0 {
+					out[i] = applyAttr(sp.Attr, out[i])
+				}
+				pos += n
+			}
+		}
+		at = end
+	}
+	return out
+}
+
+// splitAt splits the span containing byte offset off so that a span starts there.
+func splitAt(spans []gui.Span, off int) []gui.Span {
+	pos := 0
+	for i, s := range spans {
+		n := len(s.S)
+		if off > pos && off < pos+n {
+			a, b := s, s
+			a.S, b.S = s.S[:off-pos], s.S[off-pos:]
+			out := make([]gui.Span, 0, len(spans)+1)
+			out = append(out, spans[:i]...)
+			out = append(out, a, b)
+			return append(out, spans[i+1:]...)
+		}
+		pos += n
+	}
+	return spans
+}
+
+func spansText(spans []gui.Span) string {
+	var b strings.Builder
+	for _, s := range spans {
+		b.WriteString(s.S)
+	}
+	return b.String()
+}
+
+// ---- tf.Output ----
+
+// target is the screen a tf.Target names.
+func (e *Engine) target(t tf.Target) *session {
+	if t.World != "" {
+		if s := e.sessions[t.World]; s != nil {
+			return s
+		}
+	}
+	if t.Fg {
+		return e.fg
+	}
+	return e.screenFor()
+}
+
+// PrintAttr implements tf.Output.
+func (e *Engine) PrintAttr(t tf.Target, s gtfparser.AttrString) bool {
+	scr := e.target(t)
+	e.show(scr, gui.Line{Kind: gui.KindSystem, Spans: e.attrSpans(s)})
+	if scr == nil || scr == e.fg {
+		e.in.RecordLocalLine(s.Text)
+	}
+	return false
+}
+
+// PrintText implements tf.Output.
+func (e *Engine) PrintText(t tf.Target, attrs, text string) { e.echoTo(e.target(t), attrs, text) }
+
+// WorldOutput implements tf.Output (tf's world_output: history, log, screen).
+func (e *Engine) WorldOutput(world string, t gtfparser.AttrString) {
+	if s := e.sessions[world]; s != nil {
+		e.showWorldLineKind(s, gui.KindSystem, e.attrSpans(t), t.Text, nil)
+	}
+}
+
+// DisplayGameLine implements tf.Output (fake_recv after triggers).
+func (e *Engine) DisplayGameLine(world, text string) {
+	if s := e.sessions[world]; s != nil {
+		e.showWorldLine(s, ansiSpans(text), text, nil)
+	}
+}
+
+// Alert implements tf.Output: the status bar's alert.
+func (e *Engine) Alert(text string) {
+	e.emitOnce("", "notice", map[string]any{"level": "info", "text": text})
+}
+
+// MarkAlert implements tf.Output.
+func (e *Engine) MarkAlert(string) {}
+
+// CaptureFailed implements tf.Output.
+func (e *Engine) CaptureFailed() {}
+
+// ScheduleRender implements tf.Output: the window draws on its own.
+func (e *Engine) ScheduleRender() {}

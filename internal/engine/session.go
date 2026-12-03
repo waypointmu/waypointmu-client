@@ -1,0 +1,743 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/itsnotyoutoday/waypointmu/head"
+	"github.com/itsnotyoutoday/waypointmu/lang/tf"
+	"github.com/itsnotyoutoday/waypointmu/line"
+	gnet "github.com/itsnotyoutoday/waypointmu/net"
+	"github.com/itsnotyoutoday/waypointmu/net/telnet"
+	wsess "github.com/itsnotyoutoday/waypointmu/session"
+)
+
+// session is one world connection with its own screen (a tab in the window). Loop-owned. The
+// session id the window sees is the TF world name.
+type session struct {
+	e        *Engine
+	world    gtfparser.WorldInfo
+	worldID  string // the saved world (config) it was opened from, "" for a quick connect
+	opts     gtfparser.ConnectOptions
+	state    gtfparser.SockState
+	conn     *gnet.Conn
+	pump     *wsess.Pump
+	w        *wsess.Writer
+	cancel   context.CancelFunc
+	dec      *line.Decoder
+	out      *ring
+	pend     string // partial line (no newline yet)
+	pendT    *time.Timer
+	prompt   string
+	addr     string
+	numquiet int
+
+	started, ended time.Time
+	lastRecv       time.Time
+	lastSend       time.Time
+	endReason      string
+	endDetail      string
+	unread         int
+	acked          uint64
+	lastText       string
+	remoteEcho     bool
+	activeNotified bool
+	cols, rows     int
+	cmcpJS         bool // CMCP runs through the cmcp-0.2 extension for this connection
+}
+
+func (s *session) id() string { return s.world.Name }
+func (s *session) open() bool { return s.state == gtfparser.SockConnected }
+func (s *session) dead() bool { return s.state >= gtfparser.SockZombie }
+func (s *session) port() int  { p, _ := strconv.Atoi(s.world.Port); return p }
+func (s *session) uiState() string {
+	switch {
+	case s.dead():
+		return "ended"
+	case s.open():
+		return "connected"
+	}
+	return "connecting"
+}
+
+// SessionInfo is the window's view of a session (frontend contract: SessionInfo).
+type SessionInfo struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Host       string `json:"host"`
+	Port       int    `json:"port"`
+	TLS        bool   `json:"tls"`
+	State      string `json:"state"` // connecting | connected | ended
+	StartedAt  int64  `json:"startedAt"`
+	FirstSeq   uint64 `json:"firstSeq"`
+	LastSeq    uint64 `json:"lastSeq"`
+	Unread     int    `json:"unread"`
+	Attached   int    `json:"attached"`
+	RemoteEcho bool   `json:"remoteEcho"`
+	Via        string `json:"via"`
+	WorldID    string `json:"worldId,omitempty"`
+	EndedAt    int64  `json:"endedAt,omitempty"`
+	EndReason  string `json:"endReason,omitempty"`
+	EndDetail  string `json:"endDetail,omitempty"`
+	LastText   string `json:"lastText,omitempty"`
+}
+
+func (s *session) info() SessionInfo {
+	in := SessionInfo{
+		ID: s.id(), Name: s.world.Name, Host: s.world.Host, Port: s.port(), TLS: s.world.SSL,
+		State: s.uiState(), StartedAt: s.started.UnixMilli(), FirstSeq: s.out.first(), LastSeq: s.out.seq,
+		Unread: s.unread, Attached: 1, RemoteEcho: s.remoteEcho, Via: "direct", WorldID: s.worldID,
+		EndReason: s.endReason, EndDetail: s.endDetail, LastText: s.lastText,
+	}
+	if !s.ended.IsZero() {
+		in.EndedAt = s.ended.UnixMilli()
+	}
+	return in
+}
+
+// publish tells the window the session changed.
+func (e *Engine) publish(s *session) {
+	e.emitEvent(s.id(), "session", "session", s.info())
+}
+
+// ---- connecting ----
+
+// inboxCap is how many connection events wait for the loop before the reader stops taking more.
+const inboxCap = 512
+
+// sendQueueCap is how many writes wait for a connection before it is ended as stuck.
+const sendQueueCap = 4096
+
+// connect starts a connection to w (tf's opensock); progress arrives on the loop. A dead session
+// of the same world is reused with its screen.
+func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) error {
+	old := e.sessions[w.Name]
+	if old != nil && !old.dead() {
+		return fmt.Errorf("socket to %s already exists", w.Name)
+	}
+	e.gm.Drop(w.Name)
+	now := e.o.Now()
+	s := &session{e: e, world: w, opts: o, state: gtfparser.SockResolving, started: now, lastRecv: now, lastSend: now,
+		cols: e.caps.Cols, rows: e.caps.Rows}
+	if old != nil {
+		s.out, s.worldID = old.out, old.worldID
+		for i, x := range e.order {
+			if x == old {
+				e.order[i] = s
+			}
+		}
+		if e.fg == old {
+			e.fg = s
+		}
+	} else {
+		s.out = newRing(e.o.Scrollback)
+		e.order = append(e.order, s)
+	}
+	if id, ok := e.pendingWorldID[w.Name]; ok {
+		s.worldID = id
+		delete(e.pendingWorldID, w.Name)
+	}
+	if o.Quiet && !o.NoLogin && w.Character != "" {
+		s.numquiet = 25
+	}
+	s.dec = line.NewDecoder(line.Options{Client: WireName, Version: e.o.Version, MXP: line.Off, Pueblo: line.Off})
+	e.sessions[w.Name] = s
+	cw := e.in.CurrentWorld()
+	if o.Foreground || (!o.Background && (e.fg == nil || cw == "" || cw == e.fg.id())) {
+		e.foreground(s, false)
+	}
+	e.publish(s)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	s.cancel = cancel
+	tr := &DialTrace{
+		Try: func(addr string) {
+			e.post(func() {
+				if !s.dead() {
+					s.state, s.addr = gtfparser.SockConnecting, addr
+					e.fireWorld(s, gtfparser.HookEvent{Name: "PENDING", Args: []string{w.Name, addr}, World: w.Name})
+				}
+			})
+		},
+		Failed: func(addr, why string) {
+			e.post(func() {
+				if !s.dead() {
+					e.fireWorld(s, gtfparser.HookEvent{Name: "ICONFAIL", Args: []string{w.Name, addr + ":", why}, World: w.Name})
+				}
+			})
+		},
+	}
+	env := e.connEnv()
+	go func() {
+		defer cancel()
+		conn, err := e.o.Dialer.Dial(ctx, w, env, tr)
+		e.post(func() { e.connected(s, conn, err) })
+	}()
+	return nil
+}
+
+// connEnv is the telnet environment of a new connection: terminal type, colours, the client's name
+// and the CMCP switch (cmcp-0.2 declares the gate itself once GMCP is on).
+func (e *Engine) connEnv() *telnet.Env {
+	env := telnet.NewEnv()
+	env.Do(func(i *telnet.EnvInfo) {
+		i.TermName = "xterm-256color"
+		i.Color256, i.TrueColor = true, true
+		i.ClientName, i.ClientVer = WireName, e.o.Version
+	})
+	return env
+}
+
+func (e *Engine) connected(s *session, conn *gnet.Conn, err error) {
+	if s.dead() { // /dc while connecting
+		if conn != nil {
+			conn.Close()
+		}
+		return
+	}
+	if err != nil {
+		e.connectFailed(s, err)
+		return
+	}
+	w := s.world
+	s.conn = conn
+	s.w = wsess.NewWriter(sendQueueCap, nil)
+	s.state = gtfparser.SockConnected
+	s.started = e.o.Now()
+	s.resize()
+	e.publish(s)
+	e.fireWorld(s, gtfparser.HookEvent{Name: "CONNECT", Args: []string{w.Name}, World: w.Name})
+	e.luaEvent(w.Name, "connect", map[string]any{"world": w.Name})
+	if !s.opts.NoLogin && w.Character != "" && w.Password != "" && loginOn(e.in.Var("login")) {
+		e.withWorld(s, func() { e.in.FireHookArgs("LOGIN", w.Name, w.Character, w.Password) })
+	}
+	s.pump = wsess.StartPump(e.loop, e.nextSource(), conn, inboxCap, func(batch []gnet.Event) {
+		for _, ev := range batch {
+			e.onNet(s, ev)
+		}
+		e.afterTask()
+	}, e.done)
+}
+
+func loginOn(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "off", "0", "no":
+		return false
+	}
+	return true
+}
+
+func (e *Engine) connectFailed(s *session, err error) {
+	name := s.world.Name
+	s.endReason, s.endDetail = "connect_failed", err.Error()
+	e.zombie(s)
+	var de *DialError
+	if !errors.As(err, &de) {
+		de = &DialError{Addr: s.world.Host + " " + s.world.Port, Why: err.Error()}
+	}
+	if de.Lookup {
+		e.fireWorld(s, gtfparser.HookEvent{Name: "CONFAIL", World: name,
+			Args:    []string{name, s.world.Host, s.world.Port + ":", de.Why},
+			Message: "% Unable to connect to " + name + ": " + s.world.Host + " " + s.world.Port + ": " + de.Why, HasMsg: true})
+		return
+	}
+	e.fireWorld(s, gtfparser.HookEvent{Name: "CONFAIL", Args: []string{name, de.Addr + ":", de.Why}, World: name})
+}
+
+// fireWorld fires a hook on behalf of s's world.
+func (e *Engine) fireWorld(s *session, ev gtfparser.HookEvent) *gtfparser.HookResult {
+	var r *gtfparser.HookResult
+	e.withWorld(s, func() { r = e.in.FireHookEvent(ev) })
+	return r
+}
+
+// withWorld runs f with the interpreter acting for s's world.
+func (e *Engine) withWorld(s *session, f func()) {
+	old, oldx := e.in.CurrentWorld(), e.xworld
+	e.in.SetWorld(s.id())
+	e.xworld = s.id()
+	defer func() { e.in.SetWorld(old); e.xworld = oldx }()
+	f()
+}
+
+// ---- the connection's events ----
+
+func (e *Engine) onNet(s *session, ev gnet.Event) {
+	switch x := ev.(type) {
+	case gnet.Text:
+		s.lastRecv = e.o.Now()
+		s.feed(string(x.Data))
+	case gnet.Prompt:
+		s.promptEnd()
+	case gnet.OptionChange:
+		if x.Opt == telnet.OptGMCP && x.Side == telnet.Them {
+			e.gmcpOption(s, x.On)
+		}
+		if x.Opt == telnet.OptEcho && x.Side == telnet.Them {
+			e.in.SetLocalEcho(s.id(), !x.On) // the server echoes: password entry
+			s.remoteEcho = x.On
+			e.publish(s)
+		}
+	case gnet.Message:
+		e.onMessage(s, x)
+	case gnet.Closed:
+		if s.dead() || s.conn == nil {
+			return
+		}
+		s.flushPartial()
+		s.endReason = "remote_closed"
+		if x.Err != nil {
+			s.endDetail = x.Err.Error()
+		}
+		e.zombie(s)
+		e.fireWorld(s, gtfparser.HookEvent{Name: "DISCONNECT", Args: []string{s.id()}, World: s.id()})
+		e.luaEvent(s.id(), "disconnect", map[string]any{"world": s.id()})
+		e.cmcpStop(s.id(), "disconnected")
+	}
+}
+
+func (e *Engine) onMessage(s *session, m gnet.Message) {
+	switch m.Proto {
+	case "gmcp":
+		e.gmcpFeed(s, m.Name, m.Raw)
+		arg := m.Name
+		if m.Raw != "" {
+			arg += " " + m.Raw
+		}
+		e.withWorld(s, func() { e.in.FireHook("GMCP", arg) })
+		e.emitOnce(s.id(), "gmcp", map[string]any{"session": s.id(), "package": m.Name, "data": m.Value})
+	case "msdp":
+		e.withWorld(s, func() { e.in.FireHook("MSDP", m.Name+"="+fmt.Sprint(m.Value)) })
+	}
+}
+
+// feed splits incoming text into lines and runs each through the pipeline.
+func (s *session) feed(txt string) {
+	s.pend += txt
+	for {
+		i := strings.IndexByte(s.pend, '\n')
+		if i < 0 {
+			break
+		}
+		ln := strings.TrimRight(s.pend[:i], "\r")
+		s.pend = s.pend[i+1:]
+		s.setPrompt("")
+		s.e.processLine(s, ln)
+	}
+	if s.pendT != nil {
+		s.pendT.Stop()
+		s.pendT = nil
+	}
+	if s.pend != "" {
+		e := s.e
+		s.pendT = time.AfterFunc(250*time.Millisecond, func() {
+			e.post(func() {
+				if s.pend != "" {
+					s.promptEnd()
+				}
+			})
+		})
+	}
+}
+
+func (s *session) setPrompt(text string) {
+	if text != "" {
+		s.numquiet = 0
+	}
+	if s.prompt == text {
+		return
+	}
+	s.prompt = text
+	s.e.in.SetPrompt(s.id(), text)
+	s.e.emitEvent(s.id(), "prompt", "prompt", map[string]any{"session": s.id(), "text": text})
+}
+
+// promptEnd turns the partial line into a prompt (GA/EOR/timeout).
+func (s *session) promptEnd() {
+	if s.pend == "" {
+		return
+	}
+	raw := strings.TrimRight(s.pend, "\r")
+	s.pend = ""
+	plain := spansText(decodeSpans(s.dec, raw))
+	s.e.withWorld(s, func() {
+		if r := s.e.in.FireHookArgs("PROMPT", plain); r.Count == 0 {
+			s.setPrompt(plain)
+		}
+	})
+}
+
+// flushPartial shows any partial line (at disconnect).
+func (s *session) flushPartial() {
+	if s.pend != "" {
+		ln := s.pend
+		s.pend = ""
+		s.e.processLine(s, ln)
+	}
+	s.prompt = ""
+}
+
+// decodeSpans decodes one raw game line (ANSI SGR; MXP and Pueblo come in phase 2).
+func decodeSpans(d *line.Decoder, raw string) []gui.Span {
+	res := d.Decode(raw)
+	var out []gui.Span
+	for _, l := range res.Lines {
+		out = append(out, gui.SpansFrom(l.Spans)...)
+	}
+	if len(out) == 0 {
+		out = []gui.Span{{S: ""}}
+	}
+	return out
+}
+
+// processLine is the pipeline for one line received from a world: TF's triggers and gags, then
+// Lua's and JS's (decision C14), attributes, display, history.
+func (e *Engine) processLine(s *session, raw string) {
+	spans := decodeSpans(s.dec, raw)
+	plain := spansText(spans)
+	var res *gtfparser.LineResult
+	e.withWorld(s, func() { res = e.in.ProcessText(gtfparser.LineInput{Text: plain, World: s.id()}) })
+	if res.Bell {
+		e.emitOnce(s.id(), "bell", map[string]any{"session": s.id()})
+	}
+	if gag, text, changed := e.scriptLine(s.id(), plain, res.Gag); gag {
+		return
+	} else if changed && !res.Gag {
+		e.showWorldLine(s, []gui.Span{{S: text}}, text, res)
+		return
+	}
+	if res.Gag || s.isQuiet(plain) {
+		return
+	}
+	e.showWorldLine(s, e.overlay(spans, res), res.Line.Text, res)
+}
+
+// isQuiet is tf's is_quiet: whether this line of a quiet login is hidden.
+func (s *session) isQuiet(ln string) bool {
+	if s.numquiet == 0 {
+		return false
+	}
+	s.numquiet--
+	if strings.HasPrefix(ln, "Use the WHO command") || ln == "### end of messages ###" {
+		s.numquiet = 0
+	}
+	return true
+}
+
+func (e *Engine) showWorldLine(s *session, spans []gui.Span, plain string, res *gtfparser.LineResult) {
+	e.showWorldLineKind(s, gui.KindGame, spans, plain, res)
+}
+
+// showWorldLineKind is tf's world_output for a line of the given kind (TF's own messages about a
+// world, such as "% Connected", go there as system lines).
+func (e *Engine) showWorldLineKind(s *session, kind string, spans []gui.Span, plain string, res *gtfparser.LineResult) {
+	attrs, noActive := "", false
+	if res != nil {
+		if res.NoHistory {
+			attrs += "G"
+		}
+		if res.NoLog {
+			attrs += "L"
+		}
+		noActive = res.NoActivity
+	}
+	bg := s != e.fg
+	if bg && s.unread == 0 && !noActive {
+		e.withWorld(s, func() { e.in.FireHookArgs("PREACTIVITY", s.id()) })
+	}
+	e.show(s, gui.Line{Kind: kind, Spans: spans})
+	e.in.RecordWorldLineAttr(s.id(), plain, attrs)
+	if bg {
+		if noActive {
+			s.unread = max(s.unread-1, 0)
+		}
+		if s.unread > 0 && !s.activeNotified {
+			s.activeNotified = true
+			e.withWorld(s, func() { e.in.FireHookArgs("ACTIVITY", s.id()) })
+		}
+		e.withWorld(s, func() { e.in.FireHookArgs("BGTEXT", s.id()) })
+		if res != nil && res.Count > 0 {
+			e.withWorld(s, func() { e.in.FireHookArgs("BGTRIG", s.id(), plain) })
+		}
+	}
+}
+
+// ---- writing ----
+
+func (s *session) write(f func(*gnet.Conn) error) error {
+	if s.conn == nil || !s.open() {
+		return errors.New("not connected")
+	}
+	conn := s.conn
+	err := s.w.Do(func() error { return f(conn) })
+	if errors.Is(err, wsess.ErrQueueFull) {
+		s.endReason, s.endDetail = "send_queue_full", "the game is not reading"
+		conn.Close()
+	}
+	return err
+}
+
+func (s *session) sendLine(text string) error {
+	s.lastSend = s.e.o.Now()
+	return s.write(func(c *gnet.Conn) error { return c.SendLine(text) })
+}
+
+func (s *session) sendProto(proto, name string, value any) error {
+	if s.conn == nil || !s.open() {
+		return errors.New("not connected")
+	}
+	if !s.conn.HasProto(proto) {
+		return errors.New(proto + ": protocol not available")
+	}
+	return s.write(func(c *gnet.Conn) error { return c.SendProto(proto, name, value) })
+}
+
+// resize tells the game the window's size (NAWS).
+func (s *session) resize() {
+	if s.conn != nil && s.cols > 0 && s.rows > 0 {
+		cols, rows := s.cols, s.rows
+		_ = s.write(func(c *gnet.Conn) error { c.Resize(cols, rows); return nil })
+	}
+}
+
+// close releases the socket's resources.
+func (s *session) close() {
+	if s.cancel != nil {
+		s.cancel()
+	}
+	if s.pendT != nil {
+		s.pendT.Stop()
+	}
+	if s.conn != nil {
+		s.conn.Close()
+	}
+	if w := s.w; w != nil {
+		go w.Close()
+	}
+}
+
+// zombie ends the connection but keeps the session (tf's zombiesock): its tab stays with the
+// output until the window dismisses it.
+func (e *Engine) zombie(s *session) {
+	if s.dead() {
+		return
+	}
+	s.state = gtfparser.SockZombie
+	s.ended = e.o.Now()
+	if s.endReason == "" {
+		s.endReason = "closed"
+	}
+	s.close()
+	e.gm.Drop(s.id())
+	e.publish(s)
+	e.in.WorldClosed(s.id())
+}
+
+// forget removes an ended session (the window dismissed its tab).
+func (e *Engine) forget(s *session) {
+	if !s.dead() {
+		return
+	}
+	delete(e.sessions, s.id())
+	for i, x := range e.order {
+		if x == s {
+			e.order = append(e.order[:i], e.order[i+1:]...)
+			break
+		}
+	}
+	if e.fg == s {
+		e.fg = nil
+		e.emitEvent("", "foreground", "foreground", map[string]any{"session": ""})
+	}
+	e.emitOnce(s.id(), "session-removed", map[string]any{"id": s.id()})
+}
+
+// foreground brings s to the front (nil: the console).
+func (e *Engine) foreground(s *session, quiet bool) {
+	if e.fg == s {
+		return
+	}
+	e.fg = s
+	name := ""
+	if s != nil {
+		name = s.id()
+		s.unread, s.activeNotified = 0, false
+		e.publish(s)
+	}
+	e.hub.SetView(e.gh.ID(), name)
+	e.emitEvent("", "foreground", "foreground", map[string]any{"session": name})
+	if !quiet {
+		e.in.FireHookArgs("WORLD", name)
+	}
+}
+
+// ---- tf.Sessions ----
+
+var _ tf.Client = (*Engine)(nil)
+
+// HasSession implements tf.Sessions.
+func (e *Engine) HasSession(world string) bool { return e.sessions[world] != nil }
+
+// SessionOpen implements tf.Sessions.
+func (e *Engine) SessionOpen(world string) bool {
+	s := e.sessions[world]
+	return s != nil && s.open()
+}
+
+// IsForeground implements tf.Sessions.
+func (e *Engine) IsForeground(world string) bool {
+	s := e.sessions[world]
+	return s != nil && s == e.fg
+}
+
+// ForegroundWorld implements tf.Sessions.
+func (e *Engine) ForegroundWorld() string {
+	if e.fg == nil {
+		return ""
+	}
+	return e.fg.id()
+}
+
+// XWorld implements tf.Sessions.
+func (e *Engine) XWorld() string { return e.xworld }
+
+func (e *Engine) pick(world string) *session {
+	if world == "" {
+		world = e.in.CurrentWorld()
+	}
+	if world == "" {
+		return e.fg
+	}
+	return e.sessions[world]
+}
+
+// Send implements tf.Sessions: TF's sends go through the send boundary (Lua and JS aliases).
+func (e *Engine) Send(world, text string) bool {
+	s := e.pick(world)
+	if s == nil || !s.open() {
+		return false
+	}
+	text, ok := e.atSend(s.id(), text)
+	if !ok {
+		return true
+	}
+	return s.sendLine(text) == nil
+}
+
+// ConnectWorld implements tf.Sessions.
+func (e *Engine) ConnectWorld(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) error {
+	return e.connect(w, o)
+}
+
+// FlushPartial implements tf.Sessions.
+func (e *Engine) FlushPartial(world string) {
+	if s := e.sessions[world]; s != nil {
+		s.flushPartial()
+	}
+}
+
+// Zombie implements tf.Sessions.
+func (e *Engine) Zombie(world, reason string) {
+	if s := e.sessions[world]; s != nil {
+		s.endReason = reason
+		e.zombie(s)
+	}
+}
+
+// SetForeground implements tf.Sessions.
+func (e *Engine) SetForeground(world string, quiet bool) {
+	if world == "" {
+		e.foreground(nil, quiet)
+		return
+	}
+	if s := e.sessions[world]; s != nil {
+		e.foreground(s, quiet)
+	}
+}
+
+// SocketFacts implements tf.Sessions.
+func (e *Engine) SocketFacts() []tf.SocketFacts {
+	out := make([]tf.SocketFacts, 0, len(e.order))
+	for _, s := range e.order {
+		out = append(out, tf.SocketFacts{
+			World: s.id(), Host: s.world.Host, Port: s.world.Port, Addr: s.addr, State: s.state,
+			SSL: s.world.SSL, NoLogin: s.opts.NoLogin, Unseen: s.unread,
+			Foreground: s == e.fg, LastRecv: s.lastRecv, LastSend: s.lastSend,
+		})
+	}
+	return out
+}
+
+// SetPrompt implements tf.Sessions.
+func (e *Engine) SetPrompt(world, text string) {
+	if s := e.sessions[world]; s != nil && s.prompt != text {
+		s.prompt = text
+		e.emitEvent(s.id(), "prompt", "prompt", map[string]any{"session": s.id(), "text": text})
+	}
+}
+
+// RequestEcho implements tf.Sessions.
+func (e *Engine) RequestEcho(world string, on bool) {
+	if s := e.pick(world); s != nil && s.conn != nil {
+		if s.w != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			_ = s.w.Flush(ctx)
+			cancel()
+		}
+		s.conn.RequestEcho(on)
+		e.in.SetLocalEcho(s.id(), !s.conn.Enabled(telnet.OptEcho, telnet.Them))
+	}
+}
+
+// WorldEvent implements tf.Sessions: the window's world list may have changed.
+func (e *Engine) WorldEvent(gtfparser.Event) {}
+
+// ---- tf.Terminal: the window is the terminal ----
+
+// Started implements tf.Terminal.
+func (e *Engine) Started() time.Time { return e.started }
+
+// TermSize implements tf.Terminal.
+func (e *Engine) TermSize() (int, int) { return e.caps.Cols, e.caps.Rows }
+
+// WinLines implements tf.Terminal.
+func (e *Engine) WinLines() int { return max(e.caps.Rows-2, 1) }
+
+// Paused implements tf.Terminal: the window scrolls on its own; nothing is held.
+func (e *Engine) Paused(string) bool { return false }
+
+// Held implements tf.Terminal.
+func (e *Engine) Held(string) int { return 0 }
+
+// ScrollMore implements tf.Terminal.
+func (e *Engine) ScrollMore(int) int { return 0 }
+
+// Refilter implements tf.Terminal (/limit): the window refetches the session's output.
+func (e *Engine) Refilter(world string) int {
+	e.emitOnce(world, "reset", map[string]any{"session": world})
+	return 0
+}
+
+// Beep implements tf.Terminal.
+func (e *Engine) Beep() {
+	e.emitOnce(e.ForegroundWorld(), "bell", map[string]any{"session": e.ForegroundWorld()})
+}
+
+// Suspend implements tf.Terminal: a window does not suspend.
+func (e *Engine) Suspend() bool { return false }
+
+// DoKey implements tf.Terminal.
+func (e *Engine) DoKey(op string) {
+	if op == "CLEAR" {
+		e.emitOnce(e.ForegroundWorld(), "reset", map[string]any{"session": e.ForegroundWorld()})
+	}
+}
+
+var _ = head.Entry

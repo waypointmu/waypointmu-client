@@ -1,0 +1,251 @@
+// Package config persists the WaypointMU Client's user data as JSON files in the OS
+// user-config directory (WaypointMU/; squatClient's SquatClient/ folder is imported once, see
+// ImportLegacy): worlds, settings, squatters and window
+// state. Writes are atomic (temp file + fsync + rename) and every file carries
+// a version field for migrations. Game passwords are NOT stored here (see
+// internal/secrets); only a HasPassword flag is.
+package config
+
+// Login mirrors the UI contract's WorldConfig.login.
+type Login struct {
+	Template    string `json:"template"`
+	CharName    string `json:"charName,omitempty"`
+	HasPassword bool   `json:"hasPassword"`
+	DelayMs     int    `json:"delayMs,omitempty"`
+}
+
+// World mirrors docs/UI-CONTRACT.md WorldConfig.
+type World struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Group       string `json:"group,omitempty"`
+	Host        string `json:"host"`
+	Port        int    `json:"port"`
+	TLS         bool   `json:"tls"`
+	TLSVerify   string `json:"tlsVerify"` // strict | insecure
+	Encoding    string `json:"encoding"`  // utf-8 | latin1
+	Via         string `json:"via"`       // direct | squatter id
+	Notes       string `json:"notes,omitempty"`
+	Login       *Login `json:"login,omitempty"`
+	AutoConnect bool   `json:"autoConnect,omitempty"`
+	MacrosFile  string `json:"macrosFile,omitempty"`
+	// Layout is the layout this world uses (a built-in or user layout id); empty = the default.
+	Layout string `json:"layout,omitempty"`
+	// GameType overrides detection of the kind of game (see engine.GameKinds: pennmush, cobramush,
+	// circlemud, evennia, lambdamoo...; "other" = something else). Empty means detect.
+	GameType string `json:"gameType,omitempty"`
+	// SoundMuted mutes this world's sound (the speaker button, the tab menu); the global soundMuted setting mutes every world.
+	SoundMuted bool `json:"soundMuted,omitempty"`
+	// LocalEcho overrides the global local-echo setting for this world: "" = follow the setting, "on" or "off".
+	LocalEcho string `json:"localEcho,omitempty"`
+	// Cmcp is the one CMCP version this world declares: "" = the client's default (2), "1" or "2". A world never declares both.
+	Cmcp string `json:"cmcp,omitempty"`
+	// DevHTTP marks a local development game: its definition, packs and sounds may come over plain http from its own loopback origin (the host must be
+	// loopback; every other check stays). For testing a game on this machine without an https certificate.
+	DevHTTP bool `json:"devHttp,omitempty"`
+}
+
+// Squatter is a remote daemon entry (stored now, used when squatter
+// connections land).
+type Squatter struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Host        string `json:"host"`
+	Port        int    `json:"port"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	Paired      bool   `json:"paired"`
+	// Kind is "squatterd" (the default; records from before kinds existed have none) or
+	// "tf-squatterd" (a TinyFugue bridge, docs/TF-SQUATTER.md in the daemon repository).
+	Kind string `json:"kind,omitempty"`
+	// Automation (tf-squatterd only): "tf" (default: TinyFugue runs the triggers, this client
+	// only displays) or "client" (this client runs them while it is connected).
+	Automation string `json:"automation,omitempty"`
+	// Flavor refines Kind: "gtf" marks a tf-squatterd that is GoTinyFugue's built-in squatter
+	// (docs/GTF-INTEGRATION.md). It speaks the same protocol, but its worlds and scripts are
+	// managed in gtf itself and it always runs its own triggers, so the app does not mirror
+	// worlds into it, upload scripts or offer takeover controls. Empty for everything else.
+	Flavor string `json:"flavor,omitempty"`
+}
+
+// FlavorGTF is Squatter.Flavor of a gtf squatter.
+const FlavorGTF = "gtf"
+
+// Squatter kinds.
+const (
+	KindSquatterd   = "squatterd"
+	KindTFSquatterd = "tf-squatterd"
+)
+
+// KindOrDefault is the record's kind, defaulting old records to squatterd.
+func (q Squatter) KindOrDefault() string {
+	if q.Kind == KindTFSquatterd {
+		return KindTFSquatterd
+	}
+	return KindSquatterd
+}
+
+// IsGTF reports whether the squatter is the built-in squatter of GoTinyFugue.
+func (q Squatter) IsGTF() bool { return q.IsTF() && q.Flavor == FlavorGTF }
+
+// IsTF reports whether the squatter is a TinyFugue bridge.
+func (q Squatter) IsTF() bool { return q.KindOrDefault() == KindTFSquatterd }
+
+// Settings mirrors docs/UI-CONTRACT.md Settings.
+type Settings struct {
+	Theme           string  `json:"theme"`
+	Layout          string  `json:"layout,omitempty"` // the default layout id (empty = classic)
+	FontFamily      string  `json:"fontFamily"`
+	FontSize        float64 `json:"fontSize"`
+	ScrollbackLines int     `json:"scrollbackLines"`
+	Timestamps      bool    `json:"timestamps"`
+	BoldAsBright    bool    `json:"boldAsBright"`
+	MinContrast     float64 `json:"minContrast"`
+	Linkify         bool    `json:"linkify"`
+	Notifications   bool    `json:"notifications"`
+	IconBadge       bool    `json:"iconBadge"`    // show the unread count on the taskbar button / Dock icon
+	TaskbarFlash    bool    `json:"taskbarFlash"` // light the taskbar button (Dock icon on a Mac) when there is new activity while the window is in the background
+	ScreenReader    bool    `json:"screenReader"`
+	PauseOnScroll   bool    `json:"pauseOnScroll"`
+	DefaultEncoding string  `json:"defaultEncoding"`
+	Truecolor       bool    `json:"truecolor"`
+
+	// Command window / editor / history (see docs/APP.md "Command window").
+	InputHeight     int  `json:"inputHeight"`     // px of the single-line input area; 0 = automatic (1 line, grows to 8)
+	EditorHeight    int  `json:"editorHeight"`    // px of the editor-mode area
+	SoftcodeJoin    bool `json:"softcodeJoin"`    // editor mode: indented lines continue the previous line
+	StripBlankLines bool `json:"stripBlankLines"` // editor mode: drop blank and @@-comment-only lines
+	SendLineDelayMs int  `json:"sendLineDelayMs"` // editor mode: pause between lines of a block (0 = none)
+	HistoryMax      int  `json:"historyMax"`      // entries kept per world
+
+	// Where TinyFugue scripts live (docs/LIB.md "Where files go"). Both take effect at the next start.
+	ThemesDir      string   `json:"themesDir,omitempty"`  // the folder user themes live in; "" = <app-data>/themes
+	ScriptsDir     string   `json:"scriptsDir,omitempty"` // the user's scripts folder; "" = the app-data folder. A relative /load looks here first
+	LibDirs        []string `json:"libDirs,omitempty"`    // extra library folders searched before the shipped library (they override it)
+	WarnUnbalanced bool     `json:"warnUnbalanced"`       // editor mode: ask before sending a buffer with bracket problems
+
+	// AutoReconnectSquatters brings a lost link to a squatter back by itself (laptop sleep, network drop).
+	AutoReconnectSquatters bool `json:"autoReconnectSquatters"`
+
+	// ShowGagged shows lines TinyFugue gagged (tf-squatterd sessions) instead of hiding them.
+	ShowGagged bool `json:"showGagged"`
+	// LocalEcho shows what you type in the output (off by default). A world can override it (World.LocalEcho); TinyFugue's %kecho (/kecho,
+	// /set kecho) changes it for every session, and wins over the settings once set. With a squatter the echo comes back from it.
+	LocalEcho bool `json:"localEcho"`
+	// TFHideQueries sends TinyFugue (admin devices, squat_scripts on) a small script that keeps SquatClient's own
+	// queries (Object Editor, game type detection) off TinyFugue's screen. On by default.
+	TFHideQueries bool `json:"tfHideQueries"`
+
+	// CMCP (the Cobra console protocol, cmcp/spec): consoles drawn from the game's data, and sound.
+	Cmcp               bool           `json:"cmcp"`         // advertise CMCP to games (Core.Supports.Set "Cobra 1"); off = text only
+	ConsoleTheme       string         `json:"consoleTheme"` // tng soft klingon romulan tos ferengi ops
+	UseShipTheme       bool           `json:"useShipTheme"` // follow the theme and era the ship/console suggest (6.6, 9.8)
+	SoundEra           string         `json:"soundEra"`     // "" = the game's era; tos tng ds9 voy klingon romulan ferengi
+	SoundFolder        string         `json:"soundFolder"`  // the player's local sound folder (never uploaded); "" = none
+	SoundVolume        int            `json:"soundVolume"`  // 0..100 master
+	SoundMuted         bool           `json:"soundMuted"`
+	ConsoleThemeMode   string         `json:"consoleThemeMode"`               // ship (default: follow the ship's suggested theme) | fixed (always ConsoleTheme)
+	CmcpPortDefault    string         `json:"cmcpPortDefault"`                // text view size: compact | balanced (default, 45%) | large (60%)
+	CmcpCalm           bool           `json:"cmcpCalm"`                       // eased motion 2.5x slower
+	ScreenTextHeight   int            `json:"screenTextHeight,omitempty"`     // px of the text under a world's screens (the splitter); 0 = 45%
+	CmcpPackConsent    string         `json:"cmcpPackConsent"`                // interface packs from games: always (default) | ask | never
+	CmcpTextLayout     string         `json:"cmcpTextLayout"`                 // auto (default) | left | stacked: the console text beside the widgets (wide windows) or under them
+	CmcpAlertAmbient   string         `json:"cmcpAlertAmbient"`               // theme (default) | on | off: the alert shows on every screen aboard
+	CmcpHitShake       string         `json:"cmcpHitShake"`                   // theme (default) | on | off: the display shakes when your ship is hit
+	CmcpAlertPulse     string         `json:"cmcpAlertPulse"`                 // theme (default) | on | off: whether a red alert pulses
+	CmcpAlertRecolour  string         `json:"cmcpAlertRecolour"`              // theme (default) | full | edge | off
+	CmcpRoomScreens    bool           `json:"cmcpRoomScreens"`                // draw a screen for ship rooms, the turbolift, away teams (default off: only a console you man gets one)
+	CmcpStartCollapsed bool           `json:"cmcpStartCollapsed"`             // a console screen starts switched off
+	SoundCategoryV     map[string]int `json:"soundCategoryVolumes,omitempty"` // 0..100 per category (alert, weapons, hits, ui, comms, ...)
+}
+
+// CmcpThemes are the console themes of the WebGL consoles.
+var CmcpThemes = []string{"tng", "soft", "klingon", "romulan", "tos", "ferengi", "ops"}
+
+// Limits of the command-window settings (SaveSettings clamps into them).
+const (
+	MaxInputHeight     = 4000
+	DefaultEditorH     = 240
+	MaxSendLineDelayMs = 10000
+	MinHistoryMax      = 100
+	MaxHistoryMax      = 1000000
+	DefaultHistoryMax  = 20000
+)
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// migrate brings a settings file written by an older build up to date.
+//
+// The "system" theme followed the operating system's colour scheme and contrast preference. It is gone: on a machine set
+// to light (or to a high-contrast scheme) it gave people a blinding white window they never asked for. A saved "system"
+// becomes the normal dark theme, which anyone can change in Settings.
+func (s *Settings) migrate() {
+	if s.Theme == "system" || s.Theme == "" {
+		s.Theme = "dark"
+	}
+}
+
+// clampCommandWindow forces the command-window settings into their ranges.
+func (s *Settings) clampCommandWindow() {
+	s.InputHeight = clampInt(s.InputHeight, 0, MaxInputHeight)
+	s.EditorHeight = clampInt(s.EditorHeight, 0, MaxInputHeight)
+	s.SendLineDelayMs = clampInt(s.SendLineDelayMs, 0, MaxSendLineDelayMs)
+	s.HistoryMax = clampInt(s.HistoryMax, MinHistoryMax, MaxHistoryMax) // 0 is not allowed: it clamps to the minimum
+	s.SoundVolume = clampInt(s.SoundVolume, 0, 100)
+	if s.ConsoleThemeMode != "fixed" {
+		s.ConsoleThemeMode = "ship"
+	}
+	if s.CmcpPortDefault != "compact" && s.CmcpPortDefault != "large" {
+		s.CmcpPortDefault = "balanced"
+	}
+	ok := false
+	for _, t := range CmcpThemes {
+		ok = ok || t == s.ConsoleTheme
+	}
+	if !ok {
+		s.ConsoleTheme = "tng"
+	}
+	for k, v := range s.SoundCategoryV {
+		s.SoundCategoryV[k] = clampInt(v, 0, 100)
+	}
+}
+
+// DefaultSettings matches DEFAULT_SETTINGS in the front end.
+func DefaultSettings() Settings {
+	return Settings{
+		Theme: "dark", FontFamily: "JetBrains Mono, SF Mono, Menlo, Consolas, monospace", FontSize: 14,
+		ScrollbackLines: 20000, TaskbarFlash: true, IconBadge: true, Linkify: true, PauseOnScroll: true,
+		DefaultEncoding: "utf-8", Truecolor: true,
+		EditorHeight: DefaultEditorH, SoftcodeJoin: true, StripBlankLines: true, HistoryMax: DefaultHistoryMax, WarnUnbalanced: true, AutoReconnectSquatters: true, TFHideQueries: true, LocalEcho: false,
+		Cmcp: true, ConsoleTheme: "tng", SoundVolume: 70, CmcpPortDefault: "balanced", CmcpPackConsent: "always", CmcpAlertRecolour: "theme", CmcpAlertPulse: "theme", CmcpAlertAmbient: "theme", CmcpHitShake: "theme", CmcpTextLayout: "auto", ConsoleThemeMode: "ship",
+	}
+}
+
+// Window is the remembered main-window geometry.
+type Window struct {
+	X         int  `json:"x"`
+	Y         int  `json:"y"`
+	Width     int  `json:"width"`
+	Height    int  `json:"height"`
+	Maximised bool `json:"maximised,omitempty"`
+	Valid     bool `json:"valid"` // false until a geometry has been saved
+}
+
+// SquatterBacklog is how many missed entries are requested when re-attaching
+// to a squatter session (bounded by the daemon at 20000): the scrollback size.
+func (s Settings) SquatterBacklog() int {
+	switch {
+	case s.ScrollbackLines <= 0:
+		return 0 // engine default
+	case s.ScrollbackLines > 20000:
+		return 20000
+	}
+	return s.ScrollbackLines
+}

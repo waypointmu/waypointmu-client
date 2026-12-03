@@ -1,0 +1,364 @@
+// The window's side of the WaypointMU Client's Go bindings (waypointmu-client app.go, on the
+// waypointmu engine through front/gui). EngineAPI (types.ts) stays the interface the whole UI is
+// written against; what the Go side does not provide yet is a rejected promise ("not available in
+// the WaypointMU Client yet") or, where the UI asks for it at start-up, a harmless empty answer.
+import type { CmcpEventResult, CmcpUI } from '../cmcp/types';
+import type {
+  ConnectTarget,
+  DiagInfo,
+  DiagReport,
+  DiagStatus,
+  DiagZipResult,
+  EditAttrFlagResult,
+  EditAttrInfoResult,
+  EditAttrLockResult,
+  EditAttrOwnerResult,
+  EditAttrResult,
+  EditCatalogResult,
+  EditControlsResult,
+  EditDetails,
+  EditDetailsResult,
+  EditExamineResult,
+  EditLinesResult,
+  EditNearbyResult,
+  EditObjectResult,
+  EditReplyResult,
+  EditResolveResult,
+  EditResult,
+  EditSearchResult,
+  EditTestLockResult,
+  EngineAPI,
+  EngineEventName,
+  EngineEvents,
+  FileResult,
+  GfxOp,
+  HistoryPage,
+  HistoryQueryOpts,
+  LayoutBundle,
+  LayoutInfo,
+  LayoutStarter,
+  Line,
+  ScriptFolders,
+  SearchHit,
+  SessionData,
+  SessionInfo,
+  Settings,
+  SquatterConfig,
+  TFExecResult,
+  TFKeyResult,
+  TFScript,
+  TFScriptResult,
+  TFWorld,
+  ThemeFile,
+  WorldConfig,
+} from './types';
+import type { Activation, ModelState } from '../model/types';
+
+interface WailsApp {
+  [method: string]: ((...args: unknown[]) => Promise<unknown>) | undefined;
+}
+interface WailsRuntime {
+  EventsOn(event: string, cb: (...data: unknown[]) => void): () => void;
+  BrowserOpenURL?(url: string): void;
+}
+interface WailsWindow {
+  go?: { main?: { App?: WailsApp } };
+  runtime?: WailsRuntime;
+}
+
+const w = (): WailsWindow => window as unknown as WailsWindow;
+
+export function hasWails(): boolean {
+  return !!(w().go?.main?.App && w().runtime?.EventsOn);
+}
+
+/** Open a URL externally through the Wails runtime when present, else window.open. */
+export function openExternal(url: string): void {
+  const rt = w().runtime;
+  if (rt?.BrowserOpenURL) rt.BrowserOpenURL(url);
+  else window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+/** The message of every feature the Go side does not have yet. */
+export const NOT_YET = 'not available in the WaypointMU Client yet';
+
+/** A rejected promise for a feature the WaypointMU Client does not have yet. */
+export function notYet<T>(): Promise<T> {
+  return Promise.reject(new Error(NOT_YET));
+}
+
+/** Go marshals a nil slice as JSON null; the UI always wants a list. */
+function list<T>(p: Promise<T[] | null | undefined>): Promise<T[]> {
+  return p.then((v) => v ?? []);
+}
+
+/** Calls a bound Go method; a missing binding rejects with NOT_YET. */
+function call<T>(method: string, ...args: unknown[]): Promise<T> {
+  const fn = w().go?.main?.App?.[method];
+  if (!fn) return Promise.reject(new Error(`${NOT_YET} (App.${method})`));
+  return fn(...args) as Promise<T>;
+}
+
+/** The object editor moves into the object-editor extension (docs/design/11); until then every Edit* call reports this. */
+const editUnavailable = <T extends EditResult>(empty: Omit<T, keyof EditResult>): Promise<T> =>
+  Promise.resolve({ ...empty, ok: false, code: 'error', error: NOT_YET } as T);
+
+const emptyDetails = (dbref: string): EditDetails => ({
+  dbref,
+  name: '',
+  type: '',
+  owner: '',
+  parent: '',
+  zone: '',
+  location: '',
+  home: '',
+  destination: '',
+  pennies: null,
+  created: '',
+  modified: '',
+  flags: [],
+  flagLetters: '',
+  powers: [],
+  locks: [],
+  contents: [],
+  exits: [],
+  attrCount: -1,
+  names: {},
+  warnings: '',
+  parentChain: [],
+  extra: {},
+});
+
+const noDetails = (dbref: string): Promise<EditDetailsResult> =>
+  editUnavailable<EditDetailsResult>({ reply: '', details: emptyDetails(dbref) });
+
+/** The diagnostics log is not part of phase 1: reported as unavailable, so the UI hides it. */
+const NO_DIAG: DiagInfo = {
+  mode: 'off',
+  available: false,
+  enabled: false,
+  build: '',
+  version: '',
+  os: '',
+  arch: '',
+  repoSlug: '',
+  contactName: '',
+  contactHost: '',
+  contactPort: 0,
+  folder: '',
+};
+
+/** App.Hello(): what the engine has at the moment the window starts. */
+export interface Hello {
+  version: string;
+  engine: string;
+  sessions: SessionInfo[];
+  foreground: string;
+}
+
+/** Engine events delivered inside the Go side's "lines" batches. */
+const LINE_EVENTS = new Set<string>(['line', 'console']);
+
+/** EngineAPI backed by the WaypointMU Client's bindings (window.go.main.App.*) and runtime events. */
+export class WailsEngine implements EngineAPI {
+  // ---- the contract with app.go
+  hello = (..._a: unknown[]) =>
+    call<Hello | null>('Hello').then((h) => ({
+      version: h?.version ?? '',
+      engine: h?.engine ?? '',
+      sessions: h?.sessions ?? [],
+      foreground: h?.foreground ?? '',
+    }));
+  listSessions = () => list(call<SessionInfo[] | null>('ListSessions'));
+  connect = (t: ConnectTarget) => call<SessionInfo>('Connect', t);
+  disconnect = (id: string) => call<void>('Disconnect', id);
+  dismiss = (id: string) => call<void>('Dismiss', id);
+  foreground = (id: string) => call<void>('Foreground', id);
+  input = (id: string, text: string) => call<void>('Input', id, text);
+  consoleInput = (text: string) => call<void>('Input', '', text);
+  resize = (id: string, cols: number, rows: number) => call<void>('Resize', id, cols, rows);
+  scrollback = (id: string, opts: { beforeSeq?: number; limit: number }) =>
+    list(call<Line[] | null>('Scrollback', id, opts.beforeSeq ?? 0, opts.limit));
+  consoleLines = (afterSeq: number) => list(call<Line[] | null>('ConsoleLines', afterSeq));
+  ack = (id: string, seq: number) => call<void>('Ack', id, seq);
+  listWorlds = () => list(call<WorldConfig[] | null>('ListWorlds'));
+  saveWorld = (x: WorldConfig) => call<WorldConfig>('SaveWorld', x);
+  deleteWorld = (id: string) => call<void>('DeleteWorld', id);
+  setWorldPassword = (id: string, pw: string) => call<void>('SetWorldPassword', id, pw);
+  getSettings = () => call<Settings>('GetSettings');
+  saveSettings = (s: Settings) => call<void>('SaveSettings', s);
+  recordHistory = (id: string, text: string) => call<void>('RecordHistory', id, text);
+  history = (id: string, q: string, opts: HistoryQueryOpts) =>
+    call<HistoryPage | null>('History', id, q, opts).then((p) => ({
+      entries: p?.entries ?? [],
+      total: p?.total ?? 0,
+    }));
+  sendGmcp = (id: string, pkg: string, json: string) => call<void>('SendGmcp', id, pkg, json);
+  tfKeyBindings = () => list(call<string[] | null>('TfKeyBindings'));
+  tfKey = (id: string, seq: string, text: string, cursor: number) =>
+    call<TFKeyResult>('TfKey', id, seq, text, cursor);
+  model = (..._a: unknown[]) =>
+    call<ModelState | null>('Model').then((m) => ({
+      snapshot: { trees: m?.snapshot?.trees ?? [] },
+      layouts: m?.layouts ?? [],
+    }));
+  activate = (id: string, a: Activation) => call<void>('Activate', id, a);
+  appVersion = () => call<string>('AppVersion');
+  buildInfo = () => call<{ commit: string; time: string }>('BuildInfo');
+  quit = () => call<void>('Quit');
+  copyText = (text: string) => call<void>('CopyText', text);
+  requestAttention = (on: boolean) => call<void>('RequestAttention', on);
+  setBadge = (n: number) => call<void>('SetBadge', n);
+  notify = (title: string, body: string, session: string) => call<void>('Notify', title, body, session);
+  diagnostics = () => call<DiagReport>('Diagnostics');
+
+  // ---- asked for at start-up: harmless empty answers
+  cmcpState = (..._a: unknown[]): Promise<CmcpUI | null> => Promise.resolve(null);
+  listSquatters = (..._a: unknown[]): Promise<SquatterConfig[]> => Promise.resolve([]);
+  nudgeSquatters = (..._a: unknown[]): Promise<number> => Promise.resolve(0);
+  listLayouts = (..._a: unknown[]): Promise<LayoutInfo[]> => Promise.resolve([]);
+  layoutStarters = (..._a: unknown[]): Promise<LayoutStarter[]> => Promise.resolve([]);
+  listThemes = (..._a: unknown[]): Promise<ThemeFile[]> => Promise.resolve([]);
+  soundMuteState = (..._a: unknown[]): Promise<'' | 'global' | 'world'> => Promise.resolve('');
+  gfxSnapshot = (..._a: unknown[]): Promise<GfxOp[]> => Promise.resolve([]);
+  luaVars = (..._a: unknown[]): Promise<Record<string, unknown>> => Promise.resolve({});
+  setLayoutLua = (..._a: unknown[]): Promise<void> => Promise.resolve();
+  diagInfo = (..._a: unknown[]): Promise<DiagInfo> => Promise.resolve(NO_DIAG);
+  diagLog = (..._a: unknown[]): Promise<void> => Promise.resolve();
+  clientLog = (..._a: unknown[]): Promise<void> => Promise.resolve();
+  cmcpReducedMotion = (..._a: unknown[]): Promise<void> => Promise.resolve();
+  cmcpViewport = (..._a: unknown[]): Promise<void> => Promise.resolve();
+  audioSelfTestDir = (..._a: unknown[]): Promise<string> => Promise.resolve('');
+  audioSelfTestLive = (..._a: unknown[]): Promise<string> => Promise.resolve('');
+  search = (..._a: unknown[]): Promise<SearchHit[]> => Promise.resolve([]);
+
+  // ---- not yet (phase 2 and later): rejected
+  pairSquatter = (..._a: unknown[]) => notYet<{ id: string; fingerprint: string }>();
+  confirmSquatter = (..._a: unknown[]) => notYet<void>();
+  removeSquatter = (..._a: unknown[]) => notYet<void>();
+  reconnectSquatter = (..._a: unknown[]) => notYet<void>();
+  setControl = (..._a: unknown[]) => notYet<void>();
+  controlPreset = (..._a: unknown[]) => notYet<void>();
+  setSquatterAutomation = (..._a: unknown[]) => notYet<void>();
+  listTFWorlds = (..._a: unknown[]) => notYet<TFWorld[]>();
+  putTFWorld = (..._a: unknown[]) => notYet<void>();
+  deleteTFWorld = (..._a: unknown[]) => notYet<void>();
+  renameTFWorld = (..._a: unknown[]) => notYet<void>();
+  renameTFSession = (..._a: unknown[]) => notYet<void>();
+  renameSession = (..._a: unknown[]) => notYet<void>();
+  connectTFWorld = (..._a: unknown[]) => notYet<SessionInfo>();
+  tfExec = (..._a: unknown[]) => notYet<TFExecResult>();
+  putTFScript = (..._a: unknown[]) => notYet<TFScriptResult>();
+  listTFScripts = (..._a: unknown[]) => notYet<TFScript[]>();
+  deleteTFScript = (..._a: unknown[]) => notYet<void>();
+  cmcpEvent = (..._a: unknown[]) => notYet<CmcpEventResult>();
+  cmcpPaneEvent = (..._a: unknown[]) => notYet<CmcpEventResult>();
+  cmcpCommand = (..._a: unknown[]) => notYet<{ id: number; echo: string }>();
+  cmcpAcquire = (..._a: unknown[]) => notYet<void>();
+  cmcpRelease = (..._a: unknown[]) => notYet<void>();
+  cmcpSetUi = (..._a: unknown[]) => notYet<void>();
+  cmcpViewEvent = (..._a: unknown[]) => notYet<string>();
+  cmcpShowScreen = (..._a: unknown[]) => notYet<void>();
+  cmcpCycleScreen = (..._a: unknown[]) => notYet<string>();
+  cmcpPinScreen = (..._a: unknown[]) => notYet<void>();
+  cmcpClose = (..._a: unknown[]) => notYet<void>();
+  cmcpThemeDoc = (..._a: unknown[]) => notYet<Record<string, unknown>>();
+  cmcpPackConsent = (..._a: unknown[]) => notYet<void>();
+  cmcpSprite = (..._a: unknown[]) => notYet<string>();
+  setWorldSoundMuted = (..._a: unknown[]) => notYet<void>();
+  diagStatus = (..._a: unknown[]) => notYet<DiagStatus>();
+  diagSetEnabled = (..._a: unknown[]) => notYet<void>();
+  diagClear = (..._a: unknown[]) => notYet<void>();
+  diagView = (..._a: unknown[]) => notYet<string[]>();
+  diagSnapshot = (..._a: unknown[]) => notYet<void>();
+  diagSummary = (..._a: unknown[]) => notYet<string[]>();
+  diagBuildZip = (..._a: unknown[]) => notYet<DiagZipResult | null>();
+  diagReveal = (..._a: unknown[]) => notYet<void>();
+  diagDeleteZip = (..._a: unknown[]) => notYet<void>();
+  diagOpenUrl = (..._a: unknown[]) => notYet<void>();
+  gfxEvent = (..._a: unknown[]) => notYet<void>();
+  sendMsdp = (..._a: unknown[]) => notYet<void>();
+  getSessionData = (..._a: unknown[]) => notYet<SessionData>();
+  setGameType = (..._a: unknown[]) => notYet<void>();
+  loadLayout = (..._a: unknown[]) => notYet<LayoutBundle>();
+  allowLayout = (..._a: unknown[]) => notYet<void>();
+  readLayout = (..._a: unknown[]) => notYet<string>();
+  saveLayout = (..._a: unknown[]) => notYet<LayoutInfo>();
+  deleteLayout = (..._a: unknown[]) => notYet<void>();
+  layoutsDir = (..._a: unknown[]) => notYet<string>();
+  setLuaVar = (..._a: unknown[]) => notYet<void>();
+  themesDir = (..._a: unknown[]) => notYet<string>();
+  saveTheme = (..._a: unknown[]) => notYet<void>();
+  deleteTheme = (..._a: unknown[]) => notYet<void>();
+  setSessionWorld = (..._a: unknown[]) => notYet<void>();
+  suspend = (..._a: unknown[]) => notYet<number>();
+  resume = (..._a: unknown[]) => notYet<void>();
+  saveTextFile = (..._a: unknown[]) => notYet<string>();
+  deleteHistory = (..._a: unknown[]) => notYet<void>();
+  clearHistory = (..._a: unknown[]) => notYet<void>();
+  pickFile = (..._a: unknown[]) => notYet<string>();
+  readTextFile = (..._a: unknown[]) => notYet<FileResult>();
+  pickFolder = (..._a: unknown[]) => notYet<string>();
+  openFolder = (..._a: unknown[]) => notYet<void>();
+  scriptFolders = (..._a: unknown[]) => notYet<ScriptFolders>();
+
+  // ---- the object editor: the object-editor extension replaces it (never rejects: check `ok`)
+  editFetchObject = (_id: string, dbref: string) =>
+    editUnavailable<EditObjectResult>({ dbref, name: '', type: '', owner: '', flags: '', location: '', attrs: [] });
+  editFetchAttr = (_id: string, dbref: string, attr: string) =>
+    editUnavailable<EditAttrResult>({ dbref, name: attr, exists: false, value: '', editable: '' });
+  editSaveAttr = (..._a: unknown[]) => editUnavailable<EditResult>({});
+  editResolve = (..._a: unknown[]) => editUnavailable<EditResolveResult>({ dbref: '', name: '' });
+  editControls = (..._a: unknown[]) => editUnavailable<EditControlsResult>({ controls: 'unknown' });
+  editAttrInfo = (..._a: unknown[]) =>
+    editUnavailable<EditAttrInfoResult>({ known: false, flags: '', flagNames: '', owner: '', writable: 'unknown' });
+  editDetails = (_id: string, dbref: string) => noDetails(dbref);
+  editListFlags = (..._a: unknown[]) => editUnavailable<EditCatalogResult>({ known: false, items: [] });
+  editListPowers = (..._a: unknown[]) => editUnavailable<EditCatalogResult>({ known: false, items: [] });
+  editSetFlag = (_id: string, dbref: string) => noDetails(dbref);
+  editSetPower = (_id: string, dbref: string) => noDetails(dbref);
+  editSetAttrFlag = (..._a: unknown[]) => editUnavailable<EditAttrFlagResult>({ reply: '', known: false, flags: '', flagNames: '' });
+  editRename = (_id: string, dbref: string) => noDetails(dbref);
+  editChown = (_id: string, dbref: string) => noDetails(dbref);
+  editSetParent = (_id: string, dbref: string) => noDetails(dbref);
+  editSetZone = (_id: string, dbref: string) => noDetails(dbref);
+  editSetLock = (_id: string, dbref: string) => noDetails(dbref);
+  editSetHome = (_id: string, dbref: string) => noDetails(dbref);
+  editSetDestination = (_id: string, dbref: string) => noDetails(dbref);
+  editMove = (_id: string, dbref: string) => noDetails(dbref);
+  editSetLockFlag = (_id: string, dbref: string) => noDetails(dbref);
+  editTestLock = (..._a: unknown[]) => editUnavailable<EditTestLockResult>({ result: 'unknown', raw: '' });
+  editSetAttrLock = (..._a: unknown[]) => editUnavailable<EditAttrLockResult>({ locked: 'unknown', reply: '' });
+  editAttrChown = (..._a: unknown[]) => editUnavailable<EditAttrOwnerResult>({ owner: '', reply: '' });
+  editRenameAttr = (..._a: unknown[]) => editUnavailable<EditReplyResult>({ reply: '' });
+  editDeleteAttr = (..._a: unknown[]) => editUnavailable<EditReplyResult>({ reply: '' });
+  editSetWarnings = (_id: string, dbref: string) => noDetails(dbref);
+  editWCheck = (..._a: unknown[]) => editUnavailable<EditLinesResult>({ lines: [] });
+  editExamine = (..._a: unknown[]) => editUnavailable<EditExamineResult>({ lines: [] });
+  editSearchRooms = (..._a: unknown[]) => editUnavailable<EditSearchResult>({ items: [], restricted: false, truncated: false });
+  editNearby = (..._a: unknown[]) =>
+    editUnavailable<EditNearbyResult>({
+      room: { dbref: '', name: '', type: '', owner: '' },
+      desc: '',
+      exits: [],
+      contents: [],
+    });
+
+  /**
+   * Engine events. The Go side sends output as "lines" batches: a line of a world becomes a 'line'
+   * event, one with no world (session "") a 'console' event. Every other event keeps its name.
+   */
+  on<E extends EngineEventName>(event: E, cb: (payload: EngineEvents[E]) => void): () => void {
+    const rt = w().runtime;
+    if (!rt) return () => undefined;
+    if (LINE_EVENTS.has(event)) {
+      const consoleSide = event === 'console';
+      return rt.EventsOn('lines', (...data: unknown[]) => {
+        for (const l of (data[0] as Line[] | null) ?? []) {
+          if ((l.session === '') === consoleSide) cb(l as EngineEvents[E]);
+        }
+      });
+    }
+    return rt.EventsOn(event, (...data: unknown[]) => cb(data[0] as EngineEvents[E]));
+  }
+}

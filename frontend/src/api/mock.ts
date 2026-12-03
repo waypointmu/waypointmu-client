@@ -1,0 +1,1555 @@
+import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
+import type { Activation, ModelState } from '../model/types';
+import { DEFAULT_SETTINGS } from './types';
+import { GAME_TYPES } from '../lib/modules';
+import type {
+  DiagInfo,
+  DiagStatus,
+  DiagZipOptions,
+  DiagZipResult,
+  ConnectTarget,
+  LayoutBundle,
+  LayoutInfo,
+  LayoutStarter,
+  ThemeFile,
+  DiagReport,
+  EditAttrFlagResult,
+  EditAttrLockResult,
+  EditAttrOwnerResult,
+  EditExamineResult,
+  EditLinesResult,
+  EditReplyResult,
+  EditTestLockResult,
+  EditAttrInfoResult,
+  EditAttrResult,
+  EditCatalogResult,
+  EditControlsResult,
+  EditDetailsResult,
+  EditNearbyResult,
+  EditObjectResult,
+  EditResolveResult,
+  EditResult,
+  EditSearchResult,
+  EngineAPI,
+  EngineEventName,
+  EngineEvents,
+  FileResult,
+  ScriptFolders,
+  HistoryEntry,
+  HistoryPage,
+  HistoryQueryOpts,
+  Line,
+  LineKind,
+  SearchHit,
+  SessionInfo,
+  Settings,
+  SessionData as TFSessionData,
+  SquatterConfig,
+  SquatterKind,
+  TFAutomation,
+  TFExecResult,
+  TFKeyResult,
+  TFScript,
+  TFScriptResult,
+  TFPreset,
+  TFWorld,
+  TFWorldPut,
+  Span,
+  WorldConfig,
+  GfxOp,
+} from './types';
+import { chatterLine, roomLines, sampleGroup } from './mock-samples';
+import { MockGame } from './mock-game';
+
+export interface MockOptions {
+  /** Stream sample lines into connected sessions on a timer. */
+  stream?: boolean;
+  streamIntervalMs?: number;
+  connectDelayMs?: number;
+  /** "demo": seeded sessions incl. an ended one and unread backlog. "empty": nothing. */
+  scenario?: 'demo' | 'empty' | 'tf';
+}
+
+/** Canned text the mock returns for any path it has not been given (see MockEngine.setFile). */
+const MOCK_UPLOAD = '@@ demo upload\n&GREET me=Hello,\n  [name(%#)]\n\nthink uploaded\n';
+
+const plain = (spans: Span[]): string => spans.map((s) => s.s).join('');
+
+export const MOCK_FINGERPRINT = 'SHA256:3f:9a:1c:de:ad:be:ef:00:11:22:33:44:55:66:77:88';
+
+type Listener = (p: never) => void;
+
+/** Same rule as engine.MaskSecret: connect/create <name> <password> and @password lines. */
+const SECRET_RES = [
+  /^\s*(?:co|con|conn|conne|connec|connect|cr|cre|crea|creat|create)\s+(?:"[^"]*"|\S+)\s+\S/i,
+  /^\s*@(?:pass|password|newpass|newpassword)\s+\S/i,
+];
+const hasSecret = (text: string): boolean =>
+  text.split('\n').some((l) => SECRET_RES.some((re) => re.test(l.replace(/\r$/, ''))));
+
+interface SessionData {
+  info: SessionInfo;
+  lines: Line[];
+  acked: number;
+  timer?: ReturnType<typeof setInterval>;
+  tick: number;
+  password?: boolean;
+}
+
+export class MockEngine implements EngineAPI {
+  private listeners = new Map<string, Set<Listener>>();
+  private worlds: WorldConfig[] = [];
+  private squatters: SquatterConfig[] = [];
+  private pending = new Map<string, SquatterConfig>();
+  private tfWorlds = new Map<string, TFWorld[]>();
+  private tfTemp = 0;
+  private tfScripts = new Map<string, Map<string, { content: string; mtime: number }>>();
+  /** Mock of TinyFugue's squat_scripts setting: 'off' refuses, 'safe' / 'on' accept. */
+  tfScriptsMode: 'off' | 'safe' | 'on' = 'safe';
+  private gmcpData = new Map<string, Record<string, unknown>>();
+  private msdpData = new Map<string, Record<string, unknown>>();
+  private settings: Settings = { ...DEFAULT_SETTINGS };
+  private sessions = new Map<string, SessionData>();
+  private passwords = new Map<string, string>();
+  private counter = 0;
+  private opts: Required<MockOptions>;
+  private fg = '';
+  /** Every input sent, for tests and demos. */
+  readonly sent: { session: string; text: string }[] = [];
+  /** Per-world command history, oldest first (key: world id, else host:port). */
+  private histories = new Map<string, { list: HistoryEntry[]; next: number }>();
+
+  constructor(opts: MockOptions = {}) {
+    this.opts = {
+      stream: opts.stream ?? false,
+      streamIntervalMs: opts.streamIntervalMs ?? 900,
+      connectDelayMs: opts.connectDelayMs ?? 0,
+      scenario: opts.scenario ?? 'demo',
+    };
+    this.worlds = [
+      this.world('w-hogwarts', 'Hogwarts MUSH', 'mush.example.com', 4201, true, 'Fantasy'),
+      this.world('w-moon', 'Moon Base Alpha', 'moon.example.org', 6250, false, 'Sci-Fi'),
+      this.world('w-realm', 'Old Realm', 'realm.example.net', 4000, false, 'Fantasy'),
+      this.world('w-login', 'Login Demo', 'login.example.net', 7000, true, 'Demo'),
+    ];
+    this.squatters = [
+      {
+        id: 'sq-home',
+        name: 'Home server',
+        host: 'squat.example.com',
+        port: 7443,
+        fingerprint: MOCK_FINGERPRINT,
+        paired: true,
+      },
+    ];
+    if (this.opts.scenario === 'demo') this.seedDemo();
+    if (this.opts.scenario === 'tf') this.seedTF();
+  }
+
+  /** Scenario 'tf': a paired TinyFugue squatter with one session TinyFugue controls. */
+  private seedTF(): void {
+    this.squatters.push({
+      id: 'sq-tf',
+      name: 'Home TinyFugue',
+      host: 'tf.example.com',
+      port: 10328,
+      fingerprint: MOCK_FINGERPRINT,
+      paired: true,
+      kind: 'tf-squatterd',
+      role: 'admin',
+      instance: 'tf-1',
+      features: ['worldedit', 'tfexec', 'gmcp', 'msdp', 'control'],
+      state: 'connected',
+    });
+    this.tfWorlds.set('sq-tf', [
+      { name: 'alpha', host: 'alpha.example.org', port: '4201', type: 'tiny', char: 'bob', passSet: true },
+      { name: 'beta', host: 'beta.example.org', port: '6250', passSet: false },
+    ]);
+    const sd = this.makeSession('', 'alpha', 'alpha.example.org', 4201, false, 'connected');
+    sd.info.via = 'sq-tf';
+    sd.info.link = 'attached';
+    sd.info.tf = { world: 'alpha', fg: true, input: 'tf', automation: 'tf' };
+    this.preload(sd, 20);
+    this.fg = sd.info.id;
+  }
+
+  private world(
+    id: string,
+    name: string,
+    host: string,
+    port: number,
+    tls: boolean,
+    group: string,
+  ): WorldConfig {
+    return {
+      id,
+      name,
+      host,
+      port,
+      tls,
+      tlsVerify: 'strict',
+      encoding: 'utf-8',
+      via: 'direct',
+      group,
+      login: { template: 'connect {name} {password}', charName: 'Guest', hasPassword: false },
+    };
+  }
+
+  private seedDemo(): void {
+    const now = Date.now();
+    const a = this.makeSession(
+      'w-hogwarts',
+      'Hogwarts MUSH',
+      'mush.example.com',
+      4201,
+      true,
+      'connected',
+      now - 3600_000,
+    );
+    this.preload(a, 300);
+    a.acked = a.info.lastSeq; // foreground, caught up
+    a.info.unread = 0;
+    const b = this.makeSession(
+      'w-moon',
+      'Moon Base Alpha',
+      'moon.example.org',
+      6250,
+      false,
+      'connected',
+      now - 7200_000,
+    );
+    this.preload(b, 40);
+    b.acked = b.info.lastSeq - 12;
+    this.refreshUnread(b);
+    const c = this.makeSession(
+      'w-realm',
+      'Old Realm',
+      'realm.example.net',
+      4000,
+      false,
+      'connected',
+      now - 9000_000,
+    );
+    this.preload(c, 25);
+    c.acked = c.info.lastSeq - 25;
+    this.appendLine(
+      c,
+      [{ s: 'The server is going down for maintenance. Back in 5 minutes.', fg: 11 }],
+      'game',
+      false,
+      false,
+    );
+    this.appendLine(c, [{ s: 'Connection closed by foreign host.', fg: 1 }], 'system', false, false);
+    this.refreshUnread(c);
+    this.endData(c, 'remote_closed', 'EOF from server', now - 600_000);
+    const d = this.makeSession(
+      'w-login',
+      'Login Demo',
+      'login.example.net',
+      7000,
+      true,
+      'connected',
+      now - 1000,
+    );
+    this.appendLine(d, [{ s: 'Welcome to Login Demo!', fg: 11 }], 'game');
+    this.appendLine(d, [{ s: 'Password: ' }], 'game', true);
+    d.info.remoteEcho = true;
+    d.password = true;
+    this.fg = a.info.id;
+    this.startStreams();
+  }
+
+  private preload(sd: SessionData, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const g = sampleGroup(i);
+      for (const spans of g) this.appendLine(sd, spans, 'game', false, false);
+    }
+  }
+
+  private makeSession(
+    worldId: string,
+    name: string,
+    host: string,
+    port: number,
+    tls: boolean,
+    state: SessionInfo['state'],
+    startedAt = Date.now(),
+  ): SessionData {
+    const id = `s-${(++this.counter).toString(16).padStart(6, '0')}`;
+    const info: SessionInfo = {
+      id,
+      name,
+      host,
+      port,
+      tls,
+      state,
+      startedAt,
+      firstSeq: 0,
+      lastSeq: 0,
+      unread: 0,
+      attached: 1,
+      remoteEcho: false,
+      via: this.worlds.find((w) => w.id === worldId)?.via ?? 'direct',
+      ...(worldId ? { worldId } : {}),
+      // the mock game is a PennMUSH-like one (what the Object Editor module is for)
+      gameType: 'pennmush',
+      gameFamily: 'mush',
+      gameTypeSource: 'probe',
+    };
+    const sd: SessionData = { info, lines: [], acked: 0, tick: 0 };
+    this.sessions.set(id, sd);
+    return sd;
+  }
+
+  private startStreams(): void {
+    if (!this.opts.stream) return;
+    for (const sd of this.sessions.values()) this.startStream(sd);
+  }
+
+  private startStream(sd: SessionData): void {
+    if (!this.opts.stream || sd.timer || sd.info.state !== 'connected' || sd.password) return;
+    sd.timer = setInterval(() => {
+      for (const spans of sampleGroup(sd.tick++)) this.appendLine(sd, spans, 'game');
+    }, this.opts.streamIntervalMs);
+  }
+
+  private stopStream(sd: SessionData): void {
+    if (sd.timer) clearInterval(sd.timer);
+    sd.timer = undefined;
+  }
+
+  /** Stop all timers (tests / HMR). */
+  dispose(): void {
+    for (const sd of this.sessions.values()) this.stopStream(sd);
+  }
+
+  private refreshUnread(sd: SessionData): void {
+    sd.info.unread = Math.max(0, sd.info.lastSeq - sd.acked);
+  }
+
+  private emit<E extends EngineEventName>(event: E, payload: EngineEvents[E]): void {
+    const set = this.listeners.get(event);
+    if (set) for (const cb of [...set]) (cb as (p: EngineEvents[E]) => void)(payload);
+  }
+
+  private snapshot(sd: SessionData): SessionInfo {
+    return { ...sd.info };
+  }
+
+  private appendLine(sd: SessionData, spans: Span[], kind: LineKind, prompt = false, live = true): Line {
+    const seq = sd.info.lastSeq + 1;
+    const line: Line = {
+      session: sd.info.id,
+      seq,
+      ts: Date.now(),
+      kind,
+      spans,
+      ...(prompt ? { prompt: true as const } : {}),
+    };
+    sd.lines.push(line);
+    sd.info.lastSeq = seq;
+    if (sd.info.firstSeq === 0) sd.info.firstSeq = seq;
+    if (kind === 'game') {
+      const txt = plain(spans).trim();
+      if (txt) sd.info.lastText = txt;
+    }
+    this.refreshUnread(sd);
+    if (live) {
+      this.emit('line', line);
+      this.emit('session', this.snapshot(sd));
+    }
+    return line;
+  }
+
+  /** Test/demo hook: inject a game line into a session as if the server sent it. */
+  pushLine(sessionId: string, spans: Span[], kind: LineKind = 'game'): Line {
+    return this.appendLine(this.must(sessionId), spans, kind);
+  }
+
+  /** Test/demo hook: end a session. */
+  endSession(sessionId: string, reason: string, detail?: string): void {
+    this.endData(this.must(sessionId), reason, detail);
+  }
+
+  private endData(sd: SessionData, reason: string, detail?: string, at = Date.now()): void {
+    this.stopStream(sd);
+    sd.info.state = 'ended';
+    sd.info.endedAt = at;
+    sd.info.endReason = reason;
+    if (detail) sd.info.endDetail = detail;
+    sd.info.remoteEcho = false;
+    sd.info.attached = 0;
+    this.emit('session', this.snapshot(sd));
+  }
+
+  private must(id: string): SessionData {
+    const sd = this.sessions.get(id);
+    if (!sd) throw new Error(`no such session: ${id}`);
+    return sd;
+  }
+
+  // ---- worlds + settings
+  async listWorlds(): Promise<WorldConfig[]> {
+    return this.worlds.map((w) => ({ ...w }));
+  }
+  async saveWorld(w: WorldConfig): Promise<WorldConfig> {
+    const saved: WorldConfig = { ...w, id: w.id || `w-${++this.counter}` };
+    if (saved.login)
+      saved.login = { ...saved.login, hasPassword: saved.login.hasPassword || this.passwords.has(saved.id) };
+    const i = this.worlds.findIndex((x) => x.id === saved.id);
+    if (i >= 0) this.worlds[i] = saved;
+    else this.worlds.push(saved);
+    return { ...saved };
+  }
+  async deleteWorld(id: string): Promise<void> {
+    this.worlds = this.worlds.filter((w) => w.id !== id);
+    this.passwords.delete(id);
+  }
+  async setWorldPassword(id: string, password: string): Promise<void> {
+    const w = this.worlds.find((x) => x.id === id);
+    if (!w) throw new Error(`no such world: ${id}`);
+    if (password) this.passwords.set(id, password);
+    else this.passwords.delete(id);
+    w.login = {
+      template: w.login?.template ?? 'connect {name} {password}',
+      ...w.login,
+      hasPassword: !!password,
+    };
+  }
+  async getSettings(): Promise<Settings> {
+    return { ...this.settings };
+  }
+  async saveSettings(s: Settings): Promise<void> {
+    this.settings = { ...s };
+  }
+
+  // ---- squatters
+  async listSquatters(): Promise<SquatterConfig[]> {
+    return this.squatters.map((s) => ({ ...s }));
+  }
+  async pairSquatter(
+    host: string,
+    port: number,
+    name: string,
+    pairCode: string,
+    kind: SquatterKind | 'gtf' = 'squatterd',
+  ): Promise<{ id: string; fingerprint: string }> {
+    if (!pairCode.trim()) throw new Error('pair code required');
+    const id = `sq-${++this.counter}`;
+    this.pending.set(id, {
+      id,
+      name,
+      host,
+      port,
+      fingerprint: MOCK_FINGERPRINT,
+      paired: false,
+      ...(kind === 'tf-squatterd' ? { kind } : {}),
+      ...(kind === 'gtf' ? { kind: 'tf-squatterd' as const, flavor: 'gtf' as const } : {}),
+    });
+    return { id, fingerprint: MOCK_FINGERPRINT };
+  }
+  async confirmSquatter(id: string, accept: boolean): Promise<void> {
+    const p = this.pending.get(id);
+    if (!p) throw new Error(`no pending squatter: ${id}`);
+    this.pending.delete(id);
+    if (accept) this.squatters.push({ ...p, paired: true });
+  }
+  // ---- TinyFugue squatters
+  private tfSession(id: string): SessionData {
+    const sd = this.must(id);
+    if (!sd.info.tf) throw new Error('not a TinyFugue session');
+    return sd;
+  }
+  async setControl(sessionId: string, axis: 'input' | 'automation', mode: string): Promise<void> {
+    const sd = this.tfSession(sessionId);
+    const tf = { ...sd.info.tf! };
+    if (axis === 'input') {
+      if (mode !== 'tf' && mode !== 'remote' && mode !== 'both') throw new Error(`bad input mode: ${mode}`);
+      tf.input = mode;
+    } else {
+      if (mode !== 'tf' && mode !== 'client') throw new Error(`bad automation mode: ${mode}`);
+      tf.automation = mode;
+      tf.controllerDevice = mode === 'client' ? 'mock-device' : undefined;
+    }
+    sd.info.tf = tf;
+    this.emit('session', this.snapshot(sd));
+  }
+  async controlPreset(sessionId: string, preset: TFPreset): Promise<void> {
+    const modes: Record<TFPreset, ['tf' | 'remote' | 'both', 'tf' | 'client']> = {
+      viewer: ['tf', 'tf'],
+      copilot: ['both', 'tf'],
+      takeover: ['remote', 'tf'],
+      full: ['remote', 'client'],
+    };
+    const m = modes[preset];
+    if (!m) throw new Error(`bad preset: ${preset}`);
+    await this.setControl(sessionId, 'input', m[0]);
+    await this.setControl(sessionId, 'automation', m[1]);
+  }
+  async setSquatterAutomation(squatterId: string, mode: TFAutomation): Promise<void> {
+    const q = this.squatters.find((x) => x.id === squatterId);
+    if (!q) throw new Error(`no such squatter: ${squatterId}`);
+    if (mode !== 'tf' && mode !== 'client') throw new Error(`bad automation mode: ${mode}`);
+    q.automation = mode;
+  }
+  async listTFWorlds(squatterId: string): Promise<TFWorld[]> {
+    return (this.tfWorlds.get(squatterId) ?? []).map((w) => ({ ...w }));
+  }
+  async putTFWorld(squatterId: string, w: TFWorldPut): Promise<void> {
+    if (!w.name.trim()) throw new Error('a world needs a name');
+    const list = this.tfWorlds.get(squatterId) ?? [];
+    const old = list.find((x) => x.name === w.name);
+    const rec: TFWorld = {
+      name: w.name,
+      host: w.host,
+      port: w.port,
+      passSet: w.clearPassword ? false : w.password ? true : (old?.passSet ?? false),
+      ...(w.type ? { type: w.type } : {}),
+      ...(w.char ? { char: w.char } : {}),
+      ...(w.tls ? { tls: true } : {}),
+    };
+    this.tfWorlds.set(squatterId, [...list.filter((x) => x.name !== w.name), rec]);
+  }
+  async deleteTFWorld(squatterId: string, name: string): Promise<void> {
+    this.tfWorlds.set(
+      squatterId,
+      (this.tfWorlds.get(squatterId) ?? []).filter((w) => w.name !== name),
+    );
+  }
+  async renameTFWorld(squatterId: string, name: string, newName: string): Promise<void> {
+    const list = this.tfWorlds.get(squatterId) ?? [];
+    const w = list.find((x) => x.name === name);
+    if (!w) throw new Error('no such world');
+    if (!/^[^\s(][^\s]*$/.test(newName) || newName === 'default') throw new Error('illegal world name');
+    if (list.some((x) => x.name === newName && x !== w))
+      throw new Error(`a world named ${newName} already exists`);
+    w.name = newName;
+    delete w.temp; // a temporary world becomes a kept one
+    // sessions of that world follow, like the tab of a connected world
+    for (const sd of this.sessions.values()) {
+      if (sd.info.via === squatterId && sd.info.tf?.world === name) {
+        sd.info.name = newName;
+        sd.info.tf = { ...sd.info.tf, world: newName };
+        this.emit('session', this.snapshot(sd));
+      }
+    }
+    for (const c of this.worlds) {
+      if (c.via === squatterId && c.name === name) c.name = newName;
+    }
+    this.emit('tf-worlds', { squatter: squatterId, oldName: name, newName });
+    this.emit('worlds', { reason: 'renamed in TinyFugue' });
+  }
+  async renameSession(sessionId: string, newName: string): Promise<void> {
+    const name = newName.trim();
+    if (!name) throw new Error('a name is required');
+    const sd = this.must(sessionId);
+    if (sd.info.tf) return this.renameTFSession(sessionId, name);
+    const w = sd.info.worldId ? this.worlds.find((x) => x.id === sd.info.worldId) : undefined;
+    if (w) {
+      if (this.worlds.some((x) => x.id !== w.id && x.name === name))
+        throw new Error(`you already have a world called "${name}"`);
+      w.name = name;
+      for (const o of this.sessions.values()) {
+        if (o.info.worldId === w.id) {
+          o.info.name = name;
+          this.emit('session', this.snapshot(o));
+        }
+      }
+      this.emit('worlds', { reason: 'renamed' });
+      return;
+    }
+    sd.info.name = name; // a quick connect: only the tab
+    this.emit('session', this.snapshot(sd));
+  }
+  async renameTFSession(sessionId: string, newName: string): Promise<void> {
+    const sd = this.tfSession(sessionId);
+    await this.renameTFWorld(sd.info.via, sd.info.tf!.world, newName);
+  }
+  async connectTFWorld(squatterId: string, name: string): Promise<SessionInfo> {
+    const w = (this.tfWorlds.get(squatterId) ?? []).find((x) => x.name === name);
+    if (!w) throw new Error(`no such world: ${name}`);
+    const sd = this.makeSession('', w.name, w.host, Number(w.port) || 0, !!w.tls, 'connected');
+    sd.info.via = squatterId;
+    sd.info.link = 'attached';
+    sd.info.tf = { world: w.name, fg: false, input: 'tf', automation: 'tf' };
+    this.emit('session', this.snapshot(sd));
+    // a world the user opens becomes the active tab, as the engine does (Service.ConnectTFWorld calls SetForeground)
+    this.fg = sd.info.id;
+    this.emit('foreground', { session: sd.info.id });
+    return this.snapshot(sd);
+  }
+  async tfExec(squatterId: string, line: string): Promise<TFExecResult> {
+    const q = this.squatters.find((x) => x.id === squatterId);
+    if (q?.role !== 'admin') throw new Error('forbidden: admin role required');
+    return { ok: true, out: [`ran: ${line}`] };
+  }
+  async putTFScript(
+    squatterId: string,
+    name: string,
+    content: string,
+    load: boolean,
+  ): Promise<TFScriptResult> {
+    const q = this.squatters.find((x) => x.id === squatterId);
+    if (q?.role !== 'admin') throw new Error('forbidden: admin role required');
+    if (this.tfScriptsMode === 'off')
+      throw new Error('forbidden: script upload is off: /set squat_scripts=safe (or on) in TinyFugue');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,59}\.tf$/.test(name)) {
+      throw new Error('a script name is letters, digits, . _ - and ends in .tf');
+    }
+    const m = this.tfScripts.get(squatterId) ?? new Map();
+    m.set(name, { content, mtime: Date.now() });
+    this.tfScripts.set(squatterId, m);
+    return { stored: true, loaded: load, out: load ? [`% Loading commands from ${name}.`] : [] };
+  }
+  async listTFScripts(squatterId: string): Promise<TFScript[]> {
+    return [...(this.tfScripts.get(squatterId) ?? new Map()).entries()].map(([name, v]) => ({
+      name,
+      size: v.content.length,
+      mtime: v.mtime,
+    }));
+  }
+  async deleteTFScript(squatterId: string, name: string): Promise<void> {
+    if (!this.tfScripts.get(squatterId)?.delete(name)) throw new Error('no such script');
+  }
+  // ---- CMCP: the mock holds whatever model a test or the dev page pushes (fixtures of the real Go engine, public/cmcp/*.json)
+  /** CMCP calls the UI made, in order (tests assert on them). */
+  readonly cmcpCalls: { fn: string; session: string; args: unknown[] }[] = [];
+  private cmcpModels = new Map<string, CmcpUI>();
+  /** Publishes a CMCP model for a session, as the Go engine would (state, console, screen tree). */
+  pushCmcp(ui: CmcpUI): void {
+    this.cmcpModels.set(ui.session, ui);
+    this.emit('cmcp', ui);
+  }
+  pushCmcpNotes(session: string, notes: CmcpNote[]): void {
+    this.emit('cmcp-notes', { session, notes });
+  }
+  private cmcpCall(fn: string, session: string, ...args: unknown[]): void {
+    this.cmcpCalls.push({ fn, session, args });
+  }
+  async cmcpState(session: string): Promise<CmcpUI | null> {
+    return this.cmcpModels.get(session) ?? null;
+  }
+  async cmcpEvent(session: string, path: string, event: string, value?: unknown): Promise<CmcpEventResult> {
+    this.cmcpCall('cmcpEvent', session, path, event, value);
+    return { tickets: [] };
+  }
+  async cmcpPaneEvent(session: string, pane: string, path: string, event: string, value?: unknown): Promise<CmcpEventResult> {
+    this.cmcpCall('cmcpPaneEvent', session, pane, path, event, value);
+    return { tickets: [] };
+  }
+  async cmcpCommand(
+    session: string,
+    name: string,
+    args?: Record<string, unknown>,
+  ): Promise<{ id: number; echo: string }> {
+    this.cmcpCall('cmcpCommand', session, name, args);
+    return { id: this.cmcpCalls.length, echo: name };
+  }
+  async cmcpAcquire(
+    session: string,
+    owner: string,
+    subs: { pkg: string; rate_ms?: number }[],
+  ): Promise<void> {
+    this.cmcpCall('cmcpAcquire', session, owner, subs);
+  }
+  async cmcpRelease(session: string, owner: string): Promise<void> {
+    this.cmcpCall('cmcpRelease', session, owner);
+  }
+  async cmcpSetUi(session: string, key: string, value: unknown): Promise<void> {
+    this.cmcpCall('cmcpSetUi', session, key, value);
+  }
+  async cmcpViewEvent(session: string, ev: 'log_toggle' | 'screen_toggle'): Promise<string> {
+    this.cmcpCall('cmcpViewEvent', session, ev);
+    return 'default';
+  }
+  async cmcpShowScreen(session: string, screen: string): Promise<void> {
+    this.cmcpCall('cmcpShowScreen', session, screen);
+  }
+  async cmcpCycleScreen(session: string, dir: number): Promise<string> {
+    this.cmcpCall('cmcpCycleScreen', session, dir);
+    return '';
+  }
+  async cmcpPinScreen(session: string, pin: boolean): Promise<void> {
+    this.cmcpCall('cmcpPinScreen', session, pin);
+  }
+  /** theme documents a test serves as downloaded packs, by theme id */
+  cmcpThemeDocs: Record<string, Record<string, unknown>> = {};
+  async cmcpViewport(session: string, widthPx: number, scale: number, monoPx: number): Promise<void> {
+    this.cmcpCall('cmcpViewport', session, widthPx, scale, monoPx);
+  }
+  /** per-session world mutes of the mock (the global one is the soundMuted setting) */
+  worldMuted: Record<string, boolean> = {};
+  async setWorldSoundMuted(session: string, muted: boolean): Promise<void> {
+    this.worldMuted[session] = muted;
+    this.cmcpCall('setWorldSoundMuted', session, muted);
+    this.emit('sound-mute', { session, muted: await this.soundMuteState(session) });
+  }
+  async soundMuteState(session: string): Promise<'' | 'global' | 'world'> {
+    if (this.settings.soundMuted) return 'global';
+    return this.worldMuted[session] ? 'world' : '';
+  }
+  async cmcpClose(session: string, reason: 'user' | 'client'): Promise<void> {
+    this.cmcpCall('cmcpClose', session, reason);
+  }
+  clientLogs: string[] = [];
+  async clientLog(line: string): Promise<void> {
+    this.clientLogs.push(line);
+  }
+  /** the console (the client's own screen): what the tests and the demo see */
+  consoleLog: Line[] = [
+    {
+      session: '',
+      seq: 1,
+      ts: Date.now(),
+      kind: 'system',
+      spans: [{ s: 'WaypointMU (demo): a graphical MU* client with TinyFugue-compatible scripting.' }],
+    },
+    {
+      session: '',
+      seq: 2,
+      ts: Date.now(),
+      kind: 'system',
+      spans: [{ s: '% Loading commands from stdlib.tf.' }],
+    },
+  ];
+  async consoleLines(afterSeq: number): Promise<Line[]> {
+    return this.consoleLog.filter((l) => l.seq > afterSeq);
+  }
+  consoleInputs: string[] = [];
+  async consoleInput(text: string): Promise<void> {
+    this.consoleInputs.push(text);
+    const add = (kind: Line['kind'], s: string): void => {
+      const line: Line = {
+        session: '',
+        seq: this.consoleLog.length + 1,
+        ts: Date.now(),
+        kind,
+        spans: [{ s }],
+      };
+      this.consoleLog.push(line);
+      this.emit('console', line);
+    };
+    add('echo', text);
+    add(
+      'system',
+      text.startsWith('/')
+        ? `% ${text.slice(1).split(' ')[0]}: demo console`
+        : '% No world: connect with /connect <world>.',
+    );
+  }
+  diagState = {
+    enabled: true,
+    mode: 'always' as 'always' | 'optin' | 'off',
+    lines: [] as string[],
+    zips: [] as string[],
+    opened: [] as string[],
+    cleared: 0,
+  };
+  async diagInfo(): Promise<DiagInfo> {
+    return {
+      mode: this.diagState.mode,
+      available: this.diagState.mode !== 'off',
+      enabled: this.diagState.enabled,
+      build: 'mock-build',
+      version: '0.0.0',
+      os: 'darwin',
+      arch: 'arm64',
+      repoSlug: 'owner/repo',
+      contactName: 'Someone',
+      contactHost: 'mud.example.org',
+      contactPort: 1701,
+      folder: '/tmp/diagnostics',
+    };
+  }
+  async diagStatus(): Promise<DiagStatus> {
+    const bytes = this.diagState.lines.join('\n').length;
+    return {
+      info: await this.diagInfo(),
+      log: {
+        enabled: this.diagState.enabled,
+        session: 's-now',
+        sessions: [
+          { id: 's-now', current: true, bytes, segments: 1, redactions: 2 },
+          { id: 's-prev', current: false, bytes: 2048, segments: 2, redactions: 0 },
+        ],
+        dropped: 0,
+        budget: 100 << 20,
+      },
+      redactions: 2,
+    };
+  }
+  async diagSetEnabled(on: boolean): Promise<void> {
+    this.diagState.enabled = on;
+  }
+  async diagClear(): Promise<void> {
+    this.diagState.lines = [];
+    this.diagState.cleared++;
+  }
+  async diagView(n: number, filter: string): Promise<string[]> {
+    return this.diagState.lines
+      .filter((l) => !filter || l.toLowerCase().includes(filter.toLowerCase()))
+      .slice(-n);
+  }
+  async diagLog(layer: string, session: string, text: string): Promise<void> {
+    if (this.diagState.enabled) this.diagState.lines.push(`[${layer}] ${session} ${text}`);
+  }
+  async diagSnapshot(): Promise<void> {
+    this.diagState.lines.push('[snapshot] now');
+  }
+  async diagSummary(): Promise<string[]> {
+    return ['2026-11-15 12:00:00.000 [error] boom'];
+  }
+  async diagBuildZip(o: DiagZipOptions, saveAs: boolean): Promise<DiagZipResult | null> {
+    if (saveAs && this.diagState.zips.includes('cancel')) return null;
+    const path = o.dest || '/Users/me/Downloads/squatclient-diagnostics-mock-build-2026-11-15.zip';
+    this.diagState.zips.push(path);
+    return { path, size: 4096, files: [{ name: 'README.txt', bytes: 10 }], redactions: 0 };
+  }
+  async diagReveal(_path: string): Promise<void> {}
+  async diagDeleteZip(path: string): Promise<void> {
+    this.diagState.zips = this.diagState.zips.filter((p) => p !== path);
+  }
+  async diagOpenUrl(url: string): Promise<void> {
+    this.diagState.opened.push(url);
+  }
+  async buildInfo(): Promise<{ commit: string; time: string }> {
+    return { commit: 'mock', time: 'mock' };
+  }
+  async audioSelfTestDir(): Promise<string> {
+    return '';
+  }
+  async audioSelfTestLive(): Promise<string> {
+    return '';
+  }
+  async cmcpReducedMotion(on: boolean): Promise<void> {
+    this.cmcpCall('cmcpReducedMotion', String(on));
+  }
+  /** test helper: a pulse sample from the engine */
+  pushCmcpPulse(p: CmcpPulse): void {
+    this.emit('cmcp-pulse', p);
+  }
+  async cmcpThemeDoc(session: string, themeId: string): Promise<Record<string, unknown>> {
+    this.cmcpCall('cmcpThemeDoc', session, themeId);
+    const d = this.cmcpThemeDocs[themeId];
+    if (!d) throw new Error('no downloaded theme ' + themeId);
+    return d;
+  }
+  async cmcpPackConsent(session: string, packId: string, allow: boolean): Promise<void> {
+    this.cmcpCall('cmcpPackConsent', session, packId, allow);
+  }
+  /** Sprite JSON by id, set by tests / the dev page (the real engine resolves it from the pack). */
+  readonly cmcpSprites = new Map<string, string>();
+  async cmcpSprite(session: string, sprite: string): Promise<string> {
+    this.cmcpCall('cmcpSprite', session, sprite);
+    const s = this.cmcpSprites.get(sprite);
+    if (!s) throw new Error(`no sprite ${sprite}`);
+    return s;
+  }
+  async gfxSnapshot(): Promise<GfxOp[]> {
+    return [];
+  }
+  async gfxEvent(): Promise<void> {
+    // the mock has no scripts: nothing to run
+  }
+  async tfKeyBindings(): Promise<string[]> {
+    return [];
+  }
+  async tfKey(_sessionId: string, _seq: string, text: string, cursor: number): Promise<TFKeyResult> {
+    return { handled: false, text, cursor };
+  }
+  async sendGmcp(sessionId: string, pkg: string, dataJson: string): Promise<void> {
+    this.tfSession(sessionId);
+    JSON.parse(dataJson);
+    if (!pkg.trim()) throw new Error('a GMCP package name is required');
+  }
+  async sendMsdp(sessionId: string, varsJson: string): Promise<void> {
+    this.tfSession(sessionId);
+    if (Object.keys(JSON.parse(varsJson) as object).length === 0) throw new Error('nothing to send');
+  }
+  async getSessionData(sessionId: string): Promise<TFSessionData> {
+    return {
+      session: sessionId,
+      asOf: 0,
+      gmcp: this.gmcpData.get(sessionId) ?? {},
+      msdp: this.msdpData.get(sessionId) ?? {},
+    };
+  }
+  async removeSquatter(id: string): Promise<void> {
+    this.squatters = this.squatters.filter((s) => s.id !== id);
+  }
+  async reconnectSquatter(id: string): Promise<void> {
+    if (!this.squatters.some((s) => s.id === id)) throw new Error(`no such squatter: ${id}`);
+  }
+  async nudgeSquatters(): Promise<number> {
+    return 0;
+  }
+  async setSessionWorld(id: string, worldId: string): Promise<void> {
+    const sd = this.sessions.get(id);
+    if (!sd) throw new Error(`no such session: ${id}`);
+    sd.info = { ...sd.info, ...(worldId ? { worldId } : {}) };
+    this.emit('session', sd.info);
+  }
+  // ---- Lua variables and the layout's Lua block (the real Lua runs in Go; the mock keeps the variables)
+  private luaVarStore = new Map<string, unknown>();
+  /** Test hook: the last Lua block a layout asked to load. */
+  layoutLuaLoaded: { id: string; code: string } | null = null;
+  async luaVars(): Promise<Record<string, unknown>> {
+    return Object.fromEntries(this.luaVarStore);
+  }
+  async setLuaVar(name: string, value: unknown): Promise<void> {
+    if (value === null || value === undefined) this.luaVarStore.delete(name);
+    else this.luaVarStore.set(name, value);
+    this.emit('vars', { vars: { [name]: value ?? null } });
+  }
+  async setLayoutLua(id: string, code: string): Promise<void> {
+    this.layoutLuaLoaded = id && code ? { id, code } : null;
+  }
+  // ---- themes folder (the real one is a directory on disk)
+  private themeFiles = new Map<string, string>();
+  async listThemes(): Promise<ThemeFile[]> {
+    return [...this.themeFiles.entries()].map(([id, json]) => ({
+      id,
+      file: `${id}.json`,
+      json,
+      modified: 0,
+    }));
+  }
+  /** what the window asked of the icon badge and the desktop notifications, for tests */
+  badge: number[] = [];
+  async setBadge(n: number): Promise<void> {
+    this.badge.push(n);
+  }
+  notified: { title: string; body: string; session: string }[] = [];
+  async notify(title: string, body: string, session: string): Promise<void> {
+    this.notified.push({ title, body, session });
+  }
+  /** what the window asked of the taskbar, for tests */
+  attention: boolean[] = [];
+  async requestAttention(on: boolean): Promise<void> {
+    this.attention.push(on);
+  }
+  async themesDir(): Promise<string> {
+    return '~/.squatclient/themes';
+  }
+  async saveTheme(id: string, json: string): Promise<void> {
+    this.themeFiles.set(id, json);
+    this.emit('themes-changed', {});
+  }
+  async deleteTheme(id: string): Promise<void> {
+    this.themeFiles.delete(id);
+    this.emit('themes-changed', {});
+  }
+  // ---- layouts (the real compiler is in Go; the mock keeps sources and lets tests supply compiled code)
+  private layoutFiles = new Map<
+    string,
+    { source: string; code?: string; lua?: string; css?: string; allowed: boolean }
+  >();
+  /** Test/demo hook: a layout with already compiled code. */
+  setLayout(
+    id: string,
+    source: string,
+    code: string,
+    opts: { allowed?: boolean; lua?: string; css?: string } = {},
+  ): void {
+    this.layoutFiles.set(id, { source, code, lua: opts.lua, css: opts.css, allowed: opts.allowed ?? true });
+    this.emit('layouts-changed', {});
+  }
+  private layoutHash(id: string): string {
+    return `h-${id}-${this.layoutFiles.get(id)?.source.length ?? 0}`;
+  }
+  async listLayouts(): Promise<LayoutInfo[]> {
+    return [...this.layoutFiles.entries()].map(([id, f]) => ({
+      id,
+      name: id,
+      file: `${id}.layout`,
+      hash: this.layoutHash(id),
+      modified: 0,
+      allowed: f.allowed,
+    }));
+  }
+  async loadLayout(id: string): Promise<LayoutBundle> {
+    const f = this.layoutFiles.get(id);
+    if (!f) throw new Error(`no layout named "${id}"`);
+    const hash = this.layoutHash(id);
+    if (!f.allowed) return { id, hash, needsConsent: true, source: f.source };
+    if (!f.code) return { id, hash, error: 'the mock engine cannot compile layouts' };
+    return { id, hash, code: f.code, lua: f.lua, css: f.css };
+  }
+  async allowLayout(id: string, _hash: string, allow: boolean): Promise<void> {
+    const f = this.layoutFiles.get(id);
+    if (f) f.allowed = allow;
+    this.emit('layouts-changed', {});
+  }
+  async readLayout(id: string): Promise<string> {
+    const f = this.layoutFiles.get(id);
+    if (!f) throw new Error(`no layout named "${id}"`);
+    return f.source;
+  }
+  async saveLayout(id: string, source: string): Promise<LayoutInfo> {
+    const prev = this.layoutFiles.get(id);
+    this.layoutFiles.set(id, { source, code: prev?.code, allowed: true });
+    this.emit('layouts-changed', {});
+    return { id, name: id, file: `${id}.layout`, hash: this.layoutHash(id), modified: 0, allowed: true };
+  }
+  async deleteLayout(id: string): Promise<void> {
+    this.layoutFiles.delete(id);
+    this.emit('layouts-changed', {});
+  }
+  async layoutStarters(): Promise<LayoutStarter[]> {
+    return [{ id: 'classic', name: 'Classic', source: '<App>\n  <Mush />\n  <InputBar />\n</App>\n' }];
+  }
+  async layoutsDir(): Promise<string> {
+    return '~/.squatclient/layouts';
+  }
+  async setGameType(id: string, t: string): Promise<void> {
+    const sd = this.sessions.get(id);
+    if (!sd) throw new Error(`no such session: ${id}`);
+    const auto = t === '' || t === 'auto';
+    const family = GAME_TYPES.find((g) => g.type === t)?.family;
+    sd.info = {
+      ...sd.info,
+      gameType: auto ? undefined : t,
+      gameFamily: auto ? undefined : family,
+      gameTypeSource: auto ? undefined : 'user',
+    };
+    this.emit('session', sd.info);
+  }
+  async suspend(): Promise<number> {
+    this.emit('suspend', { suspended: true });
+    return 0;
+  }
+  async resume(): Promise<void> {
+    this.emit('suspend', { suspended: false });
+  }
+  async appVersion(): Promise<string> {
+    return '0.0.0-mock';
+  }
+  async diagnostics(): Promise<DiagReport> {
+    return {
+      app: {
+        version: '0.0.0-mock',
+        commit: 'mock',
+        buildDate: '',
+        buildType: 'mock',
+        engineVersion: 'mock',
+        swpVersion: 1,
+      },
+      platform: {
+        os: 'mock',
+        osName: 'Mock OS (browser preview)',
+        osVersion: '0',
+        arch: 'none',
+        goVersion: 'none',
+        locale: navigator.language,
+        timezone: 'browser',
+        numCPU: navigator.hardwareConcurrency || 1,
+        notes: ['mock engine, not a real build'],
+      },
+      webview: { engine: 'browser (mock)', version: '', note: 'no native shell' },
+      paths: {
+        config: '~/.config/WaypointMU',
+        data: '~/.config/WaypointMU',
+        logs: '~/.config/WaypointMU/logs',
+      },
+    };
+  }
+  async saveTextFile(defaultName: string, text: string): Promise<string> {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = defaultName;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    return defaultName;
+  }
+  async copyText(text: string): Promise<void> {
+    await navigator.clipboard.writeText(text);
+  }
+  async quit(): Promise<void> {
+    /* nothing to quit in the mock */
+  }
+
+  // ---- sessions
+  async connect(target: ConnectTarget): Promise<SessionInfo> {
+    let sd: SessionData;
+    if ('worldId' in target) {
+      const w = this.worlds.find((x) => x.id === target.worldId);
+      if (!w) throw new Error(`no such world: ${target.worldId}`);
+      sd = this.makeSession(w.id, w.name, w.host, w.port, w.tls, 'connecting');
+    } else {
+      sd = this.makeSession(
+        '',
+        `${target.host}:${target.port}`,
+        target.host,
+        target.port,
+        target.tls,
+        'connecting',
+      );
+      // by address through a TinyFugue squatter: TinyFugue makes a temporary "(unnamedN)" world for it
+      const via = target.via ?? '';
+      if (this.squatters.find((q) => q.id === via)?.kind === 'tf-squatterd') {
+        const n = ++this.tfTemp;
+        sd.info.via = via;
+        sd.info.name = `(unnamed${n})`;
+        sd.info.link = 'attached';
+        sd.info.tf = { world: `(unnamed${n})`, fg: false, input: 'tf', automation: 'tf' };
+        this.tfWorlds.set(via, [
+          ...(this.tfWorlds.get(via) ?? []),
+          { name: `(unnamed${n})`, host: target.host, port: String(target.port), passSet: false, temp: true },
+        ]);
+      }
+    }
+    const info = this.snapshot(sd);
+    const finish = (): void => {
+      if (sd.info.state !== 'connecting') return;
+      sd.info.state = 'connected';
+      this.emit('session', this.snapshot(sd));
+      this.appendLine(sd, [{ s: `Connected to ${sd.info.host}:${sd.info.port}.`, fg: 10 }], 'system');
+      for (const l of roomLines) this.appendLine(sd, l, 'game');
+      this.startStream(sd);
+    };
+    if (this.opts.connectDelayMs <= 0) queueMicrotask(finish);
+    else setTimeout(finish, this.opts.connectDelayMs);
+    // the real engine answers the call first and the window hears about the new session a tick later, over its event channel
+    const focus = !('noFocus' in target && target.noFocus);
+    if (focus || !this.fg) this.fg = sd.info.id;
+    setTimeout(() => {
+      this.emit('session', info);
+      if (focus) this.emit('foreground', { session: sd.info.id });
+    }, 0);
+    return info;
+  }
+  async disconnect(sessionId: string): Promise<void> {
+    const sd = this.must(sessionId);
+    if (sd.info.state === 'ended') return;
+    this.appendLine(sd, [{ s: 'Disconnected.', fg: 3 }], 'system');
+    this.endData(sd, 'client_quit');
+  }
+  async dismiss(sessionId: string): Promise<void> {
+    const sd = this.must(sessionId);
+    if (sd.info.state !== 'ended') throw new Error('session_not_ended');
+    this.sessions.delete(sessionId);
+    if (this.fg === sessionId) this.fg = '';
+    this.emit('session-removed', { id: sessionId });
+  }
+  async listSessions(): Promise<SessionInfo[]> {
+    return [...this.sessions.values()].map((s) => this.snapshot(s));
+  }
+  async foreground(sessionId: string): Promise<void> {
+    this.must(sessionId);
+    const changed = this.fg !== sessionId;
+    this.fg = sessionId;
+    // the engine tells the window which session is in front, as the real one does (it suppresses only an echo of the window's own choice)
+    // the real engine answers over an IPC round trip, so the window hears about it a tick later, never inside the call
+    if (changed) setTimeout(() => this.emit('foreground', { session: sessionId }), 0);
+  }
+
+  // ---- I/O
+  async input(sessionId: string, text: string): Promise<void> {
+    const sd = this.must(sessionId);
+    if (sd.info.state === 'ended') throw new Error('session_ended');
+    this.sent.push({ session: sessionId, text });
+    if (sd.password) {
+      sd.password = false;
+      sd.info.remoteEcho = false;
+      this.emit('session', this.snapshot(sd));
+      this.appendLine(sd, [{ s: 'Welcome back, Guest.', fg: 10 }], 'game');
+      this.startStream(sd);
+      return;
+    }
+    this.appendLine(sd, [{ s: text }], 'echo');
+    if (text.trim() === '/quit') {
+      this.emit('quit', {});
+      return;
+    }
+    this.appendLine(sd, chatterLine(sd.tick++), 'game');
+  }
+  /** the sizes the pane reported (NAWS), for tests */
+  resizes: { session: string; cols: number; rows: number }[] = [];
+  async resize(sessionId: string, cols: number, rows: number): Promise<void> {
+    this.resizes.push({ session: sessionId, cols, rows });
+  }
+  async scrollback(sessionId: string, opts: { beforeSeq?: number; limit: number }): Promise<Line[]> {
+    const sd = this.must(sessionId);
+    const before = opts.beforeSeq ?? Infinity;
+    const eligible = sd.lines.filter((l) => l.seq < before);
+    return eligible.slice(Math.max(0, eligible.length - opts.limit));
+  }
+  async search(
+    sessionId: string,
+    query: string,
+    opts: { regex?: boolean; caseSensitive?: boolean },
+  ): Promise<SearchHit[]> {
+    const sd = this.must(sessionId);
+    if (!query) return [];
+    let test: (s: string) => boolean;
+    if (opts.regex) {
+      const re = new RegExp(query, opts.caseSensitive ? '' : 'i');
+      test = (s) => re.test(s);
+    } else {
+      const q = opts.caseSensitive ? query : query.toLowerCase();
+      test = (s) => (opts.caseSensitive ? s : s.toLowerCase()).includes(q);
+    }
+    return sd.lines
+      .filter((l) => test(plain(l.spans)))
+      .map((l) => ({ seq: l.seq, preview: plain(l.spans).slice(0, 200) }));
+  }
+  private histKey(sessionId: string): { key: string; sd: SessionData } {
+    const sd = this.must(sessionId);
+    const i = sd.info;
+    return { key: i.worldId ? `w-${i.worldId}` : `h-${i.host.toLowerCase()}:${i.port}`, sd };
+  }
+  private hist(key: string): { list: HistoryEntry[]; next: number } {
+    let h = this.histories.get(key);
+    if (!h) this.histories.set(key, (h = { list: [], next: 1 }));
+    return h;
+  }
+  async recordHistory(sessionId: string, text: string): Promise<void> {
+    const { key, sd } = this.histKey(sessionId);
+    if (sd.info.remoteEcho || hasSecret(text) || !text.trim()) return;
+    const h = this.hist(key);
+    if (h.list.at(-1)?.text === text) return;
+    h.list.push({ id: h.next++, ts: Date.now(), text });
+    const max = Math.min(1_000_000, Math.max(100, this.settings.historyMax || 100));
+    if (h.list.length > max) h.list.splice(0, h.list.length - max);
+  }
+  async history(sessionId: string, query: string, opts: HistoryQueryOpts): Promise<HistoryPage> {
+    const { key } = this.histKey(sessionId);
+    let test: (s: string) => boolean = () => true;
+    if (query && opts.regex) {
+      let re: RegExp;
+      try {
+        re = new RegExp(query, opts.caseSensitive ? '' : 'i');
+      } catch (e) {
+        throw new Error(`invalid regular expression: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      test = (s) => re.test(s);
+    } else if (query) {
+      const q = opts.caseSensitive ? query : query.toLowerCase();
+      test = (s) => (opts.caseSensitive ? s : s.toLowerCase()).includes(q);
+    }
+    const all = this.hist(key)
+      .list.filter((e) => test(e.text))
+      .reverse();
+    const off = Math.max(0, opts.offset ?? 0);
+    const lim = opts.limit && opts.limit > 0 ? opts.limit : 50000;
+    return { entries: all.slice(off, off + lim).map((e) => ({ ...e })), total: all.length };
+  }
+  async deleteHistory(sessionId: string, id: number): Promise<void> {
+    const h = this.hist(this.histKey(sessionId).key);
+    h.list = h.list.filter((e) => e.id !== id);
+  }
+  async clearHistory(sessionId: string): Promise<void> {
+    this.hist(this.histKey(sessionId).key).list = [];
+  }
+  // ---- in-game editor (docs/EDIT.md): a fake game with objects, permissions and failure modes
+  /** The fake game behind the Edit* calls: tweak latency, rejections, objects and concurrent changes in tests/demos. */
+  readonly game = new MockGame();
+  private editGate<T extends EditResult>(sessionId: string, rest: Omit<T, keyof EditResult>): T | null {
+    const sd = this.sessions.get(sessionId);
+    if (!sd) return { ...rest, ok: false, code: 'no_session', error: 'engine: no such session' } as T;
+    if (sd.info.state === 'ended')
+      return { ...rest, ok: false, code: 'session_ended', error: 'engine: the session has ended' } as T;
+    return null;
+  }
+  async editFetchObject(sessionId: string, dbref: string): Promise<EditObjectResult> {
+    return (
+      this.editGate<EditObjectResult>(sessionId, {
+        dbref,
+        name: '',
+        type: '',
+        owner: '',
+        flags: '',
+        location: '',
+        attrs: [],
+      }) ?? this.game.fetchObject(dbref)
+    );
+  }
+  async editFetchAttr(sessionId: string, dbref: string, attr: string): Promise<EditAttrResult> {
+    return (
+      this.editGate<EditAttrResult>(sessionId, {
+        dbref,
+        name: attr,
+        exists: false,
+        value: '',
+        editable: '',
+      }) ?? this.game.fetchAttr(dbref, attr)
+    );
+  }
+  async editSaveAttr(sessionId: string, dbref: string, attr: string, value: string): Promise<EditResult> {
+    return this.editGate<EditResult>(sessionId, {}) ?? this.game.saveAttr(dbref, attr, value);
+  }
+  async editResolve(sessionId: string, target: string): Promise<EditResolveResult> {
+    return this.editGate<EditResolveResult>(sessionId, { dbref: '', name: '' }) ?? this.game.resolve(target);
+  }
+  async editControls(sessionId: string, dbref: string): Promise<EditControlsResult> {
+    return this.editGate<EditControlsResult>(sessionId, { controls: 'unknown' }) ?? this.game.controls(dbref);
+  }
+  async editAttrInfo(sessionId: string, dbref: string, attr: string): Promise<EditAttrInfoResult> {
+    return (
+      this.editGate<EditAttrInfoResult>(sessionId, {
+        known: false,
+        flags: '',
+        flagNames: '',
+        owner: '',
+        writable: 'unknown',
+      }) ?? this.game.attrInfo(dbref, attr)
+    );
+  }
+  // ---- object details (docs/EDIT.md section 11)
+  async editDetails(sessionId: string, dbref: string): Promise<EditDetailsResult> {
+    return this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.details(dbref);
+  }
+  async editListFlags(sessionId: string): Promise<EditCatalogResult> {
+    return this.editGate<EditCatalogResult>(sessionId, { known: false, items: [] }) ?? this.game.listFlags();
+  }
+  async editListPowers(sessionId: string): Promise<EditCatalogResult> {
+    return this.editGate<EditCatalogResult>(sessionId, { known: false, items: [] }) ?? this.game.listPowers();
+  }
+  async editSetFlag(sessionId: string, dbref: string, flag: string, on: boolean): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setFlag(dbref, flag, on)
+    );
+  }
+  async editSetPower(
+    sessionId: string,
+    dbref: string,
+    power: string,
+    on: boolean,
+  ): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ??
+      this.game.setPower(dbref, power, on)
+    );
+  }
+  async editSetAttrFlag(
+    sessionId: string,
+    dbref: string,
+    attr: string,
+    flag: string,
+    on: boolean,
+  ): Promise<EditAttrFlagResult> {
+    return (
+      this.editGate<EditAttrFlagResult>(sessionId, { reply: '', known: false, flags: '', flagNames: '' }) ??
+      this.game.setAttrFlag(dbref, attr, flag, on)
+    );
+  }
+  async editRename(sessionId: string, dbref: string, name: string): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.rename(dbref, name)
+    );
+  }
+  async editChown(sessionId: string, dbref: string, owner: string): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.chown(dbref, owner)
+    );
+  }
+  async editSetParent(sessionId: string, dbref: string, parent: string): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setParent(dbref, parent)
+    );
+  }
+  async editSetZone(sessionId: string, dbref: string, zone: string): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setZone(dbref, zone)
+    );
+  }
+  async editSetLock(
+    sessionId: string,
+    dbref: string,
+    lockType: string,
+    expr: string,
+  ): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ??
+      this.game.setLock(dbref, lockType, expr)
+    );
+  }
+  async editSetHome(sessionId: string, dbref: string, room: string): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setHome(dbref, room)
+    );
+  }
+  async editSetDestination(sessionId: string, dbref: string, room: string): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ??
+      this.game.setDestination(dbref, room)
+    );
+  }
+  async editMove(sessionId: string, dbref: string, dest: string): Promise<EditDetailsResult> {
+    return this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.move(dbref, dest);
+  }
+  async editSetLockFlag(
+    sessionId: string,
+    dbref: string,
+    t: string,
+    flag: string,
+    on: boolean,
+  ): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ??
+      this.game.setLockFlag(dbref, t, flag, on)
+    );
+  }
+  async editTestLock(
+    sessionId: string,
+    dbref: string,
+    t: string,
+    target: string,
+  ): Promise<EditTestLockResult> {
+    return (
+      this.editGate<EditTestLockResult>(sessionId, { result: 'unknown', raw: '' }) ??
+      this.game.testLock(dbref, t, target)
+    );
+  }
+  async editSetAttrLock(
+    sessionId: string,
+    dbref: string,
+    attr: string,
+    on: boolean,
+  ): Promise<EditAttrLockResult> {
+    return (
+      this.editGate<EditAttrLockResult>(sessionId, { locked: 'unknown', reply: '' }) ??
+      this.game.setAttrLock(dbref, attr, on)
+    );
+  }
+  async editAttrChown(
+    sessionId: string,
+    dbref: string,
+    attr: string,
+    player: string,
+  ): Promise<EditAttrOwnerResult> {
+    return (
+      this.editGate<EditAttrOwnerResult>(sessionId, { owner: '', reply: '' }) ??
+      this.game.attrChown(dbref, attr, player)
+    );
+  }
+  async editRenameAttr(sessionId: string, dbref: string, from: string, to: string): Promise<EditReplyResult> {
+    return this.editGate<EditReplyResult>(sessionId, { reply: '' }) ?? this.game.renameAttr(dbref, from, to);
+  }
+  async editDeleteAttr(sessionId: string, dbref: string, attr: string): Promise<EditReplyResult> {
+    return this.editGate<EditReplyResult>(sessionId, { reply: '' }) ?? this.game.deleteAttr(dbref, attr);
+  }
+  async editSetWarnings(sessionId: string, dbref: string, list: string): Promise<EditDetailsResult> {
+    return (
+      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setWarnings(dbref, list)
+    );
+  }
+  async editWCheck(sessionId: string, dbref: string): Promise<EditLinesResult> {
+    return this.editGate<EditLinesResult>(sessionId, { lines: [] }) ?? this.game.wcheck(dbref);
+  }
+  async editExamine(sessionId: string, dbref: string, mode: string): Promise<EditExamineResult> {
+    return this.editGate<EditExamineResult>(sessionId, { lines: [] }) ?? this.game.examine(dbref, mode);
+  }
+  async editSearchRooms(sessionId: string, query: string): Promise<EditSearchResult> {
+    return (
+      this.editGate<EditSearchResult>(sessionId, { items: [], restricted: false, truncated: false }) ??
+      this.game.searchRooms(query)
+    );
+  }
+  async editNearby(sessionId: string, dbref: string): Promise<EditNearbyResult> {
+    return (
+      this.editGate<EditNearbyResult>(sessionId, {
+        room: { dbref: '', name: '', type: '', owner: '' },
+        desc: '',
+        exits: [],
+        contents: [],
+      }) ?? this.game.nearby(dbref)
+    );
+  }
+  private noDetails(dbref: string): Omit<EditDetailsResult, keyof EditResult> {
+    return {
+      reply: '',
+      details: {
+        dbref,
+        name: '',
+        type: '',
+        owner: '',
+        parent: '',
+        zone: '',
+        location: '',
+        home: '',
+        destination: '',
+        pennies: null,
+        created: '',
+        modified: '',
+        flags: [],
+        flagLetters: '',
+        powers: [],
+        locks: [],
+        contents: [],
+        exits: [],
+        attrCount: -1,
+        names: {},
+        warnings: '',
+        parentChain: [],
+        extra: {},
+      },
+    };
+  }
+  /** What the next `pickFile` resolves with ('' = the user cancelled). Test/demo hook. */
+  nextPick = '~/demo-script.mush';
+  /** Files `readTextFile` knows (path -> text). Test/demo hook; see `setFile`. */
+  private files = new Map<string, string>();
+  setFile(path: string, text: string): void {
+    this.files.set(path, text);
+  }
+  async pickFile(): Promise<string> {
+    return this.nextPick;
+  }
+  async pickFolder(): Promise<string> {
+    return this.nextPick.replace(/\/[^/]*$/, '') || '~/scripts';
+  }
+  async openFolder(): Promise<void> {}
+  async scriptFolders(): Promise<ScriptFolders> {
+    return {
+      scripts: '~/.config/WaypointMU',
+      appData: '~/.config/WaypointMU',
+      lib: '~/.config/WaypointMU/lib/squat',
+      tfLib: '~/.config/WaypointMU/lib/tf',
+      home: '~',
+    };
+  }
+  async readTextFile(path: string): Promise<FileResult> {
+    const p = path.trim();
+    const name = p.split(/[\\/]/).pop() || p;
+    const fail = (error: string): FileResult => ({
+      ok: false,
+      error,
+      path: p,
+      name,
+      size: 0,
+      encoding: '',
+      text: '',
+    });
+    if (!p) return fail('no file given');
+    if (!p.startsWith('/') && !p.startsWith('~/'))
+      return fail(`use an absolute path (or ~/...): "${p}" is relative`);
+    const text = this.files.get(p) ?? (/missing|nope/.test(p) ? null : MOCK_UPLOAD);
+    if (text === null) return fail(`file not found: ${p}`);
+    return { ok: true, path: p, name, size: new TextEncoder().encode(text).length, encoding: 'utf-8', text };
+  }
+  async ack(sessionId: string, seq: number): Promise<void> {
+    const sd = this.must(sessionId);
+    sd.acked = Math.max(sd.acked, seq);
+    this.refreshUnread(sd);
+    this.emit('session', this.snapshot(sd));
+  }
+
+  /** The mock has no script windows: an empty model. */
+  async model(): Promise<ModelState> {
+    return { snapshot: { trees: [] }, layouts: [] };
+  }
+
+  /** Widget activations: recorded (tests), nothing runs. */
+  activations: { session: string; a: Activation }[] = [];
+  async activate(session: string, a: Activation): Promise<void> {
+    this.activations.push({ session, a });
+  }
+
+  on<E extends EngineEventName>(event: E, cb: (payload: EngineEvents[E]) => void): () => void {
+    let set = this.listeners.get(event);
+    if (!set) this.listeners.set(event, (set = new Set()));
+    set.add(cb as unknown as Listener);
+    return () => set.delete(cb as unknown as Listener);
+  }
+}

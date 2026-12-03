@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+import (
+	"context"
+	"errors"
+	"net"
+	"strings"
+	"syscall"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/itsnotyoutoday/gtfparser"
+	gnet "github.com/itsnotyoutoday/waypointmu/net"
+	"github.com/itsnotyoutoday/waypointmu/net/telnet"
+)
+
+// Dialer opens a connection to a world (wpmu's dialer: IPv4 addresses one after the other, as the
+// reference tf does, IPv6 only when there is no IPv4 address).
+type Dialer interface {
+	Dial(ctx context.Context, w gtfparser.WorldInfo, env *telnet.Env, tr *DialTrace) (*gnet.Conn, error)
+}
+
+// DialTrace receives the connection's progress; every field is optional.
+type DialTrace struct {
+	Try    func(addr string)
+	Failed func(addr, why string)
+}
+
+// DialError says why a connection could not be made.
+type DialError struct {
+	Lookup bool
+	Addr   string
+	Why    string
+}
+
+func (e *DialError) Error() string {
+	if e.Lookup {
+		return e.Why
+	}
+	return e.Addr + ": " + e.Why
+}
+
+// NetDialer dials over TCP or TLS.
+type NetDialer struct{}
+
+// Dial implements Dialer.
+func (NetDialer) Dial(ctx context.Context, w gtfparser.WorldInfo, env *telnet.Env, tr *DialTrace) (*gnet.Conn, error) {
+	addrs, err := resolve(ctx, w.Host)
+	if err != nil {
+		return nil, &DialError{Lookup: true, Why: lookupWhy(err)}
+	}
+	var tp gnet.Transport = gnet.TCP{Timeout: 15 * time.Second}
+	if w.SSL {
+		tp = gnet.TLS{Timeout: 15 * time.Second, ServerName: w.Host}
+	}
+	if env == nil {
+		env = telnet.NewEnv()
+	}
+	var last *DialError
+	for i, ip := range addrs {
+		addr := ip + " " + w.Port
+		if tr != nil && tr.Try != nil {
+			tr.Try(addr)
+		}
+		// MXP (option 91) is refused until the GUI draws MXP links (phase 2)
+		conn, err := gnet.Dial(ctx, tp, ip, w.Port, gnet.Options{Env: env, Without: []byte{91}})
+		if err == nil {
+			return conn, nil
+		}
+		last = &DialError{Addr: addr, Why: strerror(err)}
+		if i+1 < len(addrs) && tr != nil && tr.Failed != nil {
+			tr.Failed(addr, last.Why)
+		}
+	}
+	return nil, last
+}
+
+func resolve(ctx context.Context, host string) ([]string, error) {
+	if ip := net.ParseIP(host); ip != nil {
+		return []string{ip.String()}, nil
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	var v4, v6 []string
+	seen := map[string]bool{}
+	for _, a := range ips {
+		s := a.IP.String()
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		if a.IP.To4() != nil {
+			v4 = append(v4, s)
+		} else {
+			v6 = append(v6, s)
+		}
+	}
+	if len(v4) > 0 {
+		return v4, nil
+	}
+	if len(v6) == 0 {
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	return v6, nil
+}
+
+func lookupWhy(err error) string {
+	if de, ok := errors.AsType[*net.DNSError](err); ok {
+		switch {
+		case de.IsNotFound:
+			return "Unknown host"
+		case de.IsTimeout || de.IsTemporary:
+			return "Host name lookup failure"
+		}
+	}
+	return capitalize(err.Error())
+}
+
+func strerror(err error) string {
+	if en, ok := errors.AsType[syscall.Errno](err); ok {
+		return capitalize(en.Error())
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "Operation timed out"
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return "Operation timed out"
+	}
+	msg := err.Error()
+	if i := strings.LastIndex(msg, ": "); i >= 0 {
+		msg = msg[i+2:]
+	}
+	return capitalize(msg)
+}
+
+func capitalize(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
+}

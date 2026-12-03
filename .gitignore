@@ -1,0 +1,11 @@
+build/bin/
+frontend/node_modules/
+frontend/dist/*
+!frontend/dist/.gitkeep
+frontend/wailsjs/
+*.test
+.DS_Store
+go.work
+go.work.sum
+.claude/
+.tools/

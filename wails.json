@@ -1,0 +1,20 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "waypointmu-client",
+  "outputfilename": "waypointmu-client",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "author": {
+    "name": "itsnotyoutoday",
+    "email": "10070062+itsnotyoutoday@users.noreply.github.com"
+  },
+  "info": {
+    "companyName": "itsnotyoutoday",
+    "productName": "WaypointMU",
+    "productVersion": "0.1.0",
+    "copyright": "Copyright 2026 Rick Bird. GPL-3.0-or-later.",
+    "comments": "The WaypointMU Client: a MU*/MUSH client on the waypointmu engine"
+  }
+}

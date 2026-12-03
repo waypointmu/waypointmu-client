@@ -1,0 +1,72 @@
+/* screen above, text below (squatClient's console screen over its text port) */
+.workspace-with-model {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.workspace-with-model > .workspace-screen {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.workspace-with-model > .workspace-main {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+}
+.model-windows {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: auto;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-family: var(--font);
+  font-size: var(--font-size);
+}
+.model-window {
+  border: 1px solid var(--border, #333);
+  border-radius: 6px;
+  padding: 0.4rem 0.5rem;
+}
+.mw-window-title,
+.mw-title {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.mw-heading {
+  margin: 0.2rem 0;
+  font-size: 1.05em;
+}
+.mw-gauge {
+  position: relative;
+  height: 1.3em;
+  background: var(--bg-alt, #222);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.mw-gauge-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent, #4a8);
+}
+.mw-gauge-text {
+  position: relative;
+  padding: 0 0.4em;
+}
+.mw-unknown .mw-widget {
+  opacity: 0.6;
+}
+.mw-kv div {
+  display: flex;
+  gap: 0.5em;
+}
+.mw-kv dt {
+  opacity: 0.7;
+}
+.mw-kv dd {
+  margin: 0;
+}

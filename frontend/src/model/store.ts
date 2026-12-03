@@ -1,0 +1,83 @@
+// The window's copy of the widget trees and each world's window-manager layout, fed by the GUI
+// head's model stream (model.snapshot, model.update, model.layout) and App.Model() at start.
+import { create } from 'zustand';
+import { applyUpdate, SeqError } from './apply';
+import type { Layout, ModelState, Snapshot, TreeSnapshot, Update } from './types';
+
+interface ModelStore {
+  trees: TreeSnapshot[];
+  /** session -> its window manager's arrangement for this window */
+  layouts: Record<string, Layout>;
+  /** the last update that could not be applied (shown nowhere; for tests and diagnostics) */
+  error: string;
+  setSnapshot(s: Snapshot): void;
+  /** Applies an update; false when it did not follow the copy (the caller fetches a snapshot). */
+  applyUpdate(u: Update): boolean;
+  setLayout(l: Layout): void;
+  load(m: ModelState): void;
+  reset(): void;
+}
+
+export const useModel = create<ModelStore>((set, get) => ({
+  trees: [],
+  layouts: {},
+  error: '',
+  setSnapshot: (s) => set({ trees: [...(s.trees ?? [])], error: '' }),
+  applyUpdate: (u) => {
+    try {
+      set({ trees: applyUpdate(get().trees, u), error: '' });
+      return true;
+    } catch (e) {
+      set({ error: e instanceof Error ? e.message : String(e) });
+      if (e instanceof SeqError) return false;
+      return false;
+    }
+  },
+  setLayout: (l) => set({ layouts: { ...get().layouts, [l.session]: l } }),
+  load: (m) => {
+    const layouts: Record<string, Layout> = {};
+    for (const l of m.layouts ?? []) layouts[l.session] = l;
+    set({ trees: [...(m.snapshot?.trees ?? [])], layouts, error: '' });
+  },
+  reset: () => set({ trees: [], layouts: {}, error: '' }),
+}));
+
+export function treeById(trees: readonly TreeSnapshot[], id: string): TreeSnapshot | undefined {
+  return trees.find((t) => t.id === id);
+}
+
+interface ModelSource {
+  model(): Promise<ModelState>;
+  on(event: 'model.snapshot', cb: (p: Snapshot) => void): () => void;
+  on(event: 'model.update', cb: (p: Update) => void): () => void;
+  on(event: 'model.layout', cb: (p: Layout) => void): () => void;
+}
+
+/**
+ * Follows an engine's model stream into the store: loads App.Model(), then applies events. An
+ * update that does not follow (a missed one) reloads the model. Returns the unsubscribe.
+ */
+export function followModel(engine: ModelSource): () => void {
+  const st = useModel.getState;
+  let dead = false;
+  const reload = (): void => {
+    void engine
+      .model()
+      .then((m) => {
+        if (!dead) st().load(m);
+      })
+      .catch(() => undefined);
+  };
+  const offs = [
+    engine.on('model.snapshot', (s) => st().setSnapshot(s)),
+    engine.on('model.update', (u) => {
+      if (!st().applyUpdate(u)) reload();
+    }),
+    engine.on('model.layout', (l) => st().setLayout(l)),
+  ];
+  reload();
+  return () => {
+    dead = true;
+    offs.forEach((f) => f());
+  };
+}

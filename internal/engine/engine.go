@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package engine is the WaypointMU Client's assembly of the waypointmu engine: one core.Loop that
+// owns the TinyFugue interpreter (gtfparser through lang/tf), the world connections (net, session),
+// the trigger dispatch (TF, then Lua, then JS: decision C14), GMCP, the widget trees and window
+// managers, and the head hub the window is attached to as a front/gui head.
+//
+// It is the GUI's counterpart of wpmu's internal/client, trimmed to what a window needs: there is
+// no terminal, no /restart and no squatter yet. Every exported method may be called from any
+// goroutine (the Wails bindings); they run their work on the loop.
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/itsnotyoutoday/waypointmu/core"
+	"github.com/itsnotyoutoday/waypointmu/display"
+	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/itsnotyoutoday/waypointmu/gmcp"
+	"github.com/itsnotyoutoday/waypointmu/head"
+	"github.com/itsnotyoutoday/waypointmu/lang/tf"
+	"github.com/itsnotyoutoday/waypointmu/ui"
+)
+
+// WireName is how the client names itself to games (telnet TTYPE environment, GMCP Core.Hello).
+const WireName = "WaypointMU"
+
+// Options configure an Engine.
+type Options struct {
+	Emit    gui.Emitter // the window's events (required)
+	Version string      // the client's version
+	// Home is the user's home folder (default os.UserHomeDir): ~/.wpmu holds the downloaded script
+	// libraries, the Lua and JS script folders and the caches, shared with wpmu.
+	Home string
+	// TFLib is the TinyFugue library folder (holding stdlib.tf); "" finds it (libs.go).
+	TFLib string
+	// NoRC skips the personal startup files (~/.tfrc, ~/.wpmurc).
+	NoRC bool
+	// LocalEcho shows typed lines in the output (TF's %kecho).
+	LocalEcho bool
+	// Dialer opens connections (nil: the network).
+	Dialer Dialer
+	// Scrollback is how many lines each session keeps for the window (default 20000).
+	Scrollback int
+	// Now is the clock (tests).
+	Now func() time.Time
+	// Quit is called when TF's /quit runs.
+	Quit func()
+}
+
+// Engine is the running assembly.
+type Engine struct {
+	o       Options
+	loop    *core.Loop
+	hub     *head.Hub
+	gh      *gui.Head
+	in      *gtfparser.Interp
+	host    *tf.Host
+	gm      *gmcp.State
+	started time.Time
+	libDir  string
+
+	// loop-owned
+	sessions       map[string]*session
+	pendingWorldID map[string]string // world name -> the saved world being connected
+	devHTTP        map[string]bool   // worlds whose CMCP downloads may use plain http (loopback only)
+	order          []*session
+	fg             *session
+	xworld         string // the world whose text or event is being processed
+	console        *ring  // output with no world
+	caps           display.Caps
+	sc             *scripts // Lua, JS, the trigger registry, trees and window managers (scripts.go)
+	quitting       bool
+	help           helpData
+	timer          timerState // the interpreter's next /repeat or /quote
+
+	running  atomic.Bool
+	done     chan struct{}
+	doneOnce sync.Once
+	closed   atomic.Bool
+	srcNext  atomic.Uint32
+}
+
+const (
+	srcEngine core.Source = 1
+	srcHub    core.Source = 2
+	srcNet    core.Source = 3
+)
+
+// New builds the engine: the interpreter is configured and its library loaded before New returns.
+// Call Start to run it.
+func New(o Options) (*Engine, error) {
+	if o.Emit == nil {
+		return nil, errors.New("engine: Options.Emit is required")
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Home == "" {
+		o.Home, _ = os.UserHomeDir()
+	}
+	if o.Scrollback <= 0 {
+		o.Scrollback = 20000
+	}
+	if o.Dialer == nil {
+		o.Dialer = NetDialer{}
+	}
+	e := &Engine{o: o, sessions: map[string]*session{}, pendingWorldID: map[string]string{}, devHTTP: map[string]bool{}, done: make(chan struct{}), started: o.Now()}
+	e.srcNext.Store(uint32(srcNet))
+	e.console = newRing(o.Scrollback)
+	e.caps = display.GUICaps(100, 40, false)
+	e.loop = core.NewLoop(core.LoopOptions{})
+	e.gm = gmcp.New(gmcp.Options{Client: WireName, Version: o.Version, Sender: gmcpSender{e}})
+	e.gm.RegisterSupports("engine", gmcp.DefaultSupports...)
+
+	e.hub = head.NewHub(e.loop, srcHub, head.Options{
+		Snapshot: e.hubSnapshot,
+		OnInput:  e.onInput,
+	})
+	e.gh = gui.NewHead(gui.Options{
+		Emit:  o.Emit,
+		Input: e.hub.Input,
+		OnResync: func(string) {
+			e.loop.Post(srcEngine, func() { e.hub.PostTo(e.gh.ID(), e.modelReply()) })
+		},
+	})
+
+	e.host = tf.NewHost(e)
+	e.in = gtfparser.New(e.host, gtfparser.WithoutEnvironment())
+	e.host.Attach(e.in)
+	for _, f := range []string{"256colors", "IPv6", "MCCPv2", "ssl"} {
+		e.in.SetFeature(f, true)
+	}
+	e.in.Warn = func(s string) { e.echo("% " + s) }
+	e.in.EnableHookEvents("GMCP", "GMCP_LOGIN", "MSDP")
+	e.install()
+	// the loop is not running yet: New is still the only goroutine touching the interpreter
+	if err := e.hub.Attach(e.gh, head.Info{Role: head.Local, Display: e.caps}); err != nil {
+		return nil, err
+	}
+	e.loadLibrary()
+	e.loop.Post(srcEngine, e.rearm)
+	return e, nil
+}
+
+// Start runs the loop. It returns at once.
+func (e *Engine) Start() {
+	if !e.running.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		_ = e.loop.Run(context.Background())
+	}()
+}
+
+// Done is closed when /quit ran or the engine closed.
+func (e *Engine) Done() <-chan struct{} { return e.done }
+
+// Head is the window's head: its input methods are what the bindings call.
+func (e *Engine) Head() *gui.Head { return e.gh }
+
+// Close disconnects every world and stops the loop. Do not call it on the loop.
+func (e *Engine) Close() {
+	if !e.closed.CompareAndSwap(false, true) {
+		return
+	}
+	e.doneOnce.Do(func() { close(e.done) })
+	_ = e.Do(func() {
+		for _, s := range e.order {
+			s.close()
+		}
+		if e.sc != nil {
+			e.sc.close()
+		}
+		e.hub.Close()
+	})
+	_ = e.loop.Close()
+}
+
+// Do runs fn on the loop and waits for it (inline when called on the loop).
+func (e *Engine) Do(fn func()) error {
+	if !e.running.Load() {
+		fn()
+		return nil
+	}
+	return e.loop.Do(context.Background(), func() { fn(); e.afterTask() })
+}
+
+// post queues fn on the loop.
+func (e *Engine) post(fn func()) {
+	e.loop.Post(srcEngine, func() { fn(); e.afterTask() })
+}
+
+func (e *Engine) nextSource() core.Source { return core.Source(e.srcNext.Add(1)) }
+
+// afterTask runs after every unit of work: /quit, the interpreter's timers.
+func (e *Engine) afterTask() {
+	if e.in.Quit && !e.quitting {
+		e.quitting = true
+		if e.o.Quit != nil {
+			go e.o.Quit()
+		}
+	}
+	e.rearm()
+}
+
+// ---- the interpreter's timers on the loop (wpmu's engine.rearm) ----
+
+type timerState struct {
+	id    core.TimerID
+	at    time.Time
+	armed bool
+}
+
+func (e *Engine) rearm() {
+	next, ok := e.in.NextDue()
+	t := &e.timer
+	if !ok {
+		if t.armed {
+			e.loop.Stop(t.id)
+			t.armed = false
+		}
+		return
+	}
+	if t.armed && next.Equal(t.at) {
+		return
+	}
+	if t.armed {
+		e.loop.Stop(t.id)
+	}
+	d := max(next.Sub(e.loop.Clock().Now()), 0)
+	t.at, t.armed = next, true
+	t.id = e.loop.After(d, func() {
+		t.armed = false
+		e.in.RunDue()
+		e.afterTask()
+	})
+}
+
+// ---- library and startup files ----
+
+func (e *Engine) loadLibrary() {
+	e.banner()
+	dir := e.o.TFLib
+	if dir == "" {
+		dir = FindTFLib(e.o.Home)
+	}
+	e.libDir = dir
+	if dir != "" {
+		e.in.LibDirs = append([]string{dir}, e.in.LibDirs...)
+		e.in.SetVar("TFLIBDIR", dir)
+		e.in.SetVar("TFHELP", filepath.Join(dir, "tf-help"))
+	}
+	e.in.SetVar("HOME", e.o.Home)
+	e.in.SetVar("TERM", "xterm-256color")
+	e.in.SetVar("version", WireName+" "+e.o.Version)
+	e.in.Exec("/set wrap=off")
+	if e.o.LocalEcho {
+		e.in.Exec("/set kecho=on")
+	}
+	if dir == "" {
+		e.echo("% The TinyFugue library (tf-lib) is not installed, so TF compatibility is limited. Type /fetch_libs to download it (to ~/.wpmu/libs, shared with wpmu).")
+	} else {
+		std := filepath.Join(dir, "stdlib.tf")
+		if _, err := os.Stat(std); err == nil {
+			e.echo("% Loading commands from " + std + ".")
+			if err := e.in.LoadFile(std); err != nil {
+				e.echo("% " + err.Error())
+			}
+		}
+	}
+	if !e.o.NoRC {
+		e.loadRC()
+	}
+}
+
+func (e *Engine) banner() {
+	for _, l := range []string{
+		fmt.Sprintf("WaypointMU Client %s, on the waypointmu engine (TinyFugue, Lua and JavaScript)", e.o.Version),
+		"Copyright (C) 2026 Rick Bird. GPL-3.0-or-later. TinyFugue by Ken Keys; type `/help copyright'.",
+		"Type `/help' for TinyFugue help, `/lua <code>' or `/js <code>' to run a script.",
+		"",
+	} {
+		e.echo(l)
+	}
+}
+
+// loadRC loads TinyFugue's rc file as tf does (the first of ~/.tfrc, ~/tfrc), then ~/.wpmurc.
+func (e *Engine) loadRC() {
+	load := func(p string) {
+		e.echo("% Loading commands from " + p + ".")
+		if err := e.in.LoadFile(p); err != nil {
+			e.echo("% " + err.Error())
+		}
+	}
+	for _, n := range []string{".tfrc", "tfrc"} {
+		p := filepath.Join(e.o.Home, n)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			load(p)
+			break
+		}
+	}
+	if p := filepath.Join(e.o.Home, ".wpmurc"); fileExists(p) {
+		load(p)
+	}
+}
+
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+// ---- the hub ----
+
+// hubSnapshot is what a head needs to be whole: on attach, and when its outbox overflowed.
+func (e *Engine) hubSnapshot(head.Info) []head.Message {
+	out := []head.Message{e.modelReply()}
+	if e.sc != nil {
+		for w, m := range e.sc.wms {
+			if l, err := gui.LayoutFromWM(m, w, guiHead); err == nil {
+				out = append(out, head.Message{Class: head.Reply, Session: w, Payload: l})
+			}
+		}
+	}
+	for _, s := range e.order {
+		out = append(out, head.Message{Class: head.State, Session: s.id(), Key: "session", Payload: gui.Event{Name: "session", Data: s.info()}})
+	}
+	return out
+}
+
+// modelReply is the trees of every world as one snapshot, as a Reply (never coalesced or dropped).
+func (e *Engine) modelReply() head.Message {
+	var snap ui.Snapshot
+	if e.sc != nil && e.sc.trees != nil {
+		snap = e.sc.trees.Snapshot("")
+	}
+	return head.Message{Class: head.Reply, Payload: snap}
+}
+
+// emitEvent sends a named event to the window (a state value: the newest per key wins).
+func (e *Engine) emitEvent(session, key, name string, data any) {
+	e.hub.Post(head.Message{Class: head.State, Session: session, Key: key, Payload: gui.Event{Name: name, Data: data}})
+}
+
+// emitOnce sends a named event that must not be coalesced (bell, notices, help).
+func (e *Engine) emitOnce(session, name string, data any) {
+	e.hub.Post(head.Message{Class: head.Ephemeral, Session: session, Payload: gui.Event{Name: name, Data: data}})
+}

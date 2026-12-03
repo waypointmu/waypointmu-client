@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=WaypointMU
+Comment=A graphical MU*/MUSH client
+Exec=waypointmu-client
+Icon=waypointmu-client
+Terminal=false
+Categories=Network;Game;
+StartupWMClass=waypointmu-client

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+import (
+	"strconv"
+
+	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/itsnotyoutoday/waypointmu/head"
+)
+
+// install registers the client's own commands next to TinyFugue's.
+func (e *Engine) install() {
+	cmds := map[string]func(string){
+		"lua": e.cmdLua, "loadlua": e.cmdLoadLua, "lua_reload": e.cmdLuaReload,
+		"js": e.cmdJS, "loadjs": e.cmdLoadJS, "scripts": e.cmdScripts,
+		"fetch_libs": e.cmdFetchLibs,
+	}
+	for name, f := range cmds {
+		e.in.RegisterCommand(name, func(_ *gtfparser.Interp, args string) gtfparser.Value {
+			f(args)
+			return gtfparser.Int(1)
+		})
+	}
+}
+
+// onInput is what the window sent (through the hub, on the loop).
+func (e *Engine) onInput(_ head.Info, in head.Input) {
+	switch in.Kind {
+	case head.Line:
+		e.typed(in.Session, in.Text)
+	case head.Key:
+		e.key(in.Session, in.Key)
+	case head.Click:
+		if a, ok := in.Data.(gui.Activation); ok {
+			e.activate(in.Session, a)
+		}
+	case head.Resize:
+		if in.Caps != nil {
+			e.resize(in.Session, in.Caps.Cols, in.Caps.Rows)
+		}
+	case head.Focus:
+		e.focus(in.Session)
+	case head.WorkspaceCmd:
+		if c, ok := in.Data.(gui.Command); ok {
+			e.command(in.Session, c)
+		}
+	}
+	e.afterTask()
+}
+
+// typed runs a line the player typed in a session's input ("" is the console) exactly as tf runs
+// a line typed at its prompt (the input buffer's handle_input_line: history, %kecho, %sub): the
+// session is brought to the foreground first, since TF sends typed text to the foreground world.
+func (e *Engine) typed(session, text string) {
+	e.focus(session)
+	e.in.Input().Set(text, len(text))
+	e.in.SubmitInput()
+}
+
+// key runs a key the window did not handle through TF's key bindings (/bind, /dokey).
+func (e *Engine) key(session, seq string) {
+	e.focus(session)
+	e.in.KeyPressed(seq)
+}
+
+// focus brings the session the window shows to the foreground.
+func (e *Engine) focus(session string) {
+	if session == "" {
+		if e.fg != nil {
+			e.foreground(nil, true)
+		}
+		return
+	}
+	if s := e.sessions[session]; s != nil && s != e.fg {
+		e.foreground(s, false)
+	}
+}
+
+// resize records the window's output size and tells the games (NAWS) and the window managers.
+func (e *Engine) resize(session string, cols, rows int) {
+	if cols <= 0 || rows <= 0 || (cols == e.caps.Cols && rows == e.caps.Rows) {
+		return
+	}
+	e.caps.Cols, e.caps.Rows = cols, rows
+	e.hub.SetDisplay(e.gh.ID(), e.caps)
+	for _, s := range e.order {
+		s.cols, s.rows = cols, rows
+		s.resize()
+	}
+	e.in.FireHookArgs("RESIZE", strconv.Itoa(cols), strconv.Itoa(rows))
+	e.resizeWMs()
+	_ = session
+}
+
+// command is a window request that is not typed input.
+func (e *Engine) command(session string, c gui.Command) {
+	switch c.Name {
+	case "help":
+		topic, _ := c.Args["topic"].(string)
+		e.showHelp(topic)
+	}
+}
