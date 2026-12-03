@@ -246,7 +246,13 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 	_, existed := ws.Lookup(world)
 	rt := ws.Get(world)
 	if !existed {
-		rt.SetFocus(e.focusAPI) // wpmu.ui.focus
+		rt.SetFocus(e.focusAPI)                                    // wpmu.ui.focus
+		rt.SetClipboard(func(owner, _ string, text string) error { // wpmu.clipboard.set
+			if owner != "console" && !strings.HasSuffix(owner, ".lua") {
+				return errors.New("permission: a package may not write to the clipboard without your consent")
+			}
+			return e.setClipboard(text)
+		})
 	}
 	if !existed && world != "" {
 		e.luaSetupMode(world, rt)
@@ -449,21 +455,22 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		sc.stores = js.NewStores(filepath.Join(e.data, "js-storage"))
 	}
 	rs, err := js.New(js.Options{
-		Focus:    e.focusAPI, // wpmu.ui.focus
-		Storage:  sc.stores.Open,
-		Loop:     e.loop,
-		Src:      srcEngine,
-		Limits:   e.limits,
-		Cache:    js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
-		Triggers: sc.reg,
-		GMCP:     e.gm,
-		CMCP:     sc.hub,
-		UI:       sc.trees,
-		Perm:     sc.pm,
-		Events:   sc.bus,
-		Front:    tf.FrontGUI,
-		Session:  func(world string) string { return world },
-		Display:  func(string) display.Caps { return e.caps },
+		Focus:     e.focusAPI, // wpmu.ui.focus
+		Clipboard: func(_, text string) error { return e.setClipboard(text) },
+		Storage:   sc.stores.Open,
+		Loop:      e.loop,
+		Src:       srcEngine,
+		Limits:    e.limits,
+		Cache:     js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
+		Triggers:  sc.reg,
+		GMCP:      e.gm,
+		CMCP:      sc.hub,
+		UI:        sc.trees,
+		Perm:      sc.pm,
+		Events:    sc.bus,
+		Front:     tf.FrontGUI,
+		Session:   func(world string) string { return world },
+		Display:   func(string) display.Caps { return e.caps },
 		Fetch: func(p perm.Principal) *fetch.Client {
 			return fetch.New(fetch.Config{CacheDir: filepath.Join(e.data, "cache", "fetch"),
 				AllowHTTP: e.allowHTTP(p), UserAgent: WireName + "/" + e.o.Version})

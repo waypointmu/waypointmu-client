@@ -4,8 +4,10 @@ package engine
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -204,4 +206,48 @@ func (e *Engine) cmdWinnav(args string) {
 	default:
 		_, _ = e.focusAPI(e.xworld, op, strings.TrimSpace(arg))
 	}
+}
+
+func (e *Engine) setClipboard(text string) error {
+	if e.o.Clipboard == nil {
+		return errors.New("no clipboard here")
+	}
+	return e.o.Clipboard.SetClipboardText(text)
+}
+
+// /copy [lines N | selection]: the last lines of the world in front on the clipboard (the window
+// selects with the mouse natively; "selection" says so).
+func (e *Engine) cmdCopy(args string) {
+	what, rest, _ := strings.Cut(strings.TrimSpace(args), " ")
+	switch strings.ToLower(what) {
+	case "", "selection", "panel":
+		e.echo("% /copy: select with the mouse and use Edit > Copy (Cmd-C or Ctrl-C) in this window; /copy lines N copies the last lines.")
+		return
+	case "lines":
+	default:
+		e.echo("% usage: /copy [lines N | selection | panel]")
+		return
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(rest))
+	if err != nil || n <= 0 {
+		n = 1
+	}
+	s := e.fg
+	if x := e.sessions[e.xworld]; x != nil {
+		s = x
+	}
+	if s == nil || s.out == nil {
+		e.echo("% /copy: nothing to copy.")
+		return
+	}
+	var lines []string
+	for _, l := range s.out.before(s.out.seq+1, n) {
+		lines = append(lines, strings.TrimRight(l.Text(), " "))
+	}
+	text := strings.Join(lines, "\n")
+	if err := e.setClipboard(text); err != nil {
+		e.echo("% /copy: " + err.Error())
+		return
+	}
+	e.echo(fmt.Sprintf("%% Copied %d characters.", len([]rune(text))))
 }
