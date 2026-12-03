@@ -7,7 +7,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/itsnotyoutoday/cmcp/sdks/go v0.0.3
 	github.com/itsnotyoutoday/gtfparser v0.0.15
-	github.com/itsnotyoutoday/waypointmu v0.0.43
+	github.com/itsnotyoutoday/waypointmu v0.0.44
 	github.com/itsnotyoutoday/waypointmu/help v0.0.4
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/wailsapp/wails/v2 v2.10.2
