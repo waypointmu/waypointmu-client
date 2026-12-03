@@ -1,7 +1,10 @@
 // Mudlet key bindings (a package's keys, tempKey) take Qt key codes and modifiers. The window
-// offers a world in Mudlet mode the keys a binding commonly uses and the input line has no use for:
-// the function keys, the keypad (with Qt's keypad modifier), and Alt (Option) with a letter or a
-// digit. A key no binding takes is typed as usual (a keypad digit goes on the input line).
+// always offers a world in Mudlet mode the keys a binding commonly uses and the input line has no
+// use for: the function keys, the keypad (with Qt's keypad modifier), and Alt (Option) with a
+// letter or a digit. A key no binding takes is typed as usual (a keypad digit goes on the input
+// line). Any other key goes to the bindings first when one of them takes it: the engine sends the
+// keys the bindings take (mudletKeyBindings, the "mudletkeys" event), since a key handler cannot
+// wait for the engine's answer.
 
 export const ModShift = 0x02000000;
 export const ModControl = 0x04000000;
@@ -69,6 +72,61 @@ export function qtKeyOf(e: KeyLike): QtKey | null {
     if (k) return { code: (k[1] ?? k[2]).charCodeAt(0), mods: mods(e), text: '' };
   }
   return null;
+}
+
+const QT_MORE: Record<string, number> = {
+  ...QT,
+  Escape: 0x01000000,
+  Tab: 0x01000001,
+  Backspace: 0x01000003,
+  Enter: 0x01000004,
+  Pause: 0x01000008,
+};
+const QT_BACKTAB = 0x01000002;
+const MODIFIER_KEYS = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'AltGraph',
+  'CapsLock',
+  'NumLock',
+  'ScrollLock',
+  'Fn',
+  'OS',
+]);
+
+/**
+ * The Qt key of any keystroke (qtKeyOf's keys and every other): offered to a world's Mudlet
+ * bindings only when one takes it (isMudletBound), so the input line keeps every other key.
+ */
+export function qtKeyAny(e: KeyLike): QtKey | null {
+  const k = qtKeyOf(e);
+  if (k) return k;
+  if (MODIFIER_KEYS.has(e.key) || e.key === 'Dead' || e.key === 'Unidentified') return null;
+  const m = mods(e);
+  if (e.key === 'Tab' && e.shiftKey) return { code: QT_BACKTAB, mods: m, text: '' };
+  if (QT_MORE[e.key]) return { code: QT_MORE[e.key], mods: m, text: '' };
+  // with Ctrl, Alt or Meta the physical key is what a binding names (the character may be composed)
+  if ((e.ctrlKey || e.altKey || e.metaKey) && e.code) {
+    const c = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(e.code);
+    if (c) return { code: (c[1] ?? c[2]).charCodeAt(0), mods: m, text: '' };
+  }
+  if ([...e.key].length === 1) return { code: e.key.toUpperCase().codePointAt(0) ?? 0, mods: m, text: '' };
+  return null;
+}
+
+/** The keys each session's Mudlet key bindings take ("code:mods"), as the engine last said. */
+const bound = new Map<string, Set<string>>();
+
+export function setMudletBindings(sessionId: string, keys: readonly (readonly [number, number])[]): void {
+  if (keys.length === 0) bound.delete(sessionId);
+  else bound.set(sessionId, new Set(keys.map(([c, m]) => `${c}:${m}`)));
+}
+
+/** Whether a Mudlet key binding of the session takes the key. */
+export function isMudletBound(sessionId: string, k: QtKey): boolean {
+  return bound.get(sessionId)?.has(`${k.code}:${k.mods}`) ?? false;
 }
 
 /** Alt+letter keys the in-window menu bar uses (File, Edit, View, Help) stay the menu's. */

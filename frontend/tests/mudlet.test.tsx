@@ -8,7 +8,17 @@ import type { Layout, Node, TreeSnapshot } from '../src/model/types';
 import { modelWindows } from '../src/model/ModelWindows';
 import { isMudletWindow, MudletFrame, MudletOverlay, useMudletInsetStyle } from '../src/mudlet/MudletLayer';
 import { qssStyle, cssUrls, placeStyle } from '../src/mudlet/style';
-import { ModAlt, ModKeypad, ModShift, mudletTakes, qtKeyOf } from '../src/mudlet/keys';
+import {
+  isMudletBound,
+  ModAlt,
+  ModControl,
+  ModKeypad,
+  ModShift,
+  mudletTakes,
+  qtKeyAny,
+  qtKeyOf,
+  setMudletBindings,
+} from '../src/mudlet/keys';
 import { clearMudletImages } from '../src/mudlet/images';
 import { spansToRuns } from '../src/lib/runs';
 import { activateLink } from '../src/lib/mxplinks';
@@ -145,6 +155,23 @@ describe('Mudlet styles and keys', () => {
     const alt = { key: 'f', code: 'KeyF', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false };
     expect(mudletTakes(qtKeyOf(alt)!, alt, true)).toBe(false); // Alt+F opens the File menu
     expect(mudletTakes(qtKeyOf(alt)!, alt, false)).toBe(true);
+  });
+
+  it('maps any key and offers it only when a binding of the session takes it', () => {
+    const k = (key: string, more: Record<string, unknown> = {}) =>
+      qtKeyAny({ key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, ...more });
+    expect(k('ArrowUp')).toEqual({ code: 0x01000013, mods: 0, text: '' });
+    expect(k('\u000b', { ctrlKey: true, code: 'KeyK' })).toEqual({ code: 0x4b, mods: ModControl, text: '' });
+    expect(k('Tab', { shiftKey: true })).toEqual({ code: 0x01000002, mods: ModShift, text: '' });
+    expect(k('a')).toEqual({ code: 0x41, mods: 0, text: '' });
+    expect(k('F1')).toEqual({ code: 0x01000030, mods: 0, text: '' });
+    expect(k('Shift', { shiftKey: true })).toBeNull();
+    setMudletBindings('w', [[0x4b, ModControl]]);
+    expect(isMudletBound('w', k('k', { ctrlKey: true, code: 'KeyK' })!)).toBe(true);
+    expect(isMudletBound('w', k('k', { code: 'KeyK' })!)).toBe(false);
+    expect(isMudletBound('other', k('k', { ctrlKey: true, code: 'KeyK' })!)).toBe(false);
+    setMudletBindings('w', []);
+    expect(isMudletBound('w', k('k', { ctrlKey: true, code: 'KeyK' })!)).toBe(false);
   });
 });
 

@@ -28,7 +28,7 @@ import type { InsertDetail } from '../../help/command';
 import { EditorPane, modLabel } from './EditorPane';
 import { PasswordInput } from './PasswordInput';
 import { ResizeHandle } from './ResizeHandle';
-import { mudletTakes, qtKeyOf } from '../../mudlet/keys';
+import { isMudletBound, mudletTakes, qtKeyAny, qtKeyOf, setMudletBindings } from '../../mudlet/keys';
 
 const NATIVE_DELETE = new Set(['Backspace', 'Delete', 'C-h', 'C-d']);
 const DEFAULT_EDITOR_H = 240;
@@ -163,6 +163,22 @@ export function InputLine({
   useEffect(() => {
     if (!remoteEcho) (editor ? edRef.current : ref.current)?.focus();
   }, [sessionId, editor, remoteEcho]);
+
+  // A world in Mudlet mode: the keys its key bindings take (the "mudletkeys" event keeps them current).
+  const mudlet = !!session?.mudlet;
+  useEffect(() => {
+    if (!mudlet || !engine) return;
+    let live = true;
+    void engine
+      .mudletKeyBindings(sessionId)
+      .then((keys) => {
+        if (live) setMudletBindings(sessionId, keys);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [sessionId, mudlet, engine]);
 
   useEffect(() => {
     const onResize = (): void => setWinH(window.innerHeight);
@@ -383,10 +399,23 @@ export function InputLine({
           if (!took && qk.text)
             setSt((s) => {
               const c = Math.min(at, s.text.length);
-              return { ...s, text: s.text.slice(0, c) + qk.text + s.text.slice(c), cursor: c + qk.text.length, nav: NO_NAV };
+              return {
+                ...s,
+                text: s.text.slice(0, c) + qk.text + s.text.slice(c),
+                cursor: c + qk.text.length,
+                nav: NO_NAV,
+              };
             });
         })
         .catch(() => undefined);
+      return;
+    }
+    // any other key a Mudlet binding of the world takes goes to it before the input line's handling
+    const bk = !qk && session?.mudlet && engine ? qtKeyAny(e.nativeEvent) : null;
+    if (bk && engine && isMudletBound(sessionId, bk)) {
+      e.preventDefault();
+      e.stopPropagation();
+      void engine.mudletKey(sessionId, bk.code, bk.mods).catch(() => undefined);
       return;
     }
     // keys a TinyFugue script bound (/bind, /def -b) run its macro, which may edit this very line

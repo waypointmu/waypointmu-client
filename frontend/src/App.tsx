@@ -44,6 +44,7 @@ import { insertIntoInput, openHelp } from './help/command';
 import { applyTfVar } from './lib/tfvars';
 import { GfxProvider } from './gfx/GfxHost';
 import { setTfBindings } from './lib/tfkeys';
+import { setMudletBindings } from './mudlet/keys';
 import { ModelWindows, modelWindows } from './model/ModelWindows';
 import { followModel, useModel } from './model/store';
 import { BeaconLoader } from './components/brand/Brand';
@@ -270,6 +271,7 @@ export function App({ engine }: { engine: EngineAPI }) {
     });
     const offVar = engine.on('tfvar', (p) => applyTfVar(p.name, p.value));
     const offKeys = engine.on('tfkeys', (p) => setTfBindings(p.seqs));
+    const offMudletKeys = engine.on('mudletkeys', (p) => setMudletBindings(p.session, p.keys ?? []));
     void engine
       .tfKeyBindings()
       .then(setTfBindings)
@@ -284,6 +286,7 @@ export function App({ engine }: { engine: EngineAPI }) {
       offDialog();
       offVar();
       offKeys();
+      offMudletKeys();
       offModel();
       clearInterval(tick);
       c?.dispose();

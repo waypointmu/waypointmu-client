@@ -39,7 +39,7 @@ var libNeeds = []pkg.Need{
 	{ID: "tf-lib", Range: "^5.0.8"},
 	{ID: cmcpExtID, Range: "^0.4.0"},
 	{ID: "wpmu-ui", Range: "^0.1.0"},
-	{ID: mudletLuaID, Range: "^4.22.0"},
+	{ID: mudletLuaID, Range: "^4.22.1"}, // 4.22.1: Mudlet 4.22.0 plus the translations Adjustable.Container reads
 }
 
 // libProbe is the file that marks a folder as the library.
@@ -76,8 +76,27 @@ func devLib(id, probe string) (string, bool) {
 	return "", false
 }
 
-// findLib finds an installed library by id: the development overrides, then ~/.wpmu/libs.
+// needFor is the client's need for a library (any version for one it does not list).
+func needFor(id string) pkg.Need {
+	for _, n := range libNeeds {
+		if n.ID == id {
+			return n
+		}
+	}
+	return pkg.Need{ID: id, Range: "*"}
+}
+
+// findLib finds an installed library by id: the development overrides, then ~/.wpmu/libs (a
+// version the client's range allows first, else any installed version).
 func findLib(data, id string) (string, bool) {
+	if d, ok := findLibIn(data, id, needFor(id)); ok {
+		return d, true
+	}
+	return findLibIn(data, id, pkg.Need{ID: id, Range: "*"})
+}
+
+// findLibIn is findLib for the versions need allows. The development overrides always count.
+func findLibIn(data, id string, need pkg.Need) (string, bool) {
 	probe := libProbe(id)
 	if id == "tf-lib" {
 		if d := os.Getenv("TFLIBDIR"); d != "" {
@@ -87,7 +106,7 @@ func findLib(data, id string) (string, bool) {
 	if d, ok := devLib(id, probe); ok {
 		return d, true
 	}
-	if f, ok := newLibs(data, "").Find(pkg.Need{ID: id, Range: "*"}); ok && fileExists(filepath.Join(f.Dir, probe)) {
+	if f, ok := newLibs(data, "").Find(need); ok && fileExists(filepath.Join(f.Dir, probe)) {
 		return f.Dir, true
 	}
 	return "", false
@@ -127,10 +146,12 @@ type LibStatus struct {
 	Error    string    `json:"error,omitempty"`
 }
 
+// missingNeeds are the libraries with no installed version the client's range allows (an older
+// one still serves until the newer is downloaded).
 func (e *Engine) missingNeeds() []pkg.Need {
 	var out []pkg.Need
 	for _, n := range libNeeds {
-		if _, ok := findLib(e.data, n.ID); !ok {
+		if _, ok := findLibIn(e.data, n.ID, n); !ok {
 			out = append(out, n)
 		}
 	}

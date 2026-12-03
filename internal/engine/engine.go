@@ -250,6 +250,7 @@ func (e *Engine) afterTask() {
 	}
 	e.rearm()
 	e.syncStatus()
+	e.mudletKeysChanged()
 }
 
 // ---- the interpreter's timers on the loop (wpmu's engine.rearm) ----

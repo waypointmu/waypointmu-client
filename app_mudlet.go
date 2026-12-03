@@ -61,6 +61,16 @@ func (a *App) MudletKey(id string, code, mods int) (bool, error) {
 	return e.MudletKey(id, code, mods), nil
 }
 
+// MudletKeyBindings lists the keys ([Qt key code, modifiers]) the world's Mudlet key bindings take;
+// the "mudletkeys" event brings changes.
+func (a *App) MudletKeyBindings(id string) ([][2]int, error) {
+	e, err := a.engine()
+	if err != nil {
+		return nil, err
+	}
+	return e.MudletKeyBindings(id), nil
+}
+
 // MudletMetrics is the output pane's size in px and its character cell.
 func (a *App) MudletMetrics(w, h int, charW, charH, fontPx float64) error {
 	e, err := a.engine()

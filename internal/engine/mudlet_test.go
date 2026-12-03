@@ -268,6 +268,99 @@ func TestMudletModePackage(t *testing.T) {
 	}
 }
 
+// linkSpans counts the spans of kind mudlet with text s the window was sent.
+func linkSpans(r *recorder, s string) int {
+	n := 0
+	for _, b := range r.named("lines") {
+		for _, l := range b.([]any) {
+			for _, sp := range l.(map[string]any)["spans"].([]any) {
+				m := sp.(map[string]any)
+				if m["linkKind"] == "mudlet" && m["s"] == s {
+					n++
+				}
+			}
+		}
+	}
+	return n
+}
+
+// A folder linked into a Mudlet-mode world, with its Lua not started yet or running: the
+// package's echoLink shows once, at the first link.
+func TestMudletLinkEchoes(t *testing.T) {
+	for _, started := range []bool{false, true} {
+		t.Run(map[bool]string{false: "cold", true: "started"}[started], func(t *testing.T) {
+			g := newFakeGame(t)
+			e, r := newMudletEngine(t)
+			e.Exec("", "/set lua_mode=mudlet")
+			if _, err := e.Connect(WorldSpec{Name: "mud", Host: "127.0.0.1", Port: g.port()}); err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, r, "greeting", func() bool { return r.has("mud|game|Welcome to the test game.") })
+			if started {
+				e.Exec("mud", `/lua echo("STARTED\n")`)
+				eventually(t, r, "lua started", func() bool { return r.has("STARTED") })
+			}
+			dir := filepath.Join(t.TempDir(), "linkpkg")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			xml := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE MudletPackage>
+<MudletPackage version="1.001"><ScriptPackage><Script isActive="yes" isFolder="no"><name>hello</name><script>
+cecho("&lt;green&gt;plain hello\n")
+echoLink("press me", [[send("linked")]], "a hint")
+</script><eventHandlerList/></Script></ScriptPackage></MudletPackage>`
+			if err := os.WriteFile(filepath.Join(dir, "linkpkg.xml"), []byte(xml), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			stop := make(chan struct{})
+			go answerConsents(e, stop, make(chan PkgConsent, 4))
+			defer close(stop)
+			if msg, err := e.PackageLink("mud", dir); err != nil {
+				t.Fatalf("link: %v (%s)\n%s", err, msg, r.dump())
+			}
+			eventually(t, r, "the link", func() bool { return linkSpans(r, "press me") > 0 })
+			time.Sleep(50 * time.Millisecond)
+			if n := linkSpans(r, "press me"); n != 1 {
+				t.Errorf("the link shows %d times\n%s", n, r.dump())
+			}
+		})
+	}
+}
+
+// The window learns which keys a world's Mudlet bindings take: MudletKeyBindings, and the
+// "mudletkeys" event when a script binds or drops a key.
+func TestMudletKeyBindingsEvent(t *testing.T) {
+	g := newFakeGame(t)
+	e, r := newMudletEngine(t)
+	e.Exec("", "/set lua_mode=mudlet")
+	if _, err := e.Connect(WorldSpec{Name: "mud", Host: "127.0.0.1", Port: g.port()}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, r, "greeting", func() bool { return r.has("mud|game|Welcome to the test game.") })
+	e.Exec("mud", `/lua tk = tempKey(mudlet.keymodifier.Control, mudlet.key.K, function() send("ctrl k") end)`)
+	want := [2]int{'K', 0x04000000}
+	if got := e.MudletKeyBindings("mud"); len(got) != 1 || got[0] != want {
+		t.Fatalf("bindings %v", got)
+	}
+	last := func() []any {
+		ev := r.named("mudletkeys")
+		if len(ev) == 0 {
+			return nil
+		}
+		m, _ := ev[len(ev)-1].(map[string]any)
+		k, _ := m["keys"].([]any)
+		return k
+	}
+	eventually(t, r, "mudletkeys event", func() bool { return len(last()) == 1 })
+	if !e.MudletKey("mud", 'K', 0x04000000) {
+		t.Error("the bound key was not taken")
+	}
+	eventually(t, r, "key ran", func() bool { return g.received("ctrl k") })
+	e.Exec("mud", `/lua killKey(tk)`)
+	eventually(t, r, "mudletkeys after killKey", func() bool { return last() != nil && len(last()) == 0 })
+}
+
 // Widget events of another owner are not the Mudlet layer's; a world without Mudlet mode has none.
 func TestMudletRouting(t *testing.T) {
 	e, _ := newMudletEngine(t)

@@ -186,6 +186,7 @@ export class WailsEngine implements EngineAPI {
   // ---- Mudlet mode and packages (app_mudlet.go)
   mudletLink = (id: string, href: string, entry: number) => call<void>('MudletLink', sid(id), href, entry);
   mudletKey = (id: string, code: number, mods: number) => call<boolean>('MudletKey', sid(id), code, mods);
+  mudletKeyBindings = (id: string) => list(call<[number, number][] | null>('MudletKeyBindings', sid(id)));
   mudletMetrics = (w: number, h: number, cw: number, ch: number, px: number) =>
     call<void>('MudletMetrics', Math.round(w), Math.round(h), cw, ch, px);
   mudletFile = (id: string, path: string) => call<string>('MudletFile', sid(id), path);

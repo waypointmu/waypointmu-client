@@ -21,6 +21,7 @@ package engine
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io/fs"
 	"math"
 	"mime"
@@ -49,6 +50,7 @@ type mudletState struct {
 	worldModes   map[string]WorldModes // TF world name -> the saved world's choices
 	consentNext  int
 	consents     map[int]*pkgConsent // consent questions the window has not answered yet
+	keysSent     map[string]string   // world -> the key bindings last sent to the window (mudletkeys)
 }
 
 // WorldModes are a saved world's Mudlet package choices (config.World mudletPush). A world's
@@ -276,6 +278,54 @@ func (e *Engine) MudletKey(world string, code, mods int) bool {
 		}
 	})
 	return took
+}
+
+// MudletKeyBindings lists the keys (Qt code and modifiers) a world's Mudlet key bindings take. The
+// window's key handler cannot wait for the engine, so it keeps this list (and the "mudletkeys"
+// event that updates it) to offer any key a binding takes to MudletKey before its own handling.
+func (e *Engine) MudletKeyBindings(world string) [][2]int {
+	var out [][2]int
+	_ = e.Do(func() {
+		if l := e.mudletLayer(world); l != nil {
+			out = l.KeyBindings()
+		}
+	})
+	if out == nil {
+		out = [][2]int{}
+	}
+	return out
+}
+
+// MudletKeysEvent is the "mudletkeys" event: a world's Mudlet key bindings changed.
+type MudletKeysEvent struct {
+	Session string   `json:"session"`
+	Keys    [][2]int `json:"keys"`
+}
+
+// mudletKeysChanged sends the window a world's key bindings when they changed (after every unit
+// of work on the loop and every Lua timer: a script may add or remove a tempKey at any time).
+func (e *Engine) mudletKeysChanged() {
+	for world := range e.sessions {
+		var keys [][2]int
+		if l := e.mudletLayer(world); l != nil {
+			keys = l.KeyBindings()
+		}
+		sig := ""
+		if len(keys) > 0 {
+			sig = fmt.Sprint(keys)
+		}
+		if e.mud.keysSent[world] == sig {
+			continue
+		}
+		if e.mud.keysSent == nil {
+			e.mud.keysSent = map[string]string{}
+		}
+		e.mud.keysSent[world] = sig
+		if keys == nil {
+			keys = [][2]int{}
+		}
+		e.emitEvent(world, "mudletkeys:"+world, "mudletkeys", MudletKeysEvent{Session: world, Keys: keys})
+	}
 }
 
 // ---- files the window shows (label images) ----

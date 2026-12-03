@@ -75,6 +75,8 @@ export interface MudletEvents {
   'package.consent': PackageConsent;
   /** A world's packages changed: reload the list. */
   packages: { world: string };
+  /** The keys ([Qt key code, modifiers]) a world's Mudlet key bindings take, after they changed. */
+  mudletkeys: { session: string; keys: [number, number][] };
 }
 
 export interface MudletAPI {
@@ -82,6 +84,8 @@ export interface MudletAPI {
   mudletLink(sessionId: string, href: string, entry: number): Promise<void>;
   /** A key (Qt key code and modifiers) for the world's Mudlet key bindings; true when one took it. */
   mudletKey(sessionId: string, code: number, mods: number): Promise<boolean>;
+  /** The keys ([Qt key code, modifiers]) the world's Mudlet key bindings take ("mudletkeys" brings changes). */
+  mudletKeyBindings(sessionId: string): Promise<[number, number][]>;
   /** The output pane's size in px and its character cell (getMainWindowSize, calcFontSize). */
   mudletMetrics(w: number, h: number, charW: number, charH: number, fontPx: number): Promise<void>;
   /** A picture of the world's Mudlet home (a label's image) as a data URL. */

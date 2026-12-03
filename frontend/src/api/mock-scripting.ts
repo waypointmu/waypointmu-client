@@ -31,7 +31,7 @@ const LIBS: LibEntry[] = [
     signed: true,
     installed: true,
   },
-  { id: 'mudlet-lua', range: '^4.22.0', version: '', dir: '', source: '', signed: false, installed: false },
+  { id: 'mudlet-lua', range: '^4.22.1', version: '', dir: '', source: '', signed: false, installed: false },
 ];
 
 const ABOUT: Record<string, string> = {

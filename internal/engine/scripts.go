@@ -383,7 +383,10 @@ func (h luaHost) Send(world, text string) error {
 func (h luaHost) WorldName(world string) string { return world }
 
 func (h luaHost) Schedule(d time.Duration, fn func()) func() {
-	id := h.e.loop.After(d, fn)
+	id := h.e.loop.After(d, func() {
+		fn()
+		h.e.mudletKeysChanged() // a timer's script may have bound or dropped a key
+	})
 	return func() { h.e.loop.Stop(id) }
 }
 

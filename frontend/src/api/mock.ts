@@ -1176,6 +1176,9 @@ export class MockEngine implements EngineAPI {
   async mudletKey(): Promise<boolean> {
     return false;
   }
+  async mudletKeyBindings(): Promise<[number, number][]> {
+    return [];
+  }
   async mudletMetrics(): Promise<void> {
     /* nothing to size */
   }
