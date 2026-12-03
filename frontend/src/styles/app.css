@@ -1332,6 +1332,11 @@ h3.lay-panel-title {
   flex-direction: column;
   gap: 4px;
 }
+/* in a row (the Vitals bar layout) the gauges share the width instead of shrinking to their text */
+.lay-row > .lay-vitals {
+  flex: 1 1 0;
+  min-width: 160px;
+}
 .lay-text {
   font-size: 13px;
 }

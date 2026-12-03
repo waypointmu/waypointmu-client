@@ -11,7 +11,8 @@ A **layout** arranges the window: where the game output and the input line go, w
 
 - **View > Layouts...** opens the layout manager: pick the default, preview, copy a built-in as a starting point, open the folder.
 - A layout can be set **per world** (the world's settings) or **per connection** (Session > Connection settings).
-- Built in: **Classic** (the default), **Sidebar**, **Vitals bar** and an **Evennia cockpit** demo with resizable docks, a compass, an HP chart, auto-heal and Lua-made *Who* and *Help* windows.
+- Built in: **Classic** (the default), **Sidebar**, **Vitals bar** and an **Evennia demo** for the local Evennia test game. The starters you can copy also include an **Evennia cockpit** with resizable docks, a compass, an HP chart, auto-heal and Lua-made *Who* and *Help* windows.
+- Sidebar and Vitals bar show their panels only once the game sends the data (GMCP `Char.Vitals`, `Room.Info` and so on); a game that sends none looks like Classic.
 
 If a layout fails to load, the classic layout is shown with a message saying why. A layout can never stop you typing or connecting.
 
