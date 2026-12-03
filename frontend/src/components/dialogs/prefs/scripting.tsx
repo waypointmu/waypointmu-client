@@ -1,0 +1,442 @@
+// Preferences > Scripting: the scripts folders, the languages (TF always on; Lua and JavaScript on
+// or off, globally or per world; the world's Lua dialect), every script limit, where script errors
+// show, and the installed libraries with a registry check for updates.
+import { useEffect, useState } from 'react';
+import type { LibEntry, ScriptErrorsWhere } from '../../../api/scripting';
+import { useUi } from '../../../state/stores';
+import { LIMITS, limitText } from '../../../lib/scriptLimits';
+import type { LimitDef } from '../../../lib/scriptLimits';
+import type { RowDef, SectionDef } from './model';
+import type { PrefsCtx } from './tabs';
+import './scripting.css';
+
+const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error: /, '');
+
+/** One script limit: text applied on Enter or when the field is left; the save's error under it. */
+export function LimitField({
+  id,
+  def,
+  value,
+  placeholder,
+  error,
+  onCommit,
+}: {
+  id: string;
+  def: LimitDef;
+  value: string | number | undefined;
+  placeholder: string;
+  error?: string;
+  onCommit(text: string): void;
+}) {
+  const [draft, setDraft] = useState(limitText(value));
+  useEffect(() => setDraft(limitText(value)), [value]);
+  const commit = (): void => {
+    if (draft.trim() !== limitText(value)) onCommit(draft);
+  };
+  return (
+    <span className="pref-stack">
+      <input
+        id={id}
+        type="text"
+        inputMode={def.kind === 'count' ? 'numeric' : 'text'}
+        spellCheck={false}
+        value={draft}
+        placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-err` : undefined}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          }
+        }}
+      />
+      {error && (
+        <span id={`${id}-err`} role="alert" className="err">
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A language's on/off: a checkbox in all worlds, follow/on/off in a world. */
+function langRow(c: PrefsCtx, id: 'lua' | 'js', label: string, hint: string, keys: string[]): RowDef {
+  const s = c.settings;
+  const w = c.world;
+  const inWorld = c.scope === 'world' && !!w;
+  const globalOff = id === 'lua' ? !!s.luaOff : !!s.jsOff;
+  const own = (id === 'lua' ? w?.lua : w?.js) ?? '';
+  return {
+    id,
+    label,
+    hint,
+    keys,
+    per: 'both',
+    overridden: inWorld && own !== '',
+    reset: () => c.updateWorld({ [id]: '' }),
+    control: (cid) =>
+      inWorld ? (
+        <select
+          id={cid}
+          value={own}
+          onChange={(e) => c.updateWorld({ [id]: e.target.value as '' | 'on' | 'off' })}
+        >
+          <option value="">As in all worlds ({globalOff ? 'off' : 'on'})</option>
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      ) : (
+        <input
+          id={cid}
+          type="checkbox"
+          checked={!globalOff}
+          onChange={(e) =>
+            c.update(id === 'lua' ? { luaOff: !e.target.checked } : { jsOff: !e.target.checked })
+          }
+        />
+      ),
+  };
+}
+
+/** Built-in libraries: what is installed, where from, and the registry's newer releases. */
+export function LibrariesTable({ openFolder }: { openFolder(path: string): void }) {
+  const engine = useUi((s) => s.engine);
+  const [libs, setLibs] = useState<LibEntry[] | null>(null);
+  const [busy, setBusy] = useState<'' | 'check' | 'update'>('');
+  const [checked, setChecked] = useState(false);
+  const [msg, setMsg] = useState<string[]>([]);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    void engine
+      ?.libraries()
+      .then(setLibs)
+      .catch((e: unknown) => setErr(errText(e)));
+  }, [engine]);
+  const check = (): void => {
+    if (!engine) return;
+    setBusy('check');
+    setErr('');
+    setMsg([]);
+    void engine
+      .checkLibraryUpdates()
+      .then((l) => {
+        setLibs(l);
+        setChecked(true);
+      })
+      .catch((e: unknown) => setErr(errText(e)))
+      .finally(() => setBusy(''));
+  };
+  const update = (): void => {
+    if (!engine) return;
+    setBusy('update');
+    setErr('');
+    void engine
+      .updateLibraries()
+      .then((done) => {
+        setMsg(done.length ? done : ['Nothing to install.']);
+        setChecked(false);
+        return engine.libraries().then(setLibs);
+      })
+      .catch((e: unknown) => setErr(errText(e)))
+      .finally(() => setBusy(''));
+  };
+  const updates = (libs ?? []).filter((l) => l.update);
+  const missing = (libs ?? []).filter((l) => !l.installed);
+  return (
+    <div className="pref-stack">
+      <table className="pref-table" aria-label="Built-in libraries">
+        <thead>
+          <tr>
+            <th scope="col">Library</th>
+            <th scope="col">Version</th>
+            <th scope="col">Loaded from</th>
+            <th scope="col">Signature</th>
+            {checked && <th scope="col">Newest</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {(libs ?? []).map((l) => (
+            <tr key={l.id}>
+              <td>{l.id}</td>
+              <td>
+                {l.installed ? l.version || 'unknown' : 'not installed'}{' '}
+                <span className="hint">(needs {l.range})</span>
+              </td>
+              <td>
+                {l.installed ? (
+                  <>
+                    {l.source}: <code className="pscr-path">{l.dir}</code>
+                  </>
+                ) : (
+                  '—'
+                )}
+              </td>
+              <td>{l.signed ? 'registry-signed' : l.installed ? 'unsigned (local copy)' : '—'}</td>
+              {checked && (
+                <td>
+                  {l.latest ?? 'not in the registry'}
+                  {l.update && <span className="pref-tag pscr-new">update</span>}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <span className="pref-buttons">
+        <button type="button" disabled={!!busy} onClick={check}>
+          {busy === 'check' ? 'Checking…' : 'Check for updates'}
+        </button>
+        {(updates.length > 0 || (checked && missing.length > 0)) && (
+          <button type="button" disabled={!!busy} onClick={update}>
+            {busy === 'update'
+              ? 'Installing…'
+              : `Install ${updates.length + (checked ? missing.length : 0)} update(s)`}
+          </button>
+        )}
+        {missing.length > 0 && (
+          <button type="button" onClick={() => useUi.getState().openDialog('libraries')}>
+            Libraries...
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() =>
+            void engine
+              ?.libFolder()
+              .then(openFolder)
+              .catch((e: unknown) => setErr(errText(e)))
+          }
+        >
+          Show folder
+        </button>
+      </span>
+      {checked && updates.length === 0 && !err && (
+        <span className="hint">Every installed library is the newest release.</span>
+      )}
+      {msg.length > 0 && (
+        <span className="hint" role="status">
+          {msg.join('. ')}.
+        </span>
+      )}
+      {err && (
+        <span role="alert" className="err">
+          {err}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The Scripting tab's sections. */
+export function scriptingSections(c: PrefsCtx): SectionDef[] {
+  const s = c.settings;
+  const w = c.world;
+  const inWorld = c.scope === 'world' && !!w;
+  const f = c.folders;
+
+  const limitRows: RowDef[] = LIMITS.map((def) => {
+    const global = s.scriptLimits?.[def.name];
+    const own = w?.scriptLimits?.[def.name];
+    return {
+      id: def.name,
+      label: def.label,
+      hint: `${def.hint} Default ${def.shown} (${def.name}).`,
+      keys: [def.name, 'script limits', 'scriptLimits', 'worldset'],
+      per: 'both',
+      overridden: inWorld && own !== undefined,
+      reset: () => c.saveLimit(def.name, ''),
+      control: (cid) => (
+        <span className="pref-buttons pscr-limit">
+          <LimitField
+            id={cid}
+            def={def}
+            value={inWorld ? own : global}
+            placeholder={inWorld ? (global !== undefined ? String(global) : def.shown) : def.shown}
+            error={c.limitErr[def.name]}
+            onCommit={(t) => c.saveLimit(def.name, t)}
+          />
+          {!inWorld && (
+            <button
+              type="button"
+              disabled={global === undefined}
+              aria-label={`Reset ${def.label} to the default`}
+              title={`Back to the default, ${def.shown}`}
+              onClick={() => c.saveLimit(def.name, '')}
+            >
+              Default
+            </button>
+          )}
+        </span>
+      ),
+    };
+  });
+
+  const where = (s.scriptErrors ?? 'output') as ScriptErrorsWhere;
+
+  return [
+    {
+      id: 'files',
+      title: 'Files',
+      rows: [
+        {
+          id: 'scripts-dir',
+          label: 'Scripts folder',
+          hint: 'Where a relative /load, /require, /log and /save start. Empty = the app-data folder. Applies at the next start.',
+          keys: ['scriptsDir'],
+          control: (cid) => (
+            <span className="pref-buttons">
+              <input
+                id={cid}
+                type="text"
+                value={s.scriptsDir ?? ''}
+                placeholder={f?.appData ?? ''}
+                spellCheck={false}
+                onChange={(e) => c.update({ scriptsDir: e.target.value })}
+              />
+              <button type="button" onClick={c.browseScripts}>
+                Browse...
+              </button>
+              <button type="button" onClick={() => c.openFolder(s.scriptsDir || f?.scripts || '')}>
+                Open
+              </button>
+            </span>
+          ),
+        },
+        {
+          id: 'lib-dirs',
+          label: 'Extra library folders (one per line)',
+          hint: 'Searched by /load and /require before the built-in library, so a script of the same name here replaces it. Applies at the next start.',
+          keys: ['libDirs'],
+          wide: true,
+          control: (cid) => (
+            <textarea
+              id={cid}
+              rows={3}
+              spellCheck={false}
+              value={(s.libDirs ?? []).join('\n')}
+              onChange={(e) => c.update({ libDirs: e.target.value.split('\n') })}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      id: 'languages',
+      title: 'Languages',
+      rows: [
+        {
+          id: 'tf',
+          label: 'TinyFugue',
+          hint: 'Always on: TF runs your macros, triggers, key bindings and /commands, and cannot be turned off.',
+          keys: ['tf', 'tinyfugue'],
+          per: 'both',
+          control: (cid) => <input id={cid} type="checkbox" checked disabled readOnly />,
+        },
+        langRow(
+          c,
+          'lua',
+          'Lua',
+          'Off: no Lua state, so no Lua triggers, aliases or /lua. /scripts off stops Lua and JavaScript for this session only.',
+          ['lua', 'luaOff', 'scripts'],
+        ),
+        {
+          id: 'lua-mode',
+          label: 'Lua dialect',
+          hint: 'Native: the WaypointMU Lua API. Mudlet: Mudlet’s Lua API (the mudlet-lua library), for Mudlet scripts and packages. A change stops the world’s Lua state; /lua starts it again.',
+          keys: ['lua_mode', 'luaMode', 'mudlet', 'native'],
+          per: 'world',
+          control: (cid) => (
+            <select
+              id={cid}
+              value={w?.luaMode || 'native'}
+              onChange={(e) => c.updateWorld({ luaMode: e.target.value === 'native' ? '' : 'mudlet' })}
+            >
+              <option value="native">Native (WaypointMU)</option>
+              <option value="mudlet">Mudlet</option>
+            </select>
+          ),
+        },
+        langRow(
+          c,
+          'js',
+          'JavaScript',
+          'Off: no JavaScript, so no /js or /loadjs and no client extension, which means no CMCP screens where it is off.',
+          ['javascript', 'js', 'jsOff', 'cmcp'],
+        ),
+      ],
+    },
+    {
+      id: 'limits',
+      title: 'Script limits',
+      rows: [
+        {
+          id: 'limits-about',
+          label: 'What the limits stop',
+          hint: 'A runaway Lua or JavaScript package, extension or script of your own. TinyFugue is exempt. A world may set its own values (This world), as /worldset does in wpmu.',
+          keys: ['limits', 'tf', 'exempt'],
+        },
+        ...limitRows,
+      ],
+    },
+    {
+      id: 'errors',
+      title: 'Errors',
+      rows: [
+        {
+          id: 'errors-where',
+          label: 'Where script errors show',
+          hint: 'Lua and JavaScript errors and warnings. The Script log is a window of its own (Tools > Script log).',
+          keys: ['scriptErrors', 'errors', 'log'],
+          control: (cid) => (
+            <span className="pref-buttons">
+              <select
+                id={cid}
+                value={where}
+                onChange={(e) => c.update({ scriptErrors: e.target.value as ScriptErrorsWhere })}
+              >
+                <option value="output">In the output</option>
+                <option value="log">In the Script log window</option>
+                <option value="both">In both</option>
+              </select>
+              <button type="button" onClick={() => c.openDialog('scriptlog')}>
+                Script log...
+              </button>
+            </span>
+          ),
+        },
+        {
+          id: 'stack-traces',
+          label: 'Show stack traces',
+          hint: 'Off: an error is one line, without the Lua traceback or the JavaScript call frames.',
+          keys: ['scriptStackTraces', 'traceback', 'stack'],
+          control: (cid) => (
+            <input
+              id={cid}
+              type="checkbox"
+              checked={s.scriptStackTraces ?? true}
+              onChange={(e) => c.update({ scriptStackTraces: e.target.checked })}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      id: 'libraries',
+      title: 'Built-in libraries',
+      rows: [
+        {
+          id: 'builtin-libs',
+          label: 'Installed libraries',
+          hint: 'Downloaded from the WaypointMU registry and shared with wpmu (wpmu --libs shows the same).',
+          keys: ['library', 'tf-lib', 'cmcp-0.2', 'wpmu-ui', 'mudlet-lua', 'update'],
+          group: true,
+          wide: true,
+          control: () => <LibrariesTable openFolder={c.openFolder} />,
+        },
+      ],
+    },
+  ];
+}

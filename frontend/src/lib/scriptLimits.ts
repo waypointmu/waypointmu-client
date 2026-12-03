@@ -89,6 +89,27 @@ export const LIMITS: LimitDef[] = [
     hint: 'How far back hard breaches are counted.',
     shown: '60s',
   },
+  {
+    name: 'mudlet_max_windows',
+    kind: 'count',
+    label: 'Mudlet windows per world',
+    hint: 'Labels, miniconsoles, gauges, user windows and command lines a world’s Mudlet scripts may create.',
+    shown: '500',
+  },
+  {
+    name: 'mudlet_max_nodes',
+    kind: 'count',
+    label: 'Mudlet UI elements per world',
+    hint: 'All the elements a world’s Mudlet windows may hold, Geyser’s containers included.',
+    shown: '5000',
+  },
+  {
+    name: 'mudlet_ui_rate',
+    kind: 'count',
+    label: 'Mudlet window changes per second',
+    hint: 'Changes to Mudlet windows over this rate fail.',
+    shown: '20000',
+  },
 ];
 
 const UNITS: Record<string, number> = {
@@ -155,6 +176,9 @@ export const DEFAULT_LIMITS: Required<ScriptLimits> = {
   script_send_rate: 50,
   script_breach_max: 3,
   script_breach_window: '60s',
+  mudlet_max_windows: 500,
+  mudlet_max_nodes: 5000,
+  mudlet_ui_rate: 20000,
 };
 
 /** l with every set field of o applied (core.ScriptLimits.Merge). */
@@ -187,6 +211,8 @@ export function validateLimits(l: ScriptLimits): string {
   if (m.script_send_rate < 1) return 'script_send_rate must be at least 1';
   if (m.script_breach_max < 1) return 'script_breach_max must be at least 1';
   if ((parseDuration(m.script_breach_window) ?? 0) < 1000) return 'script_breach_window must be at least 1s';
+  if (m.mudlet_max_windows < 1 || m.mudlet_max_nodes < 1 || m.mudlet_ui_rate < 1)
+    return 'mudlet_max_windows, mudlet_max_nodes and mudlet_ui_rate must be at least 1';
   return '';
 }
 

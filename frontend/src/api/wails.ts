@@ -58,6 +58,7 @@ import type {
   WorldConfig,
 } from './types';
 import type { Activation, ModelState } from '../model/types';
+import type { ExtView, LibEntry, ScriptLogEntry } from './scripting';
 
 interface WailsApp {
   [method: string]: ((...args: unknown[]) => Promise<unknown>) | undefined;
@@ -204,6 +205,21 @@ export class WailsEngine implements EngineAPI {
   answerPermission = (id: number, answer: PermAnswer) => call<void>('AnswerPermission', id, answer);
   grants = () => list(call<GrantInfo[] | null>('Grants'));
   revokeGrant = (g: GrantInfo) => call<void>('RevokeGrant', g);
+  // Preferences > Scripting and Extensions (app_scripting.go)
+  libraries = () => list(call<LibEntry[] | null>('Libraries'));
+  checkLibraryUpdates = () => list(call<LibEntry[] | null>('CheckLibraryUpdates'));
+  updateLibraries = () => list(call<string[] | null>('UpdateLibraries'));
+  libFolder = () => call<string>('LibFolder');
+  scriptLog = () => list(call<ScriptLogEntry[] | null>('ScriptLog'));
+  clearScriptLog = () => call<void>('ClearScriptLog');
+  extensions = (worldId: string) =>
+    list(call<ExtView[] | null>('Extensions', worldId)).then((xs) =>
+      xs.map((x) => ({ ...x, grants: x.grants ?? [], permissions: x.permissions ?? [] })),
+    );
+  setExtension = (worldId: string, id: string, state: 'on' | 'off' | 'default') =>
+    call<void>('SetExtension', worldId, id, state);
+  reloadExtension = (worldId: string, id: string) => call<void>('ReloadExtension', worldId, id);
+  setExtensionDev = (id: string, dir: string) => call<void>('SetExtensionDev', id, dir);
   recordHistory = (id: string, text: string) => call<void>('RecordHistory', sid(id), text);
   history = (id: string, q: string, opts: HistoryQueryOpts) =>
     call<HistoryPage | null>('History', sid(id), q, opts).then((p) => ({

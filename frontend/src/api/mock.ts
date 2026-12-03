@@ -1,6 +1,8 @@
 import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { Activation, ModelState } from '../model/types';
 import { DEFAULT_SETTINGS } from './types';
+import { MockScripting } from './mock-scripting';
+import type { ScriptLogEntry } from './scripting';
 import { GAME_TYPES } from '../lib/modules';
 import { mergeLimits, validateLimits } from '../lib/scriptLimits';
 import type {
@@ -114,6 +116,8 @@ export class MockEngine implements EngineAPI {
   private gmcpData = new Map<string, Record<string, unknown>>();
   private msdpData = new Map<string, Record<string, unknown>>();
   private settings: Settings = { ...DEFAULT_SETTINGS };
+  /** Libraries, extensions and the Script log (Preferences > Scripting and Extensions). */
+  readonly scripting = new MockScripting((id) => this.emit('extensions', { id }));
   private sessions = new Map<string, SessionData>();
   private passwords = new Map<string, string>();
   private counter = 0;
@@ -466,6 +470,25 @@ export class MockEngine implements EngineAPI {
       });
     this.emit('perm-answered', { id });
   }
+  // ---- Preferences > Scripting and Extensions (mock-scripting.ts)
+  libraries = () => this.scripting.libraries();
+  checkLibraryUpdates = () => this.scripting.checkLibraryUpdates();
+  updateLibraries = () => this.scripting.updateLibraries();
+  libFolder = () => this.scripting.libFolder();
+  scriptLog = () => this.scripting.scriptLog();
+  clearScriptLog = () => this.scripting.clearScriptLog();
+  extensions = (worldId: string) => this.scripting.extensions(worldId);
+  setExtension = (worldId: string, id: string, state: 'on' | 'off' | 'default') =>
+    this.scripting.setExtension(worldId, id, state);
+  reloadExtension = (worldId: string, id: string) => this.scripting.reloadExtension(worldId, id);
+  setExtensionDev = (id: string, dir: string) => this.scripting.setExtensionDev(id, dir);
+  /** A script error as the engine reports it in "log" or "both" mode (tests, demos). */
+  scriptError(e: Omit<ScriptLogEntry, 'seq' | 'time'>): void {
+    const ent: ScriptLogEntry = { ...e, seq: this.scripting.log.length + 1, time: new Date().toISOString() };
+    this.scripting.log.push(ent);
+    this.emit('script-log', ent);
+  }
+
   async grants(): Promise<GrantInfo[]> {
     return this.grantList.map((g) => ({ ...g }));
   }

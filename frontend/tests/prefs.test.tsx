@@ -110,7 +110,7 @@ describe('Preferences: tabs and search', () => {
 describe('Preferences: script limits', () => {
   it('saves a global limit, shows the defaults as placeholders and the save error inline', async () => {
     render(<SettingsDialog />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Scripting' }));
     const hard = screen.getByLabelText('Handler time limit') as HTMLInputElement;
     expect(hard.placeholder).toBe('1000ms');
     expect((screen.getByLabelText('Memory for extensions') as HTMLInputElement).placeholder).toBe('128M');
@@ -141,7 +141,7 @@ describe('Preferences: script limits', () => {
     const saveWorld = vi.spyOn(engine, 'saveWorld');
     render(<SettingsDialog />);
     fireEvent.click(screen.getByRole('button', { name: 'This world: Nexus' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Scripting' }));
     const rate = screen.getByLabelText('Commands a package may send per second') as HTMLInputElement;
     expect(rate.placeholder).toBe('50');
     fireEvent.change(rate, { target: { value: '10' } });
@@ -153,7 +153,7 @@ describe('Preferences: script limits', () => {
       }),
     );
     await waitFor(() => expect(useUi.getState().worlds[0].scriptLimits).toEqual({ script_send_rate: 10 }));
-    const row = document.getElementById('prefs-advanced-script_send_rate') as HTMLElement;
+    const row = document.getElementById('prefs-scripting-script_send_rate') as HTMLElement;
     expect(within(row).getByText('Overridden')).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: 'Reset to global' }));
     await waitFor(() => expect(useUi.getState().worlds[0].scriptLimits).toBeUndefined());
@@ -164,7 +164,7 @@ describe('Preferences: script limits', () => {
   });
 
   it('parses and validates like core.ScriptLimits', () => {
-    expect(LIMITS).toHaveLength(10);
+    expect(LIMITS).toHaveLength(13);
     const d = LIMITS[0];
     expect(parseLimit(d, '250')).toEqual({ value: '250' });
     expect(parseLimit(d, '1m30s')).toEqual({ value: '1m30s' });

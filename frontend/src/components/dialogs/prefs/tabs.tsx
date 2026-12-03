@@ -20,8 +20,9 @@ import type { DialogId } from '../../../state/stores';
 import { useThemeInUse } from '../../../cmcp/pane';
 import { useSoundMute } from '../../../state/soundMute';
 import { getAudioEngine, useAudioStats } from '../../../cmcp/audio';
-import { LIMITS, limitText } from '../../../lib/scriptLimits';
-import type { LimitDef, LimitName } from '../../../lib/scriptLimits';
+import type { LimitName } from '../../../lib/scriptLimits';
+import { scriptingSections } from './scripting';
+import { extensionsSections } from './extensions';
 import { describeCap } from '../PermissionPrompt';
 import type { RowDef, SectionDef, TabDef } from './model';
 import { EmptyArt } from '../../brand/Brand';
@@ -214,56 +215,6 @@ function GrantsTable({ world }: { world: WorldConfig | null }) {
   );
 }
 
-/** One script limit: text applied on Enter or when the field is left; the save's error under it. */
-function LimitField({
-  id,
-  def,
-  value,
-  placeholder,
-  error,
-  onCommit,
-}: {
-  id: string;
-  def: LimitDef;
-  value: string | number | undefined;
-  placeholder: string;
-  error?: string;
-  onCommit(text: string): void;
-}) {
-  const [draft, setDraft] = useState(limitText(value));
-  useEffect(() => setDraft(limitText(value)), [value]);
-  const commit = (): void => {
-    if (draft.trim() !== limitText(value)) onCommit(draft);
-  };
-  return (
-    <span className="pref-stack">
-      <input
-        id={id}
-        type="text"
-        inputMode={def.kind === 'count' ? 'numeric' : 'text'}
-        spellCheck={false}
-        value={draft}
-        placeholder={placeholder}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-err` : undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            commit();
-          }
-        }}
-      />
-      {error && (
-        <span id={`${id}-err`} role="alert" className="err">
-          {error}
-        </span>
-      )}
-    </span>
-  );
-}
-
 // ---------------------------------------------------------------- helpers
 
 const notYet = (id: string, label: string, hint: string, keys?: string[]): RowDef => ({
@@ -420,30 +371,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
   ];
   const globalLayout = s.layout || 'classic';
   const globalLayoutName = layoutOptions.find(([id]) => id === globalLayout)?.[1] ?? globalLayout;
-
-  const limitRows: RowDef[] = LIMITS.map((def) => {
-    const global = s.scriptLimits?.[def.name];
-    const own = w?.scriptLimits?.[def.name];
-    return {
-      id: def.name,
-      label: def.label,
-      hint: `${def.hint} (${def.name}, default ${def.shown})`,
-      keys: [def.name, 'script limits', 'scriptLimits'],
-      per: 'both',
-      overridden: inWorld && own !== undefined,
-      reset: () => c.saveLimit(def.name, ''),
-      control: (cid) => (
-        <LimitField
-          id={cid}
-          def={def}
-          value={inWorld ? own : global}
-          placeholder={inWorld ? (global !== undefined ? String(global) : def.shown) : def.shown}
-          error={c.limitErr[def.name]}
-          onCommit={(t) => c.saveLimit(def.name, t)}
-        />
-      ),
-    };
-  });
 
   const general: SectionDef[] = [
     {
@@ -1184,84 +1111,7 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
     },
   ];
 
-  const f = c.folders;
-  const scripting: SectionDef[] = [
-    {
-      id: 'files',
-      title: 'Files',
-      rows: [
-        {
-          id: 'scripts-dir',
-          label: 'Scripts folder',
-          hint: 'Where a relative /load, /require, /log and /save start. Empty = the app-data folder. Applies at the next start.',
-          keys: ['scriptsDir'],
-          control: (cid) => (
-            <span className="pref-buttons">
-              <input
-                id={cid}
-                type="text"
-                value={s.scriptsDir ?? ''}
-                placeholder={f?.appData ?? ''}
-                spellCheck={false}
-                onChange={(e) => c.update({ scriptsDir: e.target.value })}
-              />
-              <button type="button" onClick={c.browseScripts}>
-                Browse...
-              </button>
-              <button type="button" onClick={() => c.openFolder(s.scriptsDir || f?.scripts || '')}>
-                Open
-              </button>
-            </span>
-          ),
-        },
-        {
-          id: 'lib-dirs',
-          label: 'Extra library folders (one per line)',
-          hint: 'Searched by /load and /require before the built-in library, so a script of the same name here replaces it. Applies at the next start.',
-          keys: ['libDirs'],
-          wide: true,
-          control: (cid) => (
-            <textarea
-              id={cid}
-              rows={3}
-              spellCheck={false}
-              value={(s.libDirs ?? []).join('\n')}
-              onChange={(e) => c.update({ libDirs: e.target.value.split('\n') })}
-            />
-          ),
-        },
-        {
-          id: 'builtin-libs',
-          label: 'Built-in libraries',
-          hint: f ? `${f.lib} and ${f.tfLib}` : 'Part of the install.',
-          keys: ['library', 'tf-lib'],
-          group: true,
-          control: () =>
-            f ? (
-              <button type="button" onClick={() => c.openFolder(f.lib)}>
-                Open
-              </button>
-            ) : null,
-        },
-      ],
-    },
-    {
-      id: 'languages',
-      title: 'Languages',
-      rows: [
-        notYet('languages', 'TF, Lua and JavaScript', 'Not available yet: every language is on.', [
-          'lua',
-          'javascript',
-          'tf',
-        ]),
-      ],
-    },
-    {
-      id: 'errors',
-      title: 'Errors',
-      rows: [notYet('errors', 'Where script errors show', 'Not available yet: errors show in the output.')],
-    },
-  ];
+  const scripting = scriptingSections(c);
 
   const packages: SectionDef[] = [
     {
@@ -1290,20 +1140,7 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
     },
   ];
 
-  const extensions: SectionDef[] = [
-    {
-      id: 'installed',
-      title: 'Installed',
-      rows: [
-        notYet(
-          'installed',
-          'Extensions',
-          'Not available yet: enabling, disabling and developer mode for extensions.',
-          ['cmcp-0.2', 'object-editor', 'wpk'],
-        ),
-      ],
-    },
-  ];
+  const extensions = extensionsSections(c);
 
   const security: SectionDef[] = [
     {
@@ -1352,7 +1189,7 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
         notYet(
           'disabled',
           'Packages switched off after repeated limit breaches',
-          'Not available yet. The limits are under Advanced, Script limits.',
+          'Not available yet. The limits are under Scripting, Script limits.',
           ['breach'],
         ),
       ],
@@ -1432,7 +1269,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
         },
       ],
     },
-    { id: 'limits', title: 'Script limits', rows: limitRows },
   ];
 
   return [

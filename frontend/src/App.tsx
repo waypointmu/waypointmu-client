@@ -24,6 +24,7 @@ import { SessionSettings } from './components/dialogs/SessionSettings';
 import { AboutDialog } from './components/dialogs/AboutDialog';
 import { DiagnosticsDialog } from './components/dialogs/DiagnosticsDialog';
 import { DiagLogDialog } from './components/dialogs/DiagLogDialog';
+import { ScriptLogDialog } from './components/dialogs/ScriptLogDialog';
 import { LayoutsDialog } from './components/dialogs/LayoutsDialog';
 import { LibrariesDialog, checkLibrariesAtStart } from './components/dialogs/LibrariesDialog';
 import { SquattersDialog } from './components/dialogs/SquattersDialog';
@@ -95,6 +96,8 @@ function Dialogs() {
       return <LayoutsDialog />;
     case 'libraries':
       return <LibrariesDialog />;
+    case 'scriptlog':
+      return <ScriptLogDialog />;
     default:
       return null;
   }

@@ -45,6 +45,8 @@ function notifyLine(engine: EngineAPI, l: Line): void {
 
 /** The taskbar button (Dock icon) is lit while the window is in the background and new text has arrived; coming back clears it. */
 let flashing = false;
+/** When the last "see the Script log" note was shown. */
+let lastScriptNote = 0;
 function flashTaskbar(engine: EngineAPI, kind: string): void {
   if (flashing || kind === 'echo' || !useSettings.getState().settings.taskbarFlash) return;
   if (typeof document === 'undefined' || document.hasFocus()) return;
@@ -178,6 +180,16 @@ export async function startController(
       useSessions.getState().upsert(info);
     }),
     engine.on('status', (p) => useSessions.getState().setStatus(p.session, p.fields)),
+    // a script error sent only to the Script log: one note at a time while the log window is closed
+    engine.on('script-log', (e) => {
+      const u = useUi.getState();
+      if (u.dialog === 'scriptlog' || useSettings.getState().settings.scriptErrors !== 'log') return;
+      const now = Date.now();
+      if (now - lastScriptNote < 10_000) return;
+      lastScriptNote = now;
+      const what = `${e.lang === 'js' ? 'JavaScript' : 'Lua'} ${e.level === 'warn' ? 'warning' : 'error'}`;
+      u.toast(e.level === 'warn' ? 'warn' : 'error', `${what} in ${e.world || 'the console'}: see View > Script Log.`);
+    }),
     engine.on('notice', (n) => {
       const target = n.session ?? useSessions.getState().fg;
       if (target && useSessions.getState().sessions[target]) {
@@ -413,6 +425,9 @@ export function handleMenuAction(action: string, controller: Controller): void {
       break;
     case 'libraries':
       u.openDialog('libraries');
+      break;
+    case 'scriptlog':
+      u.openDialog('scriptlog');
       break;
     case 'layouts':
       u.openDialog('layouts');

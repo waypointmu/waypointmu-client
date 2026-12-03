@@ -51,6 +51,8 @@ func buildMenu(a *App) *menu.Menu {
 	view.AddText("Find...", nil, act("search"))
 	view.AddText("Object Editor", nil, act("editor")) // Cmd-E is handled by the page
 	view.AddText("Layouts...", nil, act("layouts"))
+	// Lua and JavaScript errors (Preferences > Scripting > Errors)
+	view.AddText("Script Log...", nil, act("scriptlog"))
 	m.Append(menu.WindowMenu()) // Minimize, Zoom, Full Screen, ...
 	help := m.AddSubmenu("Help")
 	help.AddText("WaypointMU Help", nil, act("help"))

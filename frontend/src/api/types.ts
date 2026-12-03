@@ -120,11 +120,16 @@ export interface WorldConfig {
   cmcp?: '' | '1' | '2';
   /** A local development game: its definition, packs and sounds may come over plain http from its own loopback origin. */
   devHttp?: boolean;
-  /** This world's script limits; a field left out inherits the global value (Preferences > Advanced > Script limits). */
+  /** This world's script limits; a field left out inherits the global value (Preferences > Scripting > Script limits). */
   scriptLimits?: ScriptLimits;
   /** MXP and Pueblo for this world: '' follows the global setting. */
   mxp?: ProtocolMode | '';
   pueblo?: ProtocolMode | '';
+  /** Lua and JavaScript in this world: '' follows the global switch, 'on' or 'off' (TF is always on). */
+  lua?: '' | 'on' | 'off';
+  js?: '' | 'on' | 'off';
+  /** This world's Lua dialect (wpmu's lua_mode): '' or 'native', or 'mudlet'. */
+  luaMode?: '' | 'native' | 'mudlet';
 }
 
 /** MXP and Pueblo: auto (the game turns it on), on or off. */
@@ -146,6 +151,9 @@ export interface ScriptLimits {
   script_send_rate?: number;
   script_breach_max?: number;
   script_breach_window?: string;
+  mudlet_max_windows?: number;
+  mudlet_max_nodes?: number;
+  mudlet_ui_rate?: number;
 }
 
 /** The engine asks the player for a permission (Wails event `perm-ask`, docs/design/06 "How a grant is asked"). */
@@ -307,6 +315,12 @@ export interface Settings {
   pueblo?: ProtocolMode | '';
   /** The player said no to the first-run library download (asked again from Help). */
   libsDeclined?: boolean;
+  /** Lua and JavaScript switched off in every world (a world may switch them back on); TF is always on. */
+  luaOff?: boolean;
+  jsOff?: boolean;
+  /** Where Lua and JavaScript errors show (default output), and whether their stack traces are kept. */
+  scriptErrors?: ScriptErrorsWhere;
+  scriptStackTraces?: boolean;
 }
 
 /** Result of `readTextFile` (the /upload command). Failures are reported inside the result. */
@@ -399,6 +413,7 @@ export interface StatusField {
 
 import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { SoundMsg } from '../cmcp/audio';
+import type { ScriptErrorsWhere, ScriptingAPI, ScriptLogEntry } from './scripting';
 import type {
   Activation as ModelActivation,
   Layout as ModelLayout,
@@ -445,6 +460,10 @@ export interface EngineEvents {
   tfkeys: { seqs: string[] };
   /** A session was dismissed (by this or another client). */
   'session-removed': { id: string };
+  /** A Lua or JavaScript error went to the Script log (Preferences > Scripting > Errors). */
+  'script-log': ScriptLogEntry;
+  /** An extension was switched, reloaded or moved to a development folder: reload the list. */
+  extensions: { id?: string };
   /** The engine changed the foreground session (e.g. a script ran /fg). */
   foreground: { session: string };
   /** The session's view filter (/limit) changed: drop the buffer and refetch scrollback. */
@@ -830,7 +849,7 @@ export interface EditExamineResult extends EditResult {
 /** One operation of the graphics scene protocol. */
 export type GfxOp = { op: string; scene?: string } & Record<string, unknown>;
 
-export interface EngineAPI {
+export interface EngineAPI extends ScriptingAPI {
   // ---- CMCP (docs/CMCP.md): the game's consoles, drawn from protocol data evaluated by the shared Go core
   /** The CMCP model of a session with its bound screen, or null when the game does not speak CMCP. */
   cmcpState(session: string): Promise<CmcpUI | null>;
@@ -1198,4 +1217,6 @@ export const DEFAULT_SETTINGS: Settings = {
   consoleThemeMode: 'ship',
   cmcpPortDefault: 'balanced',
   cmcpCalm: false,
+  scriptErrors: 'output',
+  scriptStackTraces: true,
 };
