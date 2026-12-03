@@ -51,6 +51,7 @@ type scripts struct {
 	wms    map[string]*wm.WM
 	lua    *lua.Worlds
 	rs     *js.Runtimes
+	stores *js.Stores // each package's private storage per world (localStorage, wpmu.store, wpmu.fs)
 	pm     *perm.Manager
 	jsErr  error
 
@@ -104,6 +105,9 @@ func (e *Engine) scr() *scripts {
 func (sc *scripts) close() {
 	if sc.rs != nil {
 		sc.rs.Close()
+	}
+	if sc.stores != nil {
+		sc.stores.Close()
 	}
 	if sc.lua != nil {
 		sc.lua.CloseAll()
@@ -430,7 +434,12 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 	if sc.rs != nil || sc.jsErr != nil {
 		return sc.rs, sc.jsErr
 	}
+	// the data folder is shared with wpmu, and so is each package's storage (~/.wpmu/js-storage)
+	if sc.stores == nil && e.data != "" {
+		sc.stores = js.NewStores(filepath.Join(e.data, "js-storage"))
+	}
 	rs, err := js.New(js.Options{
+		Storage:  sc.stores.Open,
 		Loop:     e.loop,
 		Src:      srcEngine,
 		Limits:   e.limits,
