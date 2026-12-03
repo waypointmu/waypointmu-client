@@ -82,4 +82,26 @@ On the first start the client's earlier folder (`<OS config dir>/WaypointMU`), e
 
 Tests: `go test ./...`; `WPMU_LIVE=127.0.0.1:4101:alice:test go test -run TestLiveGame -v ./internal/engine` plays a real game.
 
+## Developer aids
+
+**`WAYPOINTMU_SCREENSHOT`** takes screenshots of the real window, for documentation and visual checks, where nothing can click
+(`titlebar.go`). It is a developer aid only and does nothing unless set. Its parts, comma-separated:
+
+| part | what it does |
+|---|---|
+| `fullscreen` | starts the window full screen |
+| `dialog=<id>` | opens a dialog about 3 s after start, once the page listens: `settings`, `worlds`, `quick`, `squatters`, `history`, `about`, `layouts`, `libraries`, `packages`, `mudletrepo`, `diagnostics`, `bugreport`, `scriptlog`, `help`, or a Preferences link such as `prefs:security` |
+| `capture=<file.png>` | a second after that, writes a PNG of the window to the file and prints `WAYPOINTMU_SCREENSHOT: wrote <file>` on stderr. It is the capture Tools > Report a Bug uses (`bugreport.go`): the web view's own rendering at the screen's pixel density on macOS (WKWebView snapshot, no Screen Recording permission), PrintWindow on Windows; not available on Linux yet |
+
+```
+WAYPOINTMU_SCREENSHOT="dialog=settings,capture=/tmp/settings.png" build/bin/WaypointMU.app/Contents/MacOS/WaypointMU
+```
+
+Run it with `HOME` pointed at an empty folder to capture a first start without your own worlds and settings.
+
+**Bug reports** (Tools > Report a Bug...; waypointmu `docs/design/20-bug-reports.md`) are saved as a zip in Downloads and filed through
+the issue form `.github/ISSUE_TEMPLATE/bug-report.yml`; the app never posts anything and holds no credentials. The form's field ids
+(`title`, `version`, `os`, `what`, `steps`, `expected`) are the query parameters `frontend/src/lib/bugreport.ts` fills in: change
+both together.
+
 Licence: GPL-3.0-or-later.

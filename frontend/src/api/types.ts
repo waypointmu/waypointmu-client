@@ -1186,6 +1186,12 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   appVersion(): Promise<string>;
   /** Platform facts for Help > Diagnostics (OS, build, paths). */
   diagnostics(): Promise<DiagReport>;
+  /** Tools > Report a Bug: the build, the system and where the zip goes. */
+  bugReportInfo(): Promise<BugReportInfo>;
+  /** A PNG of the window as the user sees it, base64 (only when the user asks for a screenshot). */
+  captureWindow(): Promise<string>;
+  /** Write the confirmed files into the report zip in Downloads; resolves to its path. */
+  saveBugReport(files: BugReportFile[], reveal: boolean): Promise<string>;
   /** Ask where to save a text file and write it; resolves to the path, or "" when cancelled. */
   saveTextFile(defaultName: string, text: string): Promise<string>;
   /** Put text on the system clipboard (the web view may refuse its own clipboard). */
@@ -1316,6 +1322,25 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   /** The answer to the one-time consent question. */
   speechConsent(allow: boolean): Promise<void>;
   on<E extends EngineEventName>(event: E, cb: (payload: EngineEvents[E]) => void): () => void;
+}
+
+/** BugReportInfo (bugreport.go): the build, the system and where Tools > Report a Bug writes its zip. */
+export interface BugReportInfo {
+  repo: string;
+  version: string;
+  commit: string;
+  os: string;
+  arch: string;
+  /** a window screenshot is possible on this system (macOS, Windows) */
+  canCapture: boolean;
+  folder: string;
+}
+
+/** One file of a bug report zip: text, or a PNG as base64. The Go side accepts only report.txt, diagnostics.txt and screenshot.png. */
+export interface BugReportFile {
+  name: 'report.txt' | 'diagnostics.txt' | 'screenshot.png';
+  text?: string;
+  base64?: string;
 }
 
 /** internal/diag.Report (Go). */

@@ -5,6 +5,8 @@
 import type { CmcpEventResult, CmcpUI } from '../cmcp/types';
 import type {
   AddonCommand,
+  BugReportFile,
+  BugReportInfo,
   ConnectTarget,
   DiagInfo,
   DiagReport,
@@ -309,6 +311,10 @@ export class WailsEngine implements EngineAPI {
   setBadge = (n: number) => call<void>('SetBadge', n);
   notify = (title: string, body: string, session: string) => call<void>('Notify', title, body, session);
   diagnostics = () => call<DiagReport>('Diagnostics');
+  // Tools > Report a Bug (bugreport.go)
+  bugReportInfo = () => call<BugReportInfo>('BugReportInfo');
+  captureWindow = () => call<string>('CaptureWindow');
+  saveBugReport = (files: BugReportFile[], reveal: boolean) => call<string>('SaveBugReport', files, reveal);
   // the OS file manager and folder dialog (app_files.go, app_dlog.go)
   openFolder = (path: string) => call<void>('OpenFolder', path);
   pickFolder = (title: string, start: string) => call<string>('PickFolder', title, start);

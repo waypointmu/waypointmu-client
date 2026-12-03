@@ -26,6 +26,7 @@ import { SessionSettings } from './components/dialogs/SessionSettings';
 import { AboutDialog } from './components/dialogs/AboutDialog';
 import { DiagnosticsDialog } from './components/dialogs/DiagnosticsDialog';
 import { DiagLogDialog } from './components/dialogs/DiagLogDialog';
+import { BugReportDialog } from './components/dialogs/BugReportDialog';
 import { ScriptLogDialog } from './components/dialogs/ScriptLogDialog';
 import { LayoutsDialog } from './components/dialogs/LayoutsDialog';
 import { LibrariesDialog, checkLibrariesAtStart } from './components/dialogs/LibrariesDialog';
@@ -100,6 +101,8 @@ function Dialogs() {
       return <DiagnosticsDialog />;
     case 'diaglog':
       return <DiagLogDialog />;
+    case 'bugreport':
+      return <BugReportDialog />;
     case 'layouts':
       return <LayoutsDialog />;
     case 'libraries':
@@ -267,6 +270,9 @@ export function App({ engine }: { engine: EngineAPI }) {
         'libraries',
         'packages',
         'mudletrepo',
+        'diagnostics',
+        'bugreport',
+        'scriptlog',
       ] as const;
       // Preferences deep links: "prefs://security/granted", "prefs:security", "settings:security"
       const link = /^(?:prefs:(?:\/\/)?|settings:)(.+)$/.exec(p.name);

@@ -121,6 +121,7 @@ export type DialogId =
   | 'about'
   | 'diagnostics'
   | 'diaglog'
+  | 'bugreport'
   | 'layouts'
   | 'rename'
   | 'libraries'

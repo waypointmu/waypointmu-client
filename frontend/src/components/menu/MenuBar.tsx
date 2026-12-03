@@ -98,7 +98,11 @@ export const MENUS: readonly Menu[] = [
   {
     label: 'Tools',
     key: 'T',
-    items: [{ label: 'Developer Tools', key: 'D', shortcut: 'Ctrl+Alt+I', action: 'devtools' }],
+    items: [
+      { label: 'Developer Tools', key: 'D', shortcut: 'Ctrl+Alt+I', action: 'devtools' },
+      'sep',
+      { label: 'Report a Bug...', key: 'R', action: 'bugreport' },
+    ],
   },
   {
     label: 'Help',

@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a problem with the WaypointMU Client. Tools > Report a Bug... in the client fills this in and saves a zip to attach.
+title: "[client] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. **This repository is public: everything you write here, and every file you attach, can be read by anyone.**
+        Look inside the zip before you attach it, and black out anything private in a screenshot (the client's screenshot editor can do that).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, and what did the client do?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What to click or type, in order. Which game, if one is involved.
+      placeholder: |
+        1. Connect to ...
+        2. ...
+    validations:
+      required: false
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Version (filled in by the client, leave as is)
+    validations:
+      required: false
+  - type: input
+    id: os
+    attributes:
+      label: Operating system (filled in by the client, leave as is)
+    validations:
+      required: false
+  - type: textarea
+    id: bundle
+    attributes:
+      label: "The report zip: drag it here (look inside it first)"
+      description: The waypointmu-bugreport-...zip the client saved in your Downloads folder (report.txt, and diagnostics.txt and screenshot.png if you chose them).
+    validations:
+      required: false

@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"runtime"
 	"strconv"
@@ -202,9 +203,14 @@ func applyTitleBarColours(ctx context.Context, mode string, c titleBarColours) {
 	setFrameColours(mode, c)
 }
 
-// screenshotAidEnv is a testing aid for screenshots of the real window, where nothing can click:
-// WAYPOINTMU_SCREENSHOT="fullscreen" starts the window full screen, "dialog=<id>" (settings, worlds,
-// about, layouts, libraries) opens a dialog once the page is up; both may be given, comma-separated.
+// screenshotAidEnv is a developer aid for screenshots of the real window, where nothing can click
+// (README.md, "Developer aids"); comma-separated parts:
+//
+//	fullscreen          start the window full screen
+//	dialog=<id>         open a dialog once the page is up (settings, worlds, about, layouts,
+//	                    libraries, diagnostics, bugreport, ...)
+//	capture=<file.png>  once that is done, write a PNG of the window to the file with the capture
+//	                    Tools > Report a Bug uses (bugreport.go; macOS and Windows)
 const screenshotAidEnv = "WAYPOINTMU_SCREENSHOT"
 
 func screenshotAidHas(key string) (string, bool) {
@@ -221,10 +227,32 @@ func (a *App) screenshotAid(ctx context.Context) {
 	if _, ok := screenshotAidHas("fullscreen"); ok {
 		wailsruntime.WindowFullscreen(ctx)
 	}
-	if d, ok := screenshotAidHas("dialog"); ok && d != "" {
-		go func() {
-			time.Sleep(3 * time.Second) // the page subscribes to events once its controller is up
-			a.emit("dialog", map[string]string{"name": d})
-		}()
+	d, hasDialog := screenshotAidHas("dialog")
+	out, hasCapture := screenshotAidHas("capture")
+	if (!hasDialog || d == "") && (!hasCapture || out == "") {
+		return
 	}
+	go func() {
+		time.Sleep(3 * time.Second) // the page subscribes to events once its controller is up
+		if hasDialog && d != "" {
+			a.emit("dialog", map[string]string{"name": d})
+		}
+		if hasCapture && out != "" {
+			time.Sleep(time.Second) // the dialog's first paint (and the full-screen animation) settles
+			a.screenshotAidCapture(out)
+		}
+	}()
+}
+
+// screenshotAidCapture writes the window's PNG to path and says where on stderr.
+func (a *App) screenshotAidCapture(path string) {
+	png, err := captureWindowPNG()
+	if err == nil {
+		err = os.WriteFile(path, png, 0o644)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: capture: %v\n", screenshotAidEnv, err)
+		return
+	}
+	fmt.Fprintf(os.Stderr, "%s: wrote %s (%d bytes)\n", screenshotAidEnv, path, len(png))
 }

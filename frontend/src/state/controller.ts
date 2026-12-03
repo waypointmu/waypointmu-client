@@ -461,6 +461,9 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'diagnostics':
       u.openDialog('diagnostics');
       break;
+    case 'bugreport': // Tools > Report a Bug
+      u.openDialog('bugreport');
+      break;
     case 'diaglog':
       u.openDialog('diaglog');
       break;

@@ -23,6 +23,8 @@ import type {
   LayoutStarter,
   ThemeFile,
   DiagReport,
+  BugReportFile,
+  BugReportInfo,
   EditAttrFlagResult,
   EditAttrLockResult,
   EditAttrOwnerResult,
@@ -1187,6 +1189,23 @@ export class MockEngine implements EngineAPI {
         logs: '~/.config/WaypointMU/logs',
       },
     };
+  }
+  async bugReportInfo(): Promise<BugReportInfo> {
+    return {
+      repo: 'itsnotyoutoday/waypointmu-client',
+      version: '0.0.0-mock',
+      commit: 'mock',
+      os: 'mock',
+      arch: 'none',
+      canCapture: false,
+      folder: '~/Downloads',
+    };
+  }
+  async captureWindow(): Promise<string> {
+    throw new Error('screenshots of the window are not available in the browser preview');
+  }
+  async saveBugReport(files: BugReportFile[]): Promise<string> {
+    return `~/Downloads/waypointmu-bugreport-mock.zip (${files.map((f) => f.name).join(', ')})`;
   }
   async saveTextFile(defaultName: string, text: string): Promise<string> {
     const a = document.createElement('a');
