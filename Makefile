@@ -7,7 +7,7 @@ WAILS       ?= .tools/wails
 FRONTEND    := frontend
 export GOWORK := off
 
-.PHONY: dev build frontend test test-go test-frontend lint lint-go lint-frontend run clean
+.PHONY: dev build installer-windows package-linux frontend test test-go test-frontend lint lint-go lint-frontend run clean
 
 .tools/wails: tools/wails/go.mod tools/wails/go.sum
 	cd tools/wails && go build -o ../../.tools/wails github.com/wailsapp/wails/v2/cmd/wails
@@ -31,6 +31,24 @@ BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -
 build: frontend $(WAILS)
 	$(WAILS) build -s -skipbindings -ldflags "$(BUILD_LDFLAGS)"
 	@if [ -d build/bin/waypointmu-client.app ]; then rm -rf build/bin/WaypointMU.app; mv build/bin/waypointmu-client.app build/bin/WaypointMU.app; echo "built build/bin/WaypointMU.app"; fi
+
+# Packages (squatClient built these in CI; there is no CI here, so they are made locally).
+# Windows: the NSIS installer build/bin/waypointmu-client-amd64-installer.exe (needs makensis on
+# PATH; build/windows/installer/project.nsi says why the libraries are left to the first start).
+installer-windows: frontend $(WAILS)
+	$(WAILS) build -s -skipbindings -platform windows/amd64 -nsis -ldflags "$(BUILD_LDFLAGS)"
+
+# Linux: waypointmu-client-<version>-linux-amd64.tar.gz with the program, install.sh, the .desktop
+# entry and the icon (install.sh puts them in ~/.local). Build it on Linux with libgtk-3-dev and
+# libwebkit2gtk-4.0-dev; where only webkit2gtk-4.1 exists (Ubuntu 24.04 and later) add WAILS_TAGS=webkit2_41.
+WAILS_TAGS ?=
+LINUX_PKG = waypointmu-client-$(VERSION)-linux-amd64
+package-linux: frontend $(WAILS)
+	$(WAILS) build -s -skipbindings -platform linux/amd64 $(if $(WAILS_TAGS),-tags $(WAILS_TAGS)) -ldflags "$(BUILD_LDFLAGS)"
+	rm -rf build/bin/$(LINUX_PKG) && mkdir -p build/bin/$(LINUX_PKG)
+	cp build/bin/waypointmu-client build/linux/install.sh build/linux/waypointmu-client.desktop build/bin/$(LINUX_PKG)/
+	cp build/appicon.png build/bin/$(LINUX_PKG)/waypointmu-client.png
+	tar -C build/bin -czf build/bin/$(LINUX_PKG).tar.gz $(LINUX_PKG)
 
 frontend: $(FRONTEND)/node_modules
 	cd $(FRONTEND) && npm run build

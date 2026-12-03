@@ -50,5 +50,5 @@ func fixEditMenu(h func(action string)) {
 	editMu.Lock()
 	editHook = h
 	editMu.Unlock()
-	C.squatFixEditMenu()
+	C.wpmuFixEditMenu()
 }

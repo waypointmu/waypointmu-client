@@ -116,12 +116,12 @@ func notify(title, body, _ string) {
 	})
 	const script = `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
-$t = [System.Security.SecurityElement]::Escape($env:SQUAT_TITLE); $b = [System.Security.SecurityElement]::Escape($env:SQUAT_BODY)
+$t = [System.Security.SecurityElement]::Escape($env:WPMU_TOAST_TITLE); $b = [System.Security.SecurityElement]::Escape($env:WPMU_TOAST_BODY)
 $x = New-Object Windows.Data.Xml.Dom.XmlDocument
 $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$t</text><text>$b</text></binding></visual></toast>")
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:SQUAT_AUMID).Show((New-Object Windows.UI.Notifications.ToastNotification $x))`
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:WPMU_TOAST_AUMID).Show((New-Object Windows.UI.Notifications.ToastNotification $x))`
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script)
-	cmd.Env = append(cmd.Environ(), "SQUAT_TITLE="+title, "SQUAT_BODY="+body, "SQUAT_AUMID="+toastAUMID)
+	cmd.Env = append(cmd.Environ(), "WPMU_TOAST_TITLE="+title, "WPMU_TOAST_BODY="+body, "WPMU_TOAST_AUMID="+toastAUMID)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	_ = cmd.Start()
 }

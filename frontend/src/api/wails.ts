@@ -217,6 +217,10 @@ export class WailsEngine implements EngineAPI {
   setBadge = (n: number) => call<void>('SetBadge', n);
   notify = (title: string, body: string, session: string) => call<void>('Notify', title, body, session);
   diagnostics = () => call<DiagReport>('Diagnostics');
+  // the OS file manager and folder dialog (app_files.go, app_dlog.go)
+  openFolder = (path: string) => call<void>('OpenFolder', path);
+  pickFolder = (title: string, start: string) => call<string>('PickFolder', title, start);
+  diagReveal = (path: string) => call<void>('DiagLogReveal', path);
 
   // ---- asked for at start-up: harmless empty answers
   cmcpState = (..._a: unknown[]): Promise<CmcpUI | null> => Promise.resolve(null);
@@ -279,7 +283,6 @@ export class WailsEngine implements EngineAPI {
   diagSnapshot = (..._a: unknown[]) => notYet<void>();
   diagSummary = (..._a: unknown[]) => notYet<string[]>();
   diagBuildZip = (..._a: unknown[]) => notYet<DiagZipResult | null>();
-  diagReveal = (..._a: unknown[]) => notYet<void>();
   diagDeleteZip = (..._a: unknown[]) => notYet<void>();
   diagOpenUrl = (..._a: unknown[]) => notYet<void>();
   gfxEvent = (..._a: unknown[]) => notYet<void>();
@@ -304,8 +307,6 @@ export class WailsEngine implements EngineAPI {
   clearHistory = (id: string) => call<void>('ClearHistory', id);
   pickFile = (..._a: unknown[]) => notYet<string>();
   readTextFile = (..._a: unknown[]) => notYet<FileResult>();
-  pickFolder = (..._a: unknown[]) => notYet<string>();
-  openFolder = (..._a: unknown[]) => notYet<void>();
   scriptFolders = (..._a: unknown[]) => notYet<ScriptFolders>();
 
   // ---- the object editor: the object-editor extension replaces it (never rejects: check `ok`)

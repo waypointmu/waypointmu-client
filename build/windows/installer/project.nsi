@@ -30,6 +30,21 @@ Unicode true
 ####
 ## !define REQUEST_EXECUTION_LEVEL "admin"            # Default "admin"  see also https://nsis.sourceforge.io/Docs/Chapter4.html
 ####
+## WaypointMU (wails.json): INFO_PROJECTNAME waypointmu-client, INFO_PRODUCTNAME WaypointMU,
+## INFO_COMPANYNAME itsnotyoutoday, so the program is $PROGRAMFILES64\itsnotyoutoday\WaypointMU\waypointmu-client.exe
+## and the uninstall key HKLM\...\Uninstall\itsnotyoutodayWaypointMU. Pinned here so a change to
+## wails.json cannot silently move an installed copy's uninstall entry.
+!define UNINST_KEY_NAME "itsnotyoutodayWaypointMU"
+## The toast identity the app registers on first notification (native_windows.go toastAUMID).
+!define WPMU_AUMID_KEY "Software\Classes\AppUserModelId\WaypointMU"
+####
+## Libraries (tf-lib, cmcp-0.2, wpmu-ui, mudlet-lua) are never compiled into the program and this
+## installer does not carry or fetch them: the app's first start offers to download the signed
+## libraries from the WaypointMU registry into the data folder (%APPDATA%\WaypointMU, or
+## $WPMU_HOME), and checks their signatures. The installer runs elevated, so a fetch from here would
+## write as the wrong user; the first-run dialog also covers portable copies and updates. The
+## uninstaller leaves the data folder (worlds, settings, libraries, logs) alone.
+####
 ## Include the wails tools
 ####
 !include "wails_tools.nsh"
@@ -106,6 +121,8 @@ Section "uninstall"
 
     Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"
     Delete "$DESKTOP\${INFO_PRODUCTNAME}.lnk"
+
+    DeleteRegKey HKCU "${WPMU_AUMID_KEY}" # the toast identity (the uninstalling user's; others' stay, harmless)
 
     !insertmacro wails.unassociateFiles
     !insertmacro wails.unassociateCustomProtocols

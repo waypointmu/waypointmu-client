@@ -15,7 +15,7 @@ import (
 	"unsafe"
 )
 
-func setBadge(n int) { C.squatSetBadge(C.int(n)) }
+func setBadge(n int) { C.wpmuSetBadge(C.int(n)) }
 
 //export goNotifyClicked
 func goNotifyClicked(session *C.char) { clickedNotification(C.GoString(session)) }
@@ -23,7 +23,7 @@ func goNotifyClicked(session *C.char) { clickedNotification(C.GoString(session))
 // notify posts a Notification Center banner. User notifications need an app bundle; a bare binary (go run, wails dev) falls back to
 // a plain osascript notification, which cannot report clicks.
 func notify(title, body, session string) {
-	if C.squatHaveBundle() == 0 {
+	if C.wpmuHaveBundle() == 0 {
 		script := `on run argv
 display notification (item 2 of argv) with title (item 1 of argv)
 end run`
@@ -34,7 +34,7 @@ end run`
 	defer C.free(unsafe.Pointer(t))
 	defer C.free(unsafe.Pointer(b))
 	defer C.free(unsafe.Pointer(s))
-	C.squatNotify(t, b, s)
+	C.wpmuNotify(t, b, s)
 }
 
 // startDesktop: nothing to start (the web view follows the system appearance itself).
