@@ -114,7 +114,8 @@ type Engine struct {
 	xworld      string // the world whose text or event is being processed
 	console     *ring  // output with no world
 	caps        display.Caps
-	sc          *scripts // Lua, JS, the trigger registry, trees and window managers (scripts.go)
+	sc          *scripts   // Lua, JS, the trigger registry, trees and window managers (scripts.go)
+	http        *httpState // scripts' web requests (http.go)
 	quitting    bool
 	help        helpData
 	timer       timerState // the interpreter's next /repeat or /quote
