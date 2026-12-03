@@ -28,6 +28,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/gmcp"
 	"github.com/itsnotyoutoday/waypointmu/head"
+	"github.com/itsnotyoutoday/waypointmu/lang/lua/mudlet"
 	"github.com/itsnotyoutoday/waypointmu/lang/tf"
 	"github.com/itsnotyoutoday/waypointmu/paths"
 	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
@@ -70,6 +71,9 @@ type Options struct {
 	HistoryDir string
 	// HistoryMax is how many entries each world's history keeps (default 20000).
 	HistoryMax func() int
+	// Clipboard is the system clipboard for Mudlet scripts (getClipboardText, setClipboardText);
+	// nil gives them a clipboard of their own.
+	Clipboard mudlet.Clipboard
 }
 
 // Engine is the running assembly.
@@ -105,6 +109,8 @@ type Engine struct {
 	exts     *mpkg.ExtSwitches // the extension switches shared with wpmu (extensions.go)
 	hist     *historyStore
 	histOnce sync.Once
+	mud      mudletState   // Mudlet mode (mudlet.go)
+	pkgs     *mpkg.Manager // packages (packages.go), created on first use
 
 	running  atomic.Bool
 	done     chan struct{}

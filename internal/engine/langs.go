@@ -159,6 +159,7 @@ func (e *Engine) luaStop(world string) bool {
 		return false
 	}
 	e.sc.lua.Close(world)
+	e.mudletClosed(world) // its Mudlet layer, if it ran one (mudlet.go)
 	return true
 }
 

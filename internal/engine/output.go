@@ -10,6 +10,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/head"
 	"github.com/itsnotyoutoday/waypointmu/lang/tf"
 	"github.com/itsnotyoutoday/waypointmu/line"
+	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 )
 
 // ring keeps one screen's lines for the window's scrollback. Loop-owned.
@@ -123,6 +124,41 @@ func (e *Engine) echoTo(s *session, attrs, text string) {
 		if s == nil || s == e.fg {
 			e.in.RecordLocalLine(ln)
 		}
+	}
+}
+
+// echoSpans shows a styled line a script wrote (Lua's cecho, Mudlet's echoLink) on s's screen; a
+// newline in it starts a new line.
+func (e *Engine) echoSpans(s *session, spans []proto.Span) {
+	var line []proto.Span
+	flush := func() {
+		g := guiSpans(line)
+		e.show(s, gui.Line{Kind: gui.KindSystem, Spans: g})
+		if s == nil || s == e.fg {
+			e.in.RecordLocalLine(spansText(g))
+		}
+		line = nil
+	}
+	for _, sp := range spans {
+		for {
+			i := strings.IndexByte(sp.S, '\n')
+			if i < 0 {
+				break
+			}
+			if i > 0 {
+				part := sp
+				part.S = sp.S[:i]
+				line = append(line, part)
+			}
+			flush()
+			sp.S = sp.S[i+1:]
+		}
+		if sp.S != "" {
+			line = append(line, sp)
+		}
+	}
+	if len(line) > 0 {
+		flush()
 	}
 }
 

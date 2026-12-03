@@ -57,6 +57,9 @@ type World struct {
 	// LuaMode is the world's Lua dialect (wpmu's world setting lua_mode): "" or "native" is the
 	// WaypointMU Lua API, "mudlet" runs Mudlet's Lua API in the world's Lua state.
 	LuaMode string `json:"luaMode,omitempty"`
+	// MudletPush is what a package the game offers (Client.GUI) does: "" follows the global
+	// setting, never, ask or automatic.
+	MudletPush string `json:"mudletPush,omitempty"`
 }
 
 // Squatter is an engine this client attaches to as a head (internal/attach): a wpmu with
@@ -189,6 +192,8 @@ type Settings struct {
 	// "log" (the Script log window) or "both". ScriptStackTraces keeps their stack traces.
 	ScriptErrors      string `json:"scriptErrors,omitempty"`
 	ScriptStackTraces bool   `json:"scriptStackTraces"`
+	// MudletPush is what a package a game offers does: never (default), ask or automatic.
+	MudletPush string `json:"mudletPush,omitempty"`
 	// LibsDeclined: the player said no to the first-run library download (asked again from Help).
 	LibsDeclined bool `json:"libsDeclined,omitempty"`
 }

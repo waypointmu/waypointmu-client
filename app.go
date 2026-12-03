@@ -135,6 +135,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		PermFile:   filepath.Join(dir, "client-grants.json"),
 		HistoryDir: config.HistoryDir(dir),
 		HistoryMax: func() int { return cfg.Settings().HistoryMax },
+		Clipboard:  wailsClipboard{ctx},
 	})
 	if err == nil {
 		applyEngineSettings(eng, cfg)
@@ -179,6 +180,7 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 	e.Exec("", "/set mxp="+mxp)
 	e.Exec("", "/set pueblo="+pueblo)
 	applyScriptingSettings(e, cfg)
+	e.SetWorldModes(worldModes(cfg))
 }
 
 // shutdown is called by Wails on exit: close every connection.

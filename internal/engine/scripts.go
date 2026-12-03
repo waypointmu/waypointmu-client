@@ -80,6 +80,9 @@ func (e *Engine) scr() *scripts {
 	sc.reg = trigger.New(trigger.Options{Timers: e.loop})
 	sc.trees = ui.NewTrees(ui.Options{
 		Events: uiSink(func(o ui.Owner, ev ui.Event) {
+			if e.mudletUIEvent(o, ev) {
+				return
+			}
 			if sc.rs != nil {
 				sc.rs.HandleUIEvent(ev.Session, o, ev)
 			}
@@ -139,25 +142,73 @@ func (e *Engine) jsActive(world string) bool {
 
 func (e *Engine) scriptsActive(world string) bool { return e.luaActive(world) || e.jsActive(world) }
 
-// cursor is the line the stages after TF act on.
+// cursor is the line the stages after TF act on: its text, and its style for scripts that change
+// it (Mudlet's selectString, setFgColor, replace; lang/lua's SpanCursor), with the lines a script
+// wrote while it was handled (LineAppender).
 type cursor struct {
-	text string
-	gag  bool
+	text   string
+	gag    bool
+	spans  []gui.Span // the line as it is shown
+	styled bool       // a script set the spans
+	after  [][]proto.Span
 }
 
-func (c *cursor) Text() string        { return c.text }
-func (c *cursor) Gag()                { c.gag = true }
-func (c *cursor) Gagged() bool        { return c.gag }
-func (c *cursor) Replace(text string) { c.text = text }
+func (c *cursor) Text() string { return c.text }
+func (c *cursor) Gag()         { c.gag = true }
+func (c *cursor) Gagged() bool { return c.gag }
+func (c *cursor) Replace(text string) {
+	if text != c.text {
+		c.text = text
+		c.spans = []gui.Span{{S: text}}
+		c.styled = false
+	}
+}
+
+// Spans implements lua.SpanCursor.
+func (c *cursor) Spans() []proto.Span {
+	if c.spans == nil {
+		return []proto.Span{{S: c.text}}
+	}
+	return protoSpans(c.spans)
+}
+
+// SetSpans implements lua.SpanCursor.
+func (c *cursor) SetSpans(sp []proto.Span) {
+	c.spans = guiSpans(sp)
+	c.styled = true
+	var b strings.Builder
+	for _, s := range sp {
+		b.WriteString(s.S)
+	}
+	c.text = b.String()
+}
+
+// AppendLine implements lua.LineAppender.
+func (c *cursor) AppendLine(sp []proto.Span) { c.after = append(c.after, sp) }
+
+// lineResult is what the stages after TF did to a game line.
+type lineResult struct {
+	gag     bool       // a script gagged it (TF's own gag not counted)
+	changed bool       // its text or style changed
+	spans   []gui.Span // the line to show when changed
+	after   [][]proto.Span
+}
 
 // scriptLine runs a game line through Lua, then JS. tfGag says TF gagged it.
-func (e *Engine) scriptLine(world, text string, tfGag bool) (gag bool, replaced string, changed bool) {
+func (e *Engine) scriptLine(world string, spans []gui.Span, tfGag bool) lineResult {
 	if !e.scriptsActive(world) {
-		return false, "", false
+		return lineResult{}
 	}
-	cur := &cursor{text: text, gag: tfGag}
+	text := spansText(spans)
+	cur := &cursor{text: text, gag: tfGag, spans: spans}
 	e.sc.reg.DispatchLine(&trigger.Context{Session: world, World: world, Cursor: cur})
-	return cur.gag && !tfGag, cur.text, cur.text != text
+	r := lineResult{gag: cur.gag && !tfGag, changed: cur.text != text || cur.styled, after: cur.after}
+	if cur.styled {
+		r.spans = cur.spans
+	} else {
+		r.spans = []gui.Span{{S: cur.text}}
+	}
+	return r
 }
 
 // atSend is the send boundary (C14): Lua aliases, then JS ones. false: an alias consumed the line.
@@ -188,7 +239,13 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 	if e.luaDisabled(world) {
 		return nil
 	}
-	return ws.Get(world)
+	_, existed := ws.Lookup(world)
+	rt := ws.Get(world)
+	if !existed && world != "" {
+		e.luaSetupMode(world, rt)
+		e.packagesNative(world, rt)
+	}
+	return rt
 }
 
 func (e *Engine) luaEvent(world, name string, payload any) {
@@ -263,10 +320,36 @@ type luaHost struct {
 
 func (h luaHost) Echo(world string, spans []proto.Span) {
 	var b strings.Builder
+	styled := false
 	for _, s := range spans {
 		b.WriteString(s.S)
+		if !s.SameStyle(proto.Span{}) {
+			styled = true
+		}
 	}
-	h.e.echoTo(h.e.sessions[world], "", b.String())
+	s := h.e.sessions[world]
+	if s == nil {
+		s = h.e.screenFor()
+	}
+	if styled {
+		h.e.echoSpans(s, spans)
+		return
+	}
+	h.e.echoTo(s, "", b.String())
+}
+
+// SendGMCP implements mudlet.GMCPSender: a Mudlet script's sendGMCP goes out on the world's
+// connection as the client's own GMCP does.
+func (h luaHost) SendGMCP(world, pkg, data string) error {
+	s := h.e.sessions[world]
+	if s == nil || !s.open() {
+		return errors.New("gmcp: no connection to " + world)
+	}
+	var v any
+	if strings.TrimSpace(data) != "" {
+		v = data
+	}
+	return s.sendProto("gmcp", pkg, v)
 }
 
 func (h luaHost) Notify(title, body string) {
@@ -556,7 +639,11 @@ func (e *Engine) cmdScripts(args string) {
 				worlds = append(worlds, w)
 			}
 			if sc.lua != nil {
+				names := sc.lua.Names()
 				sc.lua.CloseAll()
+				for _, w := range names {
+					e.mudletClosed(w)
+				}
 			}
 			e.echo("% Scripts off: every Lua state and JS runtime stopped.")
 		} else {
@@ -564,6 +651,7 @@ func (e *Engine) cmdScripts(args string) {
 			worlds = []string{world}
 			if sc.lua != nil {
 				sc.lua.Close(world)
+				e.mudletClosed(world)
 			}
 			e.echo("% Scripts off for " + world + ".")
 		}

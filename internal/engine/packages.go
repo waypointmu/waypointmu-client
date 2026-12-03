@@ -1,0 +1,502 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+// packages.go: packages in the WaypointMU Client (waypointmu pkg/mpkg, shared with wpmu: the same
+// data folder layout, so a package installed in one shows in the other). /package and /mudletrepo
+// come from waypointmu's TF host (the engine implements tf.Packager); the window's Package Manager
+// and repository browser call the methods below. Every install is shown to the player first, in a
+// dialog (the engine's Asker): Mudlet packages carry no signature, and the dialog says so, with
+// where the package came from, its size and its sha256. A world with enabled packages gets its
+// Lua state when it connects, so they run without a /lua first. Games' Client.GUI offers follow
+// mudlet_push (never, ask or automatic; default never): the world's own setting, else %mudlet_push.
+
+import (
+	"encoding/base64"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/itsnotyoutoday/waypointmu/fetch"
+	"github.com/itsnotyoutoday/waypointmu/lang/lua"
+	"github.com/itsnotyoutoday/waypointmu/lang/lua/mudlet"
+	"github.com/itsnotyoutoday/waypointmu/perm"
+	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
+)
+
+// pkgManager returns the package manager, creating it on first use. On the loop.
+func (e *Engine) pkgManager() *mpkg.Manager {
+	if e.pkgs != nil {
+		return e.pkgs
+	}
+	data := e.data
+	e.pkgs = mpkg.NewManager(mpkg.Options{
+		DataDir:    data,
+		MudletHome: e.mudletHome,
+		Loop:       e.loop,
+		Fetch: func() *fetch.Client {
+			return fetch.New(fetch.Config{CacheDir: filepath.Join(data, "cache", "fetch"), UserAgent: WireName + "/" + e.o.Version, MaxSize: mpkg.MaxArchive})
+		},
+		Target: func(world string) mpkg.Target {
+			if world == "" {
+				return nil
+			}
+			rt := e.luaRuntime(world)
+			if rt == nil {
+				return nil
+			}
+			return mudlet.TargetFor(rt)
+		},
+		Asker:      pkgAsker{e},
+		Output:     e.pkgOutput,
+		PushPolicy: e.mudletPush,
+	})
+	return e.pkgs
+}
+
+// Packages implements tf.Packager: /package and /mudletrepo.
+func (e *Engine) Packages() *mpkg.Commands { return e.pkgManager().Commands() }
+
+// pkgOutput shows a package notice in the world's window ("" the current screen).
+func (e *Engine) pkgOutput(world, text string) {
+	s := e.screenFor()
+	if ws := e.sessions[world]; ws != nil && world != "" {
+		s = ws
+	}
+	e.echoTo(s, "", text)
+	e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
+}
+
+// mudletPush is a world's setting for packages a game offers: its own, else %mudlet_push, else never.
+func (e *Engine) mudletPush(world string) perm.PushPolicy {
+	if m, ok := e.mud.worldModes[world]; ok && strings.TrimSpace(m.MudletPush) != "" {
+		if p, err := perm.ParsePushPolicy(m.MudletPush); err == nil {
+			return p
+		}
+	}
+	if p, err := perm.ParsePushPolicy(e.in.Var("mudlet_push")); err == nil {
+		return p
+	}
+	return perm.PushNever
+}
+
+// packagesConnect starts a connecting world's Lua state when it has packages to run.
+func (e *Engine) packagesConnect(world string) {
+	if e.scriptsDisabled(world) {
+		return
+	}
+	for _, r := range e.pkgManager().List(world) {
+		if r.Enabled {
+			e.luaRuntime(world)
+			return
+		}
+	}
+}
+
+// packagesNative loads a world's Lua .wpk packages into a native (not Mudlet mode) Lua state; a
+// Mudlet layer loads every package itself when it is installed.
+func (e *Engine) packagesNative(world string, rt *lua.Runtime) {
+	if world == "" || e.isMudlet(world) {
+		return
+	}
+	for _, r := range e.pkgManager().List(world) {
+		if r.Enabled && r.Kind == mpkg.KindWPK {
+			e.pkgManager().Attach(world, mudlet.TargetFor(rt))
+			return
+		}
+	}
+}
+
+// ---- consent: a dialog in the window ----
+
+// PkgConsent is an install question shown to the player (frontend contract: PackageConsent).
+type PkgConsent struct {
+	ID     int      `json:"id"`
+	World  string   `json:"world"`
+	Title  string   `json:"title"`
+	Warn   string   `json:"warn,omitempty"`
+	Lines  []string `json:"lines"`
+	Kind   string   `json:"kind"`
+	Name   string   `json:"name"`
+	Source string   `json:"source"`
+	SHA256 string   `json:"sha256,omitempty"`
+	Size   int64    `json:"size"`
+	Offer  bool     `json:"offer,omitempty"`
+}
+
+type pkgConsent struct {
+	q      PkgConsent
+	answer func(bool)
+}
+
+type pkgAsker struct{ e *Engine }
+
+// Confirm implements mpkg.Asker: the window shows the question; the answer comes back through
+// AnswerPackageConsent. On the loop.
+func (a pkgAsker) Confirm(c mpkg.Consent, answer func(bool)) {
+	e := a.e
+	if e.mud.consents == nil {
+		e.mud.consents = map[int]*pkgConsent{}
+	}
+	e.mud.consentNext++
+	q := PkgConsent{ID: e.mud.consentNext, World: c.World, Title: c.Title, Warn: c.Warn, Lines: append([]string{}, c.Lines...),
+		Kind: c.Kind, Name: c.Name, Source: c.Source, SHA256: c.SHA256, Size: c.Size, Offer: c.Offer}
+	e.mud.consents[q.ID] = &pkgConsent{q: q, answer: answer}
+	e.emitOnce(c.World, "package.consent", q)
+}
+
+// PendingPackageConsents lists the install questions waiting for an answer (a window that loads).
+func (e *Engine) PendingPackageConsents() []PkgConsent {
+	var out []PkgConsent
+	_ = e.Do(func() {
+		for _, c := range e.mud.consents {
+			out = append(out, c.q)
+		}
+	})
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// AnswerPackageConsent answers an install question.
+func (e *Engine) AnswerPackageConsent(id int, yes bool) error {
+	var err error
+	_ = e.Do(func() {
+		c := e.mud.consents[id]
+		if c == nil {
+			err = errors.New("that question was already answered")
+			return
+		}
+		delete(e.mud.consents, id)
+		c.answer(yes)
+	})
+	return err
+}
+
+// ---- the window's Package Manager ----
+
+// PkgInfo is one installed package (frontend contract: PackageInfo).
+type PkgInfo struct {
+	Name        string            `json:"name"`
+	Title       string            `json:"title"`
+	Kind        string            `json:"kind"`
+	Version     string            `json:"version,omitempty"`
+	Origin      string            `json:"origin"`
+	Source      string            `json:"source"`
+	Path        string            `json:"path"`
+	Linked      bool              `json:"linked,omitempty"`
+	Enabled     bool              `json:"enabled"`
+	SHA256      string            `json:"sha256,omitempty"`
+	Signer      string            `json:"signer,omitempty"`
+	Author      string            `json:"author,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Installed   int64             `json:"installed,omitempty"` // unix ms
+	Grants      []string          `json:"grants"`
+	Running     map[string]int    `json:"running"`        // what it has in the world's runtime now, by kind
+	Page        string            `json:"page,omitempty"` // Mudlet's repository page
+	Info        map[string]string `json:"info,omitempty"`
+}
+
+func pkgInfoOf(r mpkg.Record, owned map[string]int) PkgInfo {
+	p := PkgInfo{Name: r.Name, Title: r.Title(), Kind: r.Kind, Version: r.Version, Origin: r.Origin, Source: r.Source, Path: r.Path,
+		Linked: r.Linked, Enabled: r.Enabled, SHA256: r.SHA256, Signer: r.Signer, Author: firstLine(r.Info["author"]),
+		Description: r.Info["description"], Grants: append([]string{}, r.Grants...), Running: map[string]int{}, Info: r.Info}
+	if !r.Installed.IsZero() {
+		p.Installed = r.Installed.UnixMilli()
+	}
+	for k, v := range owned {
+		if v > 0 {
+			p.Running[k] = v
+		}
+	}
+	if r.Origin == mpkg.OriginRepo {
+		p.Page = mpkg.SiteURL(r.Name)
+	}
+	return p
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	return s
+}
+
+// PackageList lists a world's packages.
+func (e *Engine) PackageList(world string) []PkgInfo {
+	out := []PkgInfo{}
+	_ = e.Do(func() {
+		m := e.pkgManager()
+		for _, r := range m.List(world) {
+			out = append(out, pkgInfoOf(r, m.Owned(world, r.Name)))
+		}
+	})
+	return out
+}
+
+// PackageLeft is what a package that is not installed (any more) still has running in a world:
+// after an uninstall it is empty ("Nothing it made is left").
+func (e *Engine) PackageLeft(world, name string) map[string]int {
+	out := map[string]int{}
+	_ = e.Do(func() {
+		for k, v := range e.pkgManager().Owned(world, name) {
+			if v > 0 {
+				out[k] = v
+			}
+		}
+	})
+	return out
+}
+
+// PackageAction runs enable, disable, reload, uninstall or update on a world's package and
+// returns the manager's message. Uninstall and update wait for the work to end.
+func (e *Engine) PackageAction(world, action, name string) (string, error) {
+	switch action {
+	case "uninstall", "update":
+		return e.pkgWait(func(done mpkg.Done) {
+			if action == "uninstall" {
+				e.pkgManager().Uninstall(world, name, done)
+			} else {
+				e.pkgManager().Update(world, name, done)
+			}
+		})
+	}
+	var msg string
+	var err error
+	_ = e.Do(func() {
+		m := e.pkgManager()
+		switch action {
+		case "enable":
+			msg, err = m.Enable(world, name)
+		case "disable":
+			msg, err = m.Disable(world, name)
+		case "reload":
+			msg, err = m.Reload(world, name)
+		default:
+			err = errors.New("unknown package action " + action)
+		}
+	})
+	e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
+	return msg, err
+}
+
+// pkgWaitMax bounds how long a binding waits for an install (the consent dialog included).
+const pkgWaitMax = 30 * time.Minute
+
+// pkgWait starts work on the loop and waits for its Done.
+func (e *Engine) pkgWait(start func(mpkg.Done)) (string, error) {
+	type res struct {
+		msg string
+		err error
+	}
+	ch := make(chan res, 1)
+	_ = e.Do(func() {
+		start(func(msg string, err error) {
+			select {
+			case ch <- res{msg, err}:
+			default:
+			}
+		})
+	})
+	select {
+	case r := <-ch:
+		return r.msg, r.err
+	case <-e.done:
+		return "", errors.New("the client is closing")
+	case <-time.After(pkgWaitMax):
+		return "", errors.New("the install did not finish")
+	}
+}
+
+// PackageInstall installs a package into a world from a file, a URL or Mudlet's repository (a
+// name). The player is asked first. It returns when the install ended (or was declined).
+func (e *Engine) PackageInstall(world, arg, origin string) (string, error) {
+	if strings.TrimSpace(world) == "" {
+		return "", errors.New("open a world first: packages are installed into a world")
+	}
+	msg, err := e.pkgWait(func(done mpkg.Done) {
+		e.pkgManager().Install(mpkg.Request{World: world, Arg: arg, Origin: origin}, done)
+	})
+	e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
+	return msg, err
+}
+
+// PackageInstallData installs a package file the window was given as bytes (a file dropped on
+// it): the file is kept under <data>/cache/dropped/ with its own name and installed from there.
+func (e *Engine) PackageInstallData(world, name, b64 string) (string, error) {
+	base := filepath.Base(filepath.Clean(strings.ReplaceAll(name, "\\", "/")))
+	l := strings.ToLower(base)
+	if base == "." || base == "/" || (!mpkg.IsArchiveName(l) && !strings.HasSuffix(l, ".wpk")) {
+		return "", errors.New(name + " is not a package file (.mpackage, .zip, .xml or .wpk)")
+	}
+	b, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return "", errors.New("the dropped file could not be read")
+	}
+	if int64(len(b)) > mpkg.MaxArchive {
+		return "", errors.New(name + " is too large for a package")
+	}
+	dir, err := os.MkdirTemp(filepath.Join(e.data, "cache"), "dropped-")
+	if err != nil {
+		if err := os.MkdirAll(filepath.Join(e.data, "cache"), 0o755); err != nil {
+			return "", err
+		}
+		if dir, err = os.MkdirTemp(filepath.Join(e.data, "cache"), "dropped-"); err != nil {
+			return "", err
+		}
+	}
+	defer os.RemoveAll(dir)
+	p := filepath.Join(dir, base)
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		return "", err
+	}
+	return e.PackageInstall(world, p, mpkg.OriginFile)
+}
+
+// PackageLink runs a folder or .xml in place as a package of a world (edits show at its reload).
+func (e *Engine) PackageLink(world, p string) (string, error) {
+	if strings.TrimSpace(world) == "" {
+		return "", errors.New("open a world first: packages are linked into a world")
+	}
+	msg, err := e.pkgWait(func(done mpkg.Done) { e.pkgManager().Link(world, p, done) })
+	e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
+	return msg, err
+}
+
+// ---- Mudlet's repository ----
+
+// RepoPackage is one entry of Mudlet's package repository (frontend contract: RepoPackage).
+type RepoPackage struct {
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Author      string `json:"author"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
+	Icon        bool   `json:"icon"`
+	Page        string `json:"page"`
+	Installed   string `json:"installed,omitempty"` // the installed version in the world ("" when not)
+}
+
+// RepoListing is Mudlet's repository as the window shows it.
+type RepoListing struct {
+	Updated  string        `json:"updated"`
+	Fetched  int64         `json:"fetched"`
+	Packages []RepoPackage `json:"packages"`
+}
+
+// MudletRepo returns Mudlet's repository index (refresh downloads it again).
+func (e *Engine) MudletRepo(world string, refresh bool) (RepoListing, error) {
+	type res struct {
+		ix  *mpkg.RepoIndex
+		err error
+	}
+	ch := make(chan res, 1)
+	installed := map[string]string{}
+	_ = e.Do(func() {
+		for _, r := range e.pkgManager().List(world) {
+			installed[strings.ToLower(r.Name)] = nzs(r.Version, "?")
+		}
+		e.pkgManager().RepoIndex(world, refresh, func(ix *mpkg.RepoIndex, err error) {
+			select {
+			case ch <- res{ix, err}:
+			default:
+			}
+		})
+	})
+	var r res
+	select {
+	case r = <-ch:
+	case <-e.done:
+		return RepoListing{}, errors.New("the client is closing")
+	case <-time.After(2 * time.Minute):
+		return RepoListing{}, errors.New("Mudlet's repository did not answer")
+	}
+	if r.err != nil {
+		return RepoListing{}, r.err
+	}
+	out := RepoListing{Packages: []RepoPackage{}}
+	if r.ix == nil {
+		return out, nil
+	}
+	out.Updated = r.ix.Updated
+	if !r.ix.Fetched.IsZero() {
+		out.Fetched = r.ix.Fetched.UnixMilli()
+	}
+	for _, p := range r.ix.Packages {
+		out.Packages = append(out.Packages, RepoPackage{Name: p.Name, Title: nzs(p.Title, p.Name), Author: p.Author, Version: p.Version,
+			Description: p.Description, Icon: p.Icon != "", Page: mpkg.SiteURL(p.Name), Installed: installed[strings.ToLower(p.Name)]})
+	}
+	sort.Slice(out.Packages, func(i, j int) bool {
+		return strings.ToLower(out.Packages[i].Title) < strings.ToLower(out.Packages[j].Title)
+	})
+	return out, nil
+}
+
+// MudletRepoIcon returns a repository package's icon as a data URL (downloaded once, then from
+// the fetch cache).
+func (e *Engine) MudletRepoIcon(world, name string) (string, error) {
+	type res struct {
+		b   []byte
+		err error
+	}
+	ch := make(chan res, 1)
+	send := func(b []byte, err error) {
+		select {
+		case ch <- res{b, err}:
+		default:
+		}
+	}
+	_ = e.Do(func() {
+		m := e.pkgManager()
+		m.RepoIndex(world, false, func(ix *mpkg.RepoIndex, err error) {
+			if err != nil || ix == nil {
+				send(nil, nzErr(err, "Mudlet's repository is not available"))
+				return
+			}
+			ent, ok := ix.Find(name)
+			if !ok {
+				send(nil, errors.New("no package "+name+" in Mudlet's repository"))
+				return
+			}
+			m.RepoIcon(ent, send)
+		})
+	})
+	var r res
+	select {
+	case r = <-ch:
+	case <-e.done:
+		return "", errors.New("the client is closing")
+	case <-time.After(time.Minute):
+		return "", errors.New("the icon did not download")
+	}
+	if r.err != nil {
+		return "", r.err
+	}
+	typ := "image/png"
+	switch {
+	case len(r.b) > 3 && r.b[0] == 0xff && r.b[1] == 0xd8:
+		typ = "image/jpeg"
+	case len(r.b) > 4 && string(r.b[:4]) == "GIF8":
+		typ = "image/gif"
+	case strings.Contains(string(r.b[:min(len(r.b), 256)]), "<svg"):
+		typ = "image/svg+xml"
+	}
+	return "data:" + typ + ";base64," + base64.StdEncoding.EncodeToString(r.b), nil
+}
+
+func nzs(s, d string) string {
+	if strings.TrimSpace(s) == "" {
+		return d
+	}
+	return s
+}
+
+func nzErr(err error, msg string) error {
+	if err != nil {
+		return err
+	}
+	return errors.New(msg)
+}

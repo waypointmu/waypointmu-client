@@ -384,6 +384,9 @@ func (w *World) Validate(defaultEncoding string) error {
 	default:
 		return fmt.Errorf("bad luaMode %q (native or mudlet)", w.LuaMode)
 	}
+	if err := validPush(w.MudletPush); err != nil {
+		return err
+	}
 	if w.GameType == "auto" {
 		w.GameType = ""
 	}
@@ -573,6 +576,9 @@ func (s *Store) SaveSettings(in Settings) error {
 			return fmt.Errorf("bad protocol setting %q (auto, on or off)", v)
 		}
 	}
+	if err := validPush(in.MudletPush); err != nil {
+		return err
+	}
 	if err := in.ScriptLimits.WithDefaults().Validate(); err != nil {
 		return err
 	}
@@ -719,4 +725,14 @@ func (s *Store) SetLastFolder(dir string) error {
 	defer s.mu.Unlock()
 	s.cf.LastFolder = dir
 	return s.saveClient()
+}
+
+// validPush checks a policy for packages a game offers ("", never, ask, automatic).
+func validPush(push string) error {
+	switch push {
+	case "", "never", "ask", "automatic":
+	default:
+		return fmt.Errorf("bad mudletPush %q (never, ask or automatic)", push)
+	}
+	return nil
 }

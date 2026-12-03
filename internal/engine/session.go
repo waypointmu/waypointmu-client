@@ -18,6 +18,7 @@ import (
 	gnet "github.com/itsnotyoutoday/waypointmu/net"
 	"github.com/itsnotyoutoday/waypointmu/net/telnet"
 	wsess "github.com/itsnotyoutoday/waypointmu/session"
+	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 )
 
 // session is one world connection with its own screen (a tab in the window). Loop-owned. The
@@ -96,6 +97,8 @@ type SessionInfo struct {
 	EndReason string `json:"endReason,omitempty"`
 	EndDetail string `json:"endDetail,omitempty"`
 	LastText  string `json:"lastText,omitempty"`
+	// Mudlet is set while the world runs Mudlet mode (its Lua has the Mudlet layer).
+	Mudlet bool `json:"mudlet,omitempty"`
 }
 
 func (s *session) info() SessionInfo {
@@ -103,7 +106,7 @@ func (s *session) info() SessionInfo {
 		ID: s.id(), Name: s.world.Name, Host: s.world.Host, Port: s.port(), TLS: s.world.SSL,
 		State: s.uiState(), StartedAt: s.started.UnixMilli(), FirstSeq: s.out.first(), LastSeq: s.out.seq,
 		Unread: s.unread, Attached: 1, RemoteEcho: s.remoteEcho, Via: "direct", WorldID: s.worldID,
-		EndReason: s.endReason, EndDetail: s.endDetail, LastText: s.lastText,
+		EndReason: s.endReason, EndDetail: s.endDetail, LastText: s.lastText, Mudlet: s.e.isMudlet(s.id()),
 	}
 	if !s.ended.IsZero() {
 		in.EndedAt = s.ended.UnixMilli()
@@ -225,6 +228,7 @@ func (e *Engine) connected(s *session, conn *gnet.Conn, err error) {
 	s.resize()
 	e.publish(s)
 	e.fireWorld(s, gtfparser.HookEvent{Name: "CONNECT", Args: []string{w.Name}, World: w.Name})
+	e.packagesConnect(w.Name)
 	e.luaEvent(w.Name, "connect", map[string]any{"world": w.Name})
 	if !s.opts.NoLogin && w.Character != "" && loginOn(e.in.Var("login")) {
 		if s.login != "" {
@@ -420,16 +424,26 @@ func (e *Engine) processLine(s *session, spans []gui.Span) {
 	if res.Bell {
 		e.emitOnce(s.id(), "bell", map[string]any{"session": s.id()})
 	}
-	if gag, text, changed := e.scriptLine(s.id(), plain, res.Gag); gag {
+	shown := e.overlay(spans, res)
+	r := e.scriptLine(s.id(), shown, res.Gag)
+	defer e.showAfter(s, r.after)
+	if r.gag {
 		return
-	} else if changed && !res.Gag {
-		e.showWorldLine(s, []gui.Span{{S: text}}, text, res)
+	} else if r.changed && !res.Gag {
+		e.showWorldLine(s, r.spans, spansText(r.spans), res)
 		return
 	}
 	if res.Gag || s.isQuiet(plain) {
 		return
 	}
-	e.showWorldLine(s, e.overlay(spans, res), res.Line.Text, res)
+	e.showWorldLine(s, shown, res.Line.Text, res)
+}
+
+// showAfter shows the lines a script wrote while a game line was handled, after it.
+func (e *Engine) showAfter(s *session, after [][]proto.Span) {
+	for _, a := range after {
+		e.echoSpans(s, a)
+	}
 }
 
 // isQuiet is tf's is_quiet: whether this line of a quiet login is hidden.
