@@ -150,6 +150,7 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 		FontMetrics: e.mudletFontMetrics,
 		UI:          func() *wm.WM { return e.wmFor(world) },
 		Packages:    e.pkgManager(),
+		Items:       e.itemTree(world), // shared with wpmu.items in Lua and JS (scriptdata.go)
 		LayoutFile:  filepath.Join(e.mudletHome(world), "window-layout.json"),
 		Limits:      func() mudlet.UILimits { return mudlet.UILimitsFrom(e.limits(world)) },
 		Breach:      func(what string) { e.pkgOutput(world, "% Mudlet limit: "+what) },
