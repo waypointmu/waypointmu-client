@@ -153,3 +153,30 @@ func (a *App) RevokeGrant(g engine.GrantInfo) error {
 	}
 	return e.RevokeGrant(g)
 }
+
+// TrustCertificate answers a refused TLS certificate (the tls-refused event): mode "pin" pins the certificate the
+// dialog showed, "insecure" turns checking off for the world. A saved world (worldID) keeps the choice in its
+// tlsVerify field. It returns the pinned fingerprint ("" if none); the window then connects again.
+func (a *App) TrustCertificate(world, worldID, mode string) (string, error) {
+	e, err := a.engine()
+	if err != nil {
+		return "", err
+	}
+	fp, err := e.TrustCertificate(world, mode)
+	if err != nil || worldID == "" {
+		return fp, err
+	}
+	cfg, err := a.config()
+	if err != nil {
+		return fp, err
+	}
+	w, err := cfg.World(worldID)
+	if err != nil {
+		return fp, err
+	}
+	w.TLSVerify = mode
+	if _, err := cfg.SaveWorld(w); err != nil {
+		return fp, err
+	}
+	return fp, nil
+}

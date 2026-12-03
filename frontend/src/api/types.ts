@@ -105,7 +105,7 @@ export interface WorldConfig {
   host: string;
   port: number;
   tls: boolean;
-  tlsVerify: 'strict' | 'insecure';
+  tlsVerify: 'strict' | 'pin' | 'insecure';
   encoding: 'utf-8' | 'latin1';
   via: 'direct' | string;
   notes?: string;
@@ -171,6 +171,26 @@ export interface PermQuestion {
   signer: string;
   cap: string;
   why: string;
+}
+
+/**
+ * A TLS certificate the client refused (Wails event `tls-refused`): the world's policy is strict (verify) and the
+ * certificate did not verify, or the world is pinned and the server sent a different certificate.
+ */
+export interface TlsQuestion {
+  session: string;
+  /** the saved world ('' for a quick connect) */
+  worldId?: string;
+  world: string;
+  host: string;
+  port: string;
+  reason: 'untrusted' | 'changed' | 'none';
+  /** SHA-256 of the certificate the server sent, AA:BB:... */
+  fingerprint: string;
+  /** the pinned fingerprint (reason changed) */
+  pinned?: string;
+  subject?: string;
+  why?: string;
 }
 
 /** A remembered permission grant (Preferences > Security > Granted permissions). */
@@ -434,6 +454,8 @@ export interface EngineEvents extends MudletEvents {
   'perm-ask': PermQuestion;
   /** A permission question was answered (here or elsewhere): drop its prompt. */
   'perm-answered': { id: number };
+  /** A TLS certificate was refused: ask whether to pin it, connect insecurely, or not connect. */
+  'tls-refused': TlsQuestion;
   /** The CMCP model of a session changed (throttled); `tree` is the bound console screen, null when none is up. */
   cmcp: CmcpUI;
   /** A CMCP sound, resolved by the Go side (local file, pack sample, recipe, bell) for the Web Audio engine. */
@@ -947,6 +969,11 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   pendingPermissions(): Promise<PermQuestion[]>;
   /** Answers a permission question. */
   answerPermission(id: number, answer: PermAnswer): Promise<void>;
+  /**
+   * Answers a refused TLS certificate: 'pin' pins the certificate shown, 'insecure' turns checking off for the world.
+   * A saved world (worldId) keeps the choice. Resolves to the pinned fingerprint ('' if none).
+   */
+  trustCertificate(world: string, worldId: string, mode: 'pin' | 'insecure'): Promise<string>;
   /** The remembered permission grants. */
   grants(): Promise<GrantInfo[]>;
   /** Removes a remembered grant; the package's next use of it fails (or asks again). */

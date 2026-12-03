@@ -181,6 +181,11 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 	e.Exec("", "/set pueblo="+pueblo)
 	applyScriptingSettings(e, cfg)
 	e.SetWorldModes(worldModes(cfg))
+	tlsModes := map[string]string{}
+	for _, w := range cfg.Worlds() {
+		tlsModes[config.TFWorldName(w.Name)] = w.TLSVerify
+	}
+	e.SetWorldTLS(tlsModes)
 }
 
 // shutdown is called by Wails on exit: close every connection.
@@ -313,7 +318,7 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 			return s.OpenWorld(via, proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS})
 		}
 		spec = engine.WorldSpec{ID: w.ID, Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS, DevHTTP: w.DevHTTP,
-			Mxp: w.Mxp, Pueblo: w.Pueblo}
+			Mxp: w.Mxp, Pueblo: w.Pueblo, TLSVerify: w.TLSVerify}
 		if w.Login != nil {
 			spec.Character = w.Login.CharName
 			spec.LoginTemplate, spec.LoginDelayMs = w.Login.Template, w.Login.DelayMs

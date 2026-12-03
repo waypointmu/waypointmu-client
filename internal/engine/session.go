@@ -16,6 +16,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/lang/tf"
 	"github.com/itsnotyoutoday/waypointmu/line"
 	gnet "github.com/itsnotyoutoday/waypointmu/net"
+	"github.com/itsnotyoutoday/waypointmu/net/certpin"
 	"github.com/itsnotyoutoday/waypointmu/net/telnet"
 	wsess "github.com/itsnotyoutoday/waypointmu/session"
 	"github.com/itsnotyoutoday/waypointmu/swp/proto"
@@ -189,10 +190,19 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 	}
 	env := e.connEnv()
 	tr.Without = e.mxpWithout(s)
+	if w.SSL {
+		tr.TLS = e.tlsCheck(w)
+	}
+	insecure := tr.TLS != nil && tr.TLS.Mode == certpin.ModeInsecure
 	go func() {
 		defer cancel()
 		conn, err := e.o.Dialer.Dial(ctx, w, env, tr)
-		e.post(func() { e.connected(s, conn, err) })
+		e.post(func() {
+			if err == nil && insecure && !s.dead() {
+				e.tlsInsecureNote(s)
+			}
+			e.connected(s, conn, err)
+		})
 	}()
 	return nil
 }
@@ -268,6 +278,9 @@ func (e *Engine) connectFailed(s *session, err error) {
 		return
 	}
 	e.fireWorld(s, gtfparser.HookEvent{Name: "CONFAIL", Args: []string{name, de.Addr + ":", de.Why}, World: name})
+	if de.Cert != nil {
+		e.tlsRefused(s, de.Cert)
+	}
 }
 
 // fireWorld fires a hook on behalf of s's world.

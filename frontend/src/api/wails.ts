@@ -229,6 +229,8 @@ export class WailsEngine implements EngineAPI {
   saveSettings = (s: Settings) => call<void>('SaveSettings', s);
   pendingPermissions = () => list(call<PermQuestion[] | null>('PendingPermissions'));
   answerPermission = (id: number, answer: PermAnswer) => call<void>('AnswerPermission', id, answer);
+  trustCertificate = (world: string, worldId: string, mode: 'pin' | 'insecure') =>
+    call<string>('TrustCertificate', world, worldId, mode);
   grants = () => list(call<GrantInfo[] | null>('Grants'));
   revokeGrant = (g: GrantInfo) => call<void>('RevokeGrant', g);
   // Preferences > Scripting and Extensions (app_scripting.go)

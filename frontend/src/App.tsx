@@ -36,6 +36,7 @@ import { PackConsentHost } from './components/dialogs/PackConsentDialog';
 import { MudletRepoBrowser, PackageConsentHost, PackageManager } from './components/dialogs/PackageDialogs';
 import { MudletFrame } from './mudlet/MudletLayer';
 import { PermissionPromptHost } from './components/dialogs/PermissionPrompt';
+import { TlsPromptHost } from './components/dialogs/TlsPrompt';
 import { AlertAmbientOverlay } from './components/AlertAmbientOverlay';
 import { ScreenHelpHost } from './components/dialogs/ScreenHelpDialog';
 import { useGlobalKeys } from './global-keys';
@@ -387,6 +388,7 @@ export function App({ engine }: { engine: EngineAPI }) {
           <PackConsentHost />
           <PackageConsentHost />
           <PermissionPromptHost />
+          <TlsPromptHost />
           <ScreenHelpHost />
           <AlertAmbientOverlay />
         </div>

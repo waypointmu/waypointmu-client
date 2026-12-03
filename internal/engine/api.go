@@ -36,6 +36,8 @@ type WorldSpec struct {
 	// {password} substituted, LoginDelayMs apart.
 	LoginTemplate string
 	LoginDelayMs  int
+	// TLSVerify is the world's certificate policy: strict (verify; the default), pin or insecure.
+	TLSVerify string
 }
 
 // WorldName is the TF world name a spec gets: its name with characters TF macros cannot quote
@@ -75,6 +77,7 @@ func (e *Engine) Connect(w WorldSpec) (SessionInfo, error) {
 			return
 		}
 		e.pending[name] = w
+		e.setTLSMode(name, w.TLSVerify)
 		if w.DevHTTP {
 			e.devHTTP[name] = true
 		} else {

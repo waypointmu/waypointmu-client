@@ -11,6 +11,7 @@ import type {
   GrantInfo,
   PermAnswer,
   PermQuestion,
+  TlsQuestion,
   DiagInfo,
   DiagStatus,
   DiagZipOptions,
@@ -473,6 +474,17 @@ export class MockEngine implements EngineAPI {
         since: new Date().toISOString().slice(0, 10),
       });
     this.emit('perm-answered', { id });
+  }
+  // ---- TLS certificates (internal/engine/tlscheck.go)
+  /** Every trustCertificate call, for tests. */
+  readonly tlsTrusted: { world: string; worldId: string; mode: string }[] = [];
+  /** A refused certificate (demos and tests): emits `tls-refused`. */
+  refuseCertificate(q: TlsQuestion): void {
+    this.emit('tls-refused', q);
+  }
+  async trustCertificate(world: string, worldId: string, mode: 'pin' | 'insecure'): Promise<string> {
+    this.tlsTrusted.push({ world, worldId, mode });
+    return mode === 'pin' ? 'AA:BB' : '';
   }
   // ---- Preferences > Scripting and Extensions (mock-scripting.ts)
   libraries = () => this.scripting.libraries();

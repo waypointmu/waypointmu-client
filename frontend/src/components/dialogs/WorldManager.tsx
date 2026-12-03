@@ -367,13 +367,17 @@ export function WorldManager() {
                   TLS
                 </label>
                 <label className="check">
-                  <input
-                    type="checkbox"
+                  Certificate{' '}
+                  <select
                     disabled={!draft.tls}
-                    checked={draft.tlsVerify === 'insecure'}
-                    onChange={(e) => set('tlsVerify', e.target.checked ? 'insecure' : 'strict')}
-                  />{' '}
-                  Do not verify certificate
+                    value={draft.tlsVerify === 'pin' || draft.tlsVerify === 'insecure' ? draft.tlsVerify : 'strict'}
+                    onChange={(e) => set('tlsVerify', e.target.value as WorldConfig['tlsVerify'])}
+                    title="verify: the certificate must be valid for the host; pin: remember the first certificate and refuse a different one; insecure: no check"
+                  >
+                    <option value="strict">verify</option>
+                    <option value="pin">pin (trust on first use)</option>
+                    <option value="insecure">insecure (no check)</option>
+                  </select>
                 </label>
                 <label className="check">
                   <input

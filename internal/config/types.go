@@ -24,7 +24,7 @@ type World struct {
 	Host        string `json:"host"`
 	Port        int    `json:"port"`
 	TLS         bool   `json:"tls"`
-	TLSVerify   string `json:"tlsVerify"` // strict | insecure
+	TLSVerify   string `json:"tlsVerify"` // strict (verify) | pin (trust on first use) | insecure
 	Encoding    string `json:"encoding"`  // utf-8 | latin1
 	Via         string `json:"via"`       // direct | squatter id
 	Notes       string `json:"notes,omitempty"`

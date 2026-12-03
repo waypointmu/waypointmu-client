@@ -349,9 +349,9 @@ func (w *World) Validate(defaultEncoding string) error {
 		return fmt.Errorf("port %d out of range", w.Port)
 	}
 	switch w.TLSVerify {
-	case "":
+	case "", "verify":
 		w.TLSVerify = "strict"
-	case "strict", "insecure":
+	case "strict", "pin", "insecure":
 	default:
 		return fmt.Errorf("bad tlsVerify %q", w.TLSVerify)
 	}

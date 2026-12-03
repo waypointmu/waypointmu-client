@@ -66,7 +66,7 @@ export function SessionSettings() {
         host: s.host,
         port: s.port,
         tls: s.tls,
-        tlsVerify: s.tlsVerify === 'insecure' ? 'insecure' : 'strict',
+        tlsVerify: s.tlsVerify === 'insecure' || s.tlsVerify === 'pin' ? s.tlsVerify : 'strict',
         encoding: s.encoding === 'latin1' ? 'latin1' : 'utf-8',
         via: s.via || 'direct',
         ...(layoutHere ? { layout: layoutHere } : {}),
@@ -110,7 +110,13 @@ export function SessionSettings() {
             {s.host}:{s.port}
           </Row>
           <Row label="TLS">
-            {s.tls ? (s.tlsVerify === 'insecure' ? 'on, certificate not verified' : 'on') : 'off'}
+            {s.tls
+              ? s.tlsVerify === 'insecure'
+                ? 'on, certificate not verified'
+                : s.tlsVerify === 'pin'
+                  ? 'on, certificate pinned'
+                  : 'on'
+              : 'off'}
           </Row>
           <Row label="Encoding">{s.encoding === 'latin1' ? 'Latin-1' : 'UTF-8'}</Row>
           <Row label="Route">

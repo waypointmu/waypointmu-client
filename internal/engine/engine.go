@@ -93,6 +93,7 @@ type Engine struct {
 	sessions    map[string]*session
 	pending     map[string]WorldSpec // world name -> what the window asked for (saved world, protocols, login)
 	devHTTP     map[string]bool      // worlds whose CMCP downloads may use plain http (loopback only)
+	tls         tlsState             // TLS certificate policy and pins (tlscheck.go)
 	cmStore     *cmcp.Store          // CMCP content cache, signer pins, consent answers (data folder cmcp/, shared with wpmu)
 	order       []*session
 	fg          *session
