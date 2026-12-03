@@ -5,7 +5,7 @@ The WaypointMU Client runs Lua 5.1 as a sandboxed scripting language alongside t
 
 ## 1. Basics
 
-- Everything lives in the global table `wpmu` (`wpmu` is a deprecated name for the same table). Each script gets its **own** global environment: globals you
+- Everything lives in the global table `wpmu` (`squat` is a deprecated name for the same table). Each script gets its **own** global environment: globals you
   assign are private to your script, and changing `string`, `table` or `math` never affects other scripts.
 - All scripts run on one thread, one at a time. You never need locks.
 - Every call into your code (a trigger, a handler, a timer tick, loading the file) has a **budget**

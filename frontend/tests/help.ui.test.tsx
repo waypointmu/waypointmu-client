@@ -127,10 +127,10 @@ describe('help browser', () => {
     await userEvent.keyboard('/');
     const box = within(dlg).getByRole('searchbox', { name: 'Search help' });
     expect(box).toHaveFocus();
-    await userEvent.type(box, 'clientrc');
+    await userEvent.type(box, 'keychain');
     const results = await within(dlg).findByRole('region', { name: 'Search results' });
     const first = within(results).getAllByRole('button')[0];
-    expect(first).toHaveTextContent('The scripting language');
+    expect(first).toHaveTextContent('Connecting and worlds');
     await userEvent.keyboard('{Escape}');
     expect(box).toHaveValue('');
     expect(screen.getByRole('dialog', { name: 'WaypointMU Help' })).toBeInTheDocument();
@@ -141,7 +141,7 @@ describe('help browser', () => {
 
   it('opening a search result goes to the topic and highlights the words', async () => {
     await boot();
-    act(() => openHelp('splitter skins'));
+    act(() => openHelp('keychain locked'));
     const dlg = await helpDialog();
     const results = await within(dlg).findByRole('region', { name: 'Search results' });
     await userEvent.click(within(results).getAllByRole('button')[0]);

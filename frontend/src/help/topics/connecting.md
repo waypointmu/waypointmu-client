@@ -69,6 +69,8 @@ When the game closes the connection, or it is lost, the world **keeps its tab an
 
 Escape hides the strip. You can keep typing in the tab: `/connect`, or any other command, runs there in that world's context. Nothing reconnects by itself.
 
+`/reconnect` typed in the tab does what the **Reconnect** button does: it connects that world again at exactly the address it last connected to, in the same tab, and the login and `CONNECT` hooks run as for `/connect`. It also works for a world opened with `/connect host port`, which TinyFugue forgets when it ends, so `/connect` by name cannot reach it. `/reconnect name` does the same for another world. A world that is still connected is left alone (`/dc` first). wpmu has the same command.
+
 ## Worlds from scripts
 
 Scripts can also define and connect worlds; see `/addworld`, `/connect`, `/world` and `/fg` in [Commands](help:commands).

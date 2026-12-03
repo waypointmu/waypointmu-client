@@ -1,7 +1,7 @@
 ---
 title: Commands
 order: 7
-keywords: commands, slash, /help, /lua, /js, /loadlua, /loadjs, /lua_reload, /scripts, /fetch_libs, /log, /load, /connect, /quit, list of commands, builtin
+keywords: commands, slash, /help, /reconnect, /lua, /js, /loadlua, /loadjs, /lua_reload, /scripts, /fetch_libs, /log, /load, /connect, /quit, list of commands, builtin
 aliases: commands, command, builtin, builtins, slash
 ---
 
@@ -28,6 +28,7 @@ The same commands as in wpmu:
 | `/js code`                    | run a line of JavaScript for the world in front                                               |
 | `/loadjs file`                | load a JavaScript module (a name without a folder is looked up in `~/.wpmu/js`)                |
 | `/scripts on\|off [-w world]` | switch Lua and JavaScript off or on, everywhere or for one world (TinyFugue macros keep running) |
+| `/reconnect [world]`          | connect the world in front (or the one named) again at the address it last used, in the same tab; also an unnamed `/connect host port` world; see [When a connection ends](help:connecting#when-a-connection-ends) |
 | `/fetch_libs`                 | download the libraries that are missing; see [Getting started](help:getting-started#the-libraries) |
 | `/log`                        | TinyFugue's logging: write a world's output, or everything, to a file                         |
 
