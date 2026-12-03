@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/itsnotyoutoday/waypointmu/core"
 )
 
 func TestDefaultsAndRoundTrip(t *testing.T) {
@@ -291,5 +293,24 @@ func TestSharedWorldFile(t *testing.T) {
 	b, _ = os.ReadFile(filepath.Join(dir, WorldFileName))
 	if strings.Contains(string(b), "Test_Game") || !strings.Contains(string(b), `"Renamed"`) {
 		t.Fatalf("rename:\n%s", b)
+	}
+}
+
+func TestWorldScriptLimitsValidated(t *testing.T) {
+	s, _ := Open(t.TempDir())
+	// a soft deadline above the (global) hard deadline is refused
+	bad := World{Name: "a", Host: "h", Port: 1, ScriptLimits: &core.ScriptLimits{SoftDeadline: core.Duration(5 * time.Second)}}
+	if _, err := s.SaveWorld(bad); err == nil || !strings.Contains(err.Error(), "script_soft_deadline") {
+		t.Fatalf("want a script_soft_deadline error, got %v", err)
+	}
+	ok := World{Name: "a", Host: "h", Port: 1, ScriptLimits: &core.ScriptLimits{SendRate: 10}}
+	w, err := s.SaveWorld(ok)
+	if err != nil || w.ScriptLimits == nil || w.ScriptLimits.SendRate != 10 {
+		t.Fatalf("override not kept: %v %+v", err, w.ScriptLimits)
+	}
+	// an empty override is no override
+	w.ScriptLimits = &core.ScriptLimits{}
+	if w, err = s.SaveWorld(w); err != nil || w.ScriptLimits != nil {
+		t.Fatalf("empty override kept: %v %+v", err, w.ScriptLimits)
 	}
 }

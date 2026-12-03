@@ -1891,3 +1891,213 @@ h3.lay-panel-title {
 .cmcp-bar-fill.tone-ok { background: var(--ui-ok); }
 .cmcp-bar-text { font-variant-numeric: tabular-nums; }
 .seg.cmcp select { font: inherit; font-size: 0.92em; background: var(--ui-panel-alt); color: inherit; border: 1px solid var(--ui-border); border-radius: 10px; padding: 0 2px; }
+
+/* Preferences (docs/design/06): sidebar of grouped tabs, titled sections of rows */
+.prefs-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.prefs-search {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+.prefs-scope {
+  display: flex;
+}
+.prefs-scope button {
+  border-radius: 0;
+}
+.prefs-scope button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.prefs-scope button:last-child {
+  border-radius: 0 4px 4px 0;
+  margin-left: -1px;
+}
+.prefs-scope button[aria-pressed='true'] {
+  background: var(--ui-panel-alt);
+  border-color: var(--ui-accent);
+  font-weight: 600;
+}
+.prefs-undo {
+  min-width: 110px;
+  color: var(--ui-text-dim);
+  font-size: 12px;
+}
+.prefs {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 420px;
+}
+.prefs-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  border-right: 1px solid var(--ui-border);
+  padding-right: 8px;
+}
+.prefs-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.prefs-group-name {
+  margin: 8px 0 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ui-text-dim);
+}
+.prefs-group:first-child .prefs-group-name {
+  margin-top: 0;
+}
+.prefs-side button[role='tab'] {
+  text-align: left;
+  background: none;
+  border-color: transparent;
+  border-left: 2px solid transparent;
+  border-radius: 0 4px 4px 0;
+}
+.prefs-side button[role='tab'].sel {
+  background: var(--ui-panel-alt);
+  border-left-color: var(--ui-accent);
+  font-weight: 600;
+}
+.prefs-count {
+  color: var(--ui-text-dim);
+  font-weight: normal;
+}
+.prefs-panel {
+  min-width: 0;
+  overflow: auto;
+}
+.prefs-section h3:first-child {
+  margin-top: 0;
+}
+.pref-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+  gap: 4px 14px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--ui-border);
+}
+.pref-row.wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pref-row.dim .pref-text,
+.pref-row.dim .pref-ctl {
+  opacity: 0.55;
+}
+.pref-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pref-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pref-label {
+  font-weight: 500;
+}
+.pref-row.not-yet .pref-label {
+  color: var(--ui-text-dim);
+}
+.pref-tag {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-accent);
+  color: var(--ui-accent);
+}
+.pref-ctl {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.pref-fs {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex: 1 1 auto;
+}
+.pref-fs > fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.pref-fs > input[type='text'],
+.pref-fs > input[type='number'],
+.pref-fs > select,
+.pref-fs > textarea,
+.pref-fs > input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pref-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.pref-buttons input[type='text'] {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.pref-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.pref-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.pref-table th,
+.pref-table td {
+  text-align: left;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--ui-border);
+  vertical-align: middle;
+}
+.pref-key {
+  display: inline-block;
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.perm-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 8px 0;
+}
+.perm-facts dt {
+  color: var(--ui-text-dim);
+}
+.perm-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

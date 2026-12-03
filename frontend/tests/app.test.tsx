@@ -291,7 +291,8 @@ describe('dialogs', () => {
     const e = await boot();
     await userEvent.keyboard('{Escape}');
     act(() => useUi.getState().openDialog('settings'));
-    const dlg = await screen.findByRole('dialog', { name: 'Settings' });
+    const dlg = await screen.findByRole('dialog', { name: 'Preferences' });
+    await userEvent.click(within(dlg).getByRole('tab', { name: 'Appearance' }));
     await userEvent.selectOptions(within(dlg).getByLabelText('Theme'), 'light');
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
     expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#fbfbfa');

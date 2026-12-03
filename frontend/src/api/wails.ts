@@ -32,12 +32,15 @@ import type {
   EngineEvents,
   FileResult,
   GfxOp,
+  GrantInfo,
   HistoryPage,
   HistoryQueryOpts,
   LayoutBundle,
   LayoutInfo,
   LayoutStarter,
   Line,
+  PermAnswer,
+  PermQuestion,
   ScriptFolders,
   SearchHit,
   SessionData,
@@ -187,6 +190,10 @@ export class WailsEngine implements EngineAPI {
   setWorldPassword = (id: string, pw: string) => call<void>('SetWorldPassword', id, pw);
   getSettings = () => call<Settings>('GetSettings');
   saveSettings = (s: Settings) => call<void>('SaveSettings', s);
+  pendingPermissions = () => list(call<PermQuestion[] | null>('PendingPermissions'));
+  answerPermission = (id: number, answer: PermAnswer) => call<void>('AnswerPermission', id, answer);
+  grants = () => list(call<GrantInfo[] | null>('Grants'));
+  revokeGrant = (g: GrantInfo) => call<void>('RevokeGrant', g);
   recordHistory = (id: string, text: string) => call<void>('RecordHistory', id, text);
   history = (id: string, q: string, opts: HistoryQueryOpts) =>
     call<HistoryPage | null>('History', id, q, opts).then((p) => ({

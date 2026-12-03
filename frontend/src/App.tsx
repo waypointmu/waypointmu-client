@@ -31,6 +31,7 @@ import { AwayDialog } from './components/dialogs/AwayDialog';
 import HistoryBrowser from './components/history/HistoryBrowser';
 import { UploadHost } from './components/upload/UploadDialog';
 import { PackConsentHost } from './components/dialogs/PackConsentDialog';
+import { PermissionPromptHost } from './components/dialogs/PermissionPrompt';
 import { AlertAmbientOverlay } from './components/AlertAmbientOverlay';
 import { ScreenHelpHost } from './components/dialogs/ScreenHelpDialog';
 import { useGlobalKeys } from './global-keys';
@@ -218,6 +219,9 @@ export function App({ engine }: { engine: EngineAPI }) {
         'about',
         'layouts',
       ] as const;
+      // Preferences deep links: "prefs://security/granted", "prefs:security", "settings:security"
+      const link = /^(?:prefs:(?:\/\/)?|settings:)(.+)$/.exec(p.name);
+      if (link) return useUi.getState().openPrefs(link[1]);
       const id = ids.find((x) => x === p.name);
       if (id) useUi.getState().openDialog(id);
     });
@@ -295,6 +299,7 @@ export function App({ engine }: { engine: EngineAPI }) {
           <Dialogs />
           <UploadHost />
           <PackConsentHost />
+          <PermissionPromptHost />
           <ScreenHelpHost />
           <AlertAmbientOverlay />
         </div>
