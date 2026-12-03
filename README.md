@@ -22,7 +22,7 @@ The Makefile builds its own Wails CLI (v2.10.2) into `.tools/wails` from `tools/
 
 ## Libraries
 
-Script libraries are never compiled into the binary (waypointmu ruling R6). The client needs the same four as wpmu and shares its library folder (`~/.wpmu/libs`, recorded in `libs.lock`): **tf-lib** (TinyFugue's library and help), **cmcp-0.2** (the CMCP 0.2 client), **wpmu-ui** (the widget toolkit it draws with) and **mudlet-lua** (Mudlet's Lua library). Each is a signed release in waypointmu-libs, listed in the WaypointMU registry.
+Script libraries are never compiled into the binary (waypointmu ruling R6). The client needs the same four as wpmu and shares its library folder (`~/.wpmu/libs`, recorded in `libs.lock`): **tf-lib** (TinyFugue's library and help), **cmcp-0.2** (the CMCP 0.2 presentation), **wpmu-ui** (the widget toolkit it draws with) and **mudlet-lua** (Mudlet's Lua library). Each is a signed release in waypointmu-libs, listed in the WaypointMU registry.
 
 No environment variable is needed. On the first start with a library missing, the window shows the **Libraries** dialog, wpmu's first-run prompt: what would be downloaded (version, size, licence, source), with Download and Not now. It is a notice and a consent to download, not a licence agreement. "Not now" is remembered in `~/.wpmu/libs.declined` (shared with wpmu); Help > Libraries and `/fetch_libs` offer it again. Each download is checked against the registry's signature and its sha256; what is installed is used at once (TF's library loads, cmcp-0.2 starts for worlds with GMCP on). For development, `$TFLIBDIR` and `$WPMU_SCRIPTLIBS` (a waypointmu-libs checkout) are still looked at first.
 
@@ -41,7 +41,7 @@ Everything typed goes through TinyFugue first (`/def`, `/bind`, `/set`, history,
 
 **MXP and Pueblo** are decoded as wpmu decodes them (`%mxp` and `%pueblo`: auto, on, off; a world can override them). A link that sends is sent to the game as if typed, through the send boundary but never through TinyFugue, so a link cannot run a client command; a prompt link fills the input line; a URL opens after asking.
 
-**CMCP 0.2** comes only through the cmcp-0.2 extension (the GUI has no built-in client): when a game turns GMCP on, it runs for that world and its screen is drawn above the text, with the splitter between them remembered. A game on this machine (its host or the address the connection reached is loopback) may serve its definition and packs over plain http without `/set cmcp_dev_loopback_http=on`; the fetch layer still requires the origin the game announced.
+**CMCP 0.2**: the protocol is the engine's CMCP core (waypointmu `cmcp`, one per connection: handshake, scopes, contexts, live data, packs, commands), and its screens are presented by the cmcp-0.2 extension (the GUI has no other presentation): when a game turns GMCP on, both run for that world (cmcp-0.2 installed and scripts on) and the screen is drawn above the text, with the splitter between them remembered. Definitions and packs are cached in the data folder's `cmcp/`, shared with wpmu. A game on this machine (its host or the address the connection reached is loopback) may serve its definition and packs over plain http without `/set cmcp_dev_loopback_http=on`; the fetch layer still requires the origin the game announced.
 
 **Help** opens in a window of its own (a second process of the app on a local socket, so it can sit beside the game or on another monitor; its place is remembered). `/help <topic>` switches it; an example from a help page is put on the active world's input line, never run.
 
@@ -74,7 +74,7 @@ On the first start the client's earlier folder (`<OS config dir>/WaypointMU`), e
 | Path | What it is |
 |---|---|
 | `main.go`, `app.go`, `menu*.go`, `native*`, `attention*`, `badge.go` | Wails wiring, the bound App, native menus, Dock badge, notifications |
-| `internal/engine` | The engine assembly: loop, hub with the front/gui head, sessions, TinyFugue (lang/tf), Lua, JS, GMCP, widget trees and window managers, cmcp-0.2 |
+| `internal/engine` | The engine assembly: loop, hub with the front/gui head, sessions, TinyFugue (lang/tf), Lua, JS, GMCP, the CMCP core per connection, widget trees and window managers, cmcp-0.2 |
 | `internal/config`, `internal/secrets`, `internal/diag`, `internal/desktop` | User data, keychain, Help > Diagnostics, Linux desktop integration (from squatClient) |
 | `frontend/` | The React window carried over from squatClient; `src/api/wails.ts` is the contract with `app.go`, `src/model/` follows and draws the widget trees |
 

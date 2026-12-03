@@ -2,9 +2,11 @@
 
 package engine
 
-// cmcp.go: the cmcp-0.2 extension's life per connection (CMCP 0.2 comes to the GUI only through
-// it, ruling R4), the events it raises for the window (sounds, alerts, notices), the permission
-// prompt every JavaScript package asks through, and the script limits from Preferences.
+// cmcp.go: CMCP per connection: the engine's protocol core (waypointmu/cmcp, ruling R7: handshake,
+// scopes, contexts, live data, packs, commands), attached to the GMCP layer, and the cmcp-0.2
+// extension that presents CMCP 0.2 over it in the window (ruling R4); the events the extension
+// raises for the window (sounds, alerts, notices), the permission prompt every JavaScript package
+// asks through, and the script limits from Preferences.
 
 import (
 	"errors"
@@ -15,22 +17,40 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/itsnotyoutoday/cmcp/sdks/go/fetch"
+	"github.com/itsnotyoutoday/cmcp/sdks/go/msg"
+	session2 "github.com/itsnotyoutoday/cmcp/sdks/go/session"
+	"github.com/itsnotyoutoday/waypointmu/cmcp"
 	"github.com/itsnotyoutoday/waypointmu/core"
 	"github.com/itsnotyoutoday/waypointmu/lang/js"
 	"github.com/itsnotyoutoday/waypointmu/perm"
 )
 
-// cmcpStart starts the cmcp-0.2 extension for s's connection. It is granted what it always needs
-// for this world only: its Cobra and Sound namespaces, the Core.Supports gate, and downloads from
-// the game's own origin, which is the world's host name and the address the connection reached (a
-// world opened as localhost announces http://127.0.0.1:...). Data packages its game's definition
-// declares are granted as it asks for them (jsAsker). GMCP that arrives while it loads is held and
-// fed, in order, when it has started (it subscribes in start()).
-func (e *Engine) cmcpStart(s *session) {
+func onVar(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "1", "yes", "true":
+		return true
+	}
+	return false
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// cmcpCanRun reports whether CMCP can be presented for a world: CMCP on, scripts on, cmcp-0.2
+// installed (the GUI has no other presentation). The note that it is missing is given once.
+func (e *Engine) cmcpCanRun(s *session) bool {
 	world := s.id()
-	if e.scriptsDisabled(world) {
-		return
+	if !e.cmcpEnabled() || e.scriptsDisabled(world) {
+		return false
 	}
 	if _, ok := e.scriptLib(cmcpExtID); !ok {
 		sc := e.scr()
@@ -38,6 +58,80 @@ func (e *Engine) cmcpStart(s *session) {
 			sc.noted[world] = true
 			e.echoTo(s, "", "% The cmcp-0.2 extension is not installed, so CMCP 0.2 screens are off for "+world+" (Help > Libraries, or /fetch_libs).")
 		}
+		return false
+	}
+	return true
+}
+
+// cmcpCore makes the engine's CMCP core for s's connection and attaches it to the GMCP layer
+// before GMCP is enabled there, so Core.Supports.Set carries the gate ("Cobra 2").
+func (e *Engine) cmcpCore(s *session) {
+	world := s.id()
+	sc := e.scr()
+	if sc.cm[world] != nil {
+		return
+	}
+	if e.cmStore == nil {
+		e.cmStore = cmcp.NewStore(filepath.Join(e.data, "cmcp"))
+	}
+	core := cmcp.New(cmcp.Options{World: world, Host: hostOnly(s.world.Host), Store: e.cmStore, Loop: e.loop, Src: srcEngine, Now: e.o.Now,
+		Config: cmcp.FrontConfig(cmcp.FrontGUI, WireName, e.o.Version, ""), Trees: sc.trees,
+		Consent: func() string { return strings.ToLower(strings.TrimSpace(e.in.Var("cmcp_pack_consent"))) },
+		Policy: func(a *msg.Assets) fetch.Policy {
+			return cmcp.DefaultPolicy(hostOnly(s.world.Host), a, cmcp.PolicyOptions{
+				DevLoopbackHTTP: e.devHTTP[world] || loopbackHost(addrHost(s.addr)) || onVar(e.in.Var("cmcp_dev_loopback_http")),
+				DevTLS:          onVar(e.in.Var("cmcp_dev_tls")),
+				Origins:         strings.Fields(e.in.Var("cmcp_origins")),
+			})
+		},
+	})
+	if !sc.cmTick {
+		sc.cmTick = true
+		e.loop.Every(250*time.Millisecond, e.cmcpTick)
+	}
+	sc.cmDetach[world] = cmcp.Attach(e.gm, world, core)
+	sc.cm[world] = core
+	sc.hub.Set(world, core)
+	core.Listen(func(ev cmcp.Event) {
+		switch ev.Kind {
+		case cmcp.TextMode:
+			e.echoTo(s, "", "% CMCP: "+ev.Text+".")
+		case cmcp.Note:
+			if ev.Note.Kind == session2.NoteReply && ev.Note.Result != nil && !ev.Note.Result.OK && ev.Note.Result.Hint != "" {
+				e.echoTo(s, "", "% "+ev.Note.Result.Cmd+": "+ev.Note.Result.Hint)
+			}
+		}
+	})
+}
+
+// cmcpCoreStop ends a world's core (GMCP off, the connection ended, CMCP or scripts off).
+func (e *Engine) cmcpCoreStop(world string) {
+	sc := e.sc
+	if sc == nil || sc.cm[world] == nil {
+		return
+	}
+	sc.cmDetach[world]()
+	delete(sc.cmDetach, world)
+	delete(sc.cm, world)
+	sc.hub.Set(world, nil)
+}
+
+// cmcpTick drives the cores' timers (resync retries, command timeouts, the silent-game notice).
+func (e *Engine) cmcpTick() {
+	if e.sc == nil {
+		return
+	}
+	for _, w := range sortedKeys(e.sc.cm) {
+		e.sc.cm[w].Tick()
+	}
+}
+
+// cmcpStart starts the cmcp-0.2 extension for s's connection: the presentation of CMCP 0.2 over the
+// engine's core. It is granted, for this world only, the Cobra namespace its pack actions send
+// commands through (wpmu.cmcp.cmd).
+func (e *Engine) cmcpStart(s *session) {
+	world := s.id()
+	if !e.cmcpCanRun(s) {
 		return
 	}
 	rs, err := e.jsRuntimes()
@@ -51,11 +145,7 @@ func (e *Engine) cmcpStart(s *session) {
 	}
 	s.cmcpJS = true
 	p := perm.Principal{Kind: perm.Extension, ID: cmcpExtID, World: world}
-	caps := []perm.Capability{perm.GMCP("Cobra"), perm.GMCP("Sound"), perm.GMCPSupports, perm.Net(hostOnly(s.world.Host))}
-	if a := addrHost(s.addr); a != "" && !strings.EqualFold(a, hostOnly(s.world.Host)) {
-		caps = append(caps, perm.Net(a))
-	}
-	for _, cp := range caps {
+	for _, cp := range []perm.Capability{perm.GMCP("Cobra")} {
 		if err := sc.pm.Grant(p, cp, false); err == nil {
 			sc.auto[world] = append(sc.auto[world], cp)
 		}
@@ -70,7 +160,6 @@ func (e *Engine) cmcpStart(s *session) {
 		if err != nil {
 			e.echoTo(s, "", "% cmcp-0.2: "+err.Error())
 			e.revokeAuto(world)
-			e.feedHeld(world)
 			return
 		}
 		if e.scriptsDisabled(world) || !s.cmcpJS || cur != s {
@@ -79,31 +168,15 @@ func (e *Engine) cmcpStart(s *session) {
 			if cur == s || cur == nil {
 				e.revokeAuto(world)
 			}
-			e.feedHeld(world)
 			if cur != nil && cur != s && cur.open() && cur.cmcpJS {
 				e.cmcpStart(cur) // a reconnect asked for it while the old load was running
 			}
 			return
 		}
 		sc.cmcp[world] = r
-		e.feedHeld(world)
 		e.postLayout(world)
 		e.afterTask()
 	})
-}
-
-// feedHeld feeds the GMCP held while cmcp-0.2 loaded.
-func (e *Engine) feedHeld(world string) {
-	sc := e.sc
-	held := sc.held[world]
-	delete(sc.held, world)
-	for _, m := range held {
-		p := m[0]
-		if m[1] != "" {
-			p += " " + m[1]
-		}
-		_, _ = e.gm.Feed(world, []byte(p))
-	}
 }
 
 // cmcpStop ends the extension for a world (GMCP off, the connection ended, scripts off) and
@@ -116,12 +189,12 @@ func (e *Engine) cmcpStop(world, why string) {
 	if s := e.sessions[world]; s != nil {
 		s.cmcpJS = false
 	}
-	delete(sc.held, world)
 	if r := sc.cmcp[world]; r != nil {
 		r.Close()
 		delete(sc.cmcp, world)
 	}
 	e.revokeAuto(world)
+	e.cmcpCoreStop(world)
 	e.postLayout(world)
 	_ = why
 }

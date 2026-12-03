@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itsnotyoutoday/waypointmu/cmcp"
 	"github.com/itsnotyoutoday/waypointmu/display"
 	"github.com/itsnotyoutoday/waypointmu/fetch"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
@@ -53,15 +54,18 @@ type scripts struct {
 	pm     *perm.Manager
 	jsErr  error
 
-	console map[string]*js.Realm
-	pending map[string][]func(*js.Realm)
-	files   map[string]map[string]*js.Realm
-	cmcp    map[string]*js.Realm
-	loading map[string]*session    // the connection cmcp-0.2 is being loaded for, per world
-	held    map[string][][2]string // GMCP (name, raw) received while cmcp-0.2 loads (fed when it has)
-	auto    map[string][]perm.Capability
-	noted   map[string]bool
-	bus     *eventBus
+	console  map[string]*js.Realm
+	pending  map[string][]func(*js.Realm)
+	files    map[string]map[string]*js.Realm
+	cmcp     map[string]*js.Realm
+	loading  map[string]*session      // the connection cmcp-0.2 is being loaded for, per world
+	cm       map[string]*cmcp.Session // the engine's CMCP core per world (cmcp.go)
+	cmDetach map[string]func()        // releases a core's GMCP claims and gate
+	hub      *cmcp.Hub                // the cores for wpmu.cmcp.*
+	cmTick   bool                     // the cores' timer runs
+	auto     map[string][]perm.Capability
+	noted    map[string]bool
+	bus      *eventBus
 }
 
 // scr returns the shared state, creating it on first use.
@@ -71,7 +75,7 @@ func (e *Engine) scr() *scripts {
 	}
 	sc := &scripts{off: map[string]bool{}, wms: map[string]*wm.WM{}, console: map[string]*js.Realm{},
 		pending: map[string][]func(*js.Realm){}, files: map[string]map[string]*js.Realm{}, cmcp: map[string]*js.Realm{},
-		loading: map[string]*session{}, held: map[string][][2]string{}, auto: map[string][]perm.Capability{}, noted: map[string]bool{}}
+		loading: map[string]*session{}, cm: map[string]*cmcp.Session{}, cmDetach: map[string]func(){}, hub: cmcp.NewHub(), auto: map[string][]perm.Capability{}, noted: map[string]bool{}}
 	sc.bus = newEventBus(e.forwardJSEvent)
 	sc.reg = trigger.New(trigger.Options{Timers: e.loop})
 	sc.trees = ui.NewTrees(ui.Options{
@@ -357,6 +361,7 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Cache:    js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
 		Triggers: sc.reg,
 		GMCP:     e.gm,
+		CMCP:     sc.hub,
 		UI:       sc.trees,
 		Perm:     sc.pm,
 		Events:   sc.bus,
@@ -728,11 +733,17 @@ func (e *Engine) cmcpEnabled() bool {
 	return true
 }
 
-// gmcpOption follows telnet option 201 on a world's connection.
+// gmcpOption follows telnet option 201 on a world's connection. The CMCP core is attached before
+// GMCP is enabled, so the first Core.Supports.Set carries the gate.
 func (e *Engine) gmcpOption(s *session, on bool) {
 	if on {
+		run := e.cmcpCanRun(s)
+		if run {
+			e.cmcpCore(s)
+		}
 		_ = e.gm.Enable(s.id())
-		if e.cmcpEnabled() {
+		if run {
+			e.sc.cm[s.id()].Option(true)
 			e.cmcpStart(s)
 		}
 	} else {
@@ -742,16 +753,11 @@ func (e *Engine) gmcpOption(s *session, on bool) {
 }
 
 func (e *Engine) gmcpFeed(s *session, name, raw string) {
-	if sc := e.sc; sc != nil && sc.loading[s.id()] != nil {
-		// cmcp-0.2 is loading: it subscribes when it starts, so what arrives before is held for it
-		sc.held[s.id()] = append(sc.held[s.id()], [2]string{name, raw})
-	} else {
-		p := name
-		if raw != "" {
-			p += " " + raw
-		}
-		_, _ = e.gm.Feed(s.id(), []byte(p))
+	p := name
+	if raw != "" {
+		p += " " + raw
 	}
+	_, _ = e.gm.Feed(s.id(), []byte(p)) // the CMCP core receives its namespaces through its claims
 	if e.luaActive(s.id()) {
 		data := json.RawMessage(raw)
 		if !json.Valid(data) {

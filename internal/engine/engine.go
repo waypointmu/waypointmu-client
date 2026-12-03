@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/itsnotyoutoday/waypointmu/cmcp"
 	"github.com/itsnotyoutoday/waypointmu/core"
 	"github.com/itsnotyoutoday/waypointmu/display"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
@@ -87,6 +88,7 @@ type Engine struct {
 	sessions map[string]*session
 	pending  map[string]WorldSpec // world name -> what the window asked for (saved world, protocols, login)
 	devHTTP  map[string]bool      // worlds whose CMCP downloads may use plain http (loopback only)
+	cmStore  *cmcp.Store          // CMCP content cache, signer pins, consent answers (data folder cmcp/, shared with wpmu)
 	order    []*session
 	fg       *session
 	xworld   string // the world whose text or event is being processed

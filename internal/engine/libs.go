@@ -37,7 +37,7 @@ const mudletLuaID = "mudlet-lua"
 // library, the CMCP 0.2 client extension, the UI API it draws with, and Mudlet's Lua library.
 var libNeeds = []pkg.Need{
 	{ID: "tf-lib", Range: "^5.0.8"},
-	{ID: cmcpExtID, Range: "^0.2.0"},
+	{ID: cmcpExtID, Range: "^0.4.0"},
 	{ID: "wpmu-ui", Range: "^0.1.0"},
 	{ID: mudletLuaID, Range: "^4.22.0"},
 }
@@ -243,7 +243,10 @@ func (e *Engine) useNewLibraries() {
 	}
 	if e.cmcpEnabled() {
 		for _, s := range e.order {
-			if s.open() && e.gm.Enabled(s.id()) {
+			if s.open() && e.gm.Enabled(s.id()) && e.cmcpCanRun(s) {
+				// GMCP is already on: the core declares the gate with Core.Supports.Add
+				e.cmcpCore(s)
+				e.sc.cm[s.id()].Option(true)
 				e.cmcpStart(s)
 			}
 		}
