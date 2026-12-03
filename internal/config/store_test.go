@@ -224,7 +224,24 @@ func TestOldSettingsFileGetsCommandWindowDefaults(t *testing.T) {
 	}
 }
 
-// A settings file from a build that had the "Follow the system" theme becomes the default theme; a saved "dark" stays dark.
+// A saved "dark" from before the brand theme switches to WaypointMU once; a "dark" chosen afterwards stays dark.
+func TestDarkThemeSwitchesToBrandOnce(t *testing.T) {
+	s, _ := legacyStore(t, map[string]string{"settings.json": `{"version":1,"settings":{"theme":"dark","fontSize":14,"scrollbackLines":20000,"defaultEncoding":"utf-8"}}`})
+	if got := s.Settings().Theme; got != "waypointmu" {
+		t.Fatalf("theme %q, want waypointmu", got)
+	}
+	st := s.Settings()
+	st.Theme = "dark"
+	st.BrandTheme = false // the window doesn't send the flag
+	if err := s.SaveSettings(st); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Settings().Theme; got != "dark" {
+		t.Fatalf("chosen theme %q, want dark", got)
+	}
+}
+
+// A settings file from a build that had the "Follow the system" theme becomes the default theme.
 func TestSystemThemeMigratesToDefault(t *testing.T) {
 	s, _ := legacyStore(t, map[string]string{"settings.json": `{"version":1,"settings":{"theme":"system","fontSize":14,"scrollbackLines":20000,"defaultEncoding":"utf-8"}}`})
 	if got := s.Settings().Theme; got != "waypointmu" {

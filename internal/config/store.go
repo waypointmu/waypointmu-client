@@ -555,6 +555,9 @@ func (s *Store) SaveSettings(in Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	in.Truecolor = true
+	// Settings come back from the window after the load-time migration ran, so a theme chosen here is the user's
+	// choice: keep it even when the window doesn't send the BrandTheme flag.
+	in.BrandTheme = true
 	in.migrate()
 	in.clampCommandWindow()
 	in.clampDialogSizes()

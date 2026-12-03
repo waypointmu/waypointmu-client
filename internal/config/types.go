@@ -116,6 +116,8 @@ func (q Squatter) IsTF() bool { return q.KindOrDefault() == KindTFSquatterd }
 // Settings mirrors docs/UI-CONTRACT.md Settings.
 type Settings struct {
 	Theme           string  `json:"theme"`
+	// BrandTheme records that the one-time switch to the WaypointMU theme has run (see migrate).
+	BrandTheme bool `json:"brandTheme,omitempty"`
 	Layout          string  `json:"layout,omitempty"` // the default layout id (empty = classic)
 	FontFamily      string  `json:"fontFamily"`
 	FontSize        float64 `json:"fontSize"`
@@ -243,10 +245,19 @@ const DefaultTheme = "waypointmu"
 //
 // The "system" theme followed the operating system's colour scheme and contrast preference. It is gone: on a machine set
 // to light (or to a high-contrast scheme) it gave people a blinding white window they never asked for. A saved "system"
-// becomes the default theme (WaypointMU), which anyone can change in Settings. A saved "dark" stays dark.
+// becomes the default theme (WaypointMU), which anyone can change in Settings.
+//
+// The WaypointMU brand theme replaced "dark" as the default. Once, a saved "dark" switches to it too (BrandTheme
+// records that this ran), so everyone sees the new look; after that a "dark" the user picks stays dark.
 func (s *Settings) migrate() {
 	if s.Theme == "system" || s.Theme == "" {
 		s.Theme = DefaultTheme
+	}
+	if !s.BrandTheme {
+		if s.Theme == "dark" {
+			s.Theme = DefaultTheme
+		}
+		s.BrandTheme = true
 	}
 }
 
