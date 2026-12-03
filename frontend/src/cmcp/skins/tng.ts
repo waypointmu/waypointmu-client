@@ -26,7 +26,7 @@ export const tng: Skin = {
     { t: 'text', x: 1284, y: 45, text: '{mode}', size: 28, fill: '#000000' },
     { t: 'text', x: 366, y: 857, text: '{mode} CONSOLE', size: 32, fill: '#000000' },
     { t: 'text', x: 850, y: 857, text: 'CORE {core}%   HULL {hull}%   LOCK {lock}', size: 30, fill: '#000000' },
-    { t: 'text', x: 1404, y: 857, text: 'SQUATCLIENT', size: 32, fill: '#000000' },
+    { t: 'text', x: 1404, y: 857, text: 'WAYPOINTMU', size: 32, fill: '#000000' },
     { t: 'rect', id: 'navfill', x: 20, y: 552, w: 190, h: 172, fill: 't' },
     { t: 'text', x: 34, y: 636, text: 'ALERT {alert}', size: 24, fill: '#000000' },
     { t: 'text', x: 34, y: 668, text: 'CORE {core}%', size: 24, fill: '#000000' },

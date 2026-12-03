@@ -148,7 +148,7 @@ describe('App smoke (mock mode)', () => {
 });
 
 describe('ended session view', () => {
-  it('shows the humanised reason, time, last text, and Reconnect / Dismiss', async () => {
+  it('shows a slim strip with the humanised reason, time, Reconnect / Close tab, and keeps the command window', async () => {
     const e = await boot();
     await userEvent.keyboard('{Escape}');
     const ended = Object.values(useSessions.getState().sessions).find((s) => s.state === 'ended');
@@ -156,9 +156,9 @@ describe('ended session view', () => {
     act(() => useSessions.getState().setFg(ended?.id ?? null));
     const banner = await screen.findByTestId('ended-banner');
     expect(banner).toHaveTextContent('The server closed the connection');
-    expect(banner).toHaveTextContent(/Ended (\d|[A-Z][a-z]{2} \d)/);
-    expect(banner).toHaveTextContent(`Last text: ${ended?.lastText}`);
-    expect(screen.queryByLabelText('Command input')).toBeNull();
+    expect(banner).toHaveTextContent(/· (\d|[A-Z][a-z]{2} \d)/);
+    expect(screen.getByLabelText('Command input')).toBeInTheDocument(); // type /connect there, as in TF
+    expect(document.querySelector('.lay-output.ended')).not.toBeNull(); // the output is faded
 
     // Reconnect: opens a new connection to the same world and drops the ended one
     await userEvent.click(within(banner).getByRole('button', { name: 'Reconnect' }));
@@ -170,23 +170,24 @@ describe('ended session view', () => {
     expect(useSessions.getState().sessions[ended?.id ?? '']).toBeUndefined();
   });
 
-  it('Dismiss removes the session', async () => {
+  it('Close tab removes the session', async () => {
     const e = await boot();
     await userEvent.keyboard('{Escape}');
     const ended = Object.values(useSessions.getState().sessions).find((s) => s.state === 'ended');
     act(() => useSessions.getState().setFg(ended?.id ?? null));
-    await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Close tab' }));
     await waitFor(() => expect(useSessions.getState().sessions[ended?.id ?? '']).toBeUndefined());
     expect((await e.listSessions()).some((s) => s.id === ended?.id)).toBe(false);
   });
 
-  it('a live session going ended swaps the input for the banner', async () => {
+  it('a live session going ended shows the strip and keeps the input', async () => {
     const e = await boot();
     await userEvent.keyboard('{Escape}');
     const id = useSessions.getState().fg as string;
     expect(screen.getByLabelText('Command input')).toBeInTheDocument();
     act(() => e.endSession(id, 'timeout', 'read timeout'));
     expect(await screen.findByTestId('ended-banner')).toHaveTextContent('The connection timed out');
+    expect(screen.getByLabelText('Command input')).toBeInTheDocument();
   });
 });
 
