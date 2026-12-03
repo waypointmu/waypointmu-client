@@ -1,16 +1,11 @@
-# SquatClient scripting language: reference
+# The scripting language: reference
 
-SquatClient's scripting language is modelled on **TinyFugue** ("tf"), the
-long-loved MU* client written by **Ken Keys**
-(<https://tinyfugue.sourceforge.net>). It is designed so that most existing
-TinyFugue scripts run as written: the commands, macros, triggers, hooks and
-expressions work the way TinyFugue users expect.
-
-It is a new, independent implementation. It contains no TinyFugue code, so a
-few things behave differently, and some things that only make sense in a
-terminal are not available. Everything that differs is listed in
-[TinyFugue Script Compatibility](help:compat). Thank you, Ken, and thank you
-to the TinyFugue community for decades of documentation, scripts and answers.
+The WaypointMU Client's command language is TinyFugue-compatible: it runs on
+gtfparser, the engine wpmu uses, and loads TinyFugue's own standard library, so
+most existing TinyFugue scripts run as written: the commands, macros, triggers,
+hooks and expressions work the way TinyFugue users expect. A few things that
+only make sense in a terminal are not available. Everything that differs is
+listed in [TinyFugue Script Compatibility](help:compat).
 
 In this reference "TF" means TinyFugue.
 
@@ -180,7 +175,7 @@ Patterns:
   `*dragon*` to match anywhere. Each wildcard becomes `%P1..`.
 * **simple**: the line must equal the pattern exactly (case-sensitive).
 * **substr**: the line must contain the pattern.
-* **regexp**: Go (RE2) syntax, matches anywhere in the line, `%P0..`, `%PL`,
+* **regexp**: PCRE-style syntax, matches anywhere in the line, `%P0..`, `%PL`,
   `%PR`. As in TF a pattern with no upper-case letter matches case-insensitively.
   The positional parameters of any trigger are the words of the line.
 
@@ -310,7 +305,7 @@ unfinished block is an error. Every run is limited; see [Limits and safety](help
 
 `/restrict` raises (never lowers) the restriction level: `shell` (always in
 force; there is no shell access), `file` (no `/load /save /quote 'file /log`),
-`world` (also no world/connection commands). SquatClient sets the initial
+`world` (also no world/connection commands). The client sets the initial
 level.
 
 ## 9. Functions
@@ -362,7 +357,7 @@ string with 16/256/24-bit codes), `strip_attr(text)` (remove markup and ANSI).
 `/def -hNAME [argpattern] name = body`. Names: `ACTIVITY ATCP BAMF BGTEXT BGTRIG
 CONFAIL CONFLICT CONNECT DISCONNECT GMCP ICONFAIL KILL LOAD LOADFAIL LOG LOGIN
 MAIL MORE NOMACRO OPTION102 PENDING PREACTIVITY PROCESS PROMPT PROXY REDEF RESIZE
-SEND SHADOW SHELL SIGHUP SIGTERM SIGUSR1 SIGUSR2 WORLD`. SquatClient raises
+SEND SHADOW SHELL SIGHUP SIGTERM SIGUSR1 SIGUSR2 WORLD`. The client raises
 `CONNECT DISCONNECT CONFAIL LOGIN WORLD SEND PROMPT ACTIVITY BGTEXT BGTRIG LOAD
 LOADFAIL REDEF RESIZE GMCP` itself. The others can be defined, so scripts that
 use them still load, but nothing raises them. `SEND` fires just before text is
@@ -385,7 +380,7 @@ logical line of a loaded file) has:
 * a 256 KB cap on any one string value.
 
 Exceeding a limit aborts that run with `% script budget exceeded: ...`; the
-interpreter stays usable. When a line is replayed (for example the lines you missed while detached from a squatter) no macro body runs, nothing is sent or notified, no shot is
+interpreter stays usable. When a line is replayed no macro body runs, nothing is sent or notified, no shot is
 consumed and no variable is changed; only gag and highlight are computed.
 
 ## 12. Examples

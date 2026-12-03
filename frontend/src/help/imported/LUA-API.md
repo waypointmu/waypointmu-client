@@ -1,17 +1,17 @@
-# Lua scripting reference (`squat.*`)
+# Lua scripting reference (`wpmu.*`)
 
-SquatClient embeds Lua 5.1 as a sandboxed scripting language alongside the
+The WaypointMU Client runs Lua 5.1 as a sandboxed scripting language alongside the
 [TinyFugue-style scripting language](help:scripting). Scripts are plain `.lua` files.
 
 ## 1. Basics
 
-- Everything lives in the global table `squat`. Each plugin gets its **own** global environment: globals you
-  assign are private to your plugin, and changing `string`, `table` or `math` never affects other plugins.
+- Everything lives in the global table `wpmu` (`wpmu` is a deprecated name for the same table). Each script gets its **own** global environment: globals you
+  assign are private to your script, and changing `string`, `table` or `math` never affects other scripts.
 - All scripts run on one thread, one at a time. You never need locks.
 - Every call into your code (a trigger, a handler, a timer tick, loading the file) has a **budget**
-  (about 5 million VM instructions and 500 ms wall-clock by default). Exceeding it aborts that call with an
+  (about 50 million VM instructions, and wall-clock limits set in Preferences > Advanced). Exceeding it aborts that call with an
   error in the log; the client keeps running and your other handlers still work.
-- Errors in one plugin never stop another plugin.
+- Errors in one script never stop another script.
 
 ### The `live` rule (important)
 
@@ -21,7 +21,7 @@ On replayed lines:
 
 - trigger `fn` callbacks are **not called**;
 - `line`/`prompt` handlers *are* called (with `l.live == false`) so they can restyle or gag, but
-  `squat.send`, `echo`, `notify`, `tf`, `var.set`, `var.del`, `after`, `timer`, `on`, `trigger`, `alias` and
+  `wpmu.send`, `echo`, `notify`, `tf`, `var.set`, `var.del`, `after`, `timer`, `on`, `trigger`, `alias` and
   `remove` do nothing and return `false`.
 
 Write line handlers so they compute the display result from the text, and put side effects in trigger `fn`s.
@@ -36,18 +36,18 @@ Not available: `io`, `debug`, `package`, `os.execute/remove/rename/getenv/exit`,
 `string.dump`, `getfenv/setfenv`, `module`, `newproxy`, native modules. `loadstring`/`load` work but compile into your
 own environment and refuse binary chunks. `string.rep` results are capped (4 MiB).
 
-`require("name")` loads `name.lua` (dots become `/`) from **your plugin's own directory** only.
+`require("name")` loads `name.lua` (dots become `/`) from **your script's own directory** only.
 
 ## 3. Output and sending
 
 | Call | Meaning |
 |---|---|
-| `squat.send(text [, world])` | Send a line to the game. Returns `true`, or `nil, err`. |
-| `squat.echo(x [, world])` | Show text locally. `x` is a string, one span `{s="..."}`, or an array of spans/strings. |
-| `squat.notify(title [, body])` | Desktop notification. |
-| `squat.log(text [, level])` | Write to the client log; level is `"info"`, `"warn"` or `"error"`. |
-| `squat.world()` | Display name of the world the current line/event belongs to. |
-| `squat.now()` | Seconds since the Unix epoch (float) from the client clock. |
+| `wpmu.send(text [, world])` | Send a line to the game. Returns `true`, or `nil, err`. |
+| `wpmu.echo(x [, world])` | Show text locally. `x` is a string, one span `{s="..."}`, or an array of spans/strings. |
+| `wpmu.notify(title [, body])` | Desktop notification. |
+| `wpmu.log(text [, level])` | Write to the client log; level is `"info"`, `"warn"` or `"error"`. |
+| `wpmu.world()` | Display name of the world the current line/event belongs to. |
+| `wpmu.now()` | Seconds since the Unix epoch (float) from the client clock. |
 
 `world` defaults to the world of the line/event being handled (timers remember the world they were created in).
 Calling `send`/`echo`/`tf` with no current world and no `world` argument is an error.
@@ -60,7 +60,7 @@ A span is a table: `{s="text", fg=..., bg=..., b=true, dim=, i=, u=, st=, blink=
   **`"#rrggbb"`** for 24-bit truecolor. Both survive the round trip to the display exactly; no quantisation.
 - Anything else (`256`, `1.5`, `"red"`, `"#abc"`) is an error.
 
-## 4. Events: `squat.on(event, fn [, priority])`
+## 4. Events: `wpmu.on(event, fn [, priority])`
 
 | Event | `fn` receives |
 |---|---|
@@ -74,7 +74,7 @@ A span is a table: `{s="text", fg=..., bg=..., b=true, dim=, i=, u=, st=, blink=
 Line handlers may modify the line:
 
 ```lua
-squat.on("line", function(l)
+wpmu.on("line", function(l)
   if l.text:find("spam") then return {gag = true} end
   l.spans = {{s = "[!] ", fg = 196}, unpack(l.spans)}   -- assign a new table (in-place edits are not seen)
 end)
@@ -86,14 +86,14 @@ A gag does **not** stop later rules (so a gagged line can still trigger an auto-
 **Ordering:** triggers and `line` handlers form one list, run by `priority` (higher first, default 0), then in
 registration order. This is deterministic and identical on live and replayed lines.
 
-`squat.on` returns an id; `squat.remove(id)` (alias `squat.cancel`) unregisters it.
+`wpmu.on` returns an id; `wpmu.remove(id)` (alias `wpmu.cancel`) unregisters it.
 
 ## 5. Triggers and aliases
 
 ```lua
-squat.trigger{
+wpmu.trigger{
   match    = "You are hit by * for * damage.",  -- glob unless regex=true
-  regex    = false,        -- true: RE2 regular expression (unanchored search)
+  regex    = false,        -- true: PCRE-style regular expression (unanchored search)
   icase    = false,        -- case-insensitive
   gag      = false,        -- hide the line (display effect, also on replay)
   fg = "#ff8800", bg = 17, b = true, u = true,   -- highlight (display effect, also on replay)
@@ -105,8 +105,7 @@ squat.trigger{
 ```
 
 **Glob:** matches the whole line; `*` matches any run (captured), `?` one character, `\*` and `\?` are literal.
-**Regex:** RE2 syntax (<https://github.com/google/re2/wiki/Syntax>): linear-time, no backreferences or
-lookaround; named groups `(?P<name>...)`.
+**Regex:** PCRE-style syntax: backreferences and lookaround work; named groups `(?P<name>...)`.
 
 `fn(m)` gets `m.text`, `m[0]` (whole match), `m[1..n]` (captures; `""` if a group did not take part),
 `m.named.<name>`, `m.world`, `m.live`, `m.spans`, `m.prompt`. It may return `{gag=true}`/`{spans=...}`/`{stop=true}`.
@@ -114,7 +113,7 @@ lookaround; named groups `(?P<name>...)`.
 Aliases run on text the user typed:
 
 ```lua
-squat.alias{match = "k *", fn = function(m) squat.send("kill " .. m[1]) end}
+wpmu.alias{match = "k *", fn = function(m) wpmu.send("kill " .. m[1]) end}
 ```
 
 Same match options (`regex`, `icase`, `world`, `priority`). An alias handles the input (it is not sent) unless
@@ -123,36 +122,36 @@ its function returns `false`; the first handling alias wins.
 ## 6. Timers
 
 ```lua
-squat.timer{every = 30, count = 5, fn = function() ... end}   -- count omitted: repeat forever
-squat.after(2.5, function() ... end)                          -- once
-local id = squat.timer{...};  squat.cancel(id)
+wpmu.timer{every = 30, count = 5, fn = function() ... end}   -- count omitted: repeat forever
+wpmu.after(2.5, function() ... end)                          -- once
+local id = wpmu.timer{...};  wpmu.cancel(id)
 ```
 
-Intervals are seconds (minimum 0.05 by default, at most 512 live timers). Timers are removed on plugin reload. A tick that errors is logged and the timer keeps going.
+Intervals are seconds (minimum 0.05 by default, at most 512 live timers). Timers are removed on script reload. A tick that errors is logged and the timer keeps going.
 
 ## 7. Variables
 
-`squat.var.get(name [, default])`, `squat.var.set(name, value)`, `squat.var.del(name)`, `squat.var.keys()`.
+`wpmu.var.get(name [, default])`, `wpmu.var.set(name, value)`, `wpmu.var.del(name)`, `wpmu.var.keys()`.
 Values are strings, numbers, booleans, or tables of those (JSON-compatible; functions and cycles are rejected).
-`set(name, nil)` deletes. The store is shared by all plugins (prefix your names) and survives
-`/reload`.
+`set(name, nil)` deletes. The store is shared by all scripts (prefix your names) and survives
+`/lua_reload`.
 
-## 7b. Windows and panels: `squat.ui`
+## 7b. Windows and panels: `wpmu.ui`
 
-A script can open its own windows and docked panels in the SquatClient window. The runtime only keeps them as
+A script can open its own windows and docked panels in the window. The runtime only keeps them as
 data (the variable `ui.windows`); the client draws them, so they cost nothing in a client that has no window.
 They belong to the script that opened them and disappear when it is unloaded (for a layout, when another
 layout is chosen).
 
 ```lua
-squat.ui.window{id = "who", title = "Who is online", x = 140, y = 90, w = 420,
+wpmu.ui.window{id = "who", title = "Who is online", x = 140, y = 90, w = 420,
   body = {type = "column", gap = 8, children = {
     {type = "table", columns = {{key = "name", title = "Name"}}, rows = {{name = "ann"}}},
     {type = "button", text = "Refresh", send = "/who"},
   }}}
-squat.ui.panel{id = "trail", title = "Trail", dock = "right", body = {type = "text", value = "Limbo"}}
-squat.ui.update("who", {title = "Who (3)"})     -- shallow merge into the spec
-squat.ui.close("who");  squat.ui.list();  squat.ui.get("who")
+wpmu.ui.panel{id = "trail", title = "Trail", dock = "right", body = {type = "text", value = "Limbo"}}
+wpmu.ui.update("who", {title = "Who (3)"})     -- shallow merge into the spec
+wpmu.ui.close("who");  wpmu.ui.list();  wpmu.ui.get("who")
 ```
 
 `window` floats (the user drags it by the title bar and closes it with the ×; `open` is the same); `panel` docks
@@ -165,32 +164,24 @@ A `body` is a tree of nodes `{type = ..., children = {...}, ...props}`:
 `table` (`columns`, `rows`, `empty`), `list` (`items`, `text`, `send` with `{name}`, `title`),
 `gauge` (`value`, `max`, `label`, `color`), `input` (`placeholder`, `send` with `{value}`; Enter sends).
 Unknown types draw nothing. Nothing in a spec is code: a button's `send` is text that goes through the normal
-input pipeline, so a Lua alias can answer it (`send = "/who"` + `squat.alias{match = "/who", ...}`).
+input pipeline, so a Lua alias can answer it (`send = "/who"` + `wpmu.alias{match = "/who", ...}`).
 
 ## 8. Regular expressions
 
-`squat.regex.match(pattern, text)` returns `nil` or a table `m[0]`, `m[1..n]`, `m.named`;
-`squat.regex.test(pattern, text)` returns a boolean; `squat.regex.replace(pattern, text, repl)` uses `$1`/`${name}`.
+`wpmu.regex.match(pattern, text)` returns `nil` or a table `m[0]`, `m[1..n]`, `m.named`;
+`wpmu.regex.test(pattern, text)` returns a boolean; `wpmu.regex.replace(pattern, text, repl)` uses `$1`/`${name}`.
 
 ## 9. Talking to the TinyFugue-style language
 
-`squat.tf(code [, world])` runs one line of TinyFugue-style input (`true` or `nil, err`).
+`wpmu.tf(code [, world])` runs one line of TinyFugue-style input (`true` or `nil, err`).
 Going the other way, the `/lua <code>` command runs Lua in a persistent console environment that keeps its
 globals between commands.
 
-## 10. Plugins
+## 10. Script files
 
-```
-plugins/
-  heal.lua              a single-file plugin named "heal"
-  combat/
-    plugin.json         {"name": "combat", "version": "1.0", "description": "...", "enabled": true, "main": "main.lua"}
-    main.lua            entry point (default main.lua, then init.lua)
-    util.lua            require("util")
-```
-
-`plugin.json` is optional; `"enabled": false` skips the plugin. A plugin that fails to load is reported and skipped.
-`/reload` discards all handlers, timers and plugin globals and re-runs every plugin from disk.
+Lua scripts live in `~/.wpmu/lua` (on Windows in `%APPDATA%\WaypointMU\lua`), shared with wpmu. `/loadlua name.lua`
+loads one for the world in front; each world has its own Lua state. A script that fails to load is reported and
+skipped. `/lua_reload` discards that world's handlers, timers and script globals and runs its scripts again.
 
 ## 11. Examples
 
@@ -198,13 +189,13 @@ plugins/
 Auto-heal:
 
 ```lua
-squat.trigger{
+wpmu.trigger{
   match = "^HP: (\\d+)/(\\d+)", regex = true,
   fn = function(m)
     local hp, max = tonumber(m[1]), tonumber(m[2])
-    if hp / max < 0.4 and squat.now() - squat.var.get("last_heal", 0) > 3 then
-      squat.var.set("last_heal", squat.now())
-      squat.send("cast heal")
+    if hp / max < 0.4 and wpmu.now() - wpmu.var.get("last_heal", 0) > 3 then
+      wpmu.var.set("last_heal", wpmu.now())
+      wpmu.send("cast heal")
     end
   end,
 }
@@ -213,33 +204,33 @@ squat.trigger{
 Truecolor highlight:
 
 ```lua
-squat.trigger{match = "*tells you*", fg = "#ff8800", b = true}
-squat.trigger{match = "treasure", regex = true, hilite = "match", fg = "#ffd700", bg = 52}
+wpmu.trigger{match = "*tells you*", fg = "#ff8800", b = true}
+wpmu.trigger{match = "treasure", regex = true, hilite = "match", fg = "#ffd700", bg = 52}
 ```
 
 Gag spam (still counting it on live lines):
 
 ```lua
-squat.trigger{match = "^<Spam> ", regex = true, gag = true,
-  fn = function() squat.var.set("spam_count", squat.var.get("spam_count", 0) + 1) end}
+wpmu.trigger{match = "^<Spam> ", regex = true, gag = true,
+  fn = function() wpmu.var.set("spam_count", wpmu.var.get("spam_count", 0) + 1) end}
 ```
 
 Timer (anti-idle, per connection):
 
 ```lua
-squat.on("connect", function() squat.timer{every = 300, fn = function() squat.send("") end} end)
+wpmu.on("connect", function() wpmu.timer{every = 300, fn = function() wpmu.send("") end} end)
 ```
 
 Alias:
 
 ```lua
-squat.alias{match = "k *", fn = function(m) squat.send("kill " .. m[1]) end}
+wpmu.alias{match = "k *", fn = function(m) wpmu.send("kill " .. m[1]) end}
 ```
 
 Call the TinyFugue-style language:
 
 ```lua
-squat.trigger{match = "* arrives.", fn = function(m) squat.tf("/echo -aB Welcome, " .. m[1] .. "!") end}
+wpmu.trigger{match = "* arrives.", fn = function(m) wpmu.tf("/echo -aB Welcome, " .. m[1] .. "!") end}
 ```
 
 ## 12. Limits (what the budget can and cannot stop)
@@ -248,4 +239,4 @@ Enforced per call: VM instruction count (main thread), wall-clock timeout (also 
 ceiling (sampled every 65536 instructions, process-wide so approximate), Lua call depth and stack size,
 `string.rep` size, timer/variable counts. **Not** interruptible: a single long-running built-in such as a
 pathological `string.find` pattern or very wide `string.format`; the call is marked failed when it returns, but it
-can still occupy the (single) script thread until then. Prefer `squat.regex` (RE2, linear time) for untrusted patterns.
+can still occupy the (single) script thread until then. Keep patterns that run on game text simple.

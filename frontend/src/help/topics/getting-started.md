@@ -1,7 +1,7 @@
 ---
 title: Getting started
 order: 1
-keywords: first launch, quick connect, startrekkin, tutorial, begin, new user
+keywords: first launch, quick connect, startrekkin, tutorial, begin, new user, libraries, download, fetch_libs
 aliases: start, quickstart, quick connect, first
 ---
 
@@ -9,19 +9,34 @@ This page takes you from a fresh install to your first connection.
 
 ## First launch
 
-When SquatClient starts with no connection open you see an empty window with two buttons:
+The window opens on the **Home** tab, the client's own command window. You can type commands there before any world is open; see [The Home tab](help:using#the-home-tab).
 
-- **Worlds** opens the world manager, where your saved connections live.
-- **Quick connect** connects to a host and port without saving anything.
+## The libraries
 
-Once you connect, the window has a tab bar on top (one tab per connection), the output pane in the middle, one input line below it and a status bar at the bottom.
+The client's script libraries are not built into the program. On the first start the **Libraries** dialog offers to download them; they are shared with wpmu, so if wpmu already fetched them you are not asked.
+
+| Library    | What it gives you                                                 |
+| ---------- | ----------------------------------------------------------------- |
+| tf-lib     | TinyFugue's standard library and its manual                       |
+| cmcp-0.2   | the CMCP 0.2 console client; see [CMCP consoles](help:cmcp)       |
+| wpmu-ui    | the widget toolkit consoles and script windows are drawn with     |
+| mudlet-lua | Mudlet's Lua library, for Mudlet-style Lua scripts                |
+
+The dialog shows each library's version, size, licence and source. It asks your consent to download; it is not a licence agreement.
+
+- **Download** fetches them into `~/.wpmu/libs`. Each one is signed and its checksum (sha256) is checked before it is installed, and it is used at once: TinyFugue's library loads, and CMCP starts for worlds that turn GMCP on.
+- **Not now** is remembered (in `~/.wpmu/libs.declined`, shared with wpmu), so you are not asked at every start.
+- Later, choose **Help > Libraries** or type `/fetch_libs` to download what is missing.
+
+Without tf-lib, TinyFugue compatibility is limited and the Home tab says so. Without cmcp-0.2, games that draw CMCP consoles stay text only.
 
 ## Quick connect
 
-1. Click **Quick connect** (or press Cmd-N on macOS, Ctrl-N elsewhere).
+1. Click **Quick connect** (or press Cmd-N on macOS, Ctrl-Shift-N elsewhere).
 2. Enter the **Host** and **Port**. A good game to try is `startrekkin.net` on port `1701`.
 3. Tick **Use TLS** only if the game offers an encrypted port.
-4. Press **Connect**.
+4. Optionally enter a **Character** and **Password**: the client logs in for you, and logs in again when you reconnect.
+5. Press **Connect**.
 
 A new tab opens and the game's greeting appears. Type into the input line and press Enter to send what you typed to the game.
 
@@ -29,20 +44,27 @@ A new tab opens and the game's greeting appears. Type into the input line and pr
 
 A **world** is a saved connection. It remembers the host, port, encryption, text encoding and an optional login so you can reconnect with a double-click.
 
-1. Open the world manager with Ctrl-O (Cmd-O on macOS) or the button in the tab bar.
+1. Open the world manager with Ctrl-O (Cmd-O on macOS).
 2. Add a world and fill in the details; see [Connecting and worlds](help:connecting).
 3. Double-click the world to connect.
 
+TinyFugue's own commands work too, on Home or in any tab:
+
+```
+/addworld mygame alice secret example.org 4201
+/connect mygame
+```
+
 ## Your first commands
 
-Anything you type is sent to the game, except lines that start with `/`. Those are **commands** to SquatClient itself.
+Anything you type is sent to the game, except lines that start with `/`. Those are **commands** to the client itself.
 
-| Type          | What happens                                                                              |
-| ------------- | ----------------------------------------------------------------------------------------- |
-| `/help`       | opens this help                                                                           |
-| `/help keys`  | opens a topic; any word works                                                             |
-| `/echo Hello` | prints a note on your screen (nothing is sent to the game)                                |
-| `/colortest`  | prints a colour chart; see [Troubleshooting](help:troubleshooting#colours-look-different) |
+| Type                   | What happens                                               |
+| ---------------------- | ---------------------------------------------------------- |
+| `/help`                | opens this help                                            |
+| `/help keys`           | opens a topic; any word works                              |
+| `/echo Hello`          | prints a note on your screen (nothing is sent to the game) |
+| `/lua wpmu.echo("hi")` | runs a line of Lua                                         |
 
 The full list is in [Commands](help:commands).
 
@@ -63,10 +85,6 @@ The full list is in [Commands](help:commands).
 - Type `/help` followed by a command name to read about it, for example `/help def`.
 - If something misbehaves, see [Troubleshooting](help:troubleshooting).
 
-## Keeping connections alive
-
-By default a world connects **Direct** and the connection ends when you quit the app. To keep connections running while the app is closed, set up a squatter and choose it in a world's **Connect via** setting; see [Squatter](help:squatter).
-
 ## What next
 
-Read [Connecting and worlds](help:connecting) to set up your games, then [Using the client](help:using) to learn the input line.
+Read [Connecting and worlds](help:connecting) to set up your games, then [Using the client](help:using) to learn the command window.

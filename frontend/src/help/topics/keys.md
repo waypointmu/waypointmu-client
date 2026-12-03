@@ -57,28 +57,6 @@ Toggle with Cmd-Shift-E or Ctrl-Shift-E (or the Multi-line button). The editor i
 | Cmd-Shift-Z, Ctrl-Y               | redo                                                               |
 | Escape                            | back to the single line (the text is kept), when no search is open |
 
-## The Object Editor
-
-Open it with `/edit`, the Object Editor button in the top bar, or Cmd-E (Ctrl-E from anywhere except the input line). See [Editing objects and attributes](help:editing).
-
-| Key                       | Action                                                  |
-| ------------------------- | ------------------------------------------------------- |
-| Cmd-E, Ctrl-E             | switch between the terminal and the editor              |
-| Cmd-S, Ctrl-S             | save the current attribute                              |
-| Cmd-Shift-S, Ctrl-Shift-S | save every changed attribute of the object              |
-| Cmd-P, Ctrl-P             | go to an attribute by name                              |
-| Cmd-T, Ctrl-T             | open another object                                     |
-| Cmd-W, Ctrl-W             | close the current object tab                            |
-| Cmd-1 to Cmd-9            | switch object tab                                       |
-| Alt-1 to Alt-9            | switch world                                            |
-| Cmd-click, F12            | go to the attribute a call like `u(#12/ATTR)` refers to |
-| Cmd-Shift-F, Ctrl-Shift-F | search all attributes of the object                     |
-| Cmd-Shift-D, Ctrl-Shift-D | show Object details                                     |
-| Cmd-Shift-M, Ctrl-Shift-M | Move the object (in Object details)                     |
-| Shift-F10, Menu key, F    | attribute menu for the attribute in the list            |
-| Cmd-Alt-], Cmd-Alt-[      | expand, collapse                                        |
-| Escape                    | back to the terminal (nothing selected, no dialog open) |
-
 ## Resizing the command window
 
 Focus the bar above the input (Tab to it), then:
@@ -112,11 +90,9 @@ Focus the bar above the input (Tab to it), then:
 | Ctrl-Tab, Ctrl-Shift-Tab  | next and previous session                                                 |
 | Cmd-N, Ctrl-Shift-N       | quick connect (macOS menu: Session, New Connection; Windows, Linux: File) |
 | Ctrl-O, Cmd-O             | world manager                                                             |
-| Ctrl-, and Cmd-,          | the application's settings (macOS: SquatClient menu, Settings...)         |
+| Ctrl-, and Cmd-,          | Preferences (macOS: WaypointMU menu, Settings...)         |
 | Cmd-W, Ctrl-Shift-W       | close the session                                                         |
 | Cmd-I, Alt-Enter          | settings of this connection (macOS menu: Session; Windows, Linux: File)   |
-| Cmd-Shift-D, Ctrl-Shift-D | suspend: detach from squatters (menu: Session, Suspend)                   |
-| Cmd-Shift-R, Ctrl-Shift-R | resume: attach to squatters again (menu: Session, Resume)                 |
 
 ## Output and search
 

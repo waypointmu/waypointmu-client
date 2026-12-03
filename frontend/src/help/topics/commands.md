@@ -1,40 +1,39 @@
 ---
 title: Commands
 order: 7
-keywords: commands, slash, /help, /lua, /load, /connect, /quit, list of commands, builtin
+keywords: commands, slash, /help, /lua, /js, /loadlua, /loadjs, /lua_reload, /scripts, /fetch_libs, /log, /load, /connect, /quit, list of commands, builtin
 aliases: commands, command, builtin, builtins, slash
 ---
 
 Anything you type that starts with `/` is a command. Everything else is sent to the game.
 
-## Handled by the app
+## Handled by the window
 
-| Command     | Meaning                                                                                                                                                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/help`     | open this help; `/help topic` opens a topic and `/help words` searches                                                                                                                                                        |
-| `/upload`   | choose a text file and send it line by line; `/upload ~/file.mush` names the file yourself; see [Uploading a file](help:using#uploading-a-file)                                                                               |
-| `/edit`     | open the Object Editor; `/edit #12` or `/edit #12/ATTRIBUTE` opens that object or attribute, and `/edit me`, `/edit here` or a name works too; see [Editing objects and attributes](help:editing)                             |
-| `/gametype` | show or set what kind of game this is (`/gametype cobramush`, `/gametype other`, `/gametype auto`); it decides whether the Object Editor is offered; see [Editing objects and attributes](help:editing#which-games-it-is-for) |
+| Command   | Meaning                                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/help`   | open this help; `/help topic` opens a topic and `/help words` searches                                                                          |
+| `/upload` | choose a text file and send it line by line; `/upload ~/file.mush` names the file yourself; see [Uploading a file](help:using#uploading-a-file) |
 
-`/help` is handled by the window itself, so it works even when no world is connected. The browser accepts TinyFugue-style names: `/help def`, `/help /def`, `/help expressions`, `/help triggers`.
+`/help` works even when no world is connected. The browser accepts TinyFugue-style names: `/help def`, `/help /def`, `/help expressions`, `/help triggers`.
 
-## Handled by SquatClient
+## WaypointMU commands
 
-| Command               | Meaning                                                                                                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/lua code`           | run a line of Lua; see [Lua scripting](help:lua)                                                                                                                                                  |
-| `/load file`          | load a `.tf` script, or a `.lua` plugin when the name ends in `.lua`                                                                                                                              |
-| `/reload`             | reload Lua plugins and the startup file                                                                                                                                                           |
-| `/suspend`, `/detach` | let go of squatter sessions and minimise the window; see [Squatter](help:squatter)                                                                                                                |
-| `/secret text`        | send text without recording it anywhere (never echoed, stored or logged by a squatter); see [Passwords](help:using#passwords)                                                                     |
-| `/tf command`         | run one command in the **remote TinyFugue** behind this session (a TinyFugue squatter; admin device, `squat_exec` on) and show its output; see [TinyFugue as a squatter](help:squatter/tinyfugue) |
-| `/local command`      | run one command in **this client's own** script engine, even if a Lua alias claims the name                                                                                                       |
-| `/stop`               | interrupt a runaway script (the TinyFugue engine's Ctrl-C)                                                                                                                                        |
-| `/colortest`          | print every colour mode (16 colours, the full xterm-256 grid, truecolor gradients, text styles, UTF-8) to compare with a terminal; see [Colours](help:using#colours)                              |
+The same commands as in wpmu:
 
-## TinyFugue-style commands
+| Command                       | Meaning                                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `/lua code`                   | run a line of Lua for the world in front; see [Lua and JavaScript](help:lua)                  |
+| `/loadlua file`               | load a Lua script (a name without a folder is looked up in `~/.wpmu/lua`)                      |
+| `/lua_reload`                 | reload the Lua scripts of the world in front                                                  |
+| `/js code`                    | run a line of JavaScript for the world in front                                               |
+| `/loadjs file`                | load a JavaScript module (a name without a folder is looked up in `~/.wpmu/js`)                |
+| `/scripts on\|off [-w world]` | switch Lua and JavaScript off or on, everywhere or for one world (TinyFugue macros keep running) |
+| `/fetch_libs`                 | download the libraries that are missing; see [Getting started](help:getting-started#the-libraries) |
+| `/log`                        | TinyFugue's logging: write a world's output, or everything, to a file                         |
 
-The scripting language provides the rest. Open any of them with `/help name`.
+## TinyFugue commands
+
+The rest are TinyFugue's. Open any of them with `/help name`.
 
 | Area                | Commands                                                                                                                                                                                           |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,16 +46,14 @@ The scripting language provides the rest. Open any of them with `/help name`.
 | Files               | `/load` `/save` `/require` `/quote`                                                                                                                                                                |
 | Timers              | `/repeat` `/ps` `/kill`                                                                                                                                                                            |
 | Worlds              | `/addworld` `/connect` `/dc` `/fg` `/world` `/unworld` `/renameworld` `/listworlds` `/listsockets` `/saveworld`                                                                                    |
-| View                | `/limit` `/unlimit` `/relimit` `/recall` `/recordline` `/log` `/input` `/localecho` `/status_add` `/status_edit` `/status_rm` `/status_clear` `/histsize` `/wrap` `/nowrap` `/wrapspace` `/visual` |
+| View                | `/limit` `/unlimit` `/relimit` `/recall` `/recordline` `/log` `/input` `/localecho` `/kecho` `/status_add` `/status_edit` `/status_rm` `/status_clear` `/histsize` |
 | Information         | `/version` `/features` `/restrict` `/quit` (`/exit` ends a `/load`, as in TinyFugue)                                                                                                               |
 
-Start at [the scripting language](help:scripting), especially [Commands](help:scripting/commands), and see [TinyFugue Script Compatibility](help:compat) for which commands behave differently from TinyFugue.
+Start at [the scripting language](help:scripting), especially [Commands](help:scripting/commands), and see [TinyFugue Script Compatibility](help:compat) for what behaves differently from TinyFugue.
 
-`/listworlds`, `/world` and `/addworld` typed alone open the Worlds window; give `/listworlds` an argument (`/listworlds *`, `/listworlds -s`) or use it inside a script, a pipe or `$(...)` and it prints the list as text. `/set wrap off`, `/wrap 80`, `/wrapspace 2` and `/nowrap` change how the output window wraps. `/limit pattern` filters the window and its scrollback; `/unlimit` brings the lines back. Keys that a script binds with `/bind` or `/def -b` run from the input line (see [Keys](help:keys)).
+The command language is the shared **gtfparser** engine, the same one wpmu uses, and it loads TinyFugue's own library. A TinyFugue command that only makes sense in a terminal says so when used.
 
-The scripting language is the shared **gtfparser** engine, the same one the `gtf` terminal client uses. A command that TinyFugue has but SquatClient cannot offer says `not supported by this client`.
-
-Typing a command that does not exist prints `no such command. Type /help for help.`
+Typing a command that does not exist prints an error, as in TinyFugue.
 
 ## What next
 

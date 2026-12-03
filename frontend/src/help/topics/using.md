@@ -1,26 +1,38 @@
 ---
 title: Using the client
 order: 4
-keywords: multi-line mode, upload, /upload, drag and drop, expand, collapse, brackets, code editor, resize, history browser, softcode, output, scrollback, search, pause, more, input, history, tabs, status bar, themes, colours, colors, 256, truecolor, utf-8, links, find
-aliases: output, scrollback, input, history, tabs, status, statusbar, themes, theme, search, pause, more
+keywords: multi-line mode, upload, /upload, drag and drop, expand, collapse, brackets, code editor, resize, history browser, softcode, output, scrollback, search, pause, more, input, history, tabs, status bar, themes, colours, colors, 256, truecolor, utf-8, links, mxp, pueblo, find, home
+aliases: output, scrollback, input, history, tabs, status, statusbar, themes, theme, search, pause, more, mxp, pueblo, links
 ---
 
 ## The window
 
-- **Tab bar**: one tab per connection, plus buttons for worlds, quick connect, squatters, search, settings and help.
-- **Output pane**: what the game says, plus your own typed lines and system messages.
-- **Input line**: where you type. Lines starting with `/` are commands, anything else is sent to the game.
+- **Tab bar**: **Home** first, then one tab per world, plus buttons for worlds, quick connect, search, preferences and help.
+- **Output pane**: what the game says, plus your own typed lines (if _Show what I type_ is on) and messages from the client, which start with `%`.
+- **Command window**: the input line where you type. Lines starting with `/` are commands, anything else is sent to the game.
 - **Status bar**: connection state, activity in other tabs, the pause marker, any fields your scripts add, and the clock.
+
+Everything you type goes through TinyFugue first, exactly as in TinyFugue: your `/def` macros, `/bind` keys, history and `kecho`; then Lua and JavaScript aliases; then the game.
 
 ## Output pane
 
-Text keeps the colours and styles the game sends: bold, dim, italic, underline, strikethrough, blink and reverse. Colours can be the 16 theme colours, the 256-colour xterm palette, or 24-bit truecolour, and all of UTF-8 is displayed. Links the game marks up, and bare `http://` and `https://` addresses (if enabled in [Settings](help:settings)), are clickable and open in your system browser. Only web addresses are ever opened.
+Text keeps the colours and styles the game sends: bold, dim, italic, underline, strikethrough, blink and reverse. Colours can be the 16 theme colours, the 256-colour xterm palette, or 24-bit truecolour, and all of UTF-8 is displayed. Bare `http://` and `https://` addresses (if enabled in [Preferences](help:settings)) are clickable and open in your system browser after asking.
 
 Select text with the mouse and copy it as usual.
 
+## Links in the output
+
+Games that speak **MXP** or **Pueblo** can mark up links:
+
+- A **send link** sends its command to the game as if you had typed it. It goes through Lua and JavaScript aliases but never through TinyFugue, so a link from the game cannot run a client command.
+- A **prompt link** puts its text on your input line for you to finish and send.
+- A web address opens in your system browser after asking.
+
+Both protocols are on **auto** by default: used when the game offers them. TinyFugue's variables `%mxp` and `%pueblo` take `auto`, `on` or `off` (`/set mxp=off`), and a world can have its own choice in Preferences > Connection (switch the window to This world first).
+
 ## Scrollback and pausing
 
-Recent output is kept in memory, up to the **scrollback lines** setting; older history is fetched on demand when you scroll up. Use PageUp and PageDown to scroll, or the mouse wheel.
+Recent output is kept in memory, up to the **scrollback lines** preference; older history is fetched on demand when you scroll up. Use PageUp and PageDown to scroll, or the mouse wheel.
 
 When you scroll up, live output **pauses** so the text you are reading does not move (if _Pause output when scrolled up_ is on). The status bar shows **--More--** with a count of lines that arrived meanwhile. Press End (when the output has focus) or the jump button to return to live output. This takes the place of TinyFugue's `--More--` prompt.
 
@@ -39,11 +51,13 @@ The input line understands the Emacs editing keys TinyFugue users know. The full
 - Escape clears the line.
 - Ctrl-R opens the history browser; Cmd/Ctrl-Shift-E switches to the editor.
 
+Keys a script binds with `/bind` work here too; see [Keys bound by scripts](help:keys#keys-bound-by-scripts).
+
 ### History
 
 Up and Down (or Ctrl-P and Ctrl-N) walk through lines you sent earlier. If you typed something first, only lines starting with it are offered, so typing `/def` and pressing Up finds your last `/def` command.
 
-History is kept **per world**, on disk, so it survives restarts and is shared by every tab of the same world. A multi-line block is one entry. Passwords and anything typed while the game has echo off are never stored. How many entries are kept is the _Command history size_ setting (default 20,000; see [Settings](help:settings)).
+History is kept **per world**, on disk, so it survives restarts and is shared by every tab of the same world. A multi-line block is one entry. Lines that carry a password, and anything typed while the game has echo off, are never stored. How many entries are kept is the _Command history size_ preference (default 20,000; see [Preferences](help:settings)).
 
 ### History browser
 
@@ -71,28 +85,28 @@ For big pieces of code press **Editor** (or Cmd/Ctrl-Shift-E): the input becomes
 
 ### Checking brackets before sending
 
-When you send from the editor (the whole buffer, or the selection or line) and the code has brackets that do not balance, a dialog says how many problems there are and on which lines. **Fix first** puts the cursor on the first problem and sends nothing; **Send anyway** sends it as it is. Turn the check off with _Editor: ask before sending unbalanced brackets_ in [Settings](help:settings). Single-line input is never checked.
+When you send from the editor (the whole buffer, or the selection or line) and the code has brackets that do not balance, a dialog says how many problems there are and on which lines. **Fix first** puts the cursor on the first problem and sends nothing; **Send anyway** sends it as it is. Turn the check off with _Ask before sending unbalanced brackets_ in [Preferences](help:settings). Single-line input is never checked.
 
 ### Sending blocks
 
 Every resulting line is sent to the game separately, in order:
 
-- **Indented lines continue the previous line** (setting _Editor: join indented lines_, on by default). A line starting with a space or tab has its leading whitespace removed and is appended directly to the line before it, with no space added, so indent freely for readability: `&FN obj=[add(1,` followed by `  2)]` is sent as `&FN obj=[add(1,2)]`. Add a space yourself where the code needs one.
-- **Blank lines and lines holding only an `@@` comment are dropped** (setting _Editor: drop blank and @@ comment lines_, on by default), also between a line and its continuation. Trailing spaces are always removed.
+- **Indented lines continue the previous line** (preference _Join indented lines_, on by default). A line starting with a space or tab has its leading whitespace removed and is appended directly to the line before it, with no space added, so indent freely for readability: `&FN obj=[add(1,` followed by `  2)]` is sent as `&FN obj=[add(1,2)]`. Add a space yourself where the code needs one.
+- **Blank lines and lines holding only an `@@` comment are dropped** (preference _Drop blank and @@ comment lines_, on by default), also between a line and its continuation. Trailing spaces are always removed.
 - With _Delay between block lines_ above 0 the lines go out one per interval so a big block does not flood the game; a progress bar and a **Cancel** button show while it runs (lines already sent cannot be taken back).
 
 ### Passwords
 
-Lines like `connect name password`, `create name password` and `@password ...` are recognised automatically and are never echoed, stored or logged by a squatter; the screen shows them masked (`connect name ********`). Use `/secret text` for anything else you must keep out of logs.
+Lines like `connect name password`, `create name password` and `@password ...` are recognised and never saved in your command history.
 
 When the game turns off echo (for a password prompt) the input becomes a masked password field with a lock icon, history is disabled and what you type is not recorded.
 
 ## Uploading a file
 
-`/upload` sends a text file to the game, for example a softcode installer. Type `/upload` to choose the file in the system file dialog (it starts in the folder you used last; text and code files such as `.txt` `.mush` `.mu` `.tf` `.lua` `.md` are listed first, All Files is one click away), or `/upload ~/code/install.mush` to give the path yourself (`~/` is your home folder; use quotes if the path has spaces). You can also **drag a text file onto the window**. Nothing is sent yet: a dialog opens first.
+`/upload` sends a text file to the game, for example a softcode installer. Type `/upload` to choose the file in the system file dialog (it starts in the folder you used last; text and code files such as `.txt` `.mush` `.mu` `.tf` `.lua` are listed first, All Files is one click away), or `/upload ~/code/install.mush` to give the path yourself (`~/` is your home folder; use quotes if the path has spaces). You can also **drag a text file onto the window**. Nothing is sent yet: a dialog opens first.
 
 - The dialog shows the file name, size, line count and a scrollable preview with line numbers (a second tab shows exactly what will be sent). Large files stay responsive.
-- It follows the same rules as multi-line mode: _join continuation lines_ and _skip blank and @@ comment lines_ start from your settings, and you can change them for this upload. The number of commands that will be sent is shown. _Delay per line_ starts from your setting, or 50 ms when that is 0, so the game is not flooded; an optional _prefix_ is put in front of every command.
+- It follows the same rules as multi-line mode: _join continuation lines_ and _skip blank and @@ comment lines_ start from your preferences, and you can change them for this upload. The number of commands that will be sent is shown. _Delay per line_ starts from your preference, or 50 ms when that is 0, so the game is not flooded; an optional _prefix_ is put in front of every command.
 - The commands go to the world shown as **Send to** (the one in front), one line at a time. If the code has unbalanced brackets the first problems are listed and the button reads **Send anyway**.
 - While it runs you see a progress bar, the current line and the elapsed time, with **Pause**, **Resume** and **Cancel**. At the end a summary says how many commands were sent and skipped, or where it was cancelled. Closing the dialog while sending cancels the rest.
 - Command history gets one entry, `/upload install.mush`, not the whole file.
@@ -100,21 +114,21 @@ When the game turns off echo (for a password prompt) the input becomes a masked 
 
 ## Tabs
 
-Each connection has a tab. Use Alt-1 to Alt-9 or Ctrl-Tab to switch. Unread lines in background tabs show as a badge, and with desktop notifications on you also get notified. The small **x** on a tab disconnects it, or dismisses it if it has already ended.
+Each world has a tab. Use Alt-1 to Alt-9 or Ctrl-Tab to switch. Unread lines in background tabs show as a badge, and with desktop notifications on you also get notified. A world that has disconnected keeps its tab and its command window; see [When a connection ends](help:connecting#when-a-connection-ends).
 
 ## The Home tab
 
-The first tab is **Home**, the client's own screen. It is what you see before any world is open, and it is always one tab away. It shows a welcome message with a link to the project's source code, the lines for loading the standard library and your `startup.tf` (with any errors they report), and whatever your scripts print when no world is the target. You can type any `/command` into it, for example `/help` or `/connect world`; they run with no current world, so a command that needs a world says so. Text that is not a command is not sent anywhere. When you connect to a world, that world becomes the active tab; click Home to come back.
+The first tab is **Home**, the client's own command window. It is what you see before any world is open, and it is always one tab away. It shows the client's banner, the messages of loading TinyFugue's library and your startup files (with any errors they report), and whatever your scripts print when no world is in front. You can type any `/command` into it, for example `/help`, `/addworld` or `/connect world`; they run with no current world, so a command that needs a world says so. Text that is not a command is not sent anywhere.
 
 ## Themes
 
-Pick a theme in [Settings](help:settings): **Dark**, **Light** or **High contrast**. A theme sets the text and background colours, the 16 ANSI colours and the colours of the window chrome. You can import your own theme as JSON. If some colour combinations are hard to read, set **Minimum contrast** (4.5 is the WCAG AA level) and the client nudges colours to meet it. The client respects your system's _reduce motion_ preference.
+Pick a theme in [Preferences](help:settings) (Appearance): **Dark**, **Light** or **High contrast**, or a theme file of your own from the themes folder. A theme sets the text and background colours, the 16 ANSI colours and the colours of the window chrome. If some colour combinations are hard to read, set **Minimum contrast** (Accessibility; 4.5 is the WCAG AA level) and the client nudges colours to meet it. The client respects your system's _reduce motion_ preference.
 
 ## Colours
 
-By default SquatClient shows UTF-8 text with xterm-256 and 24-bit truecolour. Type `/colortest` to print every colour mode (16 colours, the full 256 grid, truecolor gradients, text styles and UTF-8) and compare it with another program.
+The client shows UTF-8 text with xterm-256 and 24-bit truecolour.
 
-**Why basic colours can differ between programs:** colours 0-15 (the plain `red`, `yellow`, ... and their bright versions) are not fixed: every terminal and theme chooses its own shades, and games that use them look different in different clients. Colours 16-255 (xterm-256) and truecolour are exact everywhere. SquatClient's default dark theme uses a classic terminal palette so a game that sends basic colours looks like it does in tinyfugue; if a slot looks wrong, change it in a custom theme (see below). _Bold text uses bright colours_ makes bold text switch to the bright variant of the 8 basic colours, as in many terminals. In scripts you can use all of these colours; see [Attributes](help:scripting/attributes).
+**Why basic colours can differ between programs:** colours 0-15 (the plain `red`, `yellow`, ... and their bright versions) are not fixed: every terminal and theme chooses its own shades, and games that use them look different in different clients. Colours 16-255 (xterm-256) and truecolour are exact everywhere. The default dark theme uses a classic terminal palette so a game that sends basic colours looks as it does in a terminal; if a slot looks wrong, change it in a theme of your own. _Bold text uses bright colours_ makes bold text switch to the bright variant of the 8 basic colours, as in many terminals. In scripts you can use all of these colours; see [Attributes](help:scripting/attributes).
 
 ## Accessibility
 
@@ -122,4 +136,4 @@ Dialogs trap keyboard focus and close with Escape, controls have labels, and _Sc
 
 ## What next
 
-Learn the keys in [Keyboard shortcuts](help:keys), tune the client in [Settings](help:settings), or automate it with [the scripting language](help:scripting). If something looks wrong, see [Troubleshooting](help:troubleshooting).
+Learn the keys in [Keyboard shortcuts](help:keys), tune the client in [Preferences](help:settings), or automate it with [the scripting language](help:scripting). If something looks wrong, see [Troubleshooting](help:troubleshooting).

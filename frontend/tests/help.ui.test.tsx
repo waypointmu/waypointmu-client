@@ -127,10 +127,10 @@ describe('help browser', () => {
     await userEvent.keyboard('/');
     const box = within(dlg).getByRole('searchbox', { name: 'Search help' });
     expect(box).toHaveFocus();
-    await userEvent.type(box, 'fingerprint');
+    await userEvent.type(box, 'clientrc');
     const results = await within(dlg).findByRole('region', { name: 'Search results' });
     const first = within(results).getAllByRole('button')[0];
-    expect(first).toHaveTextContent('Squatter');
+    expect(first).toHaveTextContent('The scripting language');
     await userEvent.keyboard('{Escape}');
     expect(box).toHaveValue('');
     expect(screen.getByRole('dialog', { name: 'WaypointMU Help' })).toBeInTheDocument();
@@ -141,7 +141,7 @@ describe('help browser', () => {
 
   it('opening a search result goes to the topic and highlights the words', async () => {
     await boot();
-    act(() => openHelp('fingerprint pinned'));
+    act(() => openHelp('splitter skins'));
     const dlg = await helpDialog();
     const results = await within(dlg).findByRole('region', { name: 'Search results' });
     await userEvent.click(within(results).getAllByRole('button')[0]);
@@ -180,12 +180,12 @@ describe('help browser', () => {
     const body = dlg.querySelector('.helpbody') as HTMLElement;
     const links = within(body).getAllByRole('link');
     const ext = links.find((a) =>
-      a.getAttribute('href')?.startsWith('https://github.com/itsnotyoutoday/squatclient'),
+      a.getAttribute('href')?.startsWith('https://github.com/itsnotyoutoday/waypointmu-client'),
     );
     expect(ext).toBeDefined();
     await userEvent.click(ext as HTMLElement);
     expect(open).toHaveBeenCalledWith(
-      'https://github.com/itsnotyoutoday/squatclient',
+      'https://github.com/itsnotyoutoday/waypointmu-client',
       '_blank',
       'noopener,noreferrer',
     );
