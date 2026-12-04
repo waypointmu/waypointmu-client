@@ -140,6 +140,7 @@ type Engine struct {
 	sp                           speechState // speech to text (speech.go)
 	lim                          limitsState
 	pf                           prefsState        // Preferences > Scripting (langs.go)
+	cmcpMigrated                 bool              // cmcp-0.2's migration to a package ran (cmcppkg.go)
 	exts                         *mpkg.ExtSwitches // the extension switches shared with wpmu (extensions.go)
 	hist                         *historyStore
 	histOnce                     sync.Once

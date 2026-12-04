@@ -11,7 +11,6 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
 	"net"
 	"os"
 	"path/filepath"
@@ -46,33 +45,12 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
-// cmcpCanRun reports whether CMCP can be presented for a world: CMCP on, scripts on, cmcp-0.2
-// installed (the GUI has no other presentation). The note that it is missing is given once.
+// cmcpCanRun reports whether CMCP can be presented for a world: CMCP on, scripts on, and the
+// cmcp-0.2 package installed and active there (cmcppkg.go; waypointmu docs/design/25 4.5: until
+// then the game sees a plain client, and cmcp-0.2 is never offered because a game offers CMCP).
 func (e *Engine) cmcpCanRun(s *session) bool {
 	world := s.id()
-	if !e.cmcpEnabled() || e.jsDisabled(world) || !e.extEnabled(world, cmcpExtID) {
-		return false
-	}
-	if _, ok := e.scriptLib(cmcpExtID); !ok {
-		// an on-demand library (waypointmu 25 4.5): offered now, once per world and session; yes
-		// installs it and bootHost.Installed starts CMCP in every world with GMCP on
-		sc := e.scr()
-		if !sc.noted[world] {
-			sc.noted[world] = true
-			e.offerLib(cmcpExtID, world+" can show CMCP 0.2 screens, which need the cmcp-0.2 library.", func(r string) {
-				switch r {
-				case boot.OfferOK, boot.OfferInstalled:
-					if cur := e.sessions[world]; cur != nil {
-						e.cmcpResume(cur) // nothing when bootHost.Installed already started it
-					}
-				default:
-					e.echoTo(e.sessions[world], "", "% Without the cmcp-0.2 library CMCP 0.2 screens are off for "+world+"; the game's text still shows (/lib install "+cmcpExtID+" downloads it).")
-				}
-			})
-		}
-		return false
-	}
-	return true
+	return e.cmcpEnabled() && !e.jsDisabled(world) && e.cmcpActive(world)
 }
 
 // cmcpCore makes the engine's CMCP core for s's connection and attaches it to the GMCP layer

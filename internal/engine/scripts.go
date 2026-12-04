@@ -67,7 +67,6 @@ type scripts struct {
 	cmTick    bool                     // the cores' timer runs
 	auto      map[string][]perm.Capability
 	noted     map[string]bool
-	uiOffered bool // wpmu-ui was offered to the first JavaScript of the session (jsWithUI)
 	bus       *eventBus
 }
 
@@ -581,24 +580,9 @@ func (e *Engine) cmdJS(args string) {
 		e.offNote("JS", w)
 		return
 	}
-	e.jsWithUI(func() {
-		if err := e.jsConsole(w, func(r *js.Realm) { _ = r.Eval(code) }); err != nil {
-			e.echo("% /js: " + err.Error())
-		}
-	})
-}
-
-// jsWithUI runs fn, the first JavaScript of the session after the wpmu-ui library was offered
-// (waypointmu 25 4.5: wpmu.ui's classes are an on-demand library; without it JavaScript has only
-// wpmu.ui's built-in primitives). The offer is made once per session, whatever the answer.
-func (e *Engine) jsWithUI(fn func()) {
-	sc := e.scr()
-	if sc.uiOffered {
-		fn()
-		return
+	if err := e.jsConsole(w, func(r *js.Realm) { _ = r.Eval(code) }); err != nil {
+		e.echo("% /js: " + err.Error())
 	}
-	sc.uiOffered = true
-	e.offerLib("wpmu-ui", "JavaScript draws windows and widgets with wpmu.ui, from the wpmu-ui library.", func(string) { fn() })
 }
 
 func (e *Engine) cmdLoadJS(args string) {
@@ -612,7 +596,7 @@ func (e *Engine) cmdLoadJS(args string) {
 		e.offNote("JS", w)
 		return
 	}
-	e.jsWithUI(func() { e.loadJS(w, name) })
+	e.loadJS(w, name) // wpmu-ui is not offered here (25 4.5): a script that needs it is told how to install it
 }
 
 // loadJS is /loadjs <name> in world w.
@@ -954,6 +938,9 @@ func (e *Engine) gmcpOption(s *session, on bool) {
 	} else {
 		e.gm.Disable(s.id())
 		e.cmcpStop(s.id(), "gmcp off")
+	}
+	if on && !e.cmcpActive(s.id()) {
+		e.cmcpHint(s) // the game is shown as text; a CMCP game's world is told once
 	}
 }
 

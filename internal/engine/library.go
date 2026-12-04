@@ -335,6 +335,8 @@ func (e *Engine) extItem(v ExtView, worlds []string) LibItem {
 	}
 	li.Global = g
 	switch {
+	case v.Dir == "" && v.ID == cmcpExtID:
+		li.State, li.StateText = mpkg.LibInstalled, "Not installed (/package install cmcp-0.2 installs it and turns CMCP on)"
 	case v.Dir == "":
 		li.State, li.StateText = mpkg.LibInstalled, "Not installed (Help > Libraries)"
 	case g.On || len(g.Included) > 0:
@@ -351,6 +353,8 @@ func (e *Engine) extItem(v ExtView, worlds []string) LibItem {
 		li.Where = "every world"
 	case g.On:
 		li.Where = "client-wide"
+	case len(g.Included) > 0 && v.ID == cmcpExtID:
+		li.Where = "only in " + strings.Join(g.Included, ", ")
 	case len(g.Included) > 0:
 		li.Where = "client-wide, only in " + strings.Join(g.Included, ", ")
 	}

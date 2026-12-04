@@ -47,9 +47,16 @@ func TestLibraryAppWide(t *testing.T) {
 		it.Where != "Achaea" || len(it.Worlds) != 1 || !it.CanWorld || !it.CanGlobal {
 		t.Fatalf("item %+v", it)
 	}
+	// cmcp-0.2 is a package the user activates (waypointmu 25 4.5): off until then
 	cm := libItem(t, l, cmcpExtID)
-	if cm.Kind != mpkg.KindExtension || !cm.Builtin || cm.Trust != mpkg.TrustOfficial || cm.Global == nil || !cm.Global.On || !strings.HasPrefix(cm.Where, "every world") {
+	if cm.Kind != mpkg.KindExtension || !cm.Builtin || cm.Trust != mpkg.TrustOfficial || cm.Global == nil || cm.Global.On || cm.Where != "not active" {
 		t.Fatalf("cmcp %+v", cm)
+	}
+	if _, err := e.LibraryOp(LibOp{Op: "global-on", ID: cmcpExtID}); err != nil {
+		t.Fatal(err)
+	}
+	if cm = libItem(t, e.Library(worlds), cmcpExtID); !cm.Global.On || !strings.HasPrefix(cm.Where, "every world") {
+		t.Fatalf("cmcp on %+v", cm)
 	}
 
 	// activate in Nexus and in an attached world, from the library

@@ -38,8 +38,9 @@ const mudletLuaID = "mudlet-lua"
 // libNeeds are the libraries the client works with, as wpmu's (tf-lib first): the TinyFugue
 // library and cairn-tf, needed at start, and the on-demand ones (pkg.Need.OnDemand; waypointmu
 // docs/design/25 4.5), fetched only when a feature first needs them, never offered at start:
-// cmcp-0.2 when a game offers CMCP 0.2 (cmcp.go cmcpCanRun), wpmu-ui when JavaScript first runs
-// (scripts.go jsWithUI; cmcp-0.2 uses only wpmu.ui's built-in primitives), mudlet-lua when a Mudlet
+// cmcp-0.2 is a package the user installs (/package install cmcp-0.2; cmcppkg.go), never offered by
+// a game; wpmu-ui comes only as a dependency of a package that declares it, never on a bare /js
+// (cmcp-0.2 uses only wpmu.ui's built-in primitives); mudlet-lua when a Mudlet
 // package chooses it (mpkg's lualib.go, through libsHost) or a world in Mudlet mode starts its Lua
 // (mudlet.go offerMudletLua). The boot manages every one: /lib list, /lib install, the update
 // check of the installed ones and the decisions Preferences shows.

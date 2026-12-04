@@ -12,32 +12,31 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 )
 
-// The first JavaScript of the session waits for the wpmu-ui offer, then runs; later JavaScript is
-// not asked about it again.
-func TestFirstJavaScriptOffersWpmuUI(t *testing.T) {
+// JavaScript is never offered wpmu-ui (waypointmu 25 4.5: it comes as a dependency of a package
+// that declares it), and a script that reaches for its classes is told how to install it.
+func TestJavaScriptDoesNotOfferWpmuUI(t *testing.T) {
+	t.Setenv("WPMU_SCRIPTLIBS", t.TempDir())
 	got := withLibOffers(t, func(string) string { return boot.OfferDeclined })
 	e, r := connectTwo(t)
 	e.Exec("a", `/js wpmu.log.info("js one")`)
 	eventually(t, r, "first js", func() bool { return r.has("js one") })
-	e.Exec("a", `/js wpmu.log.info("js two")`)
-	eventually(t, r, "second js", func() bool { return r.has("js two") })
-	if got.list() != "wpmu-ui" {
+	e.Exec("a", `/js new wpmu.ui.Window({})`)
+	eventually(t, r, "the error", func() bool { return r.has("the wpmu-ui library is not installed (/lib install wpmu-ui installs it)") })
+	if got.list() != "" {
 		t.Fatalf("offered %q", got.list())
 	}
 }
 
-// A world that could show CMCP 0.2 screens without the cmcp-0.2 library is offered it once;
-// declined, the world says the screens are off.
-func TestCMCPOffersItsLibrary(t *testing.T) {
+// A world without cmcp-0.2 is never offered it (waypointmu 25 4.5): CMCP cannot run, and nothing
+// is asked.
+func TestCMCPIsNotOffered(t *testing.T) {
 	t.Setenv("WPMU_SCRIPTLIBS", t.TempDir())
 	got := withLibOffers(t, func(string) string { return boot.OfferDeclined })
-	e, r := connectTwo(t)
-	for range 2 {
-		_ = e.Do(func() { e.cmcpCanRun(e.sessions["a"]) })
-	}
-	eventually(t, r, "the note", func() bool { return r.has("CMCP 0.2 screens are off for a") })
-	if got.list() != cmcpExtID {
-		t.Fatalf("offered %q", got.list())
+	e, _ := connectTwo(t)
+	var can bool
+	_ = e.Do(func() { can = e.cmcpCanRun(e.sessions["a"]) })
+	if can || got.list() != "" {
+		t.Fatalf("can %v, offered %q", can, got.list())
 	}
 }
 

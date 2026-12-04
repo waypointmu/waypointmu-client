@@ -53,12 +53,14 @@ type ExtView struct {
 // extSwitches reads the switches once; reloadExtSwitches picks up what wpmu changed.
 func (e *Engine) extSwitches() *mpkg.ExtSwitches {
 	if e.exts == nil {
+		e.cmcpMigrate()
 		e.exts = mpkg.LoadExtSwitches(e.data)
 	}
 	return e.exts
 }
 
 func (e *Engine) reloadExtSwitches() *mpkg.ExtSwitches {
+	e.cmcpMigrate()
 	e.exts = mpkg.LoadExtSwitches(e.data)
 	return e.exts
 }
@@ -282,8 +284,12 @@ func (h extHost) ReloadExtension(world, id string) error {
 	return nil
 }
 
+// ExtensionSwitched applies a switch made by /extensions, the Extensions page or /package (which
+// wrote it through its own view of the switches, so this one is read again): cmcp-0.2 declares CMCP
+// to a connected world with Core.Supports.Add (cmcpResume) or withdraws it (cmcpStop).
 func (h extHost) ExtensionSwitched(world, id string, on bool) {
 	e := h.e
+	e.reloadExtSwitches()
 	if id != cmcpExtID {
 		return
 	}
