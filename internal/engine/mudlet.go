@@ -88,11 +88,16 @@ func (e *Engine) SetWorldModes(global WorldModes, byName map[string]WorldModes) 
 // worldLuaMode is a world's lua_mode: its Lua dialect (Preferences > Scripting, luaMode), else
 // the TF variable %lua_mode (for quick connects and scripts), else native.
 func (e *Engine) worldLuaMode(world string) string {
-	if e.luaMode(world) == "mudlet" {
-		return "mudlet"
+	own := strings.ToLower(strings.TrimSpace(e.worldLangs(world).LuaMode))
+	if own == "mudlet" || own == "native" {
+		return own
 	}
 	if v := strings.TrimSpace(e.in.Var("lua_mode")); v != "" {
 		return strings.ToLower(v)
+	}
+	// not chosen: a world with a Mudlet package runs Mudlet mode, which the package needs
+	if world != "" && !isAttachedID(world) && e.pkgManager().WantsMudlet(world) {
+		return "mudlet"
 	}
 	return "native"
 }

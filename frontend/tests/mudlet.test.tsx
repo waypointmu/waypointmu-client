@@ -417,6 +417,37 @@ describe('packages', () => {
     await waitFor(() => expect(screen.getByText(/No packages in mud/)).toBeTruthy());
   });
 
+  it('says where an attached world’s packages go and moves one installed here to its engine', async () => {
+    const engine = new MockEngine();
+    const A = '@q/live';
+    engine.misplaced.set(A, [
+      {
+        name: 'GUIFlex',
+        title: 'GUIFlex',
+        kind: 'mudlet',
+        origin: 'mudlet-repo',
+        source: 'GUIFlex',
+        path: '/x',
+        enabled: true,
+        grants: [],
+        running: {},
+      },
+    ]);
+    const move = vi.spyOn(engine, 'movePackageToHost');
+    useUi.setState({ engine });
+    useSessions.setState({ fg: A });
+    render(<PackageManager />);
+    expect((await screen.findByTestId('pkg-where')).textContent).toMatch(
+      /Installs on nexus for world @q\/live/,
+    );
+    expect((await screen.findByTestId('pkg-misplaced')).textContent).toMatch(/never run/);
+    expect(screen.queryByRole('button', { name: /Link a folder/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Move to nexus' }));
+    expect(move).toHaveBeenCalledWith(A, 'GUIFlex');
+    await waitFor(() => expect(screen.queryByTestId('pkg-misplaced')).toBeNull());
+    useSessions.setState({ fg: W });
+  });
+
   it('browses Mudlet’s repository, searches it and installs from it', async () => {
     const engine = new MockEngine();
     const install = vi.spyOn(engine, 'packageInstall').mockResolvedValue('% installed');

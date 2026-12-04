@@ -57,13 +57,15 @@ type conn struct {
 	link *remote.Link
 	gh   *gui.Head
 
-	mu     sync.Mutex
-	q      config.Squatter
-	info   remote.Info
-	sess   map[string]*rsess // the engine's session id ->
-	order  []string
-	away   *awayRound
-	closed bool
+	mu    sync.Mutex
+	q     config.Squatter
+	info  remote.Info
+	sess  map[string]*rsess // the engine's session id ->
+	order []string
+	away  *awayRound
+	// pkgLeft is what each uninstalled package still had running on the engine (packages.go)
+	pkgLeft map[string]map[string]int
+	closed  bool
 }
 
 func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string, suspended bool) *conn {
@@ -238,6 +240,16 @@ func (c *conn) Deliver(batch []head.Message) error {
 			}
 		case display.Caps:
 			fwd = append(fwd, m)
+		case remote.PkgAsk:
+			c.s.asked(c, p) // an install this window asked for: the engine's question (packages.go)
+		case remote.PkgChanged:
+			sid := p.Session
+			if sid == "" {
+				sid = c.sessionID(p.World)
+			}
+			c.s.emit("packages", map[string]any{"world": c.pre.id(sid)})
+		case remote.PkgProgress:
+			c.s.emit("packages.progress", map[string]any{"world": c.pre.id(p.Session), "text": p.Text})
 		}
 	}
 	if len(fwd) > 0 {
@@ -266,10 +278,22 @@ func (c *conn) sessionID(s string) string {
 	if _, ok := c.sess[s]; ok {
 		return s
 	}
-	for _, rid := range c.order {
+	// the world's live session: a world the engine connected again has a new session id, and the
+	// old one, ended, may still be listed (the newest live one wins, else the newest ended one)
+	found := ""
+	for i := len(c.order) - 1; i >= 0; i-- {
+		rid := c.order[i]
 		if r := c.sess[rid]; r != nil && r.info.Name == s {
-			return rid
+			if r.info.State != proto.StateEnded {
+				return rid
+			}
+			if found == "" {
+				found = rid
+			}
 		}
+	}
+	if found != "" {
+		return found
 	}
 	return s
 }
@@ -328,6 +352,9 @@ func (c *conn) linkState(in remote.Info) {
 	c.mu.Unlock()
 	if up := func(st string) bool { return st == remote.StateAttached || st == remote.StateDetached }; up(was) && !up(in.State) && c.s.o.OnLinkDown != nil {
 		c.s.o.OnLinkDown(c.q.ID) // DevTools commands waiting on this engine get their answer
+	}
+	if in.State == remote.StateUnreachable || in.State == remote.StateClosed {
+		c.s.forgetConsents(c) // the engine declined them when the link went
 	}
 	switch {
 	case was == remote.StateAttached && in.State != remote.StateAttached:

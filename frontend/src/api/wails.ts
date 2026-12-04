@@ -66,7 +66,7 @@ import type {
   ThemeFile,
   WorldConfig,
 } from './types';
-import type { PackageAction, PackageConsent, PackageInfo, RepoListing } from './mudlet';
+import type { PackageAction, PackageConsent, PackageInfo, PackageWhere, RepoListing } from './mudlet';
 import type { Activation, ModelState } from '../model/types';
 import type { HintSettings, PoppedPanel } from './types';
 import type { ExtView, LibEntry, ScriptLogEntry } from './scripting';
@@ -152,7 +152,6 @@ const emptyDetails = (dbref: string): EditDetails => ({
 const noDetails = (dbref: string): Promise<EditDetailsResult> =>
   editUnavailable<EditDetailsResult>({ reply: '', details: emptyDetails(dbref) });
 
-
 /** Without the App.DiagInfo binding (an older build, or the page alone) the log is reported unavailable, so the UI hides it. */
 const NO_DIAG: DiagInfo = {
   mode: 'off',
@@ -223,6 +222,14 @@ export class WailsEngine implements EngineAPI {
     call<RepoListing>('MudletRepo', sid(world), refresh).then((r) => ({ ...r, packages: r.packages ?? [] }));
   mudletRepoIcon = (world: string, name: string) => call<string>('MudletRepoIcon', sid(world), name);
   pickPackageFile = () => call<string>('PickPackageFile');
+  packageWhere = (world: string) => call<PackageWhere>('PackageWhere', sid(world));
+  misplacedPackages = (world: string) =>
+    list(call<PackageInfo[] | null>('MisplacedPackages', sid(world))).then((ps) =>
+      ps.map((p) => ({ ...p, grants: p.grants ?? [], running: p.running ?? {} })),
+    );
+  misplacedPackageWorlds = () => list(call<string[] | null>('MisplacedPackageWorlds'));
+  movePackageToHost = (world: string, name: string) => call<string>('MovePackageToHost', sid(world), name);
+  removeLocalPackage = (world: string, name: string) => call<string>('RemoveLocalPackage', sid(world), name);
   libraryStatus = () => call<LibStatus>('LibraryStatus');
   fetchLibraries = () => list(call<string[] | null>('FetchLibraries'));
   declineLibraries = () => call<void>('DeclineLibraries');
@@ -261,7 +268,10 @@ export class WailsEngine implements EngineAPI {
     call<void>('PanelPopOut', session, window, title);
   panelsPopped = () => call<PoppedPanel[] | null>('PanelsPopped').then((r) => r ?? []);
   hintSettings = () =>
-    call<HintSettings>('HintSettings').then((h) => ({ mode: h?.mode ?? 'auto', categories: h?.categories ?? {} }));
+    call<HintSettings>('HintSettings').then((h) => ({
+      mode: h?.mode ?? 'auto',
+      categories: h?.categories ?? {},
+    }));
   setHintSettings = (hs: HintSettings) => call<void>('SetHintSettings', hs);
   emojiSuggest = (prefix: string, recent: string[], max: number) =>
     call<{ char: string; code: string }[] | null>('EmojiSuggest', prefix, recent, max).then((r) => r ?? []);
@@ -375,7 +385,8 @@ export class WailsEngine implements EngineAPI {
   diagView = (n: number, filter: string) => list(call<string[] | null>('DiagView', n, filter));
   diagSnapshot = () => call<void>('DiagSnapshot');
   diagSummary = () => list(call<string[] | null>('DiagSummary'));
-  diagBuildZip = (o: DiagZipOptions, saveAs: boolean) => call<DiagZipResult | null>('DiagBuildZip', o, saveAs);
+  diagBuildZip = (o: DiagZipOptions, saveAs: boolean) =>
+    call<DiagZipResult | null>('DiagBuildZip', o, saveAs);
   diagDeleteZip = (path: string) => call<void>('DiagDeleteZip', path);
   diagOpenUrl = (url: string) => call<void>('DiagOpenURL', url);
   clientLog = (..._a: unknown[]): Promise<void> => Promise.resolve();

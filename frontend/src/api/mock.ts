@@ -1,7 +1,7 @@
 import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { Activation, ModelState } from '../model/types';
 import { MockMudlet } from './mock-mudlet';
-import type { PackageAction, PackageConsent, PackageInfo, RepoListing } from './mudlet';
+import type { PackageAction, PackageConsent, PackageInfo, PackageWhere, RepoListing } from './mudlet';
 import { DEFAULT_SETTINGS } from './types';
 import type { HintSettings, PoppedPanel } from './types';
 import { MockScripting } from './mock-scripting';
@@ -1322,6 +1322,42 @@ export class MockEngine implements EngineAPI {
   }
   async pickPackageFile(): Promise<string> {
     return '';
+  }
+  /** Where packages go: the mock's attached worlds ("@q/...") run on the engine "nexus". */
+  async packageWhere(world: string): Promise<PackageWhere> {
+    if (world.startsWith('@'))
+      return {
+        remote: true,
+        host: 'nexus',
+        session: world,
+        supported: true,
+        canChange: true,
+        text: `installs on nexus for world ${world}, where the world runs`,
+      };
+    return { remote: false, supported: false, canChange: true, text: 'installs on this computer' };
+  }
+  /** Tests put packages here to stand for ones installed on this computer for an attached world. */
+  readonly misplaced = new Map<string, PackageInfo[]>();
+  async misplacedPackages(world: string): Promise<PackageInfo[]> {
+    return [...(this.misplaced.get(world) ?? [])];
+  }
+  async misplacedPackageWorlds(): Promise<string[]> {
+    return [...this.misplaced.keys()].filter((w) => (this.misplaced.get(w) ?? []).length > 0);
+  }
+  /** The mock's engine installs it without asking (a real engine asks this window first). */
+  async movePackageToHost(world: string, name: string): Promise<string> {
+    this.misplaced.set(
+      world,
+      (this.misplaced.get(world) ?? []).filter((p) => p.name !== name),
+    );
+    return `% Installed the Mudlet package ${name} in ${world} on nexus. The copy on this computer was removed.`;
+  }
+  async removeLocalPackage(world: string, name: string): Promise<string> {
+    this.misplaced.set(
+      world,
+      (this.misplaced.get(world) ?? []).filter((p) => p.name !== name),
+    );
+    return `% Uninstalled ${name}.`;
   }
   async libraryStatus(): Promise<LibStatus> {
     return { missing: [], absent: [], declined: false };

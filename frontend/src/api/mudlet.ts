@@ -43,6 +43,26 @@ export interface PackageConsent {
   size: number;
   /** a game's Client.GUI offer */
   offer?: boolean;
+  /** set for a question of an attached engine: the package installs there (internal/attach) */
+  host?: string;
+  /** the world's name on that engine */
+  hostWorld?: string;
+}
+
+/** Where a world's packages install and run (attach.Where): this computer, or the engine an attached world runs on. */
+export interface PackageWhere {
+  remote: boolean;
+  /** the attached engine's name */
+  host?: string;
+  hostWorld?: string;
+  /** the world's name as the window shows it */
+  session?: string;
+  /** the engine manages packages for attached windows (a newer wpmu) */
+  supported: boolean;
+  /** this device may install and change packages there (operator or admin) */
+  canChange: boolean;
+  /** "installs on Nexus for world X, where the world runs" / "installs on this computer" */
+  text: string;
 }
 
 /** One package of Mudlet's repository (engine.RepoPackage). */
@@ -75,6 +95,10 @@ export interface MudletEvents {
   'package.consent': PackageConsent;
   /** A world's packages changed: reload the list. */
   packages: { world: string };
+  /** An attached engine's install question went away (its link was lost): drop it. */
+  'package.consent.gone': { id: number };
+  /** What an attached engine is doing for a package request. */
+  'packages.progress': { world: string; text: string };
   /** The keys ([Qt key code, modifiers]) a world's Mudlet key bindings take, after they changed. */
   mudletkeys: { session: string; keys: [number, number][] };
 }
@@ -106,6 +130,16 @@ export interface MudletAPI {
   mudletRepoIcon(world: string, name: string): Promise<string>;
   /** Native file dialog for a package file; '' when cancelled. */
   pickPackageFile(): Promise<string>;
+  /** Where a world's packages install and run. */
+  packageWhere(world: string): Promise<PackageWhere>;
+  /** Packages installed on this computer for an attached world: they never run there. */
+  misplacedPackages(world: string): Promise<PackageInfo[]>;
+  /** The attached worlds that have packages installed on this computer. */
+  misplacedPackageWorlds(): Promise<string[]>;
+  /** Installs a misplaced package on the attached world's engine and removes the local copy. */
+  movePackageToHost(world: string, name: string): Promise<string>;
+  /** Removes a misplaced package's local copy without installing it anywhere. */
+  removeLocalPackage(world: string, name: string): Promise<string>;
 }
 
 /** Package files the window installs when dropped on it. */

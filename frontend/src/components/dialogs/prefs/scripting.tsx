@@ -441,15 +441,16 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
         {
           id: 'lua-mode',
           label: 'Lua dialect',
-          hint: 'Native: the WaypointMU Lua API. Mudlet: Mudlet’s Lua API (the mudlet-lua library), for Mudlet scripts and packages. A change stops the world’s Lua state; /lua starts it again.',
-          keys: ['lua_mode', 'luaMode', 'mudlet', 'native'],
+          hint: 'Native: the WaypointMU Lua API. Mudlet: Mudlet’s Lua API (the mudlet-lua library), for Mudlet scripts and packages. Automatic: Mudlet once a Mudlet package is installed in the world, else native. A change stops the world’s Lua state; /lua starts it again.',
+          keys: ['lua_mode', 'luaMode', 'mudlet', 'native', 'automatic'],
           per: 'world',
           control: (cid) => (
             <select
               id={cid}
-              value={w?.luaMode || 'native'}
-              onChange={(e) => c.updateWorld({ luaMode: e.target.value === 'native' ? '' : 'mudlet' })}
+              value={w?.luaMode || ''}
+              onChange={(e) => c.updateWorld({ luaMode: e.target.value as '' | 'native' | 'mudlet' })}
             >
+              <option value="">Automatic (Mudlet with Mudlet packages)</option>
               <option value="native">Native (WaypointMU)</option>
               <option value="mudlet">Mudlet</option>
             </select>

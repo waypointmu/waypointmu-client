@@ -1,12 +1,22 @@
 // Packages (waypointmu pkg/mpkg through app_mudlet.go): the install question every install puts
 // to the player first, the Package Manager (a world's packages, as Mudlet's), and the browser of
 // Mudlet's package repository. Packages are per world: the dialogs act on the foreground world.
+// An attached world's packages are its engine's (internal/attach): the dialogs say where a
+// package installs and runs, and offer to move packages installed here for an attached world
+// (where they never run) to its engine.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { Dialog } from './Dialog';
 import { useSessions, useUi } from '../../state/stores';
 import { openExternal } from '../../api/wails';
-import type { PackageAction, PackageConsent, PackageInfo, RepoListing, RepoPackage } from '../../api/mudlet';
+import type {
+  PackageAction,
+  PackageConsent,
+  PackageInfo,
+  PackageWhere,
+  RepoListing,
+  RepoPackage,
+} from '../../api/mudlet';
 import { PACKAGE_FILE } from '../../api/mudlet';
 import './packages.css';
 
@@ -44,11 +54,15 @@ export function PackageConsentHost() {
     const off = engine.on('package.consent', (p) =>
       usePackageConsents.getState().add({ ...p, lines: p.lines ?? [] }),
     );
+    const offGone = engine.on('package.consent.gone', (p) => usePackageConsents.getState().remove(p.id));
     void engine
       .pendingPackageConsents()
       .then((qs) => qs.forEach((x) => usePackageConsents.getState().add(x)))
       .catch(() => undefined);
-    return off;
+    return () => {
+      off();
+      offGone();
+    };
   }, [engine]);
   if (!q) return null;
   const answer = (yes: boolean): void => {
@@ -58,7 +72,13 @@ export function PackageConsentHost() {
   const unsigned = q.kind === 'mudlet' || !!q.warn;
   return (
     <Dialog
-      title={q.offer ? 'The game offers a package' : 'Install a package'}
+      title={
+        q.offer
+          ? 'The game offers a package'
+          : q.host
+            ? `Install a package on ${q.host}`
+            : 'Install a package'
+      }
       onClose={() => answer(false)}
       footer={
         <>
@@ -78,12 +98,19 @@ export function PackageConsentHost() {
         {unsigned && (
           <p className="pkg-warn" role="alert">
             {q.warn || 'This package is not signed: nobody vouches for what it does.'} It runs in{' '}
-            {q.world || 'this world'} with every right a Mudlet script has there.
+            {(q.host && q.hostWorld ? `${q.hostWorld} on ${q.host}` : q.world) || 'this world'} with every
+            right a Mudlet script has there.
+          </p>
+        )}
+        {q.host && (
+          <p className="pkg-where" data-testid="consent-where">
+            It installs on <strong>{q.host}</strong>, in its world {q.hostWorld || q.world}, where this
+            world&rsquo;s scripts run; nothing is installed on this computer.
           </p>
         )}
         <dl className="pkg-facts">
           <dt>World</dt>
-          <dd>{q.world}</dd>
+          <dd>{q.hostWorld && q.host ? `${q.hostWorld} on ${q.host}` : q.world}</dd>
           <dt>From</dt>
           <dd className="pkg-break">{q.source}</dd>
           <dt>Size</dt>
@@ -125,6 +152,121 @@ const errText = (e: unknown): string => String(e instanceof Error ? e.message : 
 /** The world the package dialogs act on: the foreground session. */
 function useWorld(): string {
   return useSessions((s) => s.fg ?? '');
+}
+
+/** Where a world's packages install and run (this computer, or an attached world's engine). */
+export function useWhere(world: string): PackageWhere | null {
+  const engine = useUi((s) => s.engine);
+  const [where, setWhere] = useState<PackageWhere | null>(null);
+  useEffect(() => {
+    if (!engine || !world) {
+      setWhere(null);
+      return;
+    }
+    let dead = false;
+    void engine
+      .packageWhere(world)
+      .then((w) => {
+        if (!dead) setWhere(w);
+      })
+      .catch(() => {
+        if (!dead) setWhere(null);
+      });
+    return () => {
+      dead = true;
+    };
+  }, [engine, world]);
+  return where;
+}
+
+/** One line saying where packages go; for an attached world also what cannot be done there. */
+function WhereLine({ where }: { where: PackageWhere | null }) {
+  if (!where) return null;
+  return (
+    <div className="pkg-where" data-testid="pkg-where">
+      <p>{where.text.charAt(0).toUpperCase() + where.text.slice(1)}.</p>
+      {where.remote && !where.supported && (
+        <p role="alert" className="err">
+          {where.host} cannot manage packages for attached windows: update wpmu there to a version with
+          package management over the link, then try again.
+        </p>
+      )}
+      {where.remote && where.supported && !where.canChange && (
+        <p className="hint">
+          This device is paired as a viewer: it can list {where.host}&rsquo;s packages but not change them.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Packages installed on this computer for an attached world: they never ran. Move them to its engine, or remove them. */
+function Misplaced({
+  world,
+  where,
+  onDone,
+}: {
+  world: string;
+  where: PackageWhere | null;
+  onDone(msg: string, err: string): void;
+}) {
+  const engine = useUi((s) => s.engine);
+  const [list, setList] = useState<PackageInfo[]>([]);
+  const [busy, setBusy] = useState('');
+  const load = useCallback(() => {
+    if (!engine || !where?.remote) {
+      setList([]);
+      return;
+    }
+    void engine
+      .misplacedPackages(world)
+      .then(setList)
+      .catch(() => setList([]));
+  }, [engine, world, where?.remote]);
+  useEffect(load, [load]);
+  if (!where?.remote || list.length === 0) return null;
+  const go = async (name: string, move: boolean): Promise<void> => {
+    if (!engine) return;
+    setBusy(name);
+    try {
+      const m = move
+        ? await engine.movePackageToHost(world, name)
+        : await engine.removeLocalPackage(world, name);
+      onDone(m.replace(/^%\s*/, ''), '');
+    } catch (e) {
+      onDone('', errText(e));
+    } finally {
+      setBusy('');
+      load();
+    }
+  };
+  return (
+    <section className="pkg-misplaced" aria-label="Installed on this computer" data-testid="pkg-misplaced">
+      <p role="alert" className="pkg-warn">
+        {list.length === 1 ? 'This package was' : 'These packages were'} installed on this computer for{' '}
+        {world}, but the world runs on {where.host}, so {list.length === 1 ? 'it has' : 'they have'} never
+        run. Move {list.length === 1 ? 'it' : 'them'} to {where.host}.
+      </p>
+      <ul>
+        {list.map((p) => (
+          <li key={p.name}>
+            <strong>{p.title !== p.name ? `${p.title} (${p.name})` : p.name}</strong> {p.version ?? ''}{' '}
+            <button
+              type="button"
+              className="primary"
+              disabled={!!busy || !where.supported || !where.canChange}
+              onClick={() => void go(p.name, true)}
+            >
+              {busy === p.name ? 'Moving…' : `Move to ${where.host}`}
+            </button>{' '}
+            <button type="button" disabled={!!busy} onClick={() => void go(p.name, false)}>
+              Remove from this computer
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /** Installs into the world, reporting the outcome as a toast. */
@@ -184,6 +326,9 @@ export function PackageManager() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [url, setUrl] = useState('');
+  const where = useWhere(world);
+  const remote = !!where?.remote;
+  const locked = remote && (!where?.supported || !where?.canChange);
   const close = (): void => useUi.getState().openDialog(null);
   const load = useCallback(() => {
     if (!engine || !world) return;
@@ -243,8 +388,22 @@ export function PackageManager() {
     );
   }
   return (
-    <Dialog title={`Package Manager · ${world}`} onClose={close} wide>
+    <Dialog
+      title={`Package Manager · ${remote && where?.host ? `${where.session ?? world} on ${where.host}` : world}`}
+      onClose={close}
+      wide
+    >
       <div className="pkg-manager">
+        <WhereLine where={where} />
+        <Misplaced
+          world={world}
+          where={where}
+          onDone={(m, e) => {
+            setMsg(m);
+            setErr(e);
+            load();
+          }}
+        />
         <div className="pkg-table-wrap">
           <table className="pkg-table" aria-label={`Packages in ${world}`}>
             <thead>
@@ -277,7 +436,7 @@ export function PackageManager() {
                       type="checkbox"
                       aria-label={`${p.name} enabled`}
                       checked={p.enabled}
-                      disabled={!!busy}
+                      disabled={!!busy || locked}
                       onChange={() => void act(p.enabled ? 'disable' : 'enable', p.name)}
                     />
                   </td>
@@ -338,21 +497,21 @@ export function PackageManager() {
             <div className="actions">
               <button
                 type="button"
-                disabled={!!busy}
+                disabled={!!busy || locked}
                 onClick={() => void act(cur.enabled ? 'disable' : 'enable', cur.name)}
               >
                 {cur.enabled ? 'Disable' : 'Enable'}
               </button>
               <button
                 type="button"
-                disabled={!!busy || !cur.enabled}
+                disabled={!!busy || locked || !cur.enabled}
                 onClick={() => void act('reload', cur.name)}
               >
                 Reload
               </button>
               <button
                 type="button"
-                disabled={!!busy || cur.linked}
+                disabled={!!busy || locked || cur.linked}
                 onClick={() => void act('update', cur.name)}
               >
                 Update
@@ -360,7 +519,7 @@ export function PackageManager() {
               <button
                 type="button"
                 className="danger"
-                disabled={!!busy}
+                disabled={!!busy || locked}
                 onClick={() => void act('uninstall', cur.name)}
               >
                 Uninstall
@@ -370,15 +529,17 @@ export function PackageManager() {
         )}
         <section className="pkg-install" aria-label="Install">
           <div className="actions">
-            <button type="button" disabled={!!busy} onClick={() => void fromFile()}>
+            <button type="button" disabled={!!busy || locked} onClick={() => void fromFile()}>
               Install from file…
             </button>
             <button type="button" disabled={!!busy} onClick={() => useUi.getState().openDialog('mudletrepo')}>
               Mudlet repository…
             </button>
-            <button type="button" disabled={!!busy} onClick={() => void link()}>
-              Link a folder…
-            </button>
+            {!remote && (
+              <button type="button" disabled={!!busy} onClick={() => void link()}>
+                Link a folder…
+              </button>
+            )}
           </div>
           <form
             className="pkg-url"
@@ -398,7 +559,7 @@ export function PackageManager() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
-            <button type="submit" disabled={!!busy || !url.trim()}>
+            <button type="submit" disabled={!!busy || locked || !url.trim()}>
               Install
             </button>
           </form>
@@ -457,6 +618,8 @@ export function MudletRepoBrowser() {
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
+  const where = useWhere(world);
+  const locked = !!where?.remote && (!where.supported || !where.canChange);
   const close = (): void => useUi.getState().openDialog(null);
   const load = useCallback(
     (refresh: boolean) => {
@@ -509,6 +672,7 @@ export function MudletRepoBrowser() {
           </button>
         </div>
         {!world && <p className="hint">Open a world to install into it.</p>}
+        {world && <WhereLine where={where} />}
         {!repo && !err && <p aria-busy="true">Loading Mudlet&rsquo;s repository…</p>}
         {err && (
           <p role="alert" className="err">
@@ -534,7 +698,7 @@ export function MudletRepoBrowser() {
                 <button
                   type="button"
                   className="primary"
-                  disabled={!world || !!busy}
+                  disabled={!world || !!busy || locked}
                   onClick={() => void install(p)}
                   aria-label={`Install ${p.title}`}
                 >

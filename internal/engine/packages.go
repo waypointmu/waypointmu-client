@@ -41,8 +41,8 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 			return fetch.New(fetch.Config{CacheDir: filepath.Join(data, "cache", "fetch"), UserAgent: WireName + "/" + e.o.Version, MaxSize: mpkg.MaxArchive})
 		},
 		Target: func(world string) mpkg.Target {
-			if world == "" {
-				return nil
+			if world == "" || isAttachedID(world) {
+				return nil // an attached world's scripts run on its engine, never here
 			}
 			rt := e.luaRuntime(world)
 			if rt == nil {
@@ -53,8 +53,53 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		Asker:      pkgAsker{e},
 		Output:     e.pkgOutput,
 		PushPolicy: e.mudletPush,
+		MudletMode: e.packageMudletMode,
 	})
 	return e.pkgs
+}
+
+// isAttachedID reports whether a world id is a session of an engine this window is attached to
+// (internal/attach: "@<squatter>/<id>"); local world names never start with "@".
+func isAttachedID(world string) bool {
+	return strings.HasPrefix(world, "@") && strings.Contains(world, "/")
+}
+
+// packageMudletMode is mpkg's Options.MudletMode: a Mudlet package arrived in a world whose Lua
+// runs native. Unless the world's lua_mode is set to native (Preferences > Scripting, or
+// %lua_mode), its Lua state starts again in Mudlet mode, whose layer loads the world's enabled
+// packages. It reports whether the world runs Mudlet mode now. On the loop.
+func (e *Engine) packageMudletMode(world string) bool {
+	if world == "" || isAttachedID(world) || e.worldLuaMode(world) != "mudlet" || e.luaDisabled(world) {
+		return false
+	}
+	if e.luaStop(world) {
+		e.pkgOutput(world, "% "+world+" runs Mudlet mode for its Mudlet packages: its Lua state was started again in that mode.")
+	}
+	e.luaRuntime(world)
+	return e.isMudlet(world)
+}
+
+// DataDir is the data folder (packages are under its packages/ and mudlet/).
+func (e *Engine) DataDir() string { return e.data }
+
+// PackageForget uninstalls a package of a world without running anything (a package installed
+// on this computer for an attached world, which never ran here).
+func (e *Engine) PackageForget(world, name string) (string, error) {
+	return e.pkgWait(func(done mpkg.Done) { e.pkgManager().Uninstall(world, name, done) })
+}
+
+// DataURL is an image's bytes as a data URL (PNG unless the bytes say otherwise).
+func DataURL(b []byte) string {
+	typ := "image/png"
+	switch {
+	case len(b) > 3 && b[0] == 0xff && b[1] == 0xd8:
+		typ = "image/jpeg"
+	case len(b) > 4 && string(b[:4]) == "GIF8":
+		typ = "image/gif"
+	case strings.Contains(string(b[:min(len(b), 256)]), "<svg"):
+		typ = "image/svg+xml"
+	}
+	return "data:" + typ + ";base64," + base64.StdEncoding.EncodeToString(b)
 }
 
 // Packages implements tf.Packager: /package and /mudletrepo.
@@ -125,6 +170,10 @@ type PkgConsent struct {
 	SHA256 string   `json:"sha256,omitempty"`
 	Size   int64    `json:"size"`
 	Offer  bool     `json:"offer,omitempty"`
+	// Host and HostWorld are set for a question of an attached engine (internal/attach): the
+	// package installs there, in its world HostWorld.
+	Host      string `json:"host,omitempty"`
+	HostWorld string `json:"hostWorld,omitempty"`
 }
 
 type pkgConsent struct {
@@ -475,16 +524,7 @@ func (e *Engine) MudletRepoIcon(world, name string) (string, error) {
 	if r.err != nil {
 		return "", r.err
 	}
-	typ := "image/png"
-	switch {
-	case len(r.b) > 3 && r.b[0] == 0xff && r.b[1] == 0xd8:
-		typ = "image/jpeg"
-	case len(r.b) > 4 && string(r.b[:4]) == "GIF8":
-		typ = "image/gif"
-	case strings.Contains(string(r.b[:min(len(r.b), 256)]), "<svg"):
-		typ = "image/svg+xml"
-	}
-	return "data:" + typ + ";base64," + base64.StdEncoding.EncodeToString(r.b), nil
+	return DataURL(r.b), nil
 }
 
 func nzs(s, d string) string {

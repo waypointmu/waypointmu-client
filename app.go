@@ -445,6 +445,13 @@ func (a *App) InputText(id, text string) error {
 func (a *App) Input(id, text string) error {
 	if r := a.remote(id); r != nil {
 		for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+			if attach.IsPackageCommand(l) {
+				// the world's packages are its engine's (internal/attach pkgcmd.go)
+				if err := r.PackageCommand(id, l); err != nil {
+					return err
+				}
+				continue
+			}
 			if err := r.SendLine(id, l); err != nil {
 				return err
 			}

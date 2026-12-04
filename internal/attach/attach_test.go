@@ -186,8 +186,8 @@ func (e *fakeEngine) WelcomeExt(p wire.Peer) (map[string]any, []string) {
 	}
 	return nil, nil
 }
-func (e *fakeEngine) HandleExt(p wire.Peer, t, _ string, raw []byte) (bool, error) {
-	return e.srv.Handle(p, t, raw)
+func (e *fakeEngine) HandleExt(p wire.Peer, t, reqID string, raw []byte) (bool, error) {
+	return e.srv.HandleReq(p, t, reqID, raw)
 }
 
 type rig struct {
@@ -526,6 +526,17 @@ func TestWorldNamesBecomeSessionIDs(t *testing.T) {
 	snap, ls := c.gh.Model()
 	if len(snap.Trees) != 1 || snap.Trees[0].Session != "@sq1/gx-1" || len(ls) != 1 || ls[0].Session != "@sq1/gx-1" {
 		t.Fatalf("trees %+v layouts %+v", snap.Trees, ls)
+	}
+	// the engine connected the world again: the new session is the world's, not the ended one (a
+	// package's windows were drawn in the dead tab, so the live one showed nothing)
+	c.sessionState(proto.SessionInfo{ID: "gx-1", Name: "live", State: proto.StateEnded})
+	c.sessionState(proto.SessionInfo{ID: "gx-2", Name: "live", State: proto.StateConnected})
+	if got := c.sessionID("live"); got != "gx-2" {
+		t.Fatalf("live is %s, want gx-2", got)
+	}
+	c.sessionState(proto.SessionInfo{ID: "gx-2", Name: "live", State: proto.StateEnded})
+	if got := c.sessionID("live"); got != "gx-2" {
+		t.Fatalf("with every session ended live is %s, want the newest, gx-2", got)
 	}
 }
 

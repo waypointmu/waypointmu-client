@@ -137,6 +137,7 @@ type Service struct {
 	pending   map[string]pendingPair
 	suspended bool
 	closed    bool
+	pc        pkgConsents // the engines' install questions shown in the window (packages.go)
 	ctx       context.Context
 	cancel    context.CancelFunc
 }

@@ -154,24 +154,39 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
     const el = parentRef.current;
     if (!el || !engine || typeof ResizeObserver === 'undefined') return;
     let t: ReturnType<typeof setTimeout> | undefined;
+    let sent = '';
+    // a world in Mudlet mode: its scripts place their windows in px of the whole pane
+    // (getMainWindowSize, calcFontSize). Only the focused window says its size (or one that never
+    // did): two windows on one engine (the browser preview beside the app) that took turns would
+    // resize every Geyser layout back and forth, each move resizing the other window's pane.
+    const reportMudlet = (force: boolean): void => {
+      const wrap = wrapRef.current;
+      const c = measureCells(el.clientWidth, el.clientHeight, fontFamily, fontSize, lineHeight);
+      if (!c || !mudlet || !wrap || wrap.clientWidth <= 0 || wrap.clientHeight <= 0) return;
+      if (sent && !force && !document.hasFocus()) return;
+      const key = `${wrap.clientWidth}x${wrap.clientHeight}x${el.clientWidth / c.cols}x${lineHeight}x${fontSize}`;
+      if (key === sent && !force) return;
+      sent = key;
+      void engine
+        .mudletMetrics(wrap.clientWidth, wrap.clientHeight, el.clientWidth / c.cols, lineHeight, fontSize)
+        .catch(() => undefined);
+    };
     const ro = new ResizeObserver(() => {
       clearTimeout(t);
       t = setTimeout(() => {
         const c = measureCells(el.clientWidth, el.clientHeight, fontFamily, fontSize, lineHeight);
         if (c) void engine.resize(sessionId, c.cols, c.rows).catch(() => undefined);
-        // a world in Mudlet mode: its scripts place their windows in px of the whole pane (getMainWindowSize, calcFontSize)
-        const wrap = wrapRef.current;
-        if (c && mudlet && wrap)
-          void engine
-            .mudletMetrics(wrap.clientWidth, wrap.clientHeight, el.clientWidth / c.cols, lineHeight, fontSize)
-            .catch(() => undefined);
+        reportMudlet(false);
       }, 250);
     });
+    const onFocus = (): void => reportMudlet(true);
     ro.observe(el);
     if (wrapRef.current) ro.observe(wrapRef.current);
+    window.addEventListener('focus', onFocus);
     return () => {
       clearTimeout(t);
       ro.disconnect();
+      window.removeEventListener('focus', onFocus);
     };
   }, [engine, sessionId, fontFamily, fontSize, lineHeight, mudlet]);
   const insetStyle = useMudletInsetStyle(sessionId);

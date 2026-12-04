@@ -54,8 +54,9 @@ type World struct {
 	// Languages): "" follows them, "on" or "off". TF cannot be switched off.
 	Lua string `json:"lua,omitempty"`
 	JS  string `json:"js,omitempty"`
-	// LuaMode is the world's Lua dialect (wpmu's world setting lua_mode): "" or "native" is the
-	// WaypointMU Lua API, "mudlet" runs Mudlet's Lua API in the world's Lua state.
+	// LuaMode is the world's Lua dialect (wpmu's world setting lua_mode): "native" is the
+	// WaypointMU Lua API, "mudlet" runs Mudlet's Lua API in the world's Lua state, "" is automatic:
+	// Mudlet once a Mudlet package is installed in the world (else %lua_mode, else native).
 	LuaMode string `json:"luaMode,omitempty"`
 	// MudletPush is what a package the game offers (Client.GUI) does: "" follows the global
 	// setting, never, ask or automatic.
@@ -124,9 +125,9 @@ func (q Squatter) IsTF() bool { return q.KindOrDefault() == KindTFSquatterd }
 
 // Settings mirrors docs/UI-CONTRACT.md Settings.
 type Settings struct {
-	Theme           string  `json:"theme"`
+	Theme string `json:"theme"`
 	// BrandTheme records that the one-time switch to the WaypointMU theme has run (see migrate).
-	BrandTheme bool `json:"brandTheme,omitempty"`
+	BrandTheme      bool    `json:"brandTheme,omitempty"`
 	Layout          string  `json:"layout,omitempty"` // the default layout id (empty = classic)
 	FontFamily      string  `json:"fontFamily"`
 	FontSize        float64 `json:"fontSize"`
