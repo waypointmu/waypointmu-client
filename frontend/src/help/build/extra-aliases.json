@@ -1,4 +1,3 @@
 {
-  "_comment": "alias -> topic id. These override the names of the shared topics. A /command here also opens that page for the command (an alias command such as /pkg).",
-  "/pkg": "cmd-package"
+  "_comment": "alias -> topic id. These override the names of the shared topics."
 }

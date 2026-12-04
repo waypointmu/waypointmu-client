@@ -34,10 +34,14 @@ github.com/itsnotyoutoday/waypointmu v0.0.72 h1:XLS1DRXXSz2F559KoYzctgxVtkj88K7J
 github.com/itsnotyoutoday/waypointmu v0.0.72/go.mod h1:00W5+rZD0uiNrql5wXtwdNF/TyNHoCohwwEUBlaqlQ0=
 github.com/itsnotyoutoday/waypointmu v0.0.73 h1:NbuiLrcGyqsXK6UN+hjJGvOh6KaBP1TEpYiQbZOfiV0=
 github.com/itsnotyoutoday/waypointmu v0.0.73/go.mod h1:00W5+rZD0uiNrql5wXtwdNF/TyNHoCohwwEUBlaqlQ0=
+github.com/itsnotyoutoday/waypointmu v0.0.74 h1:ptASHU7ZzJ0A3rZnKs9gxhWfmKUOEhRTUPib2gyboqQ=
+github.com/itsnotyoutoday/waypointmu v0.0.74/go.mod h1:00W5+rZD0uiNrql5wXtwdNF/TyNHoCohwwEUBlaqlQ0=
 github.com/itsnotyoutoday/waypointmu/help v0.0.22 h1:8Q/h9+fw2j8FDYqsl80ujPOR0AOWjsxiKDfNFCN+RmQ=
 github.com/itsnotyoutoday/waypointmu/help v0.0.22/go.mod h1:MOLUsLiCzqfO4qU816/wq8548u9muqtOnCIEZGGtm1g=
 github.com/itsnotyoutoday/waypointmu/help v0.0.23 h1:qU7ArTtja+K7/qonCYyEiSNh3YOZv9B5aF5AXdGqG5k=
 github.com/itsnotyoutoday/waypointmu/help v0.0.23/go.mod h1:MOLUsLiCzqfO4qU816/wq8548u9muqtOnCIEZGGtm1g=
+github.com/itsnotyoutoday/waypointmu/help v0.0.25 h1:KJp7sNW8vJ0Svsf8lTK4C5ElnMFduBFgzJqn1CTRurQ=
+github.com/itsnotyoutoday/waypointmu/help v0.0.25/go.mod h1:MOLUsLiCzqfO4qU816/wq8548u9muqtOnCIEZGGtm1g=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e h1:Q3+PugElBCf4PFpxhErSzU3/PY5sFL5Z6rfv4AbGAck=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e/go.mod h1:alcuEEnZsY1WQsagKhZDsoPCRoOijYqhZvPwLG0kzVs=
 github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=
