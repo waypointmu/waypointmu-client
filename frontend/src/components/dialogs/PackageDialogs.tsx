@@ -1,16 +1,17 @@
-// Packages (waypointmu pkg/mpkg through app_mudlet.go): the install question every install puts
-// to the player first, the Package Manager (a world's packages, as Mudlet's), and the browser of
-// Mudlet's package repository. Packages are per world: the dialogs act on the foreground world.
-// An attached world's packages are its engine's (internal/attach): the dialogs say where a
-// package installs and runs, and offer to move packages installed here for an attached world
-// (where they never run) to its engine.
+// Packages (waypointmu pkg/mpkg through app_mudlet.go and internal/engine library.go): the install
+// question every install puts to the player first, the app-wide Package Manager (waypointmu
+// docs/design/25 5.1: the whole library, client extensions included, with each package's page),
+// the client-level prompt (7.2), and the browser of Mudlet's package repository. Everything
+// installs on this computer, for attached (relayed) worlds too (5.3); what a relay itself runs is
+// listed read only, with "Install on this computer".
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { Dialog } from './Dialog';
 import { useSessions, useUi } from '../../state/stores';
 import { openExternal } from '../../api/wails';
 import type {
-  PackageAction,
+  LibraryItem,
+  LibraryOp,
   PackageConsent,
   PackageInfo,
   PackageWhere,
@@ -102,6 +103,11 @@ export function PackageConsentHost() {
             right a Mudlet script has there.
           </p>
         )}
+        {!q.host && q.world.startsWith('@') && (
+          <p className="pkg-where" data-testid="consent-where">
+            It installs on this computer for world {q.world}; nothing is installed on the relay.
+          </p>
+        )}
         {q.host && (
           <p className="pkg-where" data-testid="consent-where">
             It installs on <strong>{q.host}</strong>, in its world {q.hostWorld || q.world}, where this
@@ -136,7 +142,12 @@ export function PackageConsentHost() {
 
 // ---------------------------------------------------------------- shared
 
-const KIND: Record<string, string> = { mudlet: 'Mudlet', wpk: 'WaypointMU' };
+const KIND: Record<string, string> = {
+  mudlet: 'Mudlet',
+  wpk: 'WaypointMU',
+  extension: 'Extension',
+  lib: 'Library',
+};
 const ORIGIN: Record<string, string> = {
   file: 'file',
   url: 'URL',
@@ -145,16 +156,29 @@ const ORIGIN: Record<string, string> = {
   game: 'the game',
   script: 'a script',
   link: 'linked folder',
+  rule: 'auto-add rule',
+};
+const TRUST: Record<string, string> = {
+  official: 'official',
+  user: 'you installed it',
+  game: 'a game sent it',
 };
 
-const errText = (e: unknown): string => String(e instanceof Error ? e.message : e).replace(/^Error: /, '');
+/** "Mudlet", "Extension (JS)", "WaypointMU (TF)". */
+function kindText(kind: string, lang?: string): string {
+  const k = KIND[kind] ?? kind;
+  return lang && kind !== 'mudlet' ? `${k} (${lang.toUpperCase()})` : k;
+}
 
-/** The world the package dialogs act on: the foreground session. */
+const errText = (e: unknown): string => String(e instanceof Error ? e.message : e).replace(/^Error: /, '');
+const clean = (m: string): string => m.replace(/^%\s*/, '');
+
+/** The world the install buttons act on by default: the foreground session. */
 function useWorld(): string {
   return useSessions((s) => s.fg ?? '');
 }
 
-/** Where a world's packages install and run (this computer, or an attached world's engine). */
+/** Where a world's packages install and run: always this computer (for an attached world: its relay is named). */
 export function useWhere(world: string): PackageWhere | null {
   const engine = useUi((s) => s.engine);
   const [where, setWhere] = useState<PackageWhere | null>(null);
@@ -179,93 +203,13 @@ export function useWhere(world: string): PackageWhere | null {
   return where;
 }
 
-/** One line saying where packages go; for an attached world also what cannot be done there. */
+/** One line saying where packages go: this computer. */
 function WhereLine({ where }: { where: PackageWhere | null }) {
   if (!where) return null;
   return (
-    <div className="pkg-where" data-testid="pkg-where">
-      <p>{where.text.charAt(0).toUpperCase() + where.text.slice(1)}.</p>
-      {where.remote && !where.supported && (
-        <p role="alert" className="err">
-          {where.host} cannot manage packages for attached windows: update wpmu there to a version with
-          package management over the link, then try again.
-        </p>
-      )}
-      {where.remote && where.supported && !where.canChange && (
-        <p className="hint">
-          This device is paired as a viewer: it can list {where.host}&rsquo;s packages but not change them.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** Packages installed on this computer for an attached world: they never ran. Move them to its engine, or remove them. */
-function Misplaced({
-  world,
-  where,
-  onDone,
-}: {
-  world: string;
-  where: PackageWhere | null;
-  onDone(msg: string, err: string): void;
-}) {
-  const engine = useUi((s) => s.engine);
-  const [list, setList] = useState<PackageInfo[]>([]);
-  const [busy, setBusy] = useState('');
-  const load = useCallback(() => {
-    if (!engine || !where?.remote) {
-      setList([]);
-      return;
-    }
-    void engine
-      .misplacedPackages(world)
-      .then(setList)
-      .catch(() => setList([]));
-  }, [engine, world, where?.remote]);
-  useEffect(load, [load]);
-  if (!where?.remote || list.length === 0) return null;
-  const go = async (name: string, move: boolean): Promise<void> => {
-    if (!engine) return;
-    setBusy(name);
-    try {
-      const m = move
-        ? await engine.movePackageToHost(world, name)
-        : await engine.removeLocalPackage(world, name);
-      onDone(m.replace(/^%\s*/, ''), '');
-    } catch (e) {
-      onDone('', errText(e));
-    } finally {
-      setBusy('');
-      load();
-    }
-  };
-  return (
-    <section className="pkg-misplaced" aria-label="Installed on this computer" data-testid="pkg-misplaced">
-      <p role="alert" className="pkg-warn">
-        {list.length === 1 ? 'This package was' : 'These packages were'} installed on this computer for{' '}
-        {world}, but the world runs on {where.host}, so {list.length === 1 ? 'it has' : 'they have'} never
-        run. Move {list.length === 1 ? 'it' : 'them'} to {where.host}.
-      </p>
-      <ul>
-        {list.map((p) => (
-          <li key={p.name}>
-            <strong>{p.title !== p.name ? `${p.title} (${p.name})` : p.name}</strong> {p.version ?? ''}{' '}
-            <button
-              type="button"
-              className="primary"
-              disabled={!!busy || !where.supported || !where.canChange}
-              onClick={() => void go(p.name, true)}
-            >
-              {busy === p.name ? 'Moving…' : `Move to ${where.host}`}
-            </button>{' '}
-            <button type="button" disabled={!!busy} onClick={() => void go(p.name, false)}>
-              Remove from this computer
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <p className="pkg-where" data-testid="pkg-where">
+      {where.text.charAt(0).toUpperCase() + where.text.slice(1)}.
+    </p>
   );
 }
 
@@ -279,7 +223,7 @@ export async function installPackage(world: string, arg: string, origin = ''): P
   }
   try {
     const msg = await ui.engine.packageInstall(world, arg, origin);
-    if (msg) ui.toast('info', msg.replace(/^%\s*/, ''));
+    if (msg) ui.toast('info', clean(msg));
   } catch (e) {
     ui.toast('error', errText(e));
   }
@@ -300,69 +244,283 @@ export async function installDroppedPackage(file: File): Promise<void> {
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   try {
     const msg = await ui.engine.packageInstallData(world, file.name, btoa(bin));
-    if (msg) ui.toast('info', msg.replace(/^%\s*/, ''));
+    if (msg) ui.toast('info', clean(msg));
   } catch (e) {
     ui.toast('error', errText(e));
   }
 }
 
-// ---------------------------------------------------------------- the Package Manager
+// ---------------------------------------------------------------- the Package Manager (app-wide, 25 5.1)
 
-function running(p: PackageInfo): string {
-  const parts = Object.entries(p.running)
-    .filter(([, n]) => n > 0)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, n]) => `${n} ${k}`);
-  return parts.length ? parts.join(', ') : 'nothing running';
+/** What the Package Manager shows when it opens: a world filter (from a world's Packages section) and a package's page. */
+interface PkgNav {
+  world: string;
+  selected: string;
+  /** Opens the Package Manager on a world (its filter) or a package's page. */
+  open(world?: string, selected?: string): void;
+  set(p: Partial<Pick<PkgNav, 'world' | 'selected'>>): void;
 }
 
-/** A world's packages, as Mudlet's Package Manager: enable, disable, reload, uninstall, update; install from a file, a URL or the repository; link a folder. */
-export function PackageManager() {
+export const usePkgNav = create<PkgNav>((set) => ({
+  world: '',
+  selected: '',
+  open: (world = '', selected = '') => {
+    set({ world, selected });
+    useUi.getState().openDialog('packages');
+  },
+  set: (p) => set(p),
+}));
+
+type Show = 'all' | 'client' | 'world' | 'problems';
+
+const problem = (p: LibraryItem): boolean =>
+  p.state === 'broken' ||
+  p.worlds.some((w) => w.state === 'failed' || w.state === 'breached' || w.state === 'waiting');
+
+/** The library, the known worlds and a reload, kept current by the engine's "packages" events. */
+function useLibrary(): {
+  items: LibraryItem[] | null;
+  worlds: string[];
+  err: string;
+  reload(): void;
+} {
   const engine = useUi((s) => s.engine);
-  const world = useWorld();
-  const [list, setList] = useState<PackageInfo[] | null>(null);
-  const [sel, setSel] = useState('');
+  const [items, setItems] = useState<LibraryItem[] | null>(null);
+  const [worlds, setWorlds] = useState<string[]>([]);
+  const [err, setErr] = useState('');
+  const reload = useCallback(() => {
+    if (!engine) return;
+    void Promise.all([engine.library(), engine.packageWorlds()])
+      .then(([l, w]) => {
+        setItems(l);
+        setWorlds(w);
+        setErr('');
+      })
+      .catch((e: unknown) => setErr(errText(e)));
+  }, [engine]);
+  useEffect(() => {
+    reload();
+    if (!engine) return;
+    const off1 = engine.on('packages', () => reload());
+    const off2 = engine.on('extensions', () => reload());
+    return () => {
+      off1();
+      off2();
+    };
+  }, [engine, reload]);
+  return { items, worlds, err, reload };
+}
+
+/** Runs an engine call with busy, message and error state. */
+function useRun(after: () => void): {
+  busy: string;
+  msg: string;
+  err: string;
+  run(what: string, f: () => Promise<string>): Promise<boolean>;
+  setErr(e: string): void;
+} {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-  const [url, setUrl] = useState('');
-  const where = useWhere(world);
-  const remote = !!where?.remote;
-  const locked = remote && (!where?.supported || !where?.canChange);
-  const close = (): void => useUi.getState().openDialog(null);
-  const load = useCallback(() => {
-    if (!engine || !world) return;
-    void engine
-      .packages(world)
-      .then((l) => {
-        setList(l);
-        setSel((s) => (l.some((p) => p.name === s) ? s : (l[0]?.name ?? '')));
-      })
-      .catch((e: unknown) => setErr(errText(e)));
-  }, [engine, world]);
-  useEffect(() => {
-    load();
-    if (!engine) return;
-    return engine.on('packages', (p) => {
-      if (!p.world || p.world === world) load();
-    });
-  }, [engine, world, load]);
-  const run = async (what: string, f: () => Promise<string>): Promise<void> => {
+  const run = async (what: string, f: () => Promise<string>): Promise<boolean> => {
     setBusy(what);
     setErr('');
     setMsg('');
     try {
-      const m = await f();
-      setMsg(m.replace(/^%\s*/, ''));
+      setMsg(clean(await f()));
+      return true;
     } catch (e) {
       setErr(errText(e));
+      return false;
     } finally {
       setBusy('');
-      load();
+      after();
     }
   };
-  const act = (a: PackageAction, name: string): Promise<void> =>
-    run(a, () => engine!.packageAction(world, a, name));
+  return { busy, msg, err, run, setErr };
+}
+
+function Badges({ p }: { p: LibraryItem }) {
+  return (
+    <>
+      {p.builtin && <span className="pkg-badge">built-in</span>}
+      {p.trust === 'game' && <span className="pkg-badge">game</span>}
+      {p.linked && <span className="pkg-badge">linked</span>}
+    </>
+  );
+}
+
+/** The app-wide Package Manager: the whole library (client extensions, world packages, Mudlet packages, libraries), filters, and each package's page. */
+export function PackageManager() {
+  const engine = useUi((s) => s.engine);
+  const fg = useWorld();
+  const nav = usePkgNav();
+  const { items, worlds, err: loadErr, reload } = useLibrary();
+  const [q, setQ] = useState('');
+  const [show, setShow] = useState<Show>(nav.world ? 'world' : 'all');
+  const [world, setWorld] = useState(nav.world || fg);
+  const close = (): void => {
+    usePkgNav.getState().set({ world: '', selected: '' });
+    useUi.getState().openDialog(null);
+  };
+  useEffect(() => {
+    if (nav.world) {
+      setWorld(nav.world);
+      setShow('world');
+    }
+  }, [nav.world]);
+  const sel = nav.selected;
+  const select = (id: string): void => usePkgNav.getState().set({ selected: id });
+  const problems = (items ?? []).filter(problem).length;
+  const shown = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return (items ?? []).filter((p) => {
+      const hay = `${p.id} ${p.title} ${p.description ?? ''} ${p.kind} ${p.where}`.toLowerCase();
+      if (!words.every((w) => hay.includes(w))) return false;
+      switch (show) {
+        case 'client':
+          return p.scope === 'global' || p.kind === 'extension';
+        case 'world':
+          return (
+            p.worlds.some((w) => w.world === world) ||
+            (!!p.global?.on && !p.global.excluded.includes(world)) ||
+            !!p.global?.included.includes(world)
+          );
+        case 'problems':
+          return problem(p);
+      }
+      return true;
+    });
+  }, [items, q, show, world]);
+  const cur = items?.find((p) => p.id === sel);
+  if (cur && engine) {
+    return (
+      <Dialog title={`Package Manager › ${cur.title}`} onClose={close} wide>
+        <PackageDetails p={cur} worlds={worlds} reload={reload} back={() => select('')} />
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog title="Package Manager" onClose={close} wide>
+      <div className="pkg-manager">
+        <div className="pkg-filter" role="group" aria-label="Show">
+          <input
+            type="search"
+            aria-label="Search packages"
+            placeholder="Search packages…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <label>
+            <input type="radio" name="pkg-show" checked={show === 'all'} onChange={() => setShow('all')} />{' '}
+            All
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="pkg-show"
+              checked={show === 'client'}
+              onChange={() => setShow('client')}
+            />{' '}
+            Client-wide
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="pkg-show"
+              checked={show === 'world'}
+              onChange={() => setShow('world')}
+            />{' '}
+            World
+          </label>
+          <select
+            aria-label="World filter"
+            value={world}
+            onChange={(e) => {
+              setWorld(e.target.value);
+              setShow('world');
+            }}
+          >
+            {!worlds.includes(world) && <option value={world}>{world || '(choose a world)'}</option>}
+            {worlds.map((w) => (
+              <option key={w} value={w}>
+                {w}
+              </option>
+            ))}
+          </select>
+          <label>
+            <input
+              type="radio"
+              name="pkg-show"
+              checked={show === 'problems'}
+              onChange={() => setShow('problems')}
+            />{' '}
+            Problems ({problems})
+          </label>
+        </div>
+        <div className="pkg-table-wrap">
+          <table className="pkg-table" aria-label="Packages">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Version</th>
+                <th>Kind</th>
+                <th>Scope</th>
+                <th>Active in</th>
+                <th>State</th>
+                <th>Trust</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((p) => (
+                <tr key={p.id} onClick={() => select(p.id)} data-testid={`pkg-row-${p.id}`}>
+                  <td>
+                    <button type="button" className="linkish" onClick={() => select(p.id)}>
+                      {p.title !== p.id ? `${p.title} (${p.id})` : p.id}
+                    </button>{' '}
+                    <Badges p={p} />
+                  </td>
+                  <td>{p.version ?? ''}</td>
+                  <td>{kindText(p.kind, p.lang)}</td>
+                  <td>{p.kind === 'lib' ? '-' : p.scope === 'global' ? 'CLIENT' : 'world'}</td>
+                  <td>{p.where}</td>
+                  <td>{p.stateText}</td>
+                  <td>{TRUST[p.trust] ?? p.trust}</td>
+                </tr>
+              ))}
+              {items && shown.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="hint">
+                    {show === 'world' && world
+                      ? `No packages in ${world}. Install one below, or add one from your library in the world's Packages section.`
+                      : 'No packages match.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {!items && !loadErr && <p aria-busy="true">Reading the library…</p>}
+        {loadErr && (
+          <p role="alert" className="err">
+            {loadErr}
+          </p>
+        )}
+        <InstallBar worlds={worlds} initial={show === 'world' && world ? world : fg} after={reload} />
+        <RelayPackages worlds={worlds} after={reload} />
+      </div>
+    </Dialog>
+  );
+}
+
+/** Install from a file, a URL, Mudlet's repository or a linked folder, into a world chosen here: always on this computer. */
+function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: string; after(): void }) {
+  const engine = useUi((s) => s.engine);
+  const [world, setWorld] = useState(initial);
+  const [url, setUrl] = useState('');
+  useEffect(() => setWorld(initial), [initial]);
+  const { busy, msg, err, run, setErr } = useRun(after);
+  const where = useWhere(world);
   const fromFile = async (): Promise<void> => {
     if (!engine) return;
     const p = await engine.pickPackageFile().catch((e: unknown) => {
@@ -379,200 +537,700 @@ export function PackageManager() {
     });
     if (p) await run('link', () => engine.packageLink(world, p));
   };
-  const cur = list?.find((p) => p.name === sel);
-  if (!world) {
-    return (
-      <Dialog title="Package Manager" onClose={close}>
-        <p>Open a world first: packages are installed into a world.</p>
-      </Dialog>
-    );
-  }
+  const none = !world;
+  return (
+    <section className="pkg-install" aria-label="Install">
+      <div className="pkg-install-where">
+        <label>
+          Install into{' '}
+          <select aria-label="Install into world" value={world} onChange={(e) => setWorld(e.target.value)}>
+            {!worlds.includes(world) && <option value={world}>{world || '(choose a world)'}</option>}
+            {worlds.map((w) => (
+              <option key={w} value={w}>
+                {w}
+              </option>
+            ))}
+          </select>
+        </label>{' '}
+        <span className="dim" data-testid="pkg-install-where">
+          {where
+            ? `${where.text.charAt(0).toUpperCase()}${where.text.slice(1)}.`
+            : 'Installs on this computer.'}
+        </span>
+      </div>
+      <div className="actions">
+        <button type="button" disabled={!!busy || none} onClick={() => void fromFile()}>
+          Install from file…
+        </button>
+        <button
+          type="button"
+          disabled={!!busy}
+          onClick={() => {
+            if (world) useSessions.setState({ fg: world });
+            useUi.getState().openDialog('mudletrepo');
+          }}
+        >
+          Mudlet repository…
+        </button>
+        <button type="button" disabled={!!busy || none} onClick={() => void link()}>
+          Link a folder…
+        </button>
+      </div>
+      <form
+        className="pkg-url"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (url.trim())
+            void run('install', () => engine!.packageInstall(world, url.trim(), 'url')).then(() =>
+              setUrl(''),
+            );
+        }}
+      >
+        <label htmlFor="pkg-url">Install from URL</label>
+        <input
+          id="pkg-url"
+          type="url"
+          placeholder="https://…/package.mpackage"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+        <button type="submit" disabled={!!busy || none || !url.trim()}>
+          Install
+        </button>
+      </form>
+      <Status busy={busy} msg={msg} err={err} />
+    </section>
+  );
+}
+
+function Status({ busy, msg, err }: { busy: string; msg: string; err: string }) {
+  return (
+    <>
+      {busy && <p aria-busy="true">Working: {busy}…</p>}
+      {msg && <p role="status">{msg}</p>}
+      {err && (
+        <p role="alert" className="err">
+          {err}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Packages a relay itself runs for attached worlds (installed there earlier or by its owner): read only, with "Install on this computer". */
+function RelayPackages({ worlds, after }: { worlds: string[]; after(): void }) {
+  const engine = useUi((s) => s.engine);
+  const attachedWorlds = useMemo(() => worlds.filter((w) => w.startsWith('@')), [worlds]);
+  const [lists, setLists] = useState<{ world: string; host: string; list: PackageInfo[] }[]>([]);
+  const { busy, msg, err, run } = useRun(after);
+  useEffect(() => {
+    if (!engine || attachedWorlds.length === 0) {
+      setLists([]);
+      return;
+    }
+    let dead = false;
+    void Promise.all(
+      attachedWorlds.map(async (w) => {
+        const [list, where] = await Promise.all([
+          engine.relayPackages(w).catch(() => [] as PackageInfo[]),
+          engine.packageWhere(w).catch(() => null),
+        ]);
+        return { world: w, host: where?.host ?? 'the relay', list };
+      }),
+    ).then((l) => {
+      if (!dead) setLists(l.filter((x) => x.list.length > 0));
+    });
+    return () => {
+      dead = true;
+    };
+  }, [engine, attachedWorlds]);
+  if (lists.length === 0) return null;
+  return (
+    <section className="pkg-relay" aria-label="Relay packages" data-testid="pkg-relay">
+      <h3>Relay packages</h3>
+      <p className="hint">
+        These run on the relay itself, not on this computer. Manage them there; removing one from a relay is
+        done on the relay. To run one here instead, install it on this computer.
+      </p>
+      {lists.map(({ world, host, list }) => (
+        <div key={world}>
+          <h4>
+            Runs on {host}: manage it there <span className="dim">(world {world})</span>
+          </h4>
+          <ul>
+            {list.map((p) => (
+              <li key={p.name}>
+                <strong>{p.title !== p.name ? `${p.title} (${p.name})` : p.name}</strong> {p.version ?? ''}{' '}
+                <span className="dim">
+                  {KIND[p.kind] ?? p.kind}, from {ORIGIN[p.origin] ?? p.origin}, {p.enabled ? 'on' : 'off'}
+                </span>{' '}
+                <button
+                  type="button"
+                  disabled={!!busy}
+                  onClick={() => void run('install', () => engine!.installRelayPackageHere(world, p.name))}
+                >
+                  Install on this computer
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <Status busy={busy} msg={msg} err={err} />
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- a package's page
+
+/** The client-level prompt (25 7.2): its own look, no default button, Run only after the acknowledgement is ticked. */
+export function ClientLevelPrompt({
+  p,
+  onCancel,
+  onApprove,
+  onWorldInstead,
+}: {
+  p: Pick<
+    LibraryItem,
+    'id' | 'title' | 'version' | 'author' | 'signer' | 'kind' | 'lang' | 'linked' | 'canWorld'
+  >;
+  onCancel(): void;
+  onApprove(): void;
+  onWorldInstead?(): void;
+}) {
+  const [ok, setOk] = useState(false);
+  const tf = p.lang === 'tf';
   return (
     <Dialog
-      title={`Package Manager · ${remote && where?.host ? `${where.session ?? world} on ${where.host}` : world}`}
-      onClose={close}
-      wide
+      title="Run a CLIENT EXTENSION"
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="button" className="danger" disabled={!ok} onClick={onApprove}>
+            Run client-wide
+          </button>
+        </>
+      }
     >
-      <div className="pkg-manager">
-        <WhereLine where={where} />
-        <Misplaced
-          world={world}
-          where={where}
-          onDone={(m, e) => {
-            setMsg(m);
-            setErr(e);
-            load();
+      <div className="pkg-client-prompt" data-testid="client-prompt">
+        <p>
+          <strong>
+            {p.title} {p.version ?? ''}
+          </strong>{' '}
+          {p.author ? `by ${p.author}` : ''}{' '}
+          <span className="dim">{p.signer ? `signed by ${p.signer}` : 'unsigned'}</span>
+        </p>
+        <p className="pkg-warn">
+          This is not a package for one game. It runs once for your whole client and can see and act in EVERY
+          world you play, including what you type there
+          {p.kind === 'mudlet'
+            ? ' (Mudlet’s API gives it every world’s input and output, and sending to any world)'
+            : ''}
+          .
+        </p>
+        {tf && (
+          <p className="pkg-warn" role="alert">
+            It can run programs on this computer (TF has /sh).
+          </p>
+        )}
+        {(p.linked || !p.signer) && <p className="pkg-warn">Nobody has checked this code.</p>}
+        <p>It cannot read your passwords or change security settings.</p>
+        {p.canWorld && onWorldInstead && (
+          <p>
+            Run it in worlds instead? Its manifest allows that.{' '}
+            <button type="button" onClick={onWorldInstead}>
+              Run in worlds instead
+            </button>
+          </p>
+        )}
+        <label>
+          <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /> I understand this
+          extension can read and act in all my worlds.
+        </label>
+      </div>
+    </Dialog>
+  );
+}
+
+/** A yes/no question inside a page (adoption notice, uninstall here or everywhere). */
+interface Question {
+  text: string;
+  yes: string;
+  run(): void;
+}
+
+function Ask({ q, onNo }: { q: Question; onNo(): void }) {
+  return (
+    <div className="pkg-ask" role="alertdialog" aria-label={q.text} data-testid="pkg-ask">
+      <p>{q.text}</p>
+      <div className="actions">
+        <button type="button" onClick={onNo} autoFocus>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            onNo();
+            q.run();
           }}
+        >
+          {q.yes}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const STATE_TEXT: Record<string, string> = {
+  running: 'running',
+  waiting: 'waiting',
+  failed: 'failed',
+  breached: 'switched off (limits)',
+  stopped: 'stopped (scripts off)',
+  excluded: 'excluded',
+  inactive: 'not active',
+};
+
+export function stateLine(state: string, why?: string): string {
+  const s = STATE_TEXT[state] ?? state;
+  return why ? `${s}: ${why}` : s;
+}
+
+/** A package's page: overview, activation per world (order, auto-add rule, scope), suspend, uninstall here or everywhere. */
+function PackageDetails({
+  p,
+  worlds,
+  reload,
+  back,
+}: {
+  p: LibraryItem;
+  worlds: string[];
+  reload(): void;
+  back(): void;
+}) {
+  const engine = useUi((s) => s.engine)!;
+  const { busy, msg, err, run } = useRun(reload);
+  const [ask, setAsk] = useState<Question | null>(null);
+  const [prompt, setPrompt] = useState(false);
+  const [keep, setKeep] = useState(true);
+  const op = (o: LibraryOp): Promise<boolean> => run(o.op, () => engine.libraryOp(o));
+  const ext = p.kind === 'extension';
+  const lib = p.kind === 'lib';
+  const allWorlds = useMemo(
+    () => [...new Set([...worlds, ...p.worlds.map((w) => w.world)])].sort((a, b) => a.localeCompare(b)),
+    [worlds, p.worlds],
+  );
+  const activate = async (world: string): Promise<void> => {
+    const notice = await engine.adoptionNotice(world, p.id).catch(() => '');
+    if (notice)
+      setAsk({
+        text: notice,
+        yes: `Add it to ${world}`,
+        run: () => void op({ op: 'activate', id: p.id, world }),
+      });
+    else await op({ op: 'activate', id: p.id, world });
+  };
+  const goGlobal = (): void => setPrompt(true);
+  const approveGlobal = async (): Promise<void> => {
+    setPrompt(false);
+    if (await op({ op: 'scope', id: p.id, arg: 'global', approved: true }))
+      await op({ op: 'global-on', id: p.id });
+  };
+  const rule = p.autoAdd && (p.autoAdd.all || p.autoAdd.gameTypes.length) ? p.autoAdd : undefined;
+  const [ruleMode, setRuleMode] = useState<'off' | 'all' | 'types'>(
+    rule ? (rule.all ? 'all' : 'types') : 'off',
+  );
+  const [types, setTypes] = useState(rule?.gameTypes.join(', ') ?? '');
+  const uninstall = (): void => {
+    const here = p.worlds.map((w) => w.world);
+    setAsk({
+      text:
+        here.length > 0
+          ? `Uninstall ${p.title} everywhere? It is in ${here.join(', ')}; it is deactivated there first${keep ? ' and each world’s data is kept' : ' and each world’s data is deleted'}. To take it out of one world only, use Remove from that world.`
+          : `Uninstall ${p.title} from this computer?`,
+      yes: 'Uninstall everywhere',
+      run: () => void op({ op: 'uninstall', id: p.id, keepData: keep }).then((ok) => ok && back()),
+    });
+  };
+  return (
+    <div className="pkg-details" data-testid="pkg-details">
+      <div className="pkg-details-head">
+        <button type="button" onClick={back}>
+          ‹ Back
+        </button>{' '}
+        <strong>
+          {p.title} {p.version ?? ''}
+        </strong>{' '}
+        <Badges p={p} />
+        {p.description && <span className="dim"> “{p.description}”</span>}
+        {p.author && <span className="dim"> by {p.author}</span>}
+      </div>
+      {ask && <Ask q={ask} onNo={() => setAsk(null)} />}
+      {prompt && (
+        <ClientLevelPrompt
+          p={p}
+          onCancel={() => setPrompt(false)}
+          onApprove={() => void approveGlobal()}
+          onWorldInstead={() => setPrompt(false)}
         />
-        <div className="pkg-table-wrap">
-          <table className="pkg-table" aria-label={`Packages in ${world}`}>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Version</th>
-                <th>Kind</th>
-                <th>From</th>
-                <th>Enabled</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(list ?? []).map((p) => (
-                <tr
-                  key={p.name}
-                  className={p.name === sel ? 'sel' : undefined}
-                  onClick={() => setSel(p.name)}
-                  aria-selected={p.name === sel}
-                >
-                  <td>
-                    <button type="button" className="linkish" onClick={() => setSel(p.name)}>
-                      {p.title !== p.name ? `${p.title} (${p.name})` : p.name}
-                    </button>
-                  </td>
-                  <td>{p.version ?? ''}</td>
-                  <td>{KIND[p.kind] ?? p.kind}</td>
-                  <td>{ORIGIN[p.origin] ?? p.origin}</td>
-                  <td>
+      )}
+      <section aria-label="Overview" className="pkg-sec">
+        <h3>Overview</h3>
+        <dl className="pkg-facts">
+          <dt>Kind</dt>
+          <dd>{kindText(p.kind, p.lang)}</dd>
+          <dt>State</dt>
+          <dd data-testid="pkg-state">{p.stateText}</dd>
+          <dt>Active</dt>
+          <dd data-testid="pkg-where-active">{p.where}</dd>
+          <dt>Trust</dt>
+          <dd>
+            {TRUST[p.trust] ?? p.trust}
+            {p.signer ? `, signed by ${p.signer}` : p.kind === 'mudlet' ? ', unsigned' : ''}
+          </dd>
+          {p.originWorlds && p.originWorlds.length > 0 && (
+            <>
+              <dt>Delivered by</dt>
+              <dd>the game of world {p.originWorlds.join(', ')}</dd>
+            </>
+          )}
+          <dt>From</dt>
+          <dd className="pkg-break">
+            {ORIGIN[p.origin ?? ''] ?? p.origin} {p.source && p.source !== p.origin ? p.source : ''}
+          </dd>
+          {p.path && (
+            <>
+              <dt>Files</dt>
+              <dd className="pkg-break">{p.path}</dd>
+            </>
+          )}
+          {p.sha256 && (
+            <>
+              <dt>SHA-256</dt>
+              <dd className="pkg-break mono">{p.sha256}</dd>
+            </>
+          )}
+          {p.installed ? (
+            <>
+              <dt>Installed</dt>
+              <dd>{new Date(p.installed).toLocaleString()}</dd>
+            </>
+          ) : null}
+          {p.versions.length > 1 && (
+            <>
+              <dt>Versions</dt>
+              <dd>{p.versions.join(', ')}</dd>
+            </>
+          )}
+        </dl>
+        {p.note && <p className="hint">{p.note}</p>}
+      </section>
+
+      {lib && (
+        <section aria-label="Activation" className="pkg-sec">
+          <h3>Activation</h3>
+          <p>A library: the packages that need it load it. It is not activated by itself.</p>
+        </section>
+      )}
+
+      {ext && p.global && (
+        <section aria-label="Activation" className="pkg-sec">
+          <h3>Activation</h3>
+          <label>
+            <input
+              type="checkbox"
+              checked={p.global.on}
+              disabled={!!busy}
+              onChange={() => void op({ op: p.global!.on ? 'global-off' : 'global-on', id: p.id })}
+            />{' '}
+            {p.id === 'cmcp-0.2' ? 'Run in every world' : 'Run client-wide'}
+          </label>
+          <p className="hint">
+            {p.id === 'cmcp-0.2'
+              ? 'Except in these worlds:'
+              : 'Except in these worlds (it may not act there):'}
+          </p>
+          <ul className="pkg-worlds">
+            {allWorlds.map((w) => {
+              const excluded = p.global!.excluded.includes(w);
+              return (
+                <li key={w}>
+                  <label>
                     <input
                       type="checkbox"
-                      aria-label={`${p.name} enabled`}
-                      checked={p.enabled}
-                      disabled={!!busy || locked}
-                      onChange={() => void act(p.enabled ? 'disable' : 'enable', p.name)}
-                    />
-                  </td>
-                </tr>
-              ))}
-              {list && list.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="hint">
-                    No packages in {world}. Install one from a file, a URL or Mudlet&rsquo;s repository, or
-                    drop a .mpackage, .zip or .xml on the window.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        {cur && (
-          <section className="pkg-info" aria-label={`About ${cur.name}`}>
-            <h3>{cur.title}</h3>
-            <dl className="pkg-facts">
-              {cur.author && (
-                <>
-                  <dt>Author</dt>
-                  <dd>{cur.author}</dd>
-                </>
-              )}
-              <dt>From</dt>
-              <dd className="pkg-break">
-                {ORIGIN[cur.origin] ?? cur.origin} {cur.source}
-              </dd>
-              <dt>Folder</dt>
-              <dd className="pkg-break">{cur.path}</dd>
-              <dt>Trust</dt>
-              <dd>{cur.signer ? `signed by ${cur.signer}` : 'unsigned'}</dd>
-              {cur.sha256 && (
-                <>
-                  <dt>SHA-256</dt>
-                  <dd className="pkg-break mono">{cur.sha256}</dd>
-                </>
-              )}
-              <dt>Running</dt>
-              <dd data-testid="pkg-running">{running(cur)}</dd>
-              {cur.grants.length > 0 && (
-                <>
-                  <dt>Grants</dt>
-                  <dd>{cur.grants.join(', ')}</dd>
-                </>
-              )}
-            </dl>
-            {cur.description && <p className="pkg-desc">{cur.description}</p>}
-            {cur.page && (
-              <p>
-                <button type="button" className="linkish" onClick={() => openPage(cur.page ?? '')}>
-                  Its page in Mudlet&rsquo;s repository
+                      checked={excluded}
+                      disabled={!!busy}
+                      aria-label={`Exclude ${w}`}
+                      onChange={() =>
+                        void op({ op: excluded ? 'global-include' : 'global-exclude', id: p.id, world: w })
+                      }
+                    />{' '}
+                    {w}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="hint">This extension can act on your whole client.</p>
+        </section>
+      )}
+
+      {!ext && !lib && (
+        <section aria-label="Activation" className="pkg-sec">
+          <h3>Activation</h3>
+          <p>
+            Scope: <strong>{p.scope === 'global' ? 'Client-wide' : 'World'}</strong>{' '}
+            {p.scope === 'global' ? '(one context for the whole client)' : '(one jailed copy per world)'}{' '}
+            {p.scope !== 'global' &&
+              (p.canGlobal ? (
+                <button type="button" disabled={!!busy} onClick={goGlobal}>
+                  Run client-wide…
                 </button>
-              </p>
+              ) : (
+                <span className="dim">
+                  {p.trust === 'game'
+                    ? '(a game’s package runs only in worlds)'
+                    : '(not offered: its manifest lists world only)'}
+                </span>
+              ))}
+            {p.scope === 'global' && p.canWorld && (
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() =>
+                  void (async () => {
+                    if (p.global?.on) await op({ op: 'global-off', id: p.id });
+                    await op({ op: 'scope', id: p.id, arg: 'world' });
+                  })()
+                }
+              >
+                Run in worlds instead
+              </button>
             )}
-            <div className="actions">
-              <button
-                type="button"
-                disabled={!!busy || locked}
-                onClick={() => void act(cur.enabled ? 'disable' : 'enable', cur.name)}
-              >
-                {cur.enabled ? 'Disable' : 'Enable'}
-              </button>
-              <button
-                type="button"
-                disabled={!!busy || locked || !cur.enabled}
-                onClick={() => void act('reload', cur.name)}
-              >
-                Reload
-              </button>
-              <button
-                type="button"
-                disabled={!!busy || locked || cur.linked}
-                onClick={() => void act('update', cur.name)}
-              >
-                Update
-              </button>
-              <button
-                type="button"
-                className="danger"
-                disabled={!!busy || locked}
-                onClick={() => void act('uninstall', cur.name)}
-              >
-                Uninstall
-              </button>
-            </div>
-          </section>
-        )}
-        <section className="pkg-install" aria-label="Install">
+          </p>
+          {p.scope === 'global' && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!p.global?.on}
+                  disabled={!!busy}
+                  onChange={() => (p.global?.on ? void op({ op: 'global-off', id: p.id }) : goGlobal())}
+                />{' '}
+                Run client-wide
+              </label>
+              {p.global?.on && (
+                <ul className="pkg-worlds" aria-label="Except in these worlds">
+                  {allWorlds.map((w) => {
+                    const excluded = p.global!.excluded.includes(w);
+                    return (
+                      <li key={w}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={excluded}
+                            aria-label={`Exclude ${w}`}
+                            onChange={() =>
+                              void op({
+                                op: excluded ? 'global-include' : 'global-exclude',
+                                id: p.id,
+                                world: w,
+                              })
+                            }
+                          />{' '}
+                          except {w}
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+          {p.scope !== 'global' && (
+            <>
+              <table className="pkg-table" aria-label={`Worlds of ${p.id}`}>
+                <tbody>
+                  {allWorlds.map((w) => {
+                    const a = p.worlds.find((x) => x.world === w);
+                    const on = !!a && a.state !== 'inactive';
+                    const game = p.trust === 'game' && !(p.originWorlds ?? []).includes(w);
+                    return (
+                      <tr key={w} data-testid={`pkg-world-${w}`}>
+                        <td>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              disabled={!!busy || p.state === 'suspended'}
+                              aria-label={`Active in ${w}`}
+                              onChange={() =>
+                                void (on ? op({ op: 'deactivate', id: p.id, world: w }) : activate(w))
+                              }
+                            />{' '}
+                            {w}
+                          </label>
+                          {game && !a && (
+                            <span className="dim small"> (delivered by another world’s game)</span>
+                          )}
+                        </td>
+                        <td>{a ? stateLine(a.state, a.why) : '-'}</td>
+                        <td>
+                          {a?.position ? `position ${a.position} of ${a.of}` : ''}
+                          {a?.rule ? ' · added by rule' : ''}
+                          {a?.adoptedFrom?.length ? ` · adopted from ${a.adoptedFrom.join(', ')}` : ''}
+                        </td>
+                        <td className="pkg-row-acts">
+                          {a && (
+                            <>
+                              <button
+                                type="button"
+                                aria-label={`Move up in ${w}`}
+                                disabled={!!busy || (a.position ?? 1) <= 1}
+                                onClick={() =>
+                                  void op({ op: 'order', id: p.id, world: w, pos: (a.position ?? 1) - 1 })
+                                }
+                              >
+                                ▲
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Move down in ${w}`}
+                                disabled={!!busy || (a.position ?? 1) >= (a.of ?? 1)}
+                                onClick={() =>
+                                  void op({ op: 'order', id: p.id, world: w, pos: (a.position ?? 1) + 1 })
+                                }
+                              >
+                                ▼
+                              </button>
+                              {a.state === 'breached' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void op({ op: 'reenable', id: p.id, world: w })}
+                                >
+                                  Re-enable
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={!!busy}
+                                onClick={() =>
+                                  setAsk({
+                                    text: `Remove ${p.title} from ${w} only? Its data there goes; other worlds keep it.`,
+                                    yes: `Remove from ${w}`,
+                                    run: () => void op({ op: 'remove', id: p.id, world: w }),
+                                  })
+                                }
+                              >
+                                Remove from {w}
+                              </button>
+                            </>
+                          )}
+                          {!a && p.autoAdd?.excluded.includes(w) && (
+                            <button
+                              type="button"
+                              onClick={() => void op({ op: 'autoadd-include', id: p.id, world: w })}
+                            >
+                              Include again
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {p.trust !== 'game' && (
+                <fieldset className="pkg-rule">
+                  <legend>Add automatically</legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name="pkg-rule"
+                      checked={ruleMode === 'off'}
+                      onChange={() => setRuleMode('off')}
+                    />{' '}
+                    Off (only where you add it)
+                  </label>{' '}
+                  <label>
+                    <input
+                      type="radio"
+                      name="pkg-rule"
+                      checked={ruleMode === 'all'}
+                      onChange={() => setRuleMode('all')}
+                    />{' '}
+                    Every world, including new ones
+                  </label>{' '}
+                  <label>
+                    <input
+                      type="radio"
+                      name="pkg-rule"
+                      checked={ruleMode === 'types'}
+                      onChange={() => setRuleMode('types')}
+                    />{' '}
+                    Worlds of these game types
+                  </label>{' '}
+                  <input
+                    aria-label="Game types"
+                    placeholder="pennmush, cobramush, mush"
+                    value={types}
+                    disabled={ruleMode !== 'types'}
+                    onChange={(e) => setTypes(e.target.value)}
+                  />{' '}
+                  <button
+                    type="button"
+                    disabled={!!busy || (ruleMode === 'types' && !types.trim())}
+                    onClick={() =>
+                      void op({
+                        op: 'autoadd',
+                        id: p.id,
+                        arg: ruleMode === 'types' ? types.replace(/\s+/g, '') : ruleMode,
+                      })
+                    }
+                  >
+                    Apply
+                  </button>
+                  <p className="hint">
+                    Each world gets its own copy, confined to that world. Removing it from one world keeps the
+                    rule from adding it there again.
+                  </p>
+                </fieldset>
+              )}
+            </>
+          )}
           <div className="actions">
-            <button type="button" disabled={!!busy || locked} onClick={() => void fromFile()}>
-              Install from file…
-            </button>
-            <button type="button" disabled={!!busy} onClick={() => useUi.getState().openDialog('mudletrepo')}>
-              Mudlet repository…
-            </button>
-            {!remote && (
-              <button type="button" disabled={!!busy} onClick={() => void link()}>
-                Link a folder…
+            {p.state === 'suspended' ? (
+              <button type="button" disabled={!!busy} onClick={() => void op({ op: 'resume', id: p.id })}>
+                Resume
+              </button>
+            ) : (
+              <button type="button" disabled={!!busy} onClick={() => void op({ op: 'suspend', id: p.id })}>
+                Suspend everywhere
               </button>
             )}
           </div>
-          <form
-            className="pkg-url"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (url.trim())
-                void run('install', () => engine!.packageInstall(world, url.trim(), 'url')).then(() =>
-                  setUrl(''),
-                );
-            }}
-          >
-            <label htmlFor="pkg-url">Install from URL</label>
-            <input
-              id="pkg-url"
-              type="url"
-              placeholder="https://…/package.mpackage"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-            />
-            <button type="submit" disabled={!!busy || locked || !url.trim()}>
-              Install
-            </button>
-          </form>
         </section>
-        {busy && <p aria-busy="true">Working: {busy}…</p>}
-        {msg && <p role="status">{msg}</p>}
-        {err && (
-          <p role="alert" className="err">
-            {err}
-          </p>
-        )}
-      </div>
-    </Dialog>
+      )}
+
+      {!ext && !lib && (
+        <section aria-label="Uninstall" className="pkg-sec">
+          <div className="actions">
+            <button type="button" className="danger" disabled={!!busy} onClick={uninstall}>
+              Uninstall…
+            </button>
+            <label>
+              <input type="checkbox" checked={!keep} onChange={(e) => setKeep(!e.target.checked)} /> also
+              delete its data in every world
+            </label>
+          </div>
+        </section>
+      )}
+      <Status busy={busy} msg={msg} err={err} />
+    </div>
   );
 }
 
@@ -619,7 +1277,6 @@ export function MudletRepoBrowser() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
   const where = useWhere(world);
-  const locked = !!where?.remote && (!where.supported || !where.canChange);
   const close = (): void => useUi.getState().openDialog(null);
   const load = useCallback(
     (refresh: boolean) => {
@@ -698,7 +1355,7 @@ export function MudletRepoBrowser() {
                 <button
                   type="button"
                   className="primary"
-                  disabled={!world || !!busy || locked}
+                  disabled={!world || !!busy}
                   onClick={() => void install(p)}
                   aria-label={`Install ${p.title}`}
                 >

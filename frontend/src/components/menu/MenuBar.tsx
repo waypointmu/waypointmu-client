@@ -101,7 +101,7 @@ export const MENUS: readonly Menu[] = [
       { label: 'Developer Tools', key: 'D', shortcut: 'Ctrl+Alt+I', action: 'devtools' },
       'sep',
       // packages and libraries: what runs in the worlds (View keeps what shows or hides)
-      { label: 'Packages...', key: 'P', action: 'packages', needsSession: true },
+      { label: 'Package Manager...', key: 'P', action: 'packages' },
       { label: 'Mudlet Repository...', key: 'M', action: 'mudletrepo' },
       { label: 'Libraries...', key: 'L', action: 'libraries' },
       'sep',

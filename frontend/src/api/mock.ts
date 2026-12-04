@@ -1,7 +1,16 @@
 import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { Activation, ModelState } from '../model/types';
 import { MockMudlet } from './mock-mudlet';
-import type { PackageAction, PackageConsent, PackageInfo, PackageWhere, RepoListing } from './mudlet';
+import type {
+  LibraryItem,
+  LibraryOp,
+  PackageAction,
+  PackageConsent,
+  PackageInfo,
+  PackageWhere,
+  RepoListing,
+  WorldPackages,
+} from './mudlet';
 import { DEFAULT_SETTINGS } from './types';
 import type { ConnectSettings, HintSettings, PoppedPanel, WorldPin } from './types';
 import { MockScripting } from './mock-scripting';
@@ -1344,7 +1353,7 @@ export class MockEngine implements EngineAPI {
   async pickPackageFile(): Promise<string> {
     return '';
   }
-  /** Where packages go: the mock's attached worlds ("@q/...") run on the engine "nexus". */
+  /** Where packages go: always this computer; the mock's attached worlds ("@q/...") come from the relay "nexus". */
   async packageWhere(world: string): Promise<PackageWhere> {
     if (world.startsWith('@'))
       return {
@@ -1352,33 +1361,47 @@ export class MockEngine implements EngineAPI {
         host: 'nexus',
         session: world,
         supported: true,
-        canChange: true,
-        text: `installs on nexus for world ${world}, where the world runs`,
+        text: `installs on this computer for world ${world}`,
       };
-    return { remote: false, supported: false, canChange: true, text: 'installs on this computer' };
+    return { remote: false, supported: false, text: 'installs on this computer' };
   }
-  /** Tests put packages here to stand for ones installed on this computer for an attached world. */
-  readonly misplaced = new Map<string, PackageInfo[]>();
-  async misplacedPackages(world: string): Promise<PackageInfo[]> {
-    return [...(this.misplaced.get(world) ?? [])];
+  /** A saved world's package name (its TF name), or the name itself. */
+  private pkgWorld(idOrName: string): string {
+    const w = this.worlds.find((x) => x.id === idOrName);
+    return w ? w.name.trim().replace(/[\s%$\\;"'`]/g, '_') : idOrName;
   }
-  async misplacedPackageWorlds(): Promise<string[]> {
-    return [...this.misplaced.keys()].filter((w) => (this.misplaced.get(w) ?? []).length > 0);
+  async packageWorlds(): Promise<string[]> {
+    const s = new Set<string>([
+      ...this.worlds.map((w) => this.pkgWorld(w.id)),
+      ...this.sessions.keys(),
+      ...this.mudlet.worldsWithPackages(),
+    ]);
+    return [...s].sort((a, b) => a.localeCompare(b));
   }
-  /** The mock's engine installs it without asking (a real engine asks this window first). */
-  async movePackageToHost(world: string, name: string): Promise<string> {
-    this.misplaced.set(
-      world,
-      (this.misplaced.get(world) ?? []).filter((p) => p.name !== name),
-    );
-    return `% Installed the Mudlet package ${name} in ${world} on nexus. The copy on this computer was removed.`;
+  async library(): Promise<LibraryItem[]> {
+    return this.mudlet.library(await this.packageWorlds());
   }
-  async removeLocalPackage(world: string, name: string): Promise<string> {
-    this.misplaced.set(
-      world,
-      (this.misplaced.get(world) ?? []).filter((p) => p.name !== name),
-    );
-    return `% Uninstalled ${name}.`;
+  async libraryOp(op: LibraryOp): Promise<string> {
+    return this.mudlet.libraryOp(op);
+  }
+  async worldPackages(worldOrSession: string): Promise<WorldPackages> {
+    return this.mudlet.worldPackages(this.pkgWorld(worldOrSession));
+  }
+  async adoptionNotice(world: string, id: string): Promise<string> {
+    return this.mudlet.adoptionNotice(this.pkgWorld(world), id);
+  }
+  async relayPackages(world: string): Promise<PackageInfo[]> {
+    return [...(this.mudlet.relay.get(world) ?? [])];
+  }
+  /** Installs from the package's source on this computer; the relay's copy is left alone. */
+  async installRelayPackageHere(world: string, name: string): Promise<string> {
+    const p = (this.mudlet.relay.get(world) ?? []).find((x) => x.name === name);
+    if (!p) throw new Error(`the relay runs no package ${name} for ${world}`);
+    if (p.origin !== 'mudlet-repo' && p.origin !== 'url' && p.origin !== 'registry')
+      throw new Error(
+        `${name} came to the relay from a ${p.origin}: install it on this computer from that file`,
+      );
+    return this.mudlet.install(world, p.origin === 'mudlet-repo' ? p.name : p.source);
   }
   async libraryStatus(): Promise<LibStatus> {
     return { missing: [], absent: [], declined: false };

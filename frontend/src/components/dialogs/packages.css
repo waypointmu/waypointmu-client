@@ -102,3 +102,85 @@
 .pkg-icon-none {
   display: inline-block;
 }
+
+/* The app-wide Package Manager (waypointmu 25 5.1) and the World manager's Packages section (5.2). */
+.pkg-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+}
+.pkg-filter input[type='search'] {
+  flex: 1 1 14em;
+}
+.pkg-badge {
+  display: inline-block;
+  font-size: 0.8em;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  opacity: 0.8;
+}
+.pkg-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 75vh;
+  overflow: auto;
+}
+.pkg-sec {
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  padding-top: 6px;
+}
+.pkg-sec h3 {
+  margin: 0 0 4px;
+  font-size: 1em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+.pkg-worlds {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0;
+  columns: 2;
+}
+.pkg-row-acts {
+  white-space: nowrap;
+}
+.pkg-row-acts button {
+  margin-right: 3px;
+}
+.pkg-rule {
+  margin-top: 8px;
+}
+.pkg-ask {
+  border: 1px solid var(--accent, #4a8);
+  padding: 6px 10px;
+}
+.pkg-client-prompt {
+  border: 2px solid var(--danger, #d33);
+  padding: 8px 12px;
+}
+.pkg-install-where {
+  margin-bottom: 4px;
+}
+.pkg-relay h4 {
+  margin: 6px 0 2px;
+}
+.wm-packages {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wm-pkg-head {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.wm-pkg-shared {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}

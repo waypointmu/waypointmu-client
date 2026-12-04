@@ -67,7 +67,16 @@ import type {
   ThemeFile,
   WorldConfig,
 } from './types';
-import type { PackageAction, PackageConsent, PackageInfo, PackageWhere, RepoListing } from './mudlet';
+import type {
+  LibraryItem,
+  LibraryOp,
+  PackageAction,
+  PackageConsent,
+  PackageInfo,
+  PackageWhere,
+  RepoListing,
+  WorldPackages,
+} from './mudlet';
 import type { Activation, ModelState } from '../model/types';
 import type { ConnectSettings, HintSettings, PoppedPanel } from './types';
 import type { ExtView, LibEntry, ScriptLogEntry } from './scripting';
@@ -224,13 +233,32 @@ export class WailsEngine implements EngineAPI {
   mudletRepoIcon = (world: string, name: string) => call<string>('MudletRepoIcon', sid(world), name);
   pickPackageFile = () => call<string>('PickPackageFile');
   packageWhere = (world: string) => call<PackageWhere>('PackageWhere', sid(world));
-  misplacedPackages = (world: string) =>
-    list(call<PackageInfo[] | null>('MisplacedPackages', sid(world))).then((ps) =>
+  library = () =>
+    list(call<LibraryItem[] | null>('Library')).then((l) =>
+      l.map((x) => ({
+        ...x,
+        scopes: x.scopes ?? [],
+        activeIn: x.activeIn ?? [],
+        worlds: x.worlds ?? [],
+        versions: x.versions ?? [],
+      })),
+    );
+  packageWorlds = () => list(call<string[] | null>('PackageWorlds'));
+  libraryOp = (op: LibraryOp) => call<string>('LibraryOp', op);
+  worldPackages = (w: string) =>
+    call<WorldPackages>('WorldPackages', sid(w)).then((p) => ({
+      ...p,
+      packages: p.packages ?? [],
+      every: p.every ?? [],
+      extensions: p.extensions ?? [],
+    }));
+  adoptionNotice = (world: string, id: string) => call<string>('AdoptionNotice', sid(world), id);
+  relayPackages = (world: string) =>
+    list(call<PackageInfo[] | null>('RelayPackages', sid(world))).then((ps) =>
       ps.map((p) => ({ ...p, grants: p.grants ?? [], running: p.running ?? {} })),
     );
-  misplacedPackageWorlds = () => list(call<string[] | null>('MisplacedPackageWorlds'));
-  movePackageToHost = (world: string, name: string) => call<string>('MovePackageToHost', sid(world), name);
-  removeLocalPackage = (world: string, name: string) => call<string>('RemoveLocalPackage', sid(world), name);
+  installRelayPackageHere = (world: string, name: string) =>
+    call<string>('InstallRelayPackageHere', sid(world), name);
   libraryStatus = () => call<LibStatus>('LibraryStatus');
   fetchLibraries = () => list(call<string[] | null>('FetchLibraries'));
   declineLibraries = () => call<void>('DeclineLibraries');

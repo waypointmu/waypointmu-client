@@ -1,6 +1,20 @@
-// The browser mock of Mudlet mode and packages (api/mudlet.ts): a package list per world, install
-// questions answered through the consent dialog, and a small Mudlet repository.
-import type { MudletEvents, PackageAction, PackageConsent, PackageInfo, RepoListing } from './mudlet';
+// The browser mock of Mudlet mode and packages (api/mudlet.ts): one package library with
+// activations per world (waypointmu docs/design/25), install questions answered through the
+// consent dialog, the client extensions (the built-in cmcp-0.2 in every world), and a small
+// Mudlet repository. Attached worlds ("@relay/...") are this computer's like any other; their
+// activations wait for local relayed scripts, as in the real engine.
+import type {
+  LibraryItem,
+  LibraryOp,
+  LibWorld,
+  MudletEvents,
+  PackageAction,
+  PackageConsent,
+  PackageInfo,
+  RepoListing,
+  WorldPackages,
+  WorldPkg,
+} from './mudlet';
 
 type Emit = <E extends keyof MudletEvents>(event: E, payload: MudletEvents[E]) => void;
 
@@ -29,20 +43,73 @@ const REPO: RepoListing = {
   ],
 };
 
+export const WAIT_RELAY = 'needs engine support for local scripts in relayed worlds';
+
+interface Act {
+  world: string;
+  enabled: boolean;
+  rule?: boolean;
+  adoptedFrom?: string[];
+}
+
+interface Entry {
+  id: string;
+  kind: string;
+  lang?: string;
+  version: string;
+  scope: string;
+  scopes: string[];
+  trust: string;
+  origin: string;
+  source: string;
+  originWorlds: string[];
+  acts: Act[];
+  suspended: boolean;
+  autoAdd?: { all: boolean; gameTypes: string[]; excluded: string[] };
+  global?: { on: boolean; excluded: string[]; included: string[] };
+  globalApproved?: number;
+  builtin?: boolean;
+  starts?: boolean;
+  installed: number;
+}
+
+const attached = (w: string): boolean => w.startsWith('@') && w.includes('/');
+
+const extension = (id: string, version: string, builtin: boolean): Entry => ({
+  id,
+  kind: 'extension',
+  lang: 'js',
+  version,
+  scope: builtin ? 'world' : 'global',
+  scopes: [builtin ? 'world' : 'global'],
+  trust: builtin ? 'official' : 'user',
+  origin: builtin ? '~/.wpmu/libs' : 'registry',
+  source: builtin ? '~/.wpmu/libs' : 'registry',
+  originWorlds: [],
+  acts: [],
+  suspended: false,
+  global: { on: true, excluded: [], included: [] },
+  builtin: builtin || undefined,
+  starts: true,
+  installed: 0,
+});
+
 export class MockMudlet {
-  private byWorld = new Map<string, PackageInfo[]>();
+  private lib = new Map<string, Entry>();
   private next = 0;
   private waiting = new Map<number, { q: PackageConsent; done: (yes: boolean) => void }>();
+  /** Packages a relay runs for an attached world (read only): tests put them here. */
+  readonly relay = new Map<string, PackageInfo[]>();
 
-  constructor(private readonly emit: Emit) {}
+  constructor(private readonly emit: Emit) {
+    this.lib.set('cmcp-0.2', extension('cmcp-0.2', '0.2.7', true));
+    this.lib.set('notes-ext', extension('notes-ext', '0.4.1', false));
+  }
 
-  private list(world: string): PackageInfo[] {
-    let l = this.byWorld.get(world);
-    if (!l) {
-      l = [];
-      this.byWorld.set(world, l);
-    }
-    return l;
+  private entry(id: string): Entry {
+    const e = [...this.lib.values()].find((x) => x.id.toLowerCase() === id.toLowerCase());
+    if (!e) throw new Error(`no package "${id}" in the library`);
+    return e;
   }
 
   private ask(world: string, name: string, source: string, size: number): Promise<boolean> {
@@ -64,27 +131,57 @@ export class MockMudlet {
     });
   }
 
+  private changed(world = ''): void {
+    this.emit('packages', { world });
+  }
+
   async install(world: string, arg: string): Promise<string> {
     if (!world) throw new Error('open a world first: packages are installed into a world');
     const name = (arg.split(/[\\/]/).pop() ?? arg).replace(/\.(mpackage|zip|xml|wpk)$/i, '');
     if (!(await this.ask(world, name, arg, 1024))) return `% ${name} was not installed.`;
-    const l = this.list(world).filter((p) => p.name !== name);
-    l.push({
-      name,
-      title: name,
-      kind: 'mudlet',
-      version: '1.0',
-      origin: arg.includes('/') ? 'file' : 'mudlet-repo',
-      source: arg,
-      path: `~/.wpmu/mudlet/${world}/packages/${name}`,
-      enabled: true,
-      grants: [],
-      running: { scripts: 1 },
+    let e = [...this.lib.values()].find((x) => x.id.toLowerCase() === name.toLowerCase());
+    if (!e) {
+      e = {
+        id: name,
+        kind: 'mudlet',
+        version: '1.0',
+        scope: 'world',
+        scopes: ['world', 'global'],
+        trust: 'user',
+        origin: arg.includes('/') ? 'file' : 'mudlet-repo',
+        source: arg,
+        originWorlds: [],
+        acts: [],
+        suspended: false,
+        installed: Date.now(),
+      };
+      this.lib.set(name, e);
+    }
+    const a = e.acts.find((x) => x.world === world);
+    if (a) a.enabled = true;
+    else e.acts.push({ world, enabled: true });
+    this.changed(world);
+    return `% ${name} installed in ${world}.`;
+  }
+
+  /** A game's package (tests, demos): world scope, trust game, active only in the world that delivered it. */
+  addGamePackage(world: string, id: string): void {
+    this.lib.set(id, {
+      id,
+      kind: 'wpk',
+      lang: 'lua',
+      version: '2.1.0',
+      scope: 'world',
+      scopes: ['world'],
+      trust: 'game',
+      origin: 'game',
+      source: `the game of ${world}`,
+      originWorlds: [world],
+      acts: [{ world, enabled: true }],
+      suspended: false,
       installed: Date.now(),
     });
-    this.byWorld.set(world, l);
-    this.emit('packages', { world });
-    return `% ${name} installed in ${world}.`;
+    this.changed(world);
   }
 
   answer(id: number, yes: boolean): void {
@@ -98,38 +195,273 @@ export class MockMudlet {
     return [...this.waiting.values()].map((w) => w.q);
   }
 
+  private actState(e: Entry, a: Act): Pick<LibWorld, 'state' | 'why'> {
+    if (!a.enabled) return { state: 'inactive' };
+    if (e.suspended) return { state: 'waiting', why: 'the package is suspended everywhere' };
+    if (attached(a.world)) return { state: 'waiting', why: WAIT_RELAY };
+    return { state: 'running' };
+  }
+
+  /** The world's activations in order. */
+  private worldActs(world: string): { e: Entry; a: Act }[] {
+    const out: { e: Entry; a: Act }[] = [];
+    for (const e of this.lib.values()) {
+      const a = e.acts.find((x) => x.world === world);
+      if (a) out.push({ e, a });
+    }
+    return out;
+  }
+
   packages(world: string): PackageInfo[] {
-    return this.list(world).map((p) => ({ ...p }));
+    return this.worldActs(world).map(({ e, a }) => ({
+      name: e.id,
+      title: e.id,
+      kind: e.kind,
+      version: e.version,
+      origin: e.origin,
+      source: e.source,
+      path: `~/.wpmu/packages/library/${e.id}/${e.version}`,
+      enabled: a.enabled,
+      grants: [],
+      running: (a.enabled && !attached(world) && !e.suspended ? { scripts: 1 } : {}) as Record<
+        string,
+        number
+      >,
+      installed: e.installed,
+    }));
   }
 
   action(world: string, action: PackageAction, name: string): string {
-    const l = this.list(world);
-    const p = l.find((x) => x.name === name);
-    if (!p) throw new Error(`${name} is not installed in ${world}`);
+    const e = this.entry(name);
+    const a = e.acts.find((x) => x.world === world);
+    if (!a) throw new Error(`${name} is not installed in ${world}`);
     switch (action) {
       case 'enable':
-        p.enabled = true;
-        p.running = { scripts: 1 };
+        a.enabled = true;
         break;
       case 'disable':
-        p.enabled = false;
-        p.running = {};
+        a.enabled = false;
         break;
       case 'uninstall':
-        this.byWorld.set(
-          world,
-          l.filter((x) => x !== p),
-        );
+        e.acts = e.acts.filter((x) => x !== a);
+        if (e.acts.length === 0 && !e.global) this.lib.delete(e.id);
         break;
       default:
         break;
     }
-    this.emit('packages', { world });
+    this.changed(world);
     return `% ${name}: ${action} done.`;
   }
 
+  library(worlds: string[]): LibraryItem[] {
+    const out: LibraryItem[] = [];
+    for (const e of this.lib.values()) {
+      const lw: LibWorld[] = e.acts.map((a) => {
+        const order = this.worldActs(a.world);
+        return {
+          world: a.world,
+          ...this.actState(e, a),
+          position: order.findIndex((x) => x.e === e) + 1,
+          of: order.length,
+          rule: a.rule,
+          adoptedFrom: a.adoptedFrom,
+          trust: a.adoptedFrom ? 'user' : e.trust,
+          attached: attached(a.world),
+        };
+      });
+      const activeIn = e.acts.filter((a) => a.enabled).map((a) => a.world);
+      if (e.kind === 'extension' && e.global?.on) {
+        for (const w of worlds) if (!e.global.excluded.includes(w)) activeIn.push(w);
+      }
+      const parts: string[] = [];
+      if (e.global && (e.global.on || e.global.included.length)) {
+        let w = e.id === 'cmcp-0.2' ? 'every world' : 'client-wide';
+        if (e.global.excluded.length) w += ` (not ${e.global.excluded.join(', ')})`;
+        parts.push(w);
+      }
+      if (e.kind !== 'extension' && activeIn.length) parts.push(activeIn.join(', '));
+      if (e.autoAdd && (e.autoAdd.all || e.autoAdd.gameTypes.length))
+        parts.push(
+          `rule: ${e.autoAdd.all ? 'every world' : `every ${e.autoAdd.gameTypes.join(', ')} world`}`,
+        );
+      const state = e.suspended ? 'suspended' : parts.length ? 'active' : 'installed';
+      const waiting = lw.find((w) => w.state === 'waiting');
+      out.push({
+        id: e.id,
+        title: e.id,
+        kind: e.kind,
+        lang: e.lang,
+        version: e.version,
+        scope: e.scope,
+        scopes: [...e.scopes],
+        trust: e.trust,
+        origin: e.origin,
+        source: e.source,
+        builtin: e.builtin,
+        state,
+        stateText: e.suspended
+          ? 'Suspended (by you)'
+          : state === 'active'
+            ? waiting
+              ? `Waiting in ${waiting.world}: ${waiting.why ?? ''}`
+              : 'Running'
+            : 'Installed, not active',
+        where: parts.length ? parts.join('; ') : 'not active',
+        activeIn,
+        worlds: lw,
+        global: e.global ? { ...e.global, excluded: [...e.global.excluded] } : undefined,
+        autoAdd: e.autoAdd ? { ...e.autoAdd } : undefined,
+        originWorlds: [...e.originWorlds],
+        globalApproved: e.globalApproved,
+        versions: [e.version],
+        canWorld: e.scopes.includes('world'),
+        canGlobal: e.trust !== 'game' && e.scopes.includes('global'),
+        starts: e.starts,
+        installed: e.installed,
+      });
+    }
+    return out;
+  }
+
+  libraryOp(o: LibraryOp): string {
+    const e = this.entry(o.id);
+    const w = o.world ?? '';
+    const ext = e.kind === 'extension';
+    switch (o.op) {
+      case 'activate': {
+        if (ext && e.global) {
+          e.global.excluded = e.global.excluded.filter((x) => x !== w);
+          break;
+        }
+        if (e.suspended) throw new Error(`${e.id} is suspended everywhere; resume it first`);
+        const a = e.acts.find((x) => x.world === w);
+        if (a) a.enabled = true;
+        else
+          e.acts.push({
+            world: w,
+            enabled: true,
+            adoptedFrom:
+              e.originWorlds.length && !e.originWorlds.includes(w) ? [...e.originWorlds] : undefined,
+          });
+        break;
+      }
+      case 'deactivate':
+        if (ext && e.global) e.global.excluded.push(w);
+        else e.acts.forEach((a) => a.world === w && (a.enabled = false));
+        break;
+      case 'remove':
+        e.acts = e.acts.filter((a) => a.world !== w);
+        if (e.autoAdd) e.autoAdd.excluded.push(w);
+        break;
+      case 'uninstall':
+        if (ext) throw new Error(`${e.id} is a client extension`);
+        this.lib.delete(e.id);
+        break;
+      case 'suspend':
+        if (ext) throw new Error(`${e.id} is a client extension`);
+        e.suspended = true;
+        break;
+      case 'resume':
+        e.suspended = false;
+        break;
+      case 'autoadd': {
+        const a = (o.arg ?? 'off').toLowerCase();
+        const excluded = e.autoAdd?.excluded ?? [];
+        e.autoAdd =
+          a === 'off'
+            ? undefined
+            : a === 'all'
+              ? { all: true, gameTypes: [], excluded }
+              : { all: false, gameTypes: a.split(','), excluded };
+        break;
+      }
+      case 'autoadd-exclude':
+      case 'autoadd-include':
+        if (e.autoAdd)
+          e.autoAdd.excluded =
+            o.op === 'autoadd-exclude'
+              ? [...e.autoAdd.excluded, w]
+              : e.autoAdd.excluded.filter((x) => x !== w);
+        break;
+      case 'global-on':
+        e.global = { ...(e.global ?? { excluded: [], included: [] }), on: true };
+        break;
+      case 'global-off':
+        if (e.global) e.global.on = false;
+        break;
+      case 'global-exclude':
+        if (e.global && !e.global.excluded.includes(w)) e.global.excluded.push(w);
+        break;
+      case 'global-include':
+        if (e.global) e.global.excluded = e.global.excluded.filter((x) => x !== w);
+        break;
+      case 'scope':
+        if (o.arg === 'global' && !o.approved) throw new Error('client-wide needs your approval');
+        e.scope = o.arg ?? e.scope;
+        if (o.arg === 'global') e.globalApproved = Date.now();
+        break;
+      case 'order': {
+        const order = this.worldActs(w);
+        const i = order.findIndex((x) => x.e === e);
+        const to = Math.max(0, Math.min(order.length - 1, (o.pos ?? 1) - 1));
+        if (i >= 0) {
+          const [it] = order.splice(i, 1);
+          order.splice(to, 0, it);
+          // the library is one Map: rebuild it in the world's new order
+          const rest = [...this.lib.values()].filter((x) => !order.some((y) => y.e === x));
+          this.lib = new Map([...order.map((x) => x.e), ...rest].map((x) => [x.id, x]));
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    this.changed(w);
+    return `% ${e.id}: ${o.op} done.`;
+  }
+
+  worldPackages(world: string): WorldPackages {
+    const out: WorldPackages = { world, packages: [], every: [], extensions: [], attached: attached(world) };
+    for (const it of this.library([world])) {
+      const lw = it.worlds.find((x) => x.world === world);
+      const row: WorldPkg = {
+        id: it.id,
+        title: it.title,
+        kind: it.kind,
+        lang: it.lang,
+        version: it.version,
+        state: lw?.state ?? 'running',
+        why: lw?.why,
+        rule: lw?.rule,
+        adoptedFrom: lw?.adoptedFrom,
+        trust: lw?.trust ?? it.trust,
+      };
+      if (lw) out.packages.push(row);
+      else if (it.global?.on) {
+        row.excluded = it.global.excluded.includes(world);
+        if (row.excluded) row.state = 'excluded';
+        if (it.id === 'cmcp-0.2') out.every.push(row);
+        else out.extensions.push(row);
+      }
+    }
+    return out;
+  }
+
+  adoptionNotice(world: string, id: string): string {
+    const e = this.entry(id);
+    if (!e.originWorlds.length || e.originWorlds.includes(world)) return '';
+    return `This package was delivered by the game of world ${e.originWorlds.join(', ')} for that game; it may not work here.`;
+  }
+
+  /** The worlds with activations (the engine adds the saved worlds and sessions). */
+  worldsWithPackages(): string[] {
+    const s = new Set<string>();
+    for (const e of this.lib.values()) for (const a of e.acts) s.add(a.world);
+    return [...s];
+  }
+
   repo(world: string): RepoListing {
-    const have = new Map(this.list(world).map((p) => [p.name.toLowerCase(), p.version ?? '?']));
+    const have = new Map(this.packages(world).map((p) => [p.name.toLowerCase(), p.version ?? '?']));
     return {
       ...REPO,
       fetched: Date.now(),

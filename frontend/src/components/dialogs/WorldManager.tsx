@@ -1,3 +1,4 @@
+import { WorldPackagesSection } from './WorldPackagesSection';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { GAME_TYPES } from '../../lib/modules';
@@ -643,6 +644,14 @@ export function WorldManager() {
                 )}
               </Section>
 
+              <Section title="Packages">
+                {draft.id ? (
+                  <WorldPackagesSection worldId={draft.id} />
+                ) : (
+                  <p className="hint wide">Save the world first: then add packages from your library here.</p>
+                )}
+              </Section>
+
               <Section title="Login">
                 <Field
                   label="Login template"
@@ -883,15 +892,6 @@ export function WorldManager() {
                     ))}
                   </div>
                 </details>
-              </Section>
-
-              <Section
-                title="Packages"
-                hint="Choosing which installed packages run in this world comes in a later version. Until then, Packages (in the Scripting menu) installs, enables and disables them."
-              >
-                <p className="hint wide" data-testid="world-packages">
-                  {draft.id ? 'No per-world package choices yet.' : 'Save the world first.'}
-                </p>
               </Section>
 
               <Section title="Notes">

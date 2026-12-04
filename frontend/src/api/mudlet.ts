@@ -49,20 +49,147 @@ export interface PackageConsent {
   hostWorld?: string;
 }
 
-/** Where a world's packages install and run (attach.Where): this computer, or the engine an attached world runs on. */
+/** Where a world's packages install and run (attach.Where): always this computer (waypointmu 25 5.3); for an attached world it also names the relay. */
 export interface PackageWhere {
+  /** an attached world (a relay's) */
   remote: boolean;
-  /** the attached engine's name */
+  /** the relay's name */
   host?: string;
-  hostWorld?: string;
   /** the world's name as the window shows it */
   session?: string;
-  /** the engine manages packages for attached windows (a newer wpmu) */
+  /** the relay can list what it runs for the world (read only) */
   supported: boolean;
-  /** this device may install and change packages there (operator or admin) */
-  canChange: boolean;
-  /** "installs on Nexus for world X, where the world runs" / "installs on this computer" */
+  /** "installs on this computer for world X" */
   text: string;
+}
+
+/** One world's activation of a library package (engine.LibWorld). */
+export interface LibWorld {
+  world: string;
+  /** running, waiting, failed, breached, stopped, excluded or inactive (25 1.2) */
+  state: string;
+  why?: string;
+  position?: number;
+  of?: number;
+  /** added by the package's auto-add rule */
+  rule?: boolean;
+  /** the worlds whose game delivered it, when it was adopted here (D3) */
+  adoptedFrom?: string[];
+  trust?: string;
+  /** an attached (relay's) world */
+  attached?: boolean;
+}
+
+/** A client-wide activation (engine.LibGlobal). */
+export interface LibGlobal {
+  on: boolean;
+  excluded: string[];
+  included: string[];
+}
+
+/** An auto-add rule (engine.LibAutoAdd, 25 1.1a). */
+export interface LibAutoAdd {
+  all: boolean;
+  gameTypes: string[];
+  excluded: string[];
+}
+
+/** One package of the library as the app-wide Package Manager lists it (engine.LibItem). */
+export interface LibraryItem {
+  id: string;
+  title: string;
+  /** mudlet, wpk, lib (a library) or extension (a client extension) */
+  kind: string;
+  lang?: string;
+  version?: string;
+  /** world or global */
+  scope: string;
+  scopes: string[];
+  /** official, user or game */
+  trust: string;
+  origin?: string;
+  source?: string;
+  builtin?: boolean;
+  /** installed, active, suspended or broken */
+  state: string;
+  stateText: string;
+  suspendedBy?: string;
+  /** "client-wide", "Achaea, Nexus", "every world (not Dune)", "not active" */
+  where: string;
+  activeIn: string[];
+  worlds: LibWorld[];
+  global?: LibGlobal;
+  autoAdd?: LibAutoAdd;
+  originWorlds?: string[];
+  globalApproved?: number;
+  linked?: boolean;
+  path?: string;
+  signer?: string;
+  sha256?: string;
+  author?: string;
+  description?: string;
+  installed?: number;
+  versions: string[];
+  canWorld: boolean;
+  canGlobal: boolean;
+  /** a client extension this client starts (false: listed only) */
+  starts?: boolean;
+  note?: string;
+}
+
+/** A library operation (engine.LibOp). */
+export interface LibraryOp {
+  op:
+    | 'activate'
+    | 'deactivate'
+    | 'remove'
+    | 'uninstall'
+    | 'suspend'
+    | 'resume'
+    | 'autoadd'
+    | 'autoadd-exclude'
+    | 'autoadd-include'
+    | 'global-on'
+    | 'global-off'
+    | 'global-exclude'
+    | 'global-include'
+    | 'scope'
+    | 'order'
+    | 'reenable'
+    | 'reload'
+    | 'update';
+  id: string;
+  world?: string;
+  arg?: string;
+  pos?: number;
+  keepData?: boolean;
+  /** approved in the client-level prompt (25 7.2) */
+  approved?: boolean;
+}
+
+/** One row of a world's Packages section (engine.WorldPkg). */
+export interface WorldPkg {
+  id: string;
+  title: string;
+  kind: string;
+  lang?: string;
+  version?: string;
+  state: string;
+  why?: string;
+  rule?: boolean;
+  adoptedFrom?: string[];
+  trust?: string;
+  excluded?: boolean;
+}
+
+/** A world's Packages section (engine.WorldPkgs, 25 5.2). */
+export interface WorldPackages {
+  /** the world's package name (its TF name, or an attached session's id) */
+  world: string;
+  packages: WorldPkg[];
+  every: WorldPkg[];
+  extensions: WorldPkg[];
+  attached?: boolean;
 }
 
 /** One package of Mudlet's repository (engine.RepoPackage). */
@@ -130,16 +257,21 @@ export interface MudletAPI {
   mudletRepoIcon(world: string, name: string): Promise<string>;
   /** Native file dialog for a package file; '' when cancelled. */
   pickPackageFile(): Promise<string>;
-  /** Where a world's packages install and run. */
+  /** Where a world's packages install and run (always this computer). */
   packageWhere(world: string): Promise<PackageWhere>;
-  /** Packages installed on this computer for an attached world: they never run there. */
-  misplacedPackages(world: string): Promise<PackageInfo[]>;
-  /** The attached worlds that have packages installed on this computer. */
-  misplacedPackageWorlds(): Promise<string[]>;
-  /** Installs a misplaced package on the attached world's engine and removes the local copy. */
-  movePackageToHost(world: string, name: string): Promise<string>;
-  /** Removes a misplaced package's local copy without installing it anywhere. */
-  removeLocalPackage(world: string, name: string): Promise<string>;
+  /** The whole library: client extensions, packages, libraries (25 5.1). */
+  library(): Promise<LibraryItem[]>;
+  /** The worlds packages can be activated in (saved worlds' package names, attached sessions). */
+  packageWorlds(): Promise<string[]>;
+  libraryOp(op: LibraryOp): Promise<string>;
+  /** A world's Packages section; worldOrSession is a saved world's id or a session id. */
+  worldPackages(worldOrSession: string): Promise<WorldPackages>;
+  /** The notice before adding a package another world's game delivered ('' when none). */
+  adoptionNotice(world: string, id: string): Promise<string>;
+  /** What a relay itself runs for an attached world: read only, managed on the relay. */
+  relayPackages(world: string): Promise<PackageInfo[]>;
+  /** Installs on this computer a package the relay runs (from its source); the relay is left alone. */
+  installRelayPackageHere(world: string, name: string): Promise<string>;
 }
 
 /** Package files the window installs when dropped on it. */

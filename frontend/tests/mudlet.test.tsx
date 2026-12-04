@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockEngine } from '../src/api/mock';
@@ -28,7 +28,9 @@ import {
   PackageConsentHost,
   PackageManager,
   usePackageConsents,
+  usePkgNav,
 } from '../src/components/dialogs/PackageDialogs';
+import { WorldPackagesSection } from '../src/components/dialogs/WorldPackagesSection';
 import type { SessionInfo } from '../src/api/types';
 
 const W = 'mud';
@@ -398,29 +400,98 @@ describe('packages', () => {
     expect(screen.queryByTestId('package-consent')).toBeNull();
   });
 
-  it('lists a world’s packages and runs disable, enable and uninstall', async () => {
+  it('lists the whole library app-wide: client extensions, the built-in, and a world package with where it is active', async () => {
+    const engine = new MockEngine();
+    useUi.setState({ engine });
+    usePkgNav.setState({ world: '', selected: '' });
+    void engine.packageInstall(W, 'echo');
+    await waitFor(() => expect(engine.mudlet.pending()).toHaveLength(1));
+    await engine.answerPackageConsent(engine.mudlet.pending()[0].id, true);
+    render(<PackageManager />);
+    const row = await screen.findByTestId('pkg-row-echo');
+    expect(row.textContent).toContain('Mudlet');
+    expect(row.textContent).toContain('world');
+    expect(row.textContent).toContain(W);
+    expect(row.textContent).toContain('Running');
+    const cm = screen.getByTestId('pkg-row-cmcp-0.2');
+    expect(cm.textContent).toContain('built-in');
+    expect(cm.textContent).toContain('every world');
+    expect(screen.getByTestId('pkg-row-notes-ext').textContent).toMatch(/CLIENT.*client-wide/);
+    // the old per-world title is gone
+    expect(screen.queryByText(/Package Manager ·/)).toBeNull();
+    // filters: client-wide only
+    await userEvent.click(screen.getByRole('radio', { name: /Client-wide/ }));
+    expect(screen.queryByTestId('pkg-row-echo')).toBeNull();
+    expect(screen.getByTestId('pkg-row-notes-ext')).toBeTruthy();
+    await userEvent.click(screen.getByRole('radio', { name: /All/ }));
+    expect(screen.getByTestId('pkg-install-where').textContent).toMatch(/Installs on this computer/);
+  });
+
+  it('a package’s page: deactivate and activate per world, suspend and resume, auto-add rule, uninstall here only or everywhere', async () => {
+    const engine = new MockEngine();
+    useUi.setState({ engine });
+    usePkgNav.setState({ world: '', selected: '' });
+    void engine.packageInstall(W, 'echo');
+    await waitFor(() => expect(engine.mudlet.pending()).toHaveLength(1));
+    await engine.answerPackageConsent(engine.mudlet.pending()[0].id, true);
+    engine.mudlet.libraryOp({ op: 'activate', id: 'echo', world: 'Nexus' });
+    const op = vi.spyOn(engine, 'libraryOp');
+    render(<PackageManager />);
+    await userEvent.click(await screen.findByRole('button', { name: 'echo' }));
+    expect(await screen.findByTestId('pkg-details')).toBeTruthy();
+    expect(screen.getByTestId('pkg-where-active').textContent).toMatch(/mud, Nexus|Nexus, mud/);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Active in Nexus' }));
+    expect(op).toHaveBeenCalledWith({ op: 'deactivate', id: 'echo', world: 'Nexus' });
+    await waitFor(() => expect(screen.getByTestId('pkg-world-Nexus').textContent).toContain('not active'));
+    await userEvent.click(screen.getByRole('button', { name: 'Suspend everywhere' }));
+    await waitFor(() => expect(screen.getByTestId('pkg-state').textContent).toBe('Suspended (by you)'));
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(screen.getByTestId('pkg-state').textContent).toBe('Running'));
+    await userEvent.click(screen.getByRole('radio', { name: /Worlds of these game types/ }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Game types' }), 'pennmush, mush');
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(op).toHaveBeenCalledWith({ op: 'autoadd', id: 'echo', arg: 'pennmush,mush' });
+    await waitFor(() => expect(screen.getByTestId('pkg-where-active').textContent).toContain('rule:'));
+    // here only
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from mud' }));
+    await userEvent.click(
+      within(screen.getByTestId('pkg-ask')).getByRole('button', { name: 'Remove from mud' }),
+    );
+    expect(op).toHaveBeenCalledWith({ op: 'remove', id: 'echo', world: W });
+    // everywhere
+    await userEvent.click(screen.getByRole('button', { name: 'Uninstall…' }));
+    expect(screen.getByTestId('pkg-ask').textContent).toMatch(/everywhere/);
+    await userEvent.click(screen.getByRole('button', { name: 'Uninstall everywhere' }));
+    expect(op).toHaveBeenCalledWith({ op: 'uninstall', id: 'echo', keepData: true });
+    await waitFor(() => expect(screen.queryByTestId('pkg-details')).toBeNull());
+    expect(screen.queryByTestId('pkg-row-echo')).toBeNull();
+  });
+
+  it('running a world package client-wide goes through the client-level prompt', async () => {
     const engine = new MockEngine();
     useUi.setState({ engine });
     void engine.packageInstall(W, 'echo');
     await waitFor(() => expect(engine.mudlet.pending()).toHaveLength(1));
     await engine.answerPackageConsent(engine.mudlet.pending()[0].id, true);
-    await waitFor(async () => expect(await engine.packages(W)).toHaveLength(1));
-    const action = vi.spyOn(engine, 'packageAction');
+    const op = vi.spyOn(engine, 'libraryOp');
+    usePkgNav.setState({ world: '', selected: 'echo' });
     render(<PackageManager />);
-    const box = await screen.findByRole('checkbox', { name: 'echo enabled' });
-    expect((box as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByTestId('pkg-running').textContent).toBe('1 scripts');
-    await userEvent.click(screen.getByRole('button', { name: 'Disable' }));
-    expect(action).toHaveBeenCalledWith(W, 'disable', 'echo');
-    await waitFor(() => expect(screen.getByTestId('pkg-running').textContent).toBe('nothing running'));
-    await userEvent.click(screen.getByRole('button', { name: 'Uninstall' }));
-    await waitFor(() => expect(screen.getByText(/No packages in mud/)).toBeTruthy());
+    await userEvent.click(await screen.findByRole('button', { name: 'Run client-wide…' }));
+    const prompt = await screen.findByTestId('client-prompt');
+    expect(prompt.textContent).toMatch(/EVERY world/);
+    const run = screen.getByRole('button', { name: 'Run client-wide' });
+    expect((run as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(within(prompt).getByRole('checkbox'));
+    await userEvent.click(run);
+    expect(op).toHaveBeenCalledWith({ op: 'scope', id: 'echo', arg: 'global', approved: true });
+    expect(op).toHaveBeenCalledWith({ op: 'global-on', id: 'echo' });
+    usePkgNav.setState({ world: '', selected: '' });
   });
 
-  it('says where an attached world’s packages go and moves one installed here to its engine', async () => {
+  it('an attached world’s packages install on this computer; a relay’s own are read only with Install on this computer', async () => {
     const engine = new MockEngine();
     const A = '@q/live';
-    engine.misplaced.set(A, [
+    engine.mudlet.relay.set(A, [
       {
         name: 'GUIFlex',
         title: 'GUIFlex',
@@ -433,19 +504,65 @@ describe('packages', () => {
         running: {},
       },
     ]);
-    const move = vi.spyOn(engine, 'movePackageToHost');
+    const here = vi.spyOn(engine, 'installRelayPackageHere');
+    vi.spyOn(engine, 'packageWorlds').mockResolvedValue([W, A]);
     useUi.setState({ engine });
+    usePkgNav.setState({ world: A, selected: '' });
     useSessions.setState({ fg: A });
     render(<PackageManager />);
-    expect((await screen.findByTestId('pkg-where')).textContent).toMatch(
-      /Installs on nexus for world @q\/live/,
+    await waitFor(() =>
+      expect(screen.getByTestId('pkg-install-where').textContent).toMatch(
+        /Installs on this computer for world @q\/live/,
+      ),
     );
-    expect((await screen.findByTestId('pkg-misplaced')).textContent).toMatch(/never run/);
-    expect(screen.queryByRole('button', { name: /Link a folder/ })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Move to nexus' }));
-    expect(move).toHaveBeenCalledWith(A, 'GUIFlex');
-    await waitFor(() => expect(screen.queryByTestId('pkg-misplaced')).toBeNull());
+    const relay = await screen.findByTestId('pkg-relay');
+    expect(relay.textContent).toMatch(/Runs on nexus: manage it there/);
+    expect(screen.queryByRole('button', { name: /Move to/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Link a folder/ })).toBeTruthy();
+    await userEvent.click(within(relay).getByRole('button', { name: 'Install on this computer' }));
+    expect(here).toHaveBeenCalledWith(A, 'GUIFlex');
+    await waitFor(() => expect(engine.mudlet.pending()).toHaveLength(1));
+    await engine.answerPackageConsent(engine.mudlet.pending()[0].id, true);
+    await waitFor(async () => expect(await engine.packages(A)).toHaveLength(1));
+    const lib = await engine.library();
+    const g = lib.find((p) => p.id === 'GUIFlex');
+    expect(g?.worlds[0].state).toBe('waiting');
+    expect(g?.worlds[0].why).toBe('needs engine support for local scripts in relayed worlds');
+    usePkgNav.setState({ world: '', selected: '' });
     useSessions.setState({ fg: W });
+  });
+
+  it('the World manager’s Packages section: order, exclude a client-wide extension, add another world’s game package after the notice', async () => {
+    const engine = new MockEngine();
+    useUi.setState({ engine });
+    for (const n of ['echo', 'GUIFlex']) {
+      void engine.packageInstall(W, n);
+      await waitFor(() => expect(engine.mudlet.pending()).toHaveLength(1));
+      await engine.answerPackageConsent(engine.mudlet.pending()[0].id, true);
+    }
+    engine.mudlet.addGamePackage('Nexus', 'nexus-ui');
+    const op = vi.spyOn(engine, 'libraryOp');
+    render(<WorldPackagesSection worldId={W} />);
+    const sec = await screen.findByTestId('wm-packages');
+    await waitFor(() => expect(within(sec).getAllByRole('row')).toHaveLength(3));
+    await userEvent.click(screen.getByRole('button', { name: 'Move GUIFlex up' }));
+    expect(op).toHaveBeenCalledWith({ op: 'order', id: 'GUIFlex', pos: 1, world: W });
+    await waitFor(() => expect(within(sec).getAllByRole('row')[1].textContent).toContain('GUIFlex'));
+    expect(screen.getByTestId('wm-shared-cmcp-0.2').textContent).toContain('cmcp-0.2');
+    await userEvent.click(
+      within(screen.getByTestId('wm-shared-notes-ext')).getByRole('button', { name: 'Exclude this world' }),
+    );
+    expect(op).toHaveBeenCalledWith({ op: 'global-exclude', id: 'notes-ext', world: W });
+    await waitFor(() =>
+      expect(screen.getByTestId('wm-shared-notes-ext').textContent).toContain('Include this world again'),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Add a package…' }));
+    expect(await screen.findByText(/delivered by the game of world Nexus/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'nexus-ui' }));
+    expect((await screen.findByTestId('adoption-notice')).textContent).toMatch(/may not work here/);
+    await userEvent.click(screen.getByRole('button', { name: 'Add it anyway' }));
+    expect(op).toHaveBeenCalledWith({ op: 'activate', id: 'nexus-ui', world: W });
+    await waitFor(() => expect(screen.getByTestId('wm-pkg-nexus-ui').textContent).toMatch(/from Nexus/));
   });
 
   it('browses Mudlet’s repository, searches it and installs from it', async () => {

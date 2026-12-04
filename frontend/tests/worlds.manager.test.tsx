@@ -192,7 +192,7 @@ describe('world manager dialog', () => {
     expect(form().getByLabelText('Name')).toHaveValue('Copy of Nexus');
   });
 
-  it('shows a pinned certificate and forgets it; the Packages section is there, empty', async () => {
+  it('shows a pinned certificate and forgets it; the Packages section lists the world’s packages and client-wide extensions', async () => {
     const { engine } = setup([w('a', 'Secure', { tls: true, tlsVerify: 'pin' })]);
     engine.pins.set('a', { fingerprint: 'AB:CD:EF', added: Date.UTC(2026, 11, 1) });
     render(<WorldManager />);
@@ -203,6 +203,9 @@ describe('world manager dialog', () => {
     await waitFor(() => expect(engine.pins.has('a')).toBe(false));
     expect(screen.getByLabelText('Pinned certificate')).toHaveTextContent('No certificate pinned yet');
     expect(screen.getByRole('group', { name: 'Packages' })).toBeInTheDocument();
-    expect(screen.getByTestId('world-packages')).toHaveTextContent('No per-world package choices yet.');
+    const pk = await screen.findByTestId('wm-packages');
+    await waitFor(() => expect(pk).toHaveTextContent('No packages in this world.'));
+    expect(pk).toHaveTextContent('cmcp-0.2');
+    expect(within(pk).getByRole('button', { name: 'Add a package…' })).toBeInTheDocument();
   });
 });
