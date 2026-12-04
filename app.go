@@ -433,7 +433,7 @@ func (a *App) Dismiss(id string) error {
 func (a *App) Foreground(id string) error {
 	if r := a.remote(id); r != nil {
 		if e, err := a.engine(); err == nil {
-			e.SetMenuFocus("") // no world menus for a relayed tab yet (app_menus.go)
+			e.SetMenuFocus(id) // its world menus, when its scripts run here (app_menus.go)
 		}
 		return r.Focus(id)
 	}

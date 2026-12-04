@@ -150,7 +150,10 @@ func (e *Engine) Dismiss(id string) error {
 
 // Foreground brings a session to the front ("" for the console).
 func (e *Engine) Foreground(id string) {
-	_ = e.Do(func() { e.focus(id) })
+	_ = e.Do(func() {
+		e.focus(id)
+		e.menuFocus(id) // also when coming back from an attached tab, which left e.fg as it was (menus.go)
+	})
 }
 
 // Scrollback returns up to limit lines of a session older than beforeSeq (0 = the newest).

@@ -313,10 +313,17 @@ func (e *Engine) MenuModel() wm.MenuModel {
 	return m
 }
 
-// SetMenuFocus records the world in front when it is not one of this engine's sessions (an
-// attached world's tab: "" until relayed worlds run local scripts).
-func (e *Engine) SetMenuFocus(world string) {
-	_ = e.Do(func() { e.menuReg().SetFocus(world) })
+// SetMenuFocus records the tab in front when it is not one of this engine's sessions: an attached
+// world's tab, whose scripts run here under its world key (attached.go), shows that world's menus;
+// another (a relay's world whose scripts do not run here) none.
+func (e *Engine) SetMenuFocus(window string) {
+	_ = e.Do(func() {
+		k, ok := e.att.byWin[window]
+		if !ok {
+			k = ""
+		}
+		e.menuReg().SetFocus(k)
+	})
 }
 
 // RunMenuItem runs a menu item or toolbar button: world "" for an app-wide one; a world's runs

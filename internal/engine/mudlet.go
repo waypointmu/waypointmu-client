@@ -133,19 +133,19 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 		return
 	case "mudlet":
 	default:
-		e.echoTo(e.sessions[world], "", "% lua_mode for "+world+" is \""+mode+"\": it must be native or mudlet, so "+world+" runs native Lua.")
+		e.worldNote(world, "% lua_mode for "+world+" is \""+mode+"\": it must be native or mudlet, so "+world+" runs native Lua.")
 		return
 	}
 	dir, ok := e.mudletLuaDir()
 	if !ok {
-		e.echoTo(e.sessions[world], "", "% Mudlet's Lua library (mudlet-lua) is not installed, so Mudlet mode is off for "+world+
+		e.worldNote(world, "% Mudlet's Lua library (mudlet-lua) is not installed, so Mudlet mode is off for "+world+
 			" and its Lua runs as native Lua for now.")
 		e.offerMudletLua(world)
 		return
 	}
 	home, err := vfs.NewDir(e.mudletHome(world), vfs.Options{Create: true})
 	if err != nil {
-		e.echoTo(e.sessions[world], "", "% Mudlet mode for "+world+": "+err.Error())
+		e.worldNote(world, "% Mudlet mode for "+world+": "+err.Error())
 		return
 	}
 	if old := e.mud.homes[world]; old != nil {
@@ -175,7 +175,7 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 	}
 	layer := mudlet.New(opts)
 	if err := rt.Use(layer); err != nil {
-		e.echoTo(e.sessions[world], "", "% Mudlet mode for "+world+" did not start ("+err.Error()+"); its Lua runs as native Lua.")
+		e.worldNote(world, "% Mudlet mode for "+world+" did not start ("+err.Error()+"); its Lua runs as native Lua.")
 		return
 	}
 	_ = rt.Use(e.sttFor(layer)) // Mudlet 5's stt table over the window's recognizer (speech.go)
@@ -189,7 +189,7 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 // packages chose it (EnsureLua), else for lua_mode=mudlet itself. Yes installs it and the world's
 // Lua starts again in Mudlet mode (mudletLuaArrived).
 func (e *Engine) offerMudletLua(world string) {
-	if world == "" || isAttachedID(world) {
+	if world == "" || isWindowID(world) {
 		return
 	}
 	if e.mud.offered == nil {
@@ -222,8 +222,14 @@ func (e *Engine) mudletLuaArrived() {
 	if _, ok := e.mudletLuaDir(); !ok || e.sc == nil || e.sc.lua == nil {
 		return
 	}
+	worlds := []string{}
 	for _, s := range e.order {
-		w := s.id()
+		worlds = append(worlds, s.id())
+	}
+	for k := range e.att.worlds { // attached worlds' scripts run here too (attached.go)
+		worlds = append(worlds, k)
+	}
+	for _, w := range worlds {
 		if _, running := e.sc.lua.Lookup(w); !running || e.isMudlet(w) || e.worldLuaMode(w) != "mudlet" || e.luaDisabled(w) {
 			continue
 		}
@@ -231,6 +237,16 @@ func (e *Engine) mudletLuaArrived() {
 		e.luaRuntime(w)
 		e.pkgOutput(w, "% "+w+" runs Mudlet mode now: its Lua state was started again with Mudlet's Lua library.")
 	}
+}
+
+// worldNote shows a client notice about a world in its tab: an attached world's on its relayed
+// tab (attached.go), a direct world's in its session, else the console.
+func (e *Engine) worldNote(world, text string) {
+	if aw := e.attached(world); aw != nil && world != "" {
+		e.attShowText(aw, text)
+		return
+	}
+	e.echoTo(e.sessions[world], "", text)
 }
 
 // mudletClosed forgets a world's layer after its Lua state closed.

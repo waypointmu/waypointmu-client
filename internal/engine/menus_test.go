@@ -189,3 +189,33 @@ func TestJSWorldMenu(t *testing.T) {
 	}
 	eventually(t, r, "onClick", func() bool { return r.has("JSRAN") })
 }
+
+// An attached tab in front shows the menus of its world key, whose scripts run here; coming back
+// to a direct world shows that world's again.
+func TestAttachedTabMenuFocus(t *testing.T) {
+	e, _ := connectTwo(t)
+	const key, tab = "relay.example:4201 @sq", "@sq/7"
+	_ = e.Do(func() {
+		if e.att.byWin == nil {
+			e.att.byWin = map[string]string{}
+		}
+		e.att.byWin[tab] = key
+		set := e.wmFor(key).Commands()
+		if _, _, err := set.Append(wm.Command{Name: "Relay item", Menu: true, Enabled: true}); err != nil {
+			t.Error(err)
+		}
+	})
+	e.Foreground("a")
+	e.SetMenuFocus(tab)
+	if m := e.MenuModel(); m.Focus != key || m.Tools == nil || m.Tools.Title != key {
+		t.Fatalf("attached tab: %+v", m)
+	}
+	e.Foreground("a")
+	if m := e.MenuModel(); m.Focus != "a" {
+		t.Fatalf("back on a: focus %q", m.Focus)
+	}
+	e.SetMenuFocus("@other/1")
+	if m := e.MenuModel(); m.Focus != "" || m.Tools != nil {
+		t.Fatalf("a relay tab whose scripts do not run here: %+v", m)
+	}
+}
