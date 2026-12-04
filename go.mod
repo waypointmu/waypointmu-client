@@ -7,7 +7,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/itsnotyoutoday/cmcp/sdks/go v0.0.3
 	github.com/itsnotyoutoday/gtfparser v0.0.18
-	github.com/itsnotyoutoday/waypointmu v0.0.74
+	github.com/itsnotyoutoday/waypointmu v0.0.75
 	github.com/itsnotyoutoday/waypointmu/help v0.0.25
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/wailsapp/wails/v2 v2.10.2
@@ -23,7 +23,7 @@ require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
-	github.com/itsnotyoutoday/gopher-lua v1.1.3-0.20261204043423-63dbd8b0ac07 // indirect
+	github.com/itsnotyoutoday/gopher-lua v1.1.3-0.20261204210208-c9fa65ea06f0 // indirect
 	github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/labstack/echo/v4 v4.16.1 // indirect
