@@ -5,6 +5,7 @@ package main
 import (
 	"runtime"
 
+	"github.com/itsnotyoutoday/waypointmu/ui/wm"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -20,7 +21,11 @@ import (
 //
 // "Settings..." is the application's global settings; "Connection Settings..." is about the
 // connection in the foreground tab.
-func buildMenu(a *App) *menu.Menu {
+func buildMenu(a *App) *menu.Menu { return buildMenuWith(a, nil, nil) }
+
+// buildMenuWith is the native menu with the world menus of mm (app_menus.go); tips collects the
+// hover texts of their items.
+func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 	if runtime.GOOS != "darwin" {
 		// No native menu: the page draws its own menu bar, styled for the platform, so it looks
 		// the same everywhere and is testable.
@@ -72,7 +77,11 @@ func buildMenu(a *App) *menu.Menu {
 	tools.AddText("Libraries...", nil, act("libraries"))          // the script libraries dialog (download, status)
 	tools.AddSeparator()
 	tools.AddText("Report a Bug...", nil, act("bugreport")) // BugReportDialog.tsx; bugreport.go
-	m.Append(menu.WindowMenu())                             // Minimize, Zoom, Full Screen, ...
+	if tips == nil {
+		tips = &[]menuTip{}
+	}
+	addWorldMenus(a, m, tools, mm, tips) // Tools > <world>, the world's own menus (app_menus.go)
+	m.Append(menu.WindowMenu())          // Minimize, Zoom, Full Screen, ...
 	help := m.AddSubmenu("Help")
 	help.AddText("WaypointMU Help", nil, act("help"))
 	help.AddText("Diagnostics...", nil, act("diagnostics"))

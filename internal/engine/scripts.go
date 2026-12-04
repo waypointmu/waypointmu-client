@@ -56,18 +56,19 @@ type scripts struct {
 	pm     *perm.Manager
 	jsErr  error
 
-	console  map[string]*js.Realm
-	pending  map[string][]func(*js.Realm)
-	files    map[string]map[string]*js.Realm
-	cmcp     map[string]*js.Realm
-	loading  map[string]*session      // the connection cmcp-0.2 is being loaded for, per world
-	cm       map[string]*cmcp.Session // the engine's CMCP core per world (cmcp.go)
-	cmDetach map[string]func()        // releases a core's GMCP claims and gate
-	hub      *cmcp.Hub                // the cores for wpmu.cmcp.*
-	cmTick   bool                     // the cores' timer runs
-	auto     map[string][]perm.Capability
-	noted    map[string]bool
-	bus      *eventBus
+	console   map[string]*js.Realm
+	pending   map[string][]func(*js.Realm)
+	files     map[string]map[string]*js.Realm
+	cmcp      map[string]*js.Realm
+	loading   map[string]*session      // the connection cmcp-0.2 is being loaded for, per world
+	cm        map[string]*cmcp.Session // the engine's CMCP core per world (cmcp.go)
+	cmDetach  map[string]func()        // releases a core's GMCP claims and gate
+	hub       *cmcp.Hub                // the cores for wpmu.cmcp.*
+	cmTick    bool                     // the cores' timer runs
+	auto      map[string][]perm.Capability
+	noted     map[string]bool
+	uiOffered bool // wpmu-ui was offered to the first JavaScript of the session (jsWithUI)
+	bus       *eventBus
 }
 
 // scr returns the shared state, creating it on first use.
@@ -506,6 +507,8 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Log: e.jsLog,
 		TF:  e.runTF,
 		WM:  e.wmFor,
+		// wpmu.ui.menu: the world's set under the commands_* policy, the app's for extensions (menus.go)
+		MenuTarget: e.jsMenuTarget,
 		Libraries: func(id string) (fs.FS, bool) {
 			d, ok := e.scriptLib(id)
 			if !ok {
@@ -578,9 +581,24 @@ func (e *Engine) cmdJS(args string) {
 		e.offNote("JS", w)
 		return
 	}
-	if err := e.jsConsole(w, func(r *js.Realm) { _ = r.Eval(code) }); err != nil {
-		e.echo("% /js: " + err.Error())
+	e.jsWithUI(func() {
+		if err := e.jsConsole(w, func(r *js.Realm) { _ = r.Eval(code) }); err != nil {
+			e.echo("% /js: " + err.Error())
+		}
+	})
+}
+
+// jsWithUI runs fn, the first JavaScript of the session after the wpmu-ui library was offered
+// (waypointmu 25 4.5: wpmu.ui's classes are an on-demand library; without it JavaScript has only
+// wpmu.ui's built-in primitives). The offer is made once per session, whatever the answer.
+func (e *Engine) jsWithUI(fn func()) {
+	sc := e.scr()
+	if sc.uiOffered {
+		fn()
+		return
 	}
+	sc.uiOffered = true
+	e.offerLib("wpmu-ui", "JavaScript draws windows and widgets with wpmu.ui, from the wpmu-ui library.", func(string) { fn() })
 }
 
 func (e *Engine) cmdLoadJS(args string) {
@@ -594,6 +612,11 @@ func (e *Engine) cmdLoadJS(args string) {
 		e.offNote("JS", w)
 		return
 	}
+	e.jsWithUI(func() { e.loadJS(w, name) })
+}
+
+// loadJS is /loadjs <name> in world w.
+func (e *Engine) loadJS(w, name string) {
 	path := name
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(e.jsDir(), filepath.FromSlash(name))
@@ -782,6 +805,7 @@ func (e *Engine) wmFor(world string) *wm.WM {
 	if world != "" && e.att.worlds[world] != nil {
 		e.attPublish() // an attached tab's panels are this engine's now (attached.go)
 	}
+	e.menuReg().Attach(world, m.Commands()) // world menus (menus.go)
 	return m
 }
 

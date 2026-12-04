@@ -145,7 +145,8 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	eng, err := engine.New(engine.Options{
 		Emit: gui.EmitFunc(func(name string, data any) {
 			wailsruntime.EventsEmit(ctx, name, data)
-			a.pops.tee(name, data) // popped-out panels follow the model stream (panelwin.go)
+			a.pops.tee(name, data)   // popped-out panels follow the model stream (panelwin.go)
+			a.menusEvent(name, data) // the native menu follows the world menus (app_menus.go)
 		}),
 		Version:    version,
 		TFLib:      os.Getenv("WAYPOINTMU_TFLIB"),
@@ -431,6 +432,9 @@ func (a *App) Dismiss(id string) error {
 // Foreground brings a session to the front ("" = the console).
 func (a *App) Foreground(id string) error {
 	if r := a.remote(id); r != nil {
+		if e, err := a.engine(); err == nil {
+			e.SetMenuFocus("") // no world menus for a relayed tab yet (app_menus.go)
+		}
 		return r.Focus(id)
 	}
 	e, err := a.engine()

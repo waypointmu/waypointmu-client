@@ -27,8 +27,14 @@ func TestStartNeedsAreTFLibAndCairn(t *testing.T) {
 	data := t.TempDir()
 	t.Setenv("TFLIBDIR", "")
 	t.Setenv("WPMU_SCRIPTLIBS", t.TempDir())
-	if got := needIDs(bootNeeds(data)); got != "tf-lib cairn-tf" {
-		t.Fatalf("boot needs with nothing installed %q", got)
+	var onDemand []pkg.Need
+	for _, n := range libNeeds {
+		if n.OnDemand {
+			onDemand = append(onDemand, n)
+		}
+	}
+	if got := needIDs(onDemand); got != "cmcp-0.2 wpmu-ui mudlet-lua" {
+		t.Fatalf("on-demand needs %q", got)
 	}
 	e := &Engine{data: data}
 	if got := needIDs(e.missingNeeds()); got != "tf-lib cairn-tf" {
@@ -74,9 +80,13 @@ func TestStartAsksNothingForOnDemandLibraries(t *testing.T) {
 	if miss != "" || len(r.named("wp-ask")) != 0 || len(e.PendingQuestions()) != 0 {
 		t.Fatalf("asked at start: lib_missing() %q, questions %v", miss, e.PendingQuestions())
 	}
-	if needs != "tf-lib cairn-tf" {
+	// the boot manages every library (/lib list, /lib install, decisions); the on-demand ones are
+	// pkg.Need.OnDemand, so lib_missing() above leaves them out
+	if needs != "tf-lib cairn-tf cmcp-0.2 wpmu-ui mudlet-lua" {
 		t.Fatalf("lib_needs() %q", needs)
 	}
+	_ = e.Do(func() { e.in.Exec("/lib list") })
+	eventually(t, r, "/lib list", func() bool { return r.has("offered when first needed") })
 	if st := e.LibraryStatus(); len(st.Missing) != 0 || len(st.Absent) != 0 {
 		t.Fatalf("the Libraries dialog offers %+v", st)
 	}

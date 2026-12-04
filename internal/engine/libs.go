@@ -36,46 +36,82 @@ import (
 const mudletLuaID = "mudlet-lua"
 
 // libNeeds are the libraries the client works with, as wpmu's (tf-lib first): the TinyFugue
-// library, the CMCP 0.2 client extension, the UI API it draws with, and Mudlet's Lua library.
+// library and cairn-tf, needed at start, and the on-demand ones (pkg.Need.OnDemand; waypointmu
+// docs/design/25 4.5), fetched only when a feature first needs them, never offered at start:
+// cmcp-0.2 when a game offers CMCP 0.2 (cmcp.go cmcpCanRun), wpmu-ui when JavaScript first runs
+// (scripts.go jsWithUI; cmcp-0.2 uses only wpmu.ui's built-in primitives), mudlet-lua when a Mudlet
+// package chooses it (mpkg's lualib.go, through libsHost) or a world in Mudlet mode starts its Lua
+// (mudlet.go offerMudletLua). The boot manages every one: /lib list, /lib install, the update
+// check of the installed ones and the decisions Preferences shows.
 var libNeeds = []pkg.Need{
 	{ID: "tf-lib", Range: "^5.0.8"},
 	{ID: boot.LibID, Range: "^0.1.2"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go); 0.1.2: /lconnect, /rconnect
-	{ID: cmcpExtID, Range: "^0.4.0"},
-	{ID: "wpmu-ui", Range: "^0.1.0"},
-	{ID: mudletLuaID, Range: "^5.1.2"}, // 5.1.2: Mudlet 5.1.2 with its translations
+	{ID: cmcpExtID, Range: "^0.4.0", OnDemand: true},
+	{ID: "wpmu-ui", Range: "^0.1.0", OnDemand: true},
+	{ID: mudletLuaID, Range: "^5.1.2", OnDemand: true}, // 5.1.2: Mudlet 5.1.2 with its translations
 }
-
-// onDemandLibs are fetched only when a feature first needs them, never offered at start
-// (waypointmu docs/design/25 4.5): cmcp-0.2 when a game offers CMCP 0.2, wpmu-ui when JavaScript
-// runs (cmcp-0.2 uses only wpmu.ui's built-in primitives), mudlet-lua when a Mudlet package or
-// lua_mode=mudlet needs it. Nothing in the client's core needs them at every start. Only tf-lib
-// and cairn-tf are start needs.
-var onDemandLibs = map[string]bool{cmcpExtID: true, "wpmu-ui": true, mudletLuaID: true}
 
 // startNeeds are the libNeeds the start-up offers (the Libraries dialog at start, Download).
 func startNeeds() []pkg.Need {
 	var out []pkg.Need
 	for _, n := range libNeeds {
-		if !onDemandLibs[n.ID] {
+		if !n.OnDemand {
 			out = append(out, n)
 		}
 	}
 	return out
 }
 
-// bootNeeds are the needs the TF boot manages (/lib, lib_missing(), the update check): the start
-// needs and the on-demand libraries already installed, so cairn-tf's start-up never offers a
-// missing on-demand one (waypointmu v0.0.72's boot offers every missing need it is given; a later
-// engine marks them pkg.Need.OnDemand instead).
-func bootNeeds(data string) []pkg.Need {
-	var out []pkg.Need
-	for _, n := range libNeeds {
-		if _, ok := findLibIn(data, n.ID, n); !onDemandLibs[n.ID] || ok {
-			out = append(out, n)
-		}
+// libOfferHook, when set, answers on-demand offers and registry look-ups instead of the boot
+// (tests: no registry, no questions). Production leaves it nil.
+var libOfferHook func(id string) string
+
+// offerLib asks for an on-demand library a feature needs now (boot.Offer): done gets one of the
+// boot's Offer results on the loop; "ok" and "installed" mean it is usable.
+func (e *Engine) offerLib(id, why string, done func(result string)) {
+	if libOfferHook != nil {
+		done(libOfferHook(id))
+		return
 	}
-	return out
+	if e.boot == nil || e.safeMode() {
+		done(boot.OfferDeferred)
+		return
+	}
+	e.boot.Offer(id, why, done)
 }
+
+// libsHost is the package manager's library store (mpkg.Libraries): the boot's, with the client's
+// own idea of what is usable (the development overrides, $WPMU_MUDLET_LUA).
+type libsHost struct{ e *Engine }
+
+func (h libsHost) Usable(id string) bool {
+	if id == mudletLuaID {
+		_, ok := h.e.mudletLuaDir()
+		return ok
+	}
+	_, ok := h.e.scriptLib(id)
+	return ok
+}
+
+func (h libsHost) Lookup(id string, done func(m pkg.Missing, err error)) {
+	if libOfferHook != nil || h.e.boot == nil {
+		done(pkg.Missing{}, errors.New("the library registry is not available here"))
+		return
+	}
+	h.e.boot.Lookup(id, done)
+}
+
+func (h libsHost) Fetch(m pkg.Missing, done func(f pkg.Found, err error)) {
+	if libOfferHook != nil || h.e.boot == nil {
+		done(pkg.Found{}, errors.New("the library registry is not available here"))
+		return
+	}
+	h.e.boot.Fetch(m, done)
+}
+
+func (h libsHost) Offer(id, why string, done func(result string)) { h.e.offerLib(id, why, done) }
+
+func (h libsHost) Interactive() bool { return h.e.boot == nil || h.e.boot.Interactive() }
 
 // libProbe is the file that marks a folder as the library.
 func libProbe(id string) string {

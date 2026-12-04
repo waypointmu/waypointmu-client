@@ -70,6 +70,8 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		},
 		LibraryChanged: func() { e.emitEvent("", "packages:", "packages", map[string]any{"world": ""}) },
 		Extensions:     extHost{e},
+		// which Lua library a Mudlet package runs on, and Mudlet's fetched with consent (libs.go)
+		Libraries: libsHost{e},
 	})
 	return e.pkgs
 }
@@ -226,6 +228,11 @@ type PkgConsent struct {
 	SHA256 string   `json:"sha256,omitempty"`
 	Size   int64    `json:"size"`
 	Offer  bool     `json:"offer,omitempty"`
+	// Question is set when it is not an install ("lua-library": which Lua library a Mudlet package
+	// runs on); Yes and No are then what each answer does, the dialog's button labels.
+	Question string `json:"question,omitempty"`
+	Yes      string `json:"yes,omitempty"`
+	No       string `json:"no,omitempty"`
 	// Host and HostWorld are set for a question of an attached engine (internal/attach): the
 	// package installs there, in its world HostWorld.
 	Host      string `json:"host,omitempty"`
@@ -248,7 +255,8 @@ func (a pkgAsker) Confirm(c mpkg.Consent, answer func(bool)) {
 	}
 	e.mud.consentNext++
 	q := PkgConsent{ID: e.mud.consentNext, World: c.World, Title: c.Title, Warn: c.Warn, Lines: append([]string{}, c.Lines...),
-		Kind: c.Kind, Name: c.Name, Source: c.Source, SHA256: c.SHA256, Size: c.Size, Offer: c.Offer}
+		Kind: c.Kind, Name: c.Name, Source: c.Source, SHA256: c.SHA256, Size: c.Size, Offer: c.Offer,
+		Question: c.Question, Yes: c.Yes, No: c.No}
 	e.mud.consents[q.ID] = &pkgConsent{q: q, answer: answer}
 	e.emitOnce(c.World, "package.consent", q)
 }

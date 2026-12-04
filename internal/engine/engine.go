@@ -146,6 +146,7 @@ type Engine struct {
 	mud                          mudletState   // Mudlet mode (mudlet.go)
 	pkgs                         *mpkg.Manager // packages (packages.go), created on first use
 	att                          attState      // attached (relayed) worlds whose scripts run here (attached.go)
+	menu                         menuState     // world menus (menus.go)
 
 	dt           *devtools.Hub  // Developer Tools (devtools.go)
 	dbg          *debug.Server  // the debug protocol (debug.go)

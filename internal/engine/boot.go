@@ -73,6 +73,10 @@ func (h bootHost) Installed(f pkg.Found, during bool) {
 				e.cmcpResume(s)
 			}
 		}
+	case mudletLuaID:
+		if !during {
+			e.mudletLuaArrived() // worlds in Mudlet mode start their Lua again with it (mudlet.go)
+		}
 	case boot.LibID:
 		if !during {
 			e.echo("% cairn-tf is installed; it runs from the next start.")
@@ -86,7 +90,7 @@ func (h bootHost) Step(name string) { h.e.bootStep(name) }
 func (e *Engine) newBoot() {
 	e.boot = boot.New(e.in, boot.Config{
 		Front:       "gui",
-		Needs:       bootNeeds(e.data),
+		Needs:       libNeeds, // the on-demand ones are pkg.Need.OnDemand: never offered at start
 		Source:      newLibs(e.data, e.o.Version),
 		Ledger:      e.ledger(),
 		Interactive: true,
@@ -216,17 +220,6 @@ func (e *Engine) AnswerQuestion(id int, yes bool) error {
 
 // SetLibDecision records a library's decision: installed, declined or ask.
 func (e *Engine) SetLibDecision(id, decision string) error {
-	if e.notBootLib(id) {
-		if decision != ledger.Installed && decision != ledger.Declined && decision != ledger.Ask {
-			return fmt.Errorf("not a valid choice: %s", decision)
-		}
-		return e.setLibDirect(id, func(l *ledger.Lib) {
-			l.Decision, l.DeclinedRange = decision, ""
-			if decision == ledger.Ask {
-				l.Decision, l.Skip = "", ""
-			}
-		})
-	}
 	return e.libCmd(fmt.Sprintf("/lib decide %s %s", id, decision), func() bool {
 		return decision == ledger.Installed || decision == ledger.Declined || decision == ledger.Ask
 	})
@@ -234,38 +227,9 @@ func (e *Engine) SetLibDecision(id, decision string) error {
 
 // SetLibAutoUpdate records a library's update preference ("" id: the default): ask, on or off.
 func (e *Engine) SetLibAutoUpdate(id, v string) error {
-	if id != "" && e.notBootLib(id) {
-		if v != ledger.UpdateAsk && v != ledger.UpdateOn && v != ledger.UpdateOff {
-			return fmt.Errorf("not a valid choice: %s", v)
-		}
-		return e.setLibDirect(id, func(l *ledger.Lib) { l.AutoUpdate = v })
-	}
 	return e.libCmd(fmt.Sprintf("/lib autoupdate %s %s", id, v), func() bool {
 		return v == ledger.UpdateAsk || v == ledger.UpdateOn || v == ledger.UpdateOff
 	})
-}
-
-// notBootLib reports a library the client uses that the boot does not manage now: an on-demand
-// one not installed yet (bootNeeds), whose decisions Preferences still sets.
-func (e *Engine) notBootLib(id string) bool {
-	if !needKnown(id) {
-		return false
-	}
-	for _, n := range bootNeeds(e.data) {
-		if n.ID == id {
-			return false
-		}
-	}
-	return true
-}
-
-// setLibDirect records a library field in the shared ledger and lets the boot read it again.
-func (e *Engine) setLibDirect(id string, fn func(*ledger.Lib)) error {
-	if err := e.ledger().SetLib(id, fn); err != nil {
-		return err
-	}
-	_ = e.Do(func() { e.boot.Poll() })
-	return nil
 }
 
 func (e *Engine) libCmd(cmd string, valid func() bool) error {

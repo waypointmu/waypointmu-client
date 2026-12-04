@@ -7,4 +7,8 @@
 // (Cmd-,), which calls goEditAction(2).
 void wpmuFixEditMenu(void);
 
+// wpmuSetMenuTooltips sets the hover text of native menu items found by their path of titles:
+// spec is one item per line, the titles and then the text separated by 0x1f.
+void wpmuSetMenuTooltips(const char *spec);
+
 #endif

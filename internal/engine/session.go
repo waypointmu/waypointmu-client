@@ -709,6 +709,7 @@ func (e *Engine) foreground(s *session, quiet bool) {
 		e.publish(s)
 	}
 	e.hub.SetView(e.gh.ID(), name)
+	e.menuFocus(name) // its world menus show, another world's hide (menus.go)
 	if e.xworld == "" {
 		e.in.SetWorld(name) // TF's current world is the foreground one for typed commands (/log -w, /recall)
 	}

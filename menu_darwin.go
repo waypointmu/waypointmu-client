@@ -5,11 +5,16 @@ package main
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc
 #cgo LDFLAGS: -framework Cocoa
+#include <stdlib.h>
 #include "menu_darwin.h"
 */
 import "C"
 
-import "sync"
+import (
+	"strings"
+	"sync"
+	"unsafe"
+)
 
 var (
 	editMu   sync.Mutex
@@ -51,4 +56,27 @@ func fixEditMenu(h func(action string)) {
 	editHook = h
 	editMu.Unlock()
 	C.wpmuFixEditMenu()
+}
+
+// setMenuTooltips gives the world menus' native items their hover text ("package X in world Y"):
+// Wails does not set NSMenuItem tooltips on macOS.
+func setMenuTooltips(tips []menuTip) {
+	if len(tips) == 0 {
+		return
+	}
+	var b strings.Builder
+	for _, t := range tips {
+		if t.Text == "" {
+			continue
+		}
+		for _, p := range t.Path {
+			b.WriteString(strings.NewReplacer("\x1f", " ", "\n", " ").Replace(p))
+			b.WriteByte(0x1f)
+		}
+		b.WriteString(strings.ReplaceAll(t.Text, "\n", " "))
+		b.WriteByte('\n')
+	}
+	cs := C.CString(b.String())
+	defer C.free(unsafe.Pointer(cs))
+	C.wpmuSetMenuTooltips(cs)
 }

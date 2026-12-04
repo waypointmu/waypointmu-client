@@ -33,6 +33,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/lang/lua"
 	"github.com/itsnotyoutoday/waypointmu/lang/lua/mudlet"
+	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
 	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 	"github.com/itsnotyoutoday/waypointmu/ui"
@@ -43,6 +44,8 @@ import (
 // mudletState is the Mudlet side of the engine. Loop-owned.
 type mudletState struct {
 	homes map[string]*vfs.Dir // world -> its Mudlet home, open while its layer runs
+	// offered: worlds offered Mudlet's Lua library this session (offerMudletLua)
+	offered map[string]bool
 	// the window's output pane in px and its character cell (SetMudletMetrics); 0 = not reported
 	winW, winH   int
 	charW, charH float64
@@ -136,7 +139,8 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 	dir, ok := e.mudletLuaDir()
 	if !ok {
 		e.echoTo(e.sessions[world], "", "% Mudlet's Lua library (mudlet-lua) is not installed, so Mudlet mode is off for "+world+
-			" and its Lua runs as native Lua. /fetch_libs "+mudletLuaID+" downloads it.")
+			" and its Lua runs as native Lua for now.")
+		e.offerMudletLua(world)
 		return
 	}
 	home, err := vfs.NewDir(e.mudletHome(world), vfs.Options{Create: true})
@@ -177,6 +181,55 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 	_ = rt.Use(e.sttFor(layer)) // Mudlet 5's stt table over the window's recognizer (speech.go)
 	if s := e.sessions[world]; s != nil {
 		e.publish(s)
+	}
+}
+
+// offerMudletLua offers Mudlet's Lua library (on demand, waypointmu 25 4.5) for a world that
+// needs it, once per world and session: through the package manager when the world's Mudlet
+// packages chose it (EnsureLua), else for lua_mode=mudlet itself. Yes installs it and the world's
+// Lua starts again in Mudlet mode (mudletLuaArrived).
+func (e *Engine) offerMudletLua(world string) {
+	if world == "" || isAttachedID(world) {
+		return
+	}
+	if e.mud.offered == nil {
+		e.mud.offered = map[string]bool{}
+	}
+	if e.mud.offered[world] {
+		return
+	}
+	e.mud.offered[world] = true
+	restart := func(ok bool) {
+		if ok {
+			e.mudletLuaArrived()
+		}
+	}
+	// the answer comes later: never restart inside the luaSetupMode that asked
+	if e.pkgManager().LuaLibrary(world) == mpkg.LuaMudlet {
+		e.loop.Post(srcEngine, func() { e.pkgManager().EnsureLua(world, restart) })
+		return
+	}
+	e.loop.Post(srcEngine, func() {
+		e.offerLib(mudletLuaID, world+" runs Mudlet mode (lua_mode=mudlet), which needs Mudlet's own Lua library.", func(r string) {
+			restart(r == boot.OfferInstalled || r == boot.OfferOK)
+		})
+	})
+}
+
+// mudletLuaArrived starts the Lua of every world that wants Mudlet mode but runs native (Mudlet's
+// Lua library was just installed) again, in Mudlet mode.
+func (e *Engine) mudletLuaArrived() {
+	if _, ok := e.mudletLuaDir(); !ok || e.sc == nil || e.sc.lua == nil {
+		return
+	}
+	for _, s := range e.order {
+		w := s.id()
+		if _, running := e.sc.lua.Lookup(w); !running || e.isMudlet(w) || e.worldLuaMode(w) != "mudlet" || e.luaDisabled(w) {
+			continue
+		}
+		e.luaStop(w)
+		e.luaRuntime(w)
+		e.pkgOutput(w, "% "+w+" runs Mudlet mode now: its Lua state was started again with Mudlet's Lua library.")
 	}
 }
 

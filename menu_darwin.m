@@ -55,6 +55,25 @@ void wpmuFixEditMenu(void) {
     });
 }
 
+void wpmuSetMenuTooltips(const char *spec) {
+    NSString *all = [NSString stringWithUTF8String:spec];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *sep = [NSString stringWithFormat:@"%C", (unichar)0x1f];
+        for (NSString *line in [all componentsSeparatedByString:@"\n"]) {
+            NSArray<NSString *> *parts = [line componentsSeparatedByString:sep];
+            if (parts.count < 2) continue;
+            NSMenu *menu = [NSApp mainMenu];
+            NSMenuItem *item = nil;
+            for (NSUInteger i = 0; i + 1 < parts.count && menu != nil; i++) {
+                item = [menu itemWithTitle:parts[i]];
+                if (item == nil) break;
+                menu = (i + 2 < parts.count) ? [item submenu] : nil;
+            }
+            if (item != nil) [item setToolTip:parts[parts.count - 1]];
+        }
+    });
+}
+
 // wpmuRequestAttention bounces the Dock icon (informational: once) or cancels it. Only while the app is not active.
 static NSInteger wpmuAttention = 0;
 void wpmuRequestAttention(int on) {
