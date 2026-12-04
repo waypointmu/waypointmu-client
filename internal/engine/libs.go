@@ -45,6 +45,38 @@ var libNeeds = []pkg.Need{
 	{ID: mudletLuaID, Range: "^5.1.2"}, // 5.1.2: Mudlet 5.1.2 with its translations
 }
 
+// onDemandLibs are fetched only when a feature first needs them, never offered at start
+// (waypointmu docs/design/25 4.5): cmcp-0.2 when a game offers CMCP 0.2, wpmu-ui when JavaScript
+// runs (cmcp-0.2 uses only wpmu.ui's built-in primitives), mudlet-lua when a Mudlet package or
+// lua_mode=mudlet needs it. Nothing in the client's core needs them at every start. Only tf-lib
+// and cairn-tf are start needs.
+var onDemandLibs = map[string]bool{cmcpExtID: true, "wpmu-ui": true, mudletLuaID: true}
+
+// startNeeds are the libNeeds the start-up offers (the Libraries dialog at start, Download).
+func startNeeds() []pkg.Need {
+	var out []pkg.Need
+	for _, n := range libNeeds {
+		if !onDemandLibs[n.ID] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// bootNeeds are the needs the TF boot manages (/lib, lib_missing(), the update check): the start
+// needs and the on-demand libraries already installed, so cairn-tf's start-up never offers a
+// missing on-demand one (waypointmu v0.0.72's boot offers every missing need it is given; a later
+// engine marks them pkg.Need.OnDemand instead).
+func bootNeeds(data string) []pkg.Need {
+	var out []pkg.Need
+	for _, n := range libNeeds {
+		if _, ok := findLibIn(data, n.ID, n); !onDemandLibs[n.ID] || ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // libProbe is the file that marks a folder as the library.
 func libProbe(id string) string {
 	switch id {
@@ -79,6 +111,16 @@ func devLib(id, probe string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// needKnown reports whether id is a library the client uses.
+func needKnown(id string) bool {
+	for _, n := range libNeeds {
+		if n.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // needFor is the client's need for a library (any version for one it does not list).
@@ -155,11 +197,15 @@ type LibStatus struct {
 	Error    string    `json:"error,omitempty"`
 }
 
-// missingNeeds are the libraries with no installed version the client's range allows (an older
-// one still serves until the newer is downloaded).
-func (e *Engine) missingNeeds() []pkg.Need {
+// missingNeeds are the start needs with no installed version the client's range allows (an older
+// one still serves until the newer is downloaded): what the Libraries dialog offers. On-demand
+// libraries are offered when their feature needs them, or fetched by name with /fetch_libs.
+func (e *Engine) missingNeeds() []pkg.Need { return e.missingOf(startNeeds()) }
+
+// missingOf are the needs with no installed version in range.
+func (e *Engine) missingOf(needs []pkg.Need) []pkg.Need {
 	var out []pkg.Need
-	for _, n := range libNeeds {
+	for _, n := range needs {
 		if _, ok := findLibIn(e.data, n.ID, n); !ok {
 			out = append(out, n)
 		}
@@ -231,7 +277,7 @@ func (e *Engine) DeclineLibraries() error {
 	return nil
 }
 
-// FetchLibraries downloads and installs the missing libraries, then uses them at once: TF's
+// FetchLibraries downloads and installs the missing start libraries, then uses them at once: TF's
 // library is loaded, and worlds with GMCP on start cmcp-0.2. Not on the loop; it returns one
 // line per library.
 func (e *Engine) FetchLibraries() ([]string, error) {
@@ -251,8 +297,12 @@ func (e *Engine) FetchLibraries() ([]string, error) {
 }
 
 func (e *Engine) fetchMissing(ctx context.Context) ([]string, error) {
+	return e.fetchNeeds(ctx, e.missingNeeds())
+}
+
+// fetchNeeds downloads and installs needs (consent given: the dialog's Download, /fetch_libs).
+func (e *Engine) fetchNeeds(ctx context.Context, needs []pkg.Need) ([]string, error) {
 	l := newLibs(e.data, e.o.Version)
-	needs := e.missingNeeds()
 	miss, err := e.resolveMissing(ctx, needs)
 	if err != nil {
 		return nil, err
@@ -318,14 +368,34 @@ func (e *Engine) loadStdlib(dir string) {
 	}
 }
 
-// cmdFetchLibs is /fetch_libs: download the missing libraries (on a network worker; the result is
-// reported on the loop) and use them at once.
-func (e *Engine) cmdFetchLibs(string) {
+// cmdFetchLibs is /fetch_libs [--all | <id>...]: download the missing start libraries, or the
+// named ones, or all (on a network worker; the result is reported on the loop) and use them at once.
+func (e *Engine) cmdFetchLibs(args string) {
+	all := false
+	var named []pkg.Need
+	for _, a := range strings.Fields(args) {
+		switch {
+		case a == "--all" || a == "-a":
+			all = true
+		case needKnown(a):
+			named = append(named, needFor(a))
+		default:
+			e.echo("% Usage: /fetch_libs [--all | <library>...]  (no library: what the client needs to start, tf-lib and cairn-tf)")
+			return
+		}
+	}
+	needs := e.missingNeeds()
+	switch {
+	case all:
+		needs = e.missingOf(libNeeds)
+	case len(named) > 0:
+		needs = e.missingOf(named)
+	}
 	e.echo("% Looking for missing libraries in the WaypointMU registry...")
 	core.Async(e.loop, srcNet, func(ctx context.Context) ([]string, error) {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
-		return e.fetchMissing(ctx)
+		return e.fetchNeeds(ctx, needs)
 	}, func(done []string, err error) {
 		for _, d := range done {
 			e.echo("% " + d + ".")

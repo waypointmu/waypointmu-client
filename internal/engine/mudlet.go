@@ -132,7 +132,7 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 	dir, ok := e.mudletLuaDir()
 	if !ok {
 		e.echoTo(e.sessions[world], "", "% Mudlet's Lua library (mudlet-lua) is not installed, so Mudlet mode is off for "+world+
-			" and its Lua runs as native Lua. Help > Libraries (or /fetch_libs) downloads it.")
+			" and its Lua runs as native Lua. /fetch_libs "+mudletLuaID+" downloads it.")
 		return
 	}
 	home, err := vfs.NewDir(e.mudletHome(world), vfs.Options{Create: true})
