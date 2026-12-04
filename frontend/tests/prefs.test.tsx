@@ -176,7 +176,7 @@ describe('Preferences: script limits', () => {
   });
 
   it('parses and validates like core.ScriptLimits', () => {
-    expect(LIMITS).toHaveLength(14);
+    expect(LIMITS).toHaveLength(17);
     const sw = LIMITS[13];
     expect(sw.name).toBe('lua_debug_reflection');
     expect(parseLimit(sw, 'on')).toEqual({ value: 'on' });
@@ -188,6 +188,10 @@ describe('Preferences: script limits', () => {
     expect(validateLimits({})).toBe('');
     expect(validateLimits({ script_deadline: '5ms' })).toBe('script_deadline must be at least 10ms');
     expect(validateLimits({ script_memory: '512K' })).toMatch(/at least 1M/);
+    expect(validateLimits({ script_max_waits: 0 })).toBe(''); // 0 is "not set"
+    expect(validateLimits({ script_max_wait_time: '5ms' })).toBe(
+      'script_max_wait_time must be at least 10ms',
+    );
   });
 });
 

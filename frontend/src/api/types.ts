@@ -172,6 +172,12 @@ export interface ScriptLimits {
   mudlet_ui_rate?: number;
   /** Mudlet Lua's debug reflection functions (debug.getupvalue, setupvalue...): "on" or "off". */
   lua_debug_reflection?: 'on' | 'off';
+  /** Scripts paused at once in a world (wait, wpmu.sleep). */
+  script_max_waits?: number;
+  /** Scripts of one package paused at once in a world. */
+  script_max_waits_package?: number;
+  /** How long one run of a script may pause in all. */
+  script_max_wait_time?: string;
 }
 
 /** The engine asks the player for a permission (Wails event `perm-ask`, docs/design/06 "How a grant is asked"). */

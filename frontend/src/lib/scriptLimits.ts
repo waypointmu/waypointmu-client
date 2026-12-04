@@ -117,6 +117,27 @@ export const LIMITS: LimitDef[] = [
     hint: 'debug.getupvalue, setupvalue, setlocal, getfenv, setfenv and setmetatable for Mudlet Lua. Every Mudlet package of a world shares one Lua state, so with these one package can read and change another’s variables, a stored password included. Turn on only for a package you trust that needs them.',
     shown: 'off',
   },
+  {
+    name: 'script_max_waits',
+    kind: 'count',
+    label: 'Paused scripts per world',
+    hint: 'Scripts waiting at once in a world (Mudlet’s wait, wpmu.sleep); a pause over it is a script error.',
+    shown: '256',
+  },
+  {
+    name: 'script_max_waits_package',
+    kind: 'count',
+    label: 'Paused scripts per package',
+    hint: 'Scripts of one package (or your own) waiting at once in a world.',
+    shown: '64',
+  },
+  {
+    name: 'script_max_wait_time',
+    kind: 'duration',
+    label: 'Longest pause of one script',
+    hint: 'How long one run of a script may wait in all, its pauses added up.',
+    shown: '1h',
+  },
 ];
 
 const UNITS: Record<string, number> = {
@@ -189,6 +210,9 @@ export const DEFAULT_LIMITS: Required<ScriptLimits> = {
   mudlet_max_nodes: 5000,
   mudlet_ui_rate: 20000,
   lua_debug_reflection: 'off',
+  script_max_waits: 256,
+  script_max_waits_package: 64,
+  script_max_wait_time: '1h',
 };
 
 /** l with every set field of o applied (core.ScriptLimits.Merge). */
@@ -223,6 +247,9 @@ export function validateLimits(l: ScriptLimits): string {
   if ((parseDuration(m.script_breach_window) ?? 0) < 1000) return 'script_breach_window must be at least 1s';
   if (m.mudlet_max_windows < 1 || m.mudlet_max_nodes < 1 || m.mudlet_ui_rate < 1)
     return 'mudlet_max_windows, mudlet_max_nodes and mudlet_ui_rate must be at least 1';
+  if (m.script_max_waits < 1 || m.script_max_waits_package < 1)
+    return 'script_max_waits and script_max_waits_package must be at least 1';
+  if ((parseDuration(m.script_max_wait_time) ?? 0) < 10) return 'script_max_wait_time must be at least 10ms';
   return '';
 }
 

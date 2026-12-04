@@ -108,6 +108,8 @@ wpmu.cancel(id)
 
 `every` and the delay of `after` are seconds; the shortest is 0.05. Without `count` a timer repeats until cancelled. A script may have 512 timers at once. A tick that fails is logged and the timer keeps going. Timers end when the script is reloaded.
 
+`wpmu.sleep(ms)` pauses the running script for `ms` milliseconds and then carries on, without holding up anything else ([[Waiting in scripts]]).
+
 ## Variables: wpmu.var
 
 | call | does |
@@ -143,6 +145,22 @@ wpmu.ui.close("who")
 `window` (or `open`) floats; `panel` docks where the layout has room for script panels. `update` merges into the description, `close` removes one, `list` and `get` read them back. A script may have 32 at once, and they go when the script is unloaded.
 
 A `body` is a tree of nodes, each `{type = ..., children = {...}}` with its own fields: `column`, `row`, `grid` (`columns`), `panel` (`title`, `collapsible`, `open`), `tabs`, `separator`, `heading` and `text` (`value`; `text` also `dim`, `bold`, `mono` or `bind`), `code`, `badge` (`tone` ok, warn or danger), `button` (`text`, `send`, `tip`, `disabled`), `table` (`columns`, `rows`, `empty`), `list` (`items`, `send` with `{name}`), `gauge` (`value`, `max`, `label`, `color`) and `input` (`placeholder`, `send` with `{value}`). Nothing in a description is code: a button's `send` is a line that goes through the normal input path, so an alias can answer it.
+
+## Web requests: wpmu.http
+
+```
+wpmu.http.request("https://example.com/who.json", function(r, err)
+  if err then wpmu.log("failed: " .. err) return end
+  wpmu.log(r.status .. " " .. #r.body .. " bytes")
+end)
+wpmu.http.request("https://example.com/api", {method = "POST",
+  headers = {["Content-Type"] = "application/json"},
+  body = '{"x":1}'}, function(r, err) end)
+```
+
+The call returns `true` at once; the function runs later with a table `{status, reason, url, headers, cookies, body}` (for a 404 too), or with a message as its second value when no answer arrived. Only `https` works, plain `http` only for a game on your own computer that you allowed for development. Your own scripts may reach any host; a package needs the `net:<host>` permission, and you are asked the first time it reaches a host.
+
+`wpmu.http.fetch(url [, opts])` is the same request written straight through: the script pauses until the answer arrives, and `fetch` returns the table (and the message when no answer arrived) ([[Waiting in scripts]]).
 
 ## The sandbox
 
