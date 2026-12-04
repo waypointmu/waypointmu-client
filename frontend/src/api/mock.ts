@@ -13,7 +13,7 @@ import type {
   WorldPackages,
 } from './mudlet';
 import { DEFAULT_SETTINGS } from './types';
-import type { ConnectSettings, HintSettings, PoppedPanel, WorldPin } from './types';
+import type { ConnectSettings, HintSettings, PoppedPanel, WorldFileInfo, WorldPin } from './types';
 import { MockScripting } from './mock-scripting';
 import type { ScriptLogEntry } from './scripting';
 import { GAME_TYPES } from '../lib/modules';
@@ -686,6 +686,18 @@ export class MockEngine implements EngineAPI {
   }
   async forgetWorldPin(worldId: string): Promise<void> {
     this.pins.delete(worldId);
+  }
+  /** TinyFugue's world file (tests set it): the shared worlds.tf unless changed. */
+  worldFileInfo: WorldFileInfo = { path: '~/.wpmu/worlds.tf', name: 'worlds.tf', shared: true };
+  /** Every saveWorldToWorldFile call, for tests. */
+  readonly worldFileSaves: { worldId: string; oldName: string }[] = [];
+  async worldFile(): Promise<WorldFileInfo> {
+    return { ...this.worldFileInfo };
+  }
+  async saveWorldToWorldFile(worldId: string, oldName: string): Promise<string> {
+    if (this.worldFileInfo.restricted) throw new Error('file writes are restricted (/restrict)');
+    this.worldFileSaves.push({ worldId, oldName });
+    return this.worldFileInfo.path;
   }
   // ---- Preferences > Scripting and Extensions (mock-scripting.ts)
   libraries = () => this.scripting.libraries();

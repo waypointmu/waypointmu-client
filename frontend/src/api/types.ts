@@ -101,6 +101,18 @@ export interface WorldPin {
   added?: number;
 }
 
+/** TinyFugue's world file, the one a bare /saveworld writes (App.WorldFile). */
+export interface WorldFileInfo {
+  /** its path; '' when WORLDFILE is not defined */
+  path: string;
+  /** its file name, for the "Save to" box */
+  name: string;
+  /** it is the world list's own worlds.tf, which every save writes already: nothing more to offer */
+  shared: boolean;
+  /** /restrict file forbids writing it */
+  restricted?: boolean;
+}
+
 /** Who may type into a TinyFugue session. */
 export type TFInput = 'tf' | 'remote' | 'both';
 /** Who runs triggers/macros for a TinyFugue session. */
@@ -1233,6 +1245,13 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   worldPin(worldId: string): Promise<WorldPin | null>;
   /** Forgets a saved world's pinned certificate: the next connection pins again (pin mode). */
   forgetWorldPin(worldId: string): Promise<void>;
+  /** TinyFugue's world file (WORLDFILE), for the World manager's "Save to" box. */
+  worldFile(): Promise<WorldFileInfo>;
+  /**
+   * Writes a saved world's line into TinyFugue's world file in /saveworld's format, keeping the rest of the file
+   * (oldName: its name before a rename, whose line goes too). No password is written. Resolves to the file's path.
+   */
+  saveWorldToWorldFile(worldId: string, oldName: string): Promise<string>;
   /** The remembered permission grants. */
   grants(): Promise<GrantInfo[]>;
   /** Removes a remembered grant; the package's next use of it fails (or asks again). */

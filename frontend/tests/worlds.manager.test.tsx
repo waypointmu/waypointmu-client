@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   WorldManager,
@@ -207,5 +207,75 @@ describe('world manager dialog', () => {
     await waitFor(() => expect(pk).toHaveTextContent('No packages in this world.'));
     expect(pk).toHaveTextContent('cmcp-0.2');
     expect(within(pk).getByRole('button', { name: 'Add a package…' })).toBeInTheDocument();
+  });
+});
+
+describe('world manager: /addworld and the world file', () => {
+  beforeEach(() => useUi.setState({ editWorldId: null, worldsAdd: false, dialog: null }));
+
+  it('/addworld with no arguments opens the manager on a new world (asking first about unsaved changes)', async () => {
+    setup([w('a', 'Typhon')]);
+    useUi.getState().openAddWorld();
+    expect(useUi.getState().dialog).toBe('worlds');
+    render(<WorldManager />);
+    expect(form().getByLabelText('Name')).toHaveValue('');
+    expect(form().queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(useUi.getState().worldsAdd).toBe(false);
+
+    await userEvent.click(screen.getByRole('button', { name: /^Typhon/ }));
+    await userEvent.type(form().getByLabelText(/^Notes/), 'x');
+    act(() => useUi.getState().openAddWorld());
+    const ask = await screen.findByRole('alertdialog', { name: 'Discard' });
+    expect(ask).toHaveTextContent('Discard your changes to Typhon and add a new world?');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Discard' }));
+    expect(form().getByLabelText('Name')).toHaveValue('');
+  });
+
+  it('offers no "Save to" when the world file is the world list itself', async () => {
+    const { engine } = setup([w('a', 'Typhon')]);
+    render(<WorldManager />);
+    await userEvent.click(screen.getByRole('button', { name: /^Typhon/ }));
+    await userEvent.click(form().getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved Typhon.');
+    expect(form().queryByLabelText(/^Save to/)).toBeNull();
+    expect(engine.worldFileSaves).toHaveLength(0);
+  });
+
+  it('"Save to <world file>" writes the world there too, naming its old name after a rename', async () => {
+    const { engine } = setup([w('a', 'Typhon')]);
+    engine.worldFileInfo = { path: '/home/me/tiny.world', name: 'tiny.world', shared: false };
+    render(<WorldManager />);
+    await userEvent.click(screen.getByRole('button', { name: /^Typhon/ }));
+    const box = await form().findByLabelText('Save to tiny.world');
+    expect(box).toBeChecked();
+    await userEvent.clear(form().getByLabelText('Name'));
+    await userEvent.type(form().getByLabelText('Name'), 'Typhon II');
+    await userEvent.click(form().getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Saved Typhon II and saved it to /home/me/tiny.world.',
+    );
+    expect(engine.worldFileSaves).toEqual([{ worldId: 'a', oldName: 'Typhon' }]);
+
+    // unticked: only the world list
+    await userEvent.click(form().getByLabelText('Save to tiny.world'));
+    await userEvent.type(form().getByLabelText(/^Notes/), 'x');
+    await userEvent.click(form().getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved Typhon II.'));
+    expect(engine.worldFileSaves).toHaveLength(1);
+  });
+
+  it('says when the world file could not be written', async () => {
+    const { engine } = setup([w('a', 'Typhon')]);
+    engine.worldFileInfo = { path: '/home/me/tiny.world', name: 'tiny.world', shared: false };
+    engine.saveWorldToWorldFile = async () => {
+      throw new Error('permission denied');
+    };
+    render(<WorldManager />);
+    await userEvent.click(screen.getByRole('button', { name: /^Typhon/ }));
+    await form().findByLabelText('Save to tiny.world');
+    await userEvent.click(form().getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Saved Typhon, but not to tiny.world: permission denied',
+    );
   });
 });

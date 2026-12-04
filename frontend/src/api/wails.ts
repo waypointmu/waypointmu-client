@@ -6,6 +6,7 @@ import type { CmcpEventResult, CmcpUI } from '../cmcp/types';
 import type {
   AddonCommand,
   WorldPin,
+  WorldFileInfo,
   BugReportFile,
   BugReportInfo,
   ConnectTarget,
@@ -345,6 +346,9 @@ export class WailsEngine implements EngineAPI {
     call<string>('TrustCertificate', world, worldId, mode);
   worldPin = (worldId: string) => call<WorldPin | null>('WorldPin', worldId);
   forgetWorldPin = (worldId: string) => call<void>('ForgetWorldPin', worldId);
+  worldFile = () => call<WorldFileInfo>('WorldFile');
+  saveWorldToWorldFile = (worldId: string, oldName: string) =>
+    call<string>('SaveWorldToWorldFile', worldId, oldName);
   grants = () => list(call<GrantInfo[] | null>('Grants'));
   revokeGrant = (g: GrantInfo) => call<void>('RevokeGrant', g);
   // Preferences > Scripting and Extensions (app_scripting.go)

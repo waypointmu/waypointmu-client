@@ -406,6 +406,7 @@ func (e *Engine) loadStdlib(dir string) {
 		if err := e.in.LoadFile(std); err != nil {
 			e.echo("% " + err.Error())
 		}
+		e.adoptAddworld() // worldcmds.go: stdlib's /addworld becomes the client's
 	}
 }
 

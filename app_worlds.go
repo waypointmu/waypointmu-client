@@ -4,6 +4,9 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
@@ -97,4 +100,76 @@ func (a *App) worldAndEngine(worldID string) (config.World, *engine.Engine, erro
 		return config.World{}, nil, err
 	}
 	return w, e, nil
+}
+
+// WorldFileInfo is TinyFugue's world file, the one a bare /saveworld writes (frontend: WorldFileInfo).
+type WorldFileInfo struct {
+	Path string `json:"path"` // "" when WORLDFILE is not defined
+	Name string `json:"name"` // its file name, for the "Save to" box
+	// Shared: it is the world list's own file (worlds.tf in the data folder), which every save of
+	// the World manager writes already, so there is nothing more to offer.
+	Shared     bool `json:"shared"`
+	Restricted bool `json:"restricted,omitempty"` // /restrict file forbids writing it
+}
+
+// WorldFile names TinyFugue's world file (WORLDFILE), for the World manager's "Save to" box.
+func (a *App) WorldFile() (WorldFileInfo, error) {
+	cfg, err := a.config()
+	if err != nil {
+		return WorldFileInfo{}, err
+	}
+	e, err := a.engine()
+	if err != nil {
+		return WorldFileInfo{}, err
+	}
+	path, restricted := e.WorldFile()
+	return worldFileInfo(path, cfg.WorldFilePath(), restricted), nil
+}
+
+func worldFileInfo(path, shared string, restricted bool) WorldFileInfo {
+	if path == "" {
+		return WorldFileInfo{}
+	}
+	return WorldFileInfo{Path: path, Name: filepath.Base(path), Shared: sameFile(path, shared), Restricted: restricted}
+}
+
+// sameFile reports whether a and b name one file (the same path, or links to one file).
+func sameFile(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	sa, errA := os.Stat(a)
+	sb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(sa, sb)
+}
+
+// SaveWorldToWorldFile writes a saved world into TinyFugue's world file (WORLDFILE) in the format
+// /saveworld writes, as wpmu's world form does: its line there is replaced (oldName: the world's
+// name before a rename, whose line goes too) or appended, and the rest of the file stays. No
+// password is written: the client keeps passwords in the OS keychain. It returns the file's path.
+func (a *App) SaveWorldToWorldFile(worldID, oldName string) (string, error) {
+	cfg, err := a.config()
+	if err != nil {
+		return "", err
+	}
+	e, err := a.engine()
+	if err != nil {
+		return "", err
+	}
+	path, restricted := e.WorldFile()
+	switch {
+	case path == "":
+		return "", errors.New("no world file: WORLDFILE is not defined")
+	case restricted:
+		return path, errors.New("file writes are restricted (/restrict)")
+	}
+	w, err := cfg.TFWorld(worldID)
+	if err != nil {
+		return path, err
+	}
+	var also []string
+	if n := config.TFWorldName(oldName); n != "" && !strings.EqualFold(n, w.Name) {
+		also = append(also, n)
+	}
+	return path, config.SaveWorldLine(path, w, also...)
 }

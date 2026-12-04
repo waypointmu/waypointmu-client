@@ -5,7 +5,14 @@ import { GAME_TYPES } from '../../lib/modules';
 import { BUILTIN_LAYOUTS } from '../../layout/builtin';
 import { LIMITS, limitText, parseLimit } from '../../lib/scriptLimits';
 import type { LimitName } from '../../lib/scriptLimits';
-import type { LayoutInfo, ScriptLimits, SessionInfo, WorldConfig, WorldPin } from '../../api/types';
+import type {
+  LayoutInfo,
+  ScriptLimits,
+  SessionInfo,
+  WorldConfig,
+  WorldFileInfo,
+  WorldPin,
+} from '../../api/types';
 import { useSessions, useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
 import { squatterLabel } from '../../lib/tfcontrol';
@@ -200,6 +207,16 @@ export function WorldManager() {
       .then(setUserLayouts)
       .catch(() => undefined);
   }, [engine]);
+  // TinyFugue's world file, when it is not the world list's own worlds.tf: "Save to <file>" (as wpmu's form)
+  const [worldFile, setWorldFile] = useState<WorldFileInfo | null>(null);
+  const [saveToFile, setSaveToFile] = useState(true);
+  useEffect(() => {
+    void engine
+      ?.worldFile()
+      .then(setWorldFile)
+      .catch(() => undefined);
+  }, [engine]);
+  const offerWorldFile = !!worldFile?.path && !worldFile.shared;
   const [extraGroups, setExtraGroups] = useState<string[]>([]);
   const [newGroup, setNewGroup] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -207,6 +224,7 @@ export function WorldManager() {
   const groupNames = useMemo(() => groups.map(([g]) => g), [groups]);
   const close = (): void => useUi.getState().openDialog(null);
   const editWorldId = useUi((s) => s.editWorldId);
+  const worldsAdd = useUi((s) => s.worldsAdd);
 
   /** Puts w in the editor (orig is what Save compares with: null for a world not saved yet). */
   const open = (w: WorldConfig | null, from: WorldConfig | null = w): void => {
@@ -241,6 +259,16 @@ export function WorldManager() {
     if (w) open(w);
     useUi.getState().setEditWorld(null);
   }, [editWorldId, worlds]);
+
+  // /addworld with no arguments: a new world in the editor (asking first when the editor has changes)
+  const addWorld = (): void =>
+    leave('add a new world', () => open({ ...blank(), group: DEFAULT_GROUP }, null));
+  useEffect(() => {
+    if (!worldsAdd) return;
+    useUi.getState().setWorldsAdd(false);
+    addWorld();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request
+  }, [worldsAdd]);
 
   // the pinned certificate of the world being edited
   const draftId = draft?.id ?? '';
@@ -285,6 +313,17 @@ export function WorldManager() {
       const now =
         password && saved.login ? { ...saved, login: { ...saved.login, hasPassword: true } } : saved;
       open(now);
+      if (offerWorldFile && saveToFile) {
+        try {
+          const path = await engine.saveWorldToWorldFile(saved.id, orig?.name ?? '');
+          setNote(`Saved ${saved.name} and saved it to ${path}.`);
+        } catch (x) {
+          setErr(
+            `Saved ${saved.name}, but not to ${worldFile?.name}: ${x instanceof Error ? x.message : String(x)}`,
+          );
+        }
+        return;
+      }
       setNote(`Saved ${saved.name}.`);
     } catch (x) {
       fail(x);
@@ -491,10 +530,7 @@ export function WorldManager() {
               />
             </form>
           )}
-          <button
-            type="button"
-            onClick={() => leave('add a new world', () => open({ ...blank(), group: DEFAULT_GROUP }, null))}
-          >
+          <button type="button" onClick={addWorld}>
             + Add world
           </button>
         </nav>
@@ -926,6 +962,20 @@ export function WorldManager() {
                   </button>
                 )}
                 <span className="grow" />
+                {offerWorldFile && worldFile && (
+                  <label
+                    className="check"
+                    title={`Also write this world into ${worldFile.path}, TinyFugue's world file (WORLDFILE), as /saveworld does: its line there is replaced or added, the rest of the file stays. No password is written.`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={saveToFile}
+                      disabled={worldFile.restricted}
+                      onChange={(e) => setSaveToFile(e.target.checked)}
+                    />{' '}
+                    Save to {worldFile.name}
+                  </label>
+                )}
                 {draft.id && (
                   <button type="button" onClick={() => void connect(draft)}>
                     {live ? 'Show' : 'Connect'}

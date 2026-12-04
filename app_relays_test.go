@@ -117,6 +117,12 @@ func startRelay(t *testing.T) (f *fakeRelay, host string, port int, as *auth.Sto
 // relayApp is an App with its engine and an attach service paired with a fake relay as "Nexus".
 func relayApp(t *testing.T) (*App, *fakeRelay, string) {
 	t.Helper()
+	return relayAppEmit(t, func(string, any) {})
+}
+
+// relayAppEmit is relayApp with the engine's events going to emit.
+func relayAppEmit(t *testing.T, emit func(string, any)) (*App, *fakeRelay, string) {
+	t.Helper()
 	f, host, port, as := startRelay(t)
 	a := &App{sec: secrets.NewMemory(), emitHook: func(string, any) {}}
 	dir := t.TempDir()
@@ -124,7 +130,7 @@ func relayApp(t *testing.T) (*App, *fakeRelay, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, err := engine.New(engine.Options{Emit: gui.EmitFunc(func(string, any) {}), Version: "test", Home: t.TempDir(), DataDir: dir,
+	e, err := engine.New(engine.Options{Emit: gui.EmitFunc(emit), Version: "test", Home: t.TempDir(), DataDir: dir,
 		NoRC: true, Relays: appRelays{a}})
 	if err != nil {
 		t.Fatal(err)

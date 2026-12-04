@@ -322,6 +322,28 @@ func (s *Store) World(id string) (World, error) {
 	return World{}, ErrNotFound
 }
 
+// WorldFilePath is the world list's file, worlds.tf in the store's folder.
+func (s *Store) WorldFilePath() string { return s.worldPath() }
+
+// TFWorld is a world as TinyFugue knows it (the record worlds.tf holds for it), without a
+// password: what the client writes into another TinyFugue world file (SaveWorldLine).
+func (s *Store) TFWorld(id string) (gtfparser.WorldInfo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.reloadWorlds(false)
+	for _, w := range s.worlds {
+		if w.ID == id {
+			t, ok := s.tf[TFWorldName(w.Name)]
+			if !ok {
+				t = tfWorld(w, "", "")
+			}
+			t.Password = ""
+			return t, nil
+		}
+	}
+	return gtfparser.WorldInfo{}, ErrNotFound
+}
+
 // FilePassword is the password worlds.tf holds for a world, which only wpmu writes there ("" for
 // the client's own worlds, whose passwords are in the keychain).
 func (s *Store) FilePassword(id string) string {

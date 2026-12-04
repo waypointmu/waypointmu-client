@@ -223,6 +223,8 @@ export function App({ engine }: { engine: EngineAPI }) {
       // Preferences deep links: "prefs://security/granted", "prefs:security", "settings:security"
       const link = /^(?:prefs:(?:\/\/)?|settings:)(.+)$/.exec(p.name);
       if (link) return useUi.getState().openPrefs(link[1]);
+      // /addworld with no arguments: the World manager on a new world
+      if (p.name === 'worlds-add') return useUi.getState().openAddWorld();
       const id = ids.find((x) => x === p.name);
       if (id) useUi.getState().openDialog(id);
     });

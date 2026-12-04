@@ -158,6 +158,11 @@ export interface UiState {
   sessionDialog: string | null;
   /** A world the Worlds dialog should select when it opens. */
   editWorldId: string | null;
+  /** The Worlds dialog should open on a new world (/addworld with no arguments). */
+  worldsAdd: boolean;
+  /** Opens the Worlds dialog on a new world. */
+  openAddWorld(): void;
+  setWorldsAdd(v: boolean): void;
   /** A layout chosen for one connection (by session id); it wins over the world's and the default. */
   sessionLayouts: Record<string, string>;
   /** The TinyFugue connection the rename dialog is about. */
@@ -205,6 +210,12 @@ export const useUi = create<UiState>((set) => ({
   awayIds: [],
   sessionDialog: null,
   editWorldId: null,
+  worldsAdd: false,
+  openAddWorld: () => {
+    diagLog('ui', 'dialog worlds (a new world)');
+    set({ worldsAdd: true, dialog: 'worlds' });
+  },
+  setWorldsAdd: (worldsAdd) => set({ worldsAdd }),
   sessionLayouts: {},
   renameSession: null,
   prefsTarget: null,
@@ -262,6 +273,7 @@ export function resetStores(): void {
     worlds: [],
     squatters: [],
     suspended: false,
+    worldsAdd: false,
   });
   useSettings.setState({ settings: { ...DEFAULT_SETTINGS }, loaded: false });
 }
