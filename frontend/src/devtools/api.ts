@@ -12,6 +12,7 @@ interface DevToolsBinding {
   DevToolsExport(session: string): Promise<string>;
   DevToolsPopOut(): Promise<void>;
   DevToolsDock?: () => Promise<void>;
+  DebugSend?: (target: string, raw: string) => Promise<void>;
 }
 
 interface Win {
@@ -52,6 +53,9 @@ export const dtApi = {
   export: (session: string): Promise<string> => binding()?.DevToolsExport(session) ?? missing(),
   popOut: (): Promise<void> => binding()?.DevToolsPopOut() ?? missing(),
   dock: (): Promise<void> => binding()?.DevToolsDock?.() ?? Promise.resolve(),
+  /** Sends a debug protocol command (proto.ts); in order, as the engine must see them. */
+  debugSend: (target: string, raw: string): Promise<void> =>
+    inOrder(() => binding()?.DebugSend?.(target, raw) ?? missing()),
   /** Subscribes to an event of this window's process. */
   on(name: string, cb: (payload: unknown) => void): () => void {
     const rt = w().runtime;

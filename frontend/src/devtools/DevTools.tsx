@@ -1,19 +1,22 @@
 // The Developer Tools panel (waypointmu docs/design/17-devtools.md): docked on the right of the
-// world's output, or alone in its own window when popped out. Console, Network and Events work;
-// the other tabs say what is coming.
+// world's output, or alone in its own window when popped out. Console, Network, Events and Sources
+// (the debugger, a client of the debug protocol) work; the other tabs say what is coming. A world
+// attached from another engine (`@host/world`) is shown from that engine, over its link.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dtApi, isPoppedWindow } from './api';
 import { DT_TABS, useDevTools, type DtTab } from './store';
 import { ObjectTree, fromJSON } from './ObjectTree';
 import { bytes, clock, hexDump, matches, summary } from './format';
-import type { Frame, LogEntry, StackFrame } from './types';
+import type { Frame, LogEntry, Msg, Result, Snapshot, StackFrame } from './types';
 import { focusPlace, openDevTools, winnav } from './winnav';
 import { useSessions, useUi } from '../state/stores';
+import { errText } from './errtext';
+import { proto, targetOf } from './proto';
+import { SourcesPanel, useDebugFeed } from './Sources';
+import { debugKey } from './debugStore';
 import './devtools.css';
 
-/** An error from a bound method (Wails rejects with a string) as text. */
-export const errText = (e: unknown): string =>
-  e instanceof Error ? e.message : typeof e === 'string' ? e : (JSON.stringify(e) ?? String(e));
+export { errText };
 
 /** A failed action, said (a toast) rather than dropped. */
 const showFailure =
@@ -28,7 +31,12 @@ let attachGen = 0;
 export function attachDevTools(): Promise<void> {
   const gen = ++attachGen;
   useDevTools.getState().setError(null);
-  return dtApi.attach().then(
+  const world = useDevTools.getState().world;
+  const target = targetOf(world);
+  const attach: Promise<Snapshot> = target
+    ? proto.call<Snapshot>(target, 'Stream.subscribe', { session: world })
+    : dtApi.attach();
+  return attach.then(
     (s) => {
       if (gen === attachGen) useDevTools.getState().load(s);
     },
@@ -36,9 +44,54 @@ export function attachDevTools(): Promise<void> {
       if (gen !== attachGen) return;
       const st = useDevTools.getState();
       st.setAttached(false);
-      st.setError(`Developer Tools could not attach to the engine: ${errText(e)}`);
+      st.setError(
+        target
+          ? `Developer Tools could not reach ${hostName(target)}: ${errText(e)}`
+          : `Developer Tools could not attach to the engine: ${errText(e)}`,
+      );
     },
   );
+}
+
+/** A squatter's name as the window shows it. */
+export function hostName(target: string): string {
+  return useUi.getState().squatters.find((q) => q.id === target)?.name ?? target;
+}
+
+/** The Console's evaluation, on the engine the world lives on. */
+function evalOn(lang: string, world: string, code: string): Promise<Result> {
+  const target = targetOf(world);
+  return target
+    ? proto.call<Result>(target, 'Runtime.evaluate', { lang, session: world, code })
+    : dtApi.eval(lang, world, code);
+}
+
+/** Clears a panel's ring on the engine the panel looks at. */
+function clearPanel(panel: string): void {
+  const target = targetOf(useDevTools.getState().world);
+  if (target) {
+    void proto.call(target, 'Stream.clear', { panel }).catch(showFailure('Clear'));
+    return;
+  }
+  void dtApi.clear(panel);
+}
+
+/** Saves a capture of this window's own traffic (a host's captures are made on the host). */
+async function exportCapture(world: string): Promise<void> {
+  if (targetOf(world)) {
+    useUi.getState().toast('info', `Export a capture of a host's world on ${hostName(targetOf(world))} (/devtools there).`);
+    return;
+  }
+  await dtApi.export(world).catch(showFailure('Export'));
+}
+
+function setRecordingOn(on: boolean): void {
+  const target = targetOf(useDevTools.getState().world);
+  if (target) {
+    void proto.call(target, 'Stream.setRecording', { on }).catch(showFailure('Record always'));
+    return;
+  }
+  void dtApi.setRecording(on);
 }
 
 /** Evaluates code in the Console. The result is shown from the call's own answer (the hub's
@@ -46,7 +99,7 @@ export function attachDevTools(): Promise<void> {
 export async function evaluate(lang: string, world: string, code: string): Promise<void> {
   const st = useDevTools.getState();
   try {
-    const r = await dtApi.eval(lang, world, code);
+    const r = await evalOn(lang, world, code);
     if (!r) throw new Error('the engine sent no result');
     st.addResult({
       ...r,
@@ -69,40 +122,59 @@ export async function evaluate(lang: string, world: string, code: string): Promi
 /** Keeps the panel fed while it is shown: the hub's batches (subscribed first, so nothing sent
  * between the attach and the subscription is lost), then a snapshot. */
 export function useDevToolsFeed(active: boolean): void {
+  const world = useDevTools((s) => s.world);
+  const target = targetOf(world);
+  // a host's streams are per world (Stream.subscribe{session}); this window's hub has them all
+  const key = target ? world : '';
   useEffect(() => {
     if (!active) return;
-    const off = dtApi.onMessages((b) => useDevTools.getState().take(b));
+    let off: () => void;
+    if (target) {
+      useDevTools.getState().reset();
+      off = proto.onEvent((t, method, params) => {
+        if (t === target && method === 'Stream.msg') useDevTools.getState().take([params as Msg]);
+      });
+    } else {
+      off = dtApi.onMessages((b) => useDevTools.getState().take(b));
+    }
     void attachDevTools();
-    void dtApi
-      .worlds()
-      .then((ws) => {
-        const st = useDevTools.getState();
-        if (!st.world && ws.length) st.setWorld(ws[0]);
-      })
-      .catch(() => undefined); // the attach above reports an engine that is not there
+    if (!target) {
+      void dtApi
+        .worlds()
+        .then((ws) => {
+          const st = useDevTools.getState();
+          if (!st.world && ws.length) st.setWorld(ws[0]);
+        })
+        .catch(() => undefined); // the attach above reports an engine that is not there
+    }
     return () => {
       attachGen++; // a snapshot still on its way is not for this panel any more
       off();
       useDevTools.getState().setAttached(false);
-      void dtApi.detach();
+      if (target) {
+        useDevTools.getState().reset();
+        void proto.call(target, 'Stream.unsubscribe').catch(() => undefined);
+      } else void dtApi.detach();
     };
-  }, [active]);
+  }, [active, target, key]);
 }
 
-/** The foreground world when it is attached from another engine: its traffic is not here. */
-function useRemoteWorld(): { name: string; host: string } | null {
+/** The foreground world when it is attached from another engine and DevTools looks elsewhere. */
+function useRemoteWorld(): { id: string; name: string; host: string } | null {
   const fg = useSessions((s) => (s.fg ? s.sessions[s.fg] : undefined));
   const squatters = useUi((s) => s.squatters);
-  if (!fg || !fg.via || fg.via === 'direct') return null;
+  const world = useDevTools((s) => s.world);
+  if (!fg || !fg.via || fg.via === 'direct' || world === fg.id) return null;
   const q = squatters.find((x) => x.id === fg.via);
-  return { name: fg.name || fg.id, host: q ? q.name : fg.via };
+  return { id: fg.id, name: fg.name || fg.id, host: q ? q.name : fg.via };
 }
 
-/** What the panel cannot show, said in the panel: the attach failed, or the world in front is
- * another engine's. */
+/** What the panel cannot show, said in the panel: the attach failed, the world in front is
+ * another engine's and not picked, or the picked world is a host's (shown over the link). */
 function Notices({ tab }: { tab: DtTab }) {
-  const { error, attached } = useDevTools();
+  const { error, attached, world } = useDevTools();
   const remote = useRemoteWorld();
+  const target = targetOf(world);
   return (
     <>
       {error && (
@@ -114,11 +186,14 @@ function Notices({ tab }: { tab: DtTab }) {
       {remote && (
         <div className="dt-notice" role="note">
           <b>{remote.name}</b> is attached from <b>{remote.host}</b>: its connection and its scripts run on
-          that engine, so its network traffic, events and script messages are not shown here (DevTools for
-          an attached world is not available yet).{' '}
-          {tab === 'console'
-            ? `The Console evaluates in this window’s own engine, not on ${remote.host}.`
-            : 'This panel shows the worlds this window connects to itself.'}
+          that engine, so they are not shown here.{' '}
+          <button onClick={() => useDevTools.getState().setWorld(remote.id)}>Show it from {remote.host}</button>
+          {tab === 'console' ? ` (the Console then evaluates on ${remote.host}).` : ''}
+        </div>
+      )}
+      {target && !error && (
+        <div className="dt-notice dt-dim" role="status">
+          Showing <b>{worldLabel(world)}</b> from <b>{hostName(target)}</b>, over its link.
         </div>
       )}
       {!error && !attached && <div className="dt-notice dt-dim">Attaching to the engine…</div>}
@@ -238,7 +313,7 @@ function ConsolePanel() {
           value={filters.console ?? ''}
           onChange={(e) => setFilter('console', e.target.value)}
         />
-        <button title="Clear the console" onClick={() => void dtApi.clear('console')}>
+        <button title="Clear the console" onClick={() => clearPanel('console')}>
           Clear
         </button>
       </div>
@@ -257,14 +332,14 @@ function ConsolePanel() {
       </div>
       <div className="dt-prompt">
         <span className="dt-prompt-tag">
-          {lang}@{world || '-'}›
+          {lang}@{world ? worldLabel(world) : '-'}›
         </span>
         <textarea
           className="dt-console-input"
           rows={1}
           value={code}
           spellCheck={false}
-          placeholder={`Evaluate ${lang.toUpperCase()} in ${world || 'no world'}`}
+          placeholder={`Evaluate ${lang.toUpperCase()} in ${world ? worldLabel(world) : 'no world'}`}
           onChange={(e) => setCode(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -291,24 +366,54 @@ function ConsolePanel() {
   );
 }
 
+/** A world as the picker names it: a host's world by its name and host. */
+export function worldLabel(id: string): string {
+  const t = targetOf(id);
+  if (!t) return id;
+  const s = useSessions.getState().sessions[id];
+  return `${s?.name || id.slice(id.indexOf('/') + 1)} @ ${hostName(t)}`;
+}
+
+/** The worlds attached from other engines: picking one shows it from that engine. */
+function useHostWorlds(): string[] {
+  const order = useSessions((s) => s.order);
+  const sessions = useSessions((s) => s.sessions);
+  return order.filter((id) => targetOf(id) && sessions[id]?.via && sessions[id].via !== 'direct');
+}
+
 function WorldPicker({ all }: { all?: boolean }) {
   const { world, sessions, setWorld } = useDevTools();
   const [worlds, setWorlds] = useState<string[]>([]);
+  const hosts = useHostWorlds();
   useEffect(() => {
     void dtApi.worlds().then(setWorlds);
   }, [sessions.length]);
-  const names = Array.from(
-    new Set([...worlds, ...sessions.map((s) => s.name), ...(world ? [world] : [])]),
-  ).sort();
+  const target = targetOf(world);
+  // a host world's stream names only that world: the local list is this window's own worlds
+  const local = Array.from(
+    new Set([...worlds, ...(target ? [] : sessions.map((s) => s.name)), ...(world && !target ? [world] : [])]),
+  )
+    .filter((n) => !targetOf(n))
+    .sort();
+  const remote = Array.from(new Set([...hosts, ...(target ? [world] : [])]));
   return (
     <select className="dt-world" value={world} onChange={(e) => setWorld(e.target.value)} aria-label="World">
-      {all && <option value="">All worlds</option>}
-      {!all && !names.length && <option value="">No world</option>}
-      {names.map((n) => (
+      {all && <option value="">{target ? 'This window’s worlds' : 'All worlds'}</option>}
+      {!all && !local.length && !remote.length && <option value="">No world</option>}
+      {local.map((n) => (
         <option key={n} value={n}>
           {n}
         </option>
       ))}
+      {remote.length > 0 && (
+        <optgroup label="Attached from other engines">
+          {remote.map((n) => (
+            <option key={n} value={n}>
+              {worldLabel(n)}
+            </option>
+          ))}
+        </optgroup>
+      )}
     </select>
   );
 }
@@ -338,10 +443,10 @@ function NetworkPanel() {
         >
           {paused ? `Resume (${held.length})` : 'Pause'}
         </button>
-        <button onClick={() => void dtApi.clear('net')}>Clear</button>
+        <button onClick={() => clearPanel('net')}>Clear</button>
         <button
           title="Save the traffic as a capture a test can replay"
-          onClick={() => void dtApi.export(world).catch(showFailure("Export"))}
+          onClick={() => void exportCapture(world)}
         >
           Export…
         </button>
@@ -352,7 +457,7 @@ function NetworkPanel() {
           <input
             type="checkbox"
             checked={recording}
-            onChange={(e) => void dtApi.setRecording(e.target.checked)}
+            onChange={(e) => setRecordingOn(e.target.checked)}
           />{' '}
           Record always
         </label>
@@ -443,7 +548,7 @@ function EventsPanel() {
         <button className={paused ? 'on' : ''} onClick={() => setPaused(!paused)}>
           {paused ? `Resume (${held.length})` : 'Pause'}
         </button>
-        <button onClick={() => void dtApi.clear('events')}>Clear</button>
+        <button onClick={() => clearPanel('events')}>Clear</button>
         <WorldPicker all />
         <input
           className="dt-filter"
@@ -480,10 +585,6 @@ const COMING: Partial<Record<DtTab, [string, string]>> = {
     'The window tree, like a page’s elements.',
     'Coming: every window manager, screen, window and element of a world as a tree, with its live properties and bindings and the package or script that owns it. Hovering a node outlines it in the window.',
   ],
-  sources: [
-    'What is loaded, and in what order.',
-    'Coming: each world’s packages in their resolved load order, their files, and every trigger, alias, timer and key with how often it fired and when it last did, switched on and off here. Error locations in the Console will open here.',
-  ],
   storage: [
     'What packages keep.',
     'Coming: each package’s key/value store, localStorage and database tables, to read, edit and delete.',
@@ -498,11 +599,15 @@ export function DevToolsPanel() {
   const { tab, setTab, focus, focusMode, hints, popped, menu, arrange } = useDevTools();
   const inWindow = isPoppedWindow();
   useDevToolsFeed(true);
+  useDebugFeed(true);
   const focused = inWindow || focus === 'devtools';
   const st = useDevTools.getState;
   // window mode (^X w): arrows size the panel, Enter keeps, Esc restores; every other key is swallowed
   const onKeyDown = (e: React.KeyboardEvent): void => {
-    if (arrange === null) return;
+    if (arrange === null) {
+      if (debugKey(e)) e.stopPropagation(); // F8, F10, F11, Shift-F11 while paused
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     const s = st();
@@ -518,9 +623,9 @@ export function DevToolsPanel() {
   };
   const menuItems: [string, () => void][] = [
     ...DT_TABS.map((t): [string, () => void] => [t.label, () => setTab(t.id)]),
-    ['Clear', () => void dtApi.clear(tab === 'net' ? 'net' : tab === 'events' ? 'events' : 'console')],
+    ['Clear', () => clearPanel(tab === 'net' ? 'net' : tab === 'events' ? 'events' : 'console')],
     ['Pause / Resume', () => st().setPaused(!st().paused)],
-    ['Export capture…', () => void dtApi.export(st().world).catch(showFailure("Export"))],
+    ['Export capture…', () => void exportCapture(st().world)],
     ['Arrange (window mode)', () => winnav('mode')],
     [
       'Pop out',
@@ -609,6 +714,7 @@ export function DevToolsPanel() {
       {tab === 'console' && <ConsolePanel />}
       {tab === 'net' && <NetworkPanel />}
       {tab === 'events' && <EventsPanel />}
+      {tab === 'sources' && <SourcesPanel />}
       {COMING[tab] && (
         <div className="dt-body dt-coming">
           <h3>{COMING[tab]![0]}</h3>

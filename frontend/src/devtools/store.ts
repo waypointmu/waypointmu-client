@@ -93,6 +93,8 @@ interface DevToolsState {
   take(batch: Msg[]): void;
   setError(e: string | null): void;
   setAttached(on: boolean): void;
+  /** Empties what the streams sent (the panel switches between this window's hub and a host's). */
+  reset(): void;
   /** An evaluation's result as the eval call returned it: shown at once, even if the hub's own
    * Console entry for it is late or never comes; that entry, when it comes, is not shown twice. */
   addResult(r: Result): void;
@@ -171,6 +173,7 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
   setFilter: (t, f) => set({ filters: { ...get().filters, [t]: f } }),
   setError: (error) => set({ error }),
   setAttached: (attached) => set(attached ? { attached, error: null } : { attached }),
+  reset: () => set({ net: [], events: [], logs: [], held: [], sessions: [], baseSeq: 0, dropped: 0, attached: false }),
   // The hub's batches can arrive before the snapshot does (the panel subscribes, then attaches):
   // what came first and is newer than the snapshot is kept; evaluations shown from their eval call
   // and not in the snapshot are kept too.

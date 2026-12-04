@@ -431,3 +431,209 @@
   font-size: 12px;
   line-height: 1.4;
 }
+
+/* Sources: the debugger (waypointmu docs/design/24-execution-contexts.md, section 5). Contexts,
+   scripts and breakpoints on the left; the source with its gutter, the paused view and the trace
+   on the right. */
+.dt-sources {
+  flex-direction: row;
+}
+.dt-src-left {
+  flex: none;
+  width: 36%;
+  min-width: 150px;
+  max-width: 320px;
+  overflow: auto;
+  border-right: 1px solid var(--ui-border);
+}
+.dt-src-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dt-src-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px 2px;
+  font-weight: 600;
+  color: var(--ui-text-dim);
+}
+.dt-src-empty {
+  padding: 2px 8px 6px;
+}
+.dt-ctx-list,
+.dt-script-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px;
+}
+.dt-ctx {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+}
+.dt-ctx.sel,
+.dt-script-list button.sel,
+.dt-frame-row.sel {
+  background: var(--ui-selection, rgba(127, 127, 127, 0.2));
+}
+.dt-panel .dt-ctx-name,
+.dt-panel .dt-script-list button,
+.dt-panel .dt-bp-where,
+.dt-panel .dt-frame-row {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  border: none;
+  background: none;
+}
+.dt-script-list button,
+.dt-frame-row {
+  display: block;
+  width: 100%;
+}
+.dt-ctx-kind {
+  color: var(--ui-text-dim);
+  font-size: 11px;
+}
+.dt-ctx-state {
+  font-size: 11px;
+  color: var(--ui-text-dim);
+}
+.dt-state-running {
+  color: var(--ui-accent);
+}
+.dt-state-paused {
+  color: #e0a030;
+}
+.dt-panel .dt-ctx-stop {
+  padding: 0 5px;
+  color: var(--ui-danger);
+}
+.dt-bp-item,
+.dt-watch {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+}
+.dt-watch > .dt-tree {
+  flex: 1;
+  min-width: 0;
+}
+.dt-panel .dt-bp-x {
+  border: none;
+  background: none;
+  padding: 0 4px;
+}
+.dt-src-code {
+  flex: 1 1 50%;
+}
+.dt-code-view {
+  min-width: max-content;
+}
+.dt-code-line {
+  display: flex;
+  align-items: baseline;
+  white-space: pre;
+}
+.dt-paused-line {
+  background: rgba(224, 160, 48, 0.22);
+}
+.dt-panel .dt-gutter {
+  flex: none;
+  width: 3.4em;
+  padding: 0 6px 0 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  text-align: right;
+  color: var(--ui-text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+.dt-panel .dt-gutter.dt-bp {
+  color: #fff;
+  background: #3a7bd5;
+  border-radius: 0 8px 8px 0;
+}
+.dt-panel .dt-gutter.dt-bp-cond {
+  background: #c08a1e;
+}
+.dt-panel .dt-gutter.dt-bp-log {
+  background: #b04fc0;
+}
+.dt-panel .dt-gutter.dt-bp-off {
+  opacity: 0.45;
+}
+.dt-panel .dt-would {
+  flex: none;
+  border: none;
+  background: none;
+  padding: 0 2px;
+  color: var(--ui-text-dim);
+  opacity: 0.8;
+}
+.dt-code-text {
+  padding-left: 6px;
+  font: inherit;
+}
+.dt-bp-edit {
+  display: flex;
+  gap: 4px;
+  padding: 3px 6px 3px 3.8em;
+  background: var(--ui-panel-alt);
+}
+.dt-bp-edit input {
+  flex: 1;
+  font: inherit;
+  color: var(--ui-text);
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.dt-paused {
+  flex: 0 1 45%;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--ui-border);
+  padding-bottom: 4px;
+}
+.dt-paused .dt-stack {
+  display: flex;
+  flex-direction: column;
+}
+.dt-scopes,
+.dt-watches {
+  padding: 0 4px;
+  font: 12px/1.5 var(--font);
+}
+.dt-watches form {
+  padding: 2px 4px;
+}
+.dt-stmt {
+  display: block;
+  padding: 2px 8px;
+  white-space: pre-wrap;
+}
+.dt-trace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dt-trace-row {
+  white-space: nowrap;
+}
+.dt-trace-row .dt-time {
+  margin-left: 8px;
+}
