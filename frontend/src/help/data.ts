@@ -1,15 +1,24 @@
-import topicsFile from './generated/topics.json';
-import indexFile from './generated/search-index.json';
 import type { HelpTopic, HelpTopicsFile, SearchEntry, SearchIndexFile } from './types';
 
-const file = topicsFile as unknown as HelpTopicsFile;
-export const TOPICS: readonly HelpTopic[] = file.topics;
-export const ALIASES: Readonly<Record<string, string>> = file.aliases;
-export const COMMANDS: Readonly<Record<string, string>> = file.commands;
-export const SEARCH_ENTRIES: readonly SearchEntry[] = (indexFile as unknown as SearchIndexFile).entries;
+// The help content is not bundled: the window builds it at run time from the installed help package (load.ts) and
+// installs it here; the tests install the topics build-help.mjs made from the fixture (tests/setup.ts). The exports are
+// live bindings: they change when setHelpData runs.
+export let TOPICS: readonly HelpTopic[] = [];
+export let ALIASES: Readonly<Record<string, string>> = {};
+export let COMMANDS: Readonly<Record<string, string>> = {};
+export let SEARCH_ENTRIES: readonly SearchEntry[] = [];
 
-const byId = new Map(TOPICS.map((t) => [t.id, t]));
+let byId = new Map<string, HelpTopic>();
 export { HOME_ID } from './home';
+
+/** Install the help content (from load.ts at run time, from the generated fixture build in the tests). */
+export function setHelpData(topicsFile: HelpTopicsFile, indexFile: SearchIndexFile): void {
+  TOPICS = topicsFile.topics;
+  ALIASES = topicsFile.aliases;
+  COMMANDS = topicsFile.commands;
+  SEARCH_ENTRIES = indexFile.entries;
+  byId = new Map(TOPICS.map((t) => [t.id, t]));
+}
 
 export const getTopic = (id: string): HelpTopic | undefined => byId.get(id);
 

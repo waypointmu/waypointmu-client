@@ -25,3 +25,12 @@ for (const m of ['scrollBy', 'scrollTo'] as const) {
   }
   if (!document.elementFromPoint) document.elementFromPoint = () => null;
 }
+
+// The help content is read at run time from the installed help package; the tests use the build of the fixture
+// (testdata/libs/help, the minimum version) that build-help.mjs writes before every run.
+{
+  const { setHelpData } = await import('../src/help/data');
+  const topics = (await import('../src/help/generated/topics.json')).default;
+  const index = (await import('../src/help/generated/search-index.json')).default;
+  setHelpData(topics as never, index as never);
+}

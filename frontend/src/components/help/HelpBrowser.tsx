@@ -4,6 +4,7 @@ import { useUi } from '../../state/stores';
 import { currentView, lastTopicId, useHelp } from '../../help/store';
 import { HOME_ID } from '../../help/home';
 import { resolveQuery } from '../../help/lookup';
+import { helpBound, loadHelp } from '../../help/load';
 import { Dialog } from '../dialogs/Dialog';
 import { TopicTree } from './TopicTree';
 import { TopicPage } from './TopicPage';
@@ -32,6 +33,16 @@ export function HelpWindow() {
 }
 
 function HelpBody() {
+  // the content comes from the installed help package (load.ts): draw once it is in, so a waiting `/help name` finds it
+  const dataVersion = useHelp((s) => s.dataVersion);
+  useEffect(() => {
+    if (helpBound()) void loadHelp().then(() => useHelp.getState().dataChanged());
+  }, []);
+  if (helpBound() && dataVersion === 0) return <p className="help-loading">Loading the help...</p>;
+  return <HelpContent key={dataVersion} />;
+}
+
+function HelpContent() {
   const view = useHelp(currentView);
   const canBack = useHelp((s) => s.pos > 0);
   const canForward = useHelp((s) => s.pos < s.stack.length - 1);

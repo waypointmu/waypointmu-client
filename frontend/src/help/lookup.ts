@@ -1,6 +1,6 @@
 import { ALIASES, COMMANDS, HOME_ID, TOPICS, getTopic } from './data';
 
-/** Keep identical to normalizeKey() in build/build-help.mjs. */
+/** Keep identical to normalizeKey() in build/core.mjs. */
 export const normalizeKey = (s: string): string =>
   s.toLowerCase().trim().replace(/^\/+/, '').replace(/\(\)$/, '').replace(/\s+/g, ' ');
 

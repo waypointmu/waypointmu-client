@@ -49,6 +49,8 @@ var libNeeds = []pkg.Need{
 	{ID: cmcpExtID, Range: "^0.4.0", OnDemand: true},
 	{ID: "wpmu-ui", Range: "^0.1.0", OnDemand: true},
 	{ID: mudletLuaID, Range: "^5.1.2", OnDemand: true}, // 5.1.2: Mudlet 5.1.2 with its translations
+	// help: the help topics (helppkg.go). A floor, never a ceiling: the first help that documents every command of this client.
+	{ID: HelpLibID, Range: ">=" + HelpMinVersion},
 }
 
 // startNeeds are the libNeeds the start-up offers (the Libraries dialog at start, Download).
@@ -122,6 +124,8 @@ func libProbe(id string) string {
 		return filepath.Join("lua", "LuaGlobal.lua")
 	case boot.LibID:
 		return boot.Common
+	case HelpLibID:
+		return helpProbe
 	}
 	return id + ".js"
 }

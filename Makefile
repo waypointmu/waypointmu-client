@@ -11,7 +11,7 @@ export GOWORK := off
 # A plain `go build` leaves it out and the window then shows no microphone.
 SPEECH_TAGS := wpmu_speech
 
-.PHONY: dev build installer-windows package-linux frontend help-sync test test-go test-frontend lint lint-go lint-frontend run clean
+.PHONY: dev build installer-windows package-linux frontend help-fixture test test-go test-frontend lint lint-go lint-frontend run clean
 
 .tools/wails: tools/wails/go.mod tools/wails/go.sum
 	cd tools/wails && go build -o ../../.tools/wails github.com/wailsapp/wails/v2/cmd/wails
@@ -64,17 +64,18 @@ $(FRONTEND)/node_modules: $(FRONTEND)/package.json
 	cd $(FRONTEND) && npm install
 	@touch $@
 
-# The shared help (the same pages wpmu shows) is the github.com/itsnotyoutoday/waypointmu/help module at the
-# version in go.mod. This copies its topics into the window's help; commit the result. A Go test fails when the
-# copy and the module differ. `npm run help:build` (run by dev, build and test) then regenerates the index.
-help-sync:
-	@go mod download github.com/itsnotyoutoday/waypointmu/help
-	@d=$$(go list -m -f '{{.Dir}}' github.com/itsnotyoutoday/waypointmu/help) && test -d "$$d/topics" && \
-	  mkdir -p frontend/src/help/shared/topics && \
-	  find frontend/src/help/shared/topics -name '*.md' -delete && \
-	  cp "$$d"/topics/*.md frontend/src/help/shared/topics/ && cp "$$d/tf-manual-topics.txt" frontend/src/help/shared/ && \
-	  chmod u+w frontend/src/help/shared/topics/*.md frontend/src/help/shared/tf-manual-topics.txt && \
-	  echo "help-sync: $$(ls frontend/src/help/shared/topics | wc -l | tr -d ' ') topics from $$d"
+# The help (the same pages wpmu shows) is the "help" library package, installed like the other libraries and
+# read at run time (engine.ReadHelpPackage, frontend help/load.ts); nothing of it is bundled. testdata/libs/help
+# is the release this client requires at least (engine.HelpMinVersion), with its manifest beside it: the tests
+# read it. make help-fixture WPK=../waypointmu-libs/dist/help-0.1.0.wpk (and set HelpMinVersion to that version)
+help-fixture:
+	@test -n "$(WPK)" || { echo "WPK is required"; exit 2; }
+	rm -fr testdata/libs/help
+	rm -f testdata/libs/help-*.manifest.json
+	mkdir -p testdata/libs/help && cd testdata/libs/help && tar -xf $(abspath $(WPK))
+	v=$$(python3 -c 'import json;print(json.load(open("testdata/libs/help/manifest.json"))["version"])') && \
+	  mv testdata/libs/help/manifest.json testdata/libs/help-$$v.manifest.json
+	cd $(FRONTEND) && npm run help:build
 
 test: test-go test-frontend
 

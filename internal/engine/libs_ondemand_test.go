@@ -19,9 +19,10 @@ func needIDs(ns []pkg.Need) string {
 	return strings.Join(ids, " ")
 }
 
-// Only tf-lib and cairn-tf are needed to start; cmcp-0.2, wpmu-ui and mudlet-lua are on demand.
-func TestStartNeedsAreTFLibAndCairn(t *testing.T) {
-	if got := needIDs(startNeeds()); got != "tf-lib cairn-tf" {
+// tf-lib, cairn-tf and the help are offered at start; cmcp-0.2, wpmu-ui and mudlet-lua are on demand.
+func TestStartNeedsAreTFLibCairnAndHelp(t *testing.T) {
+	t.Setenv("WPMU_HELP", "")
+	if got := needIDs(startNeeds()); got != "tf-lib cairn-tf help" {
 		t.Fatalf("start needs %q", got)
 	}
 	data := t.TempDir()
@@ -37,7 +38,7 @@ func TestStartNeedsAreTFLibAndCairn(t *testing.T) {
 		t.Fatalf("on-demand needs %q", got)
 	}
 	e := &Engine{data: data}
-	if got := needIDs(e.missingNeeds()); got != "tf-lib cairn-tf" {
+	if got := needIDs(e.missingNeeds()); got != "tf-lib cairn-tf help" {
 		t.Fatalf("the Libraries dialog offers %q", got)
 	}
 }
@@ -52,6 +53,10 @@ func startOnlyCairn(t *testing.T) string {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(d, "stdlib.wpmu.tf"), []byte(""), 0o644)
+	if err := os.MkdirAll(filepath.Join(dev, "help"), 0o755); err != nil { // the help package, a start library too
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dev, "help", helpProbe), []byte(""), 0o644)
 	os.WriteFile(filepath.Join(d, "stdlib.wpmu-gui.tf"), []byte(`/eval /load -q %{wpmu_cairn}/stdlib.wpmu.tf
 /def -i libs_done = /set offered=%*%; /wpmu_boot worlds%; /wpmu_boot startup%; /wpmu_boot done
 /let _miss=$[lib_missing()]%; /set miss_at_start=%{_miss}%; /if ( _miss !~ "" ) /lib offer -clibs_done %{_miss}%; /else /libs_done%; /endif
@@ -59,7 +64,7 @@ func startOnlyCairn(t *testing.T) string {
 	return dev
 }
 
-// The owner's case: tf-lib and cairn-tf in place, cmcp-0.2, wpmu-ui and mudlet-lua missing: the
+// The owner's case: tf-lib, cairn-tf and the help in place, cmcp-0.2, wpmu-ui and mudlet-lua missing: the
 // start-up asks nothing.
 func TestStartAsksNothingForOnDemandLibraries(t *testing.T) {
 	tf := t.TempDir()
@@ -82,7 +87,7 @@ func TestStartAsksNothingForOnDemandLibraries(t *testing.T) {
 	}
 	// the boot manages every library (/lib list, /lib install, decisions); the on-demand ones are
 	// pkg.Need.OnDemand, so lib_missing() above leaves them out
-	if needs != "tf-lib cairn-tf cmcp-0.2 wpmu-ui mudlet-lua" {
+	if needs != "tf-lib cairn-tf cmcp-0.2 wpmu-ui mudlet-lua help" {
 		t.Fatalf("lib_needs() %q", needs)
 	}
 	_ = e.Do(func() { e.in.Exec("/lib list") })

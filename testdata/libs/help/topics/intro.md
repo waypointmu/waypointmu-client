@@ -40,7 +40,12 @@ your macros, triggers, hooks and library files work here. Next to it you can scr
 
 ## How the help is organised
 
-`/help` alone shows this page. `/help <name>` shows a topic: a command (`/help /def`), a function (`/help strlen()`) or an idea
+<!-- tui -->
+`/help` alone shows a short contents page, and `/help intro` this one. `/help <name>` shows a topic:
+<!-- gui -->
+`/help` alone shows this page. `/help <name>` shows a topic:
+<!-- end -->
+a command (`/help /def`), a function (`/help strlen()`) or an idea
 (`/help triggers`). [[Using the help]] explains the rest. The topics are grouped in sections:
 
 | section | what is in it |

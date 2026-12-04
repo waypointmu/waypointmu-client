@@ -73,7 +73,7 @@ describe('help topic lookup', () => {
   });
 
   it('answers every topic name of the TinyFugue manual with one of our topics', () => {
-    const names = readFileSync('src/help/shared/tf-manual-topics.txt', 'utf8')
+    const names = readFileSync('../testdata/libs/help/tf-manual-topics.txt', 'utf8')
       .split('\n')
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));

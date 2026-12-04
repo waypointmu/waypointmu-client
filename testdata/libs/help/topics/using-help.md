@@ -25,6 +25,17 @@ relatives (`/undef`, `/undefn`, `/untrig`...) opens that shared page.
 
 `/help topics` (or `/help index`) lists every topic in its section, with the name to type for it. [[Command reference]] lists every
 command, and [[Functions]] every function.
+<!-- tui -->
+
+## Pages
+
+In wpmu every help page fits one screen. A longer topic is split into pages: the first is `/help def`, the next `/help def2`, then
+`/help def3`, and each page but the last ends with "(continued in /help def2)" naming the next. `/help commands` lists every command
+and `/help entries` every name the help answers to; both are split into pages the same way.
+
+When a help page is longer than your window (a small terminal), wpmu stops and shows "(press space to continue or esc to cancel)" with the cursor
+on that line: Space shows the next screenful, Esc skips the rest.
+<!-- end -->
 
 ## When a name is not found: searching
 
