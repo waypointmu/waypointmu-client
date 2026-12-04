@@ -6,7 +6,7 @@ import { useModel } from '../model/store';
 import type { Placement } from '../model/types';
 import { modelWindows } from '../model/ModelWindows';
 import { useSessions } from '../state/stores';
-import type { EventEntry, Frame, LogEntry, Msg, SessionInfo, Snapshot } from './types';
+import type { EventEntry, Frame, LogEntry, Msg, Result, SessionInfo, Snapshot } from './types';
 
 export type DtTab = 'console' | 'net' | 'events' | 'elements' | 'sources' | 'storage' | 'perf';
 export const DT_TABS: { id: DtTab; label: string }[] = [
@@ -67,6 +67,12 @@ interface DevToolsState {
   langs: string[];
   recording: boolean;
   dropped: number;
+  /** The highest hub sequence number the last snapshot held: a batch repeating it is skipped. */
+  baseSeq: number;
+  /** Whether the panel is attached to the engine's hub (the snapshot arrived). */
+  attached: boolean;
+  /** Why the panel has no data: attaching to the engine failed (shown in the panel, with Retry). */
+  error: string | null;
 
   setOpen(open: boolean): void;
   setPopped(p: boolean): void;
@@ -85,6 +91,24 @@ interface DevToolsState {
   setFilter(t: DtTab, f: string): void;
   load(s: Snapshot): void;
   take(batch: Msg[]): void;
+  setError(e: string | null): void;
+  setAttached(on: boolean): void;
+  /** An evaluation's result as the eval call returned it: shown at once, even if the hub's own
+   * Console entry for it is late or never comes; that entry, when it comes, is not shown twice. */
+  addResult(r: Result): void;
+}
+
+/** One evaluation, as both the eval call's Result and the hub's Console entry describe it. */
+const evalKey = (r: Result): string => `${r.lang}\u0000${r.session}\u0000${r.code}\u0000${r.micros}`;
+
+let localSeq = 0;
+
+function maxSeq(s: Snapshot): number {
+  let m = 0;
+  for (const a of [s.net ?? [], s.events ?? [], s.logs ?? []] as { seq: number }[][]) {
+    for (const x of a) if (x.seq > m) m = x.seq;
+  }
+  return m;
 }
 
 export const useDevTools = create<DevToolsState>((set, get) => ({
@@ -111,6 +135,9 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
   langs: ['tf', 'lua', 'js'],
   recording: false,
   dropped: 0,
+  baseSeq: 0,
+  attached: false,
+  error: null,
 
   setOpen: (open) => set(open ? { open } : { open, focus: 'world', menu: false, arrange: null }),
   setPopped: (popped) => set({ popped, focus: popped ? 'world' : get().focus }),
@@ -142,19 +169,51 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
     set({ paused });
   },
   setFilter: (t, f) => set({ filters: { ...get().filters, [t]: f } }),
-  load: (s) =>
+  setError: (error) => set({ error }),
+  setAttached: (attached) => set(attached ? { attached, error: null } : { attached }),
+  // The hub's batches can arrive before the snapshot does (the panel subscribes, then attaches):
+  // what came first and is newer than the snapshot is kept; evaluations shown from their eval call
+  // and not in the snapshot are kept too.
+  load: (s) => {
+    const base = maxSeq(s);
+    const st = get();
+    const snapLogs = s.logs ?? [];
+    const inSnap = new Set(snapLogs.filter((l) => l.result).map((l) => evalKey(l.result!)));
     set({
-      net: s.net ?? [],
-      events: s.events ?? [],
-      logs: s.logs ?? [],
+      net: keep([...(s.net ?? []), ...st.net.filter((f) => f.seq > base)]),
+      events: keep([...(s.events ?? []), ...st.events.filter((e) => e.seq > base)]),
+      logs: keep([
+        ...snapLogs,
+        ...st.logs.filter((l) => (l.seq < 0 ? !l.result || !inSnap.has(evalKey(l.result)) : l.seq > base)),
+      ]),
       sessions: s.sessions ?? [],
-      langs: s.langs && s.langs.length ? s.langs : get().langs,
+      langs: s.langs && s.langs.length ? s.langs : st.langs,
       recording: s.recording,
       dropped: s.dropped,
-    }),
+      baseSeq: base,
+      attached: true,
+      error: null,
+    });
+  },
+  addResult: (r) => {
+    const k = evalKey(r);
+    const logs = get().logs;
+    if (logs.some((l) => l.result && evalKey(l.result) === k)) return;
+    const entry: LogEntry = {
+      seq: -++localSeq,
+      t: Date.now(),
+      session: r.session,
+      level: r.error ? 'error' : 'info',
+      source: r.lang,
+      text: r.code,
+      result: r,
+    };
+    set({ logs: keep([...logs, entry]) });
+  },
   take: (batch) => {
     const st = get();
     let { net, events, logs, held, dropped, recording } = st;
+    const seen = (x: { seq: number }): boolean => x.seq <= st.baseSeq;
     for (const m of batch) {
       switch (m.t) {
         case 'net':
@@ -163,12 +222,20 @@ export const useDevTools = create<DevToolsState>((set, get) => ({
             held = [...held, m];
             break;
           }
-          if (m.net) net = [...net, m.net];
-          if (m.event) events = [...events, m.event];
+          if (m.net && !seen(m.net)) net = [...net, m.net];
+          if (m.event && !seen(m.event)) events = [...events, m.event];
           break;
-        case 'log':
-          if (m.log) logs = [...logs, m.log];
+        case 'log': {
+          const l = m.log;
+          if (!l || seen(l)) break;
+          if (l.result) {
+            // the eval call already showed it: keep that one, in its place
+            const k = evalKey(l.result);
+            if (logs.some((x) => x.result && evalKey(x.result) === k)) break;
+          }
+          logs = [...logs, l];
           break;
+        }
         case 'clear':
           if (!m.panel || m.panel === 'net') {
             net = [];

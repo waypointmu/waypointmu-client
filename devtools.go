@@ -29,13 +29,37 @@ type devtoolsView struct {
 
 // DevToolsAttach starts (or keeps) the stream of DevTools messages to this window and returns what
 // the hub holds now.
+//
+// Only this window's own engine reports here: a world attached from another engine (a `wpmu
+// --headless`, internal/attach) has its connection and its scripts on that engine, and its traffic
+// is not in this hub (remote DevTools over ext.head is a later phase of 17-devtools.md). The panel
+// says so for such a world instead of showing empty panes.
 func (a *App) DevToolsAttach() (devtools.Snapshot, error) {
 	e, err := a.engine()
 	if err != nil {
 		return devtools.Snapshot{}, err
 	}
-	a.dtAttach(e.DevTools(), func(batch []devtools.Msg) { a.emit("devtools", batch) })
-	return e.DevTools().Snapshot(""), nil
+	h := e.DevTools()
+	a.dtAttach(h, func(batch []devtools.Msg) { a.emit("devtools", batch) })
+	return dtSnapshot(h), nil
+}
+
+// dtSnapshot is the hub's snapshot as a view shows it: Recording is the "Record always" setting
+// (the hub's own field says whether it records now, which is always true while a view is attached,
+// so the checkbox showed ticked whatever the setting was).
+func dtSnapshot(h *devtools.Hub) devtools.Snapshot {
+	s := h.Snapshot("")
+	s.Recording = h.Recording()
+	return s
+}
+
+// dtFixState gives a "state" message the "Record always" setting, as dtSnapshot does.
+func dtFixState(h *devtools.Hub, m devtools.Msg) devtools.Msg {
+	if m.T == "state" && m.Recording != nil {
+		on := h.Recording()
+		m.Recording = &on
+	}
+	return m
 }
 
 // dtAttach attaches send to the hub (once), batching.
@@ -47,6 +71,7 @@ func (a *App) dtAttach(h *devtools.Hub, send func([]devtools.Msg)) {
 		return
 	}
 	v.detach = h.Attach(func(m devtools.Msg) {
+		m = dtFixState(h, m)
 		v.mu.Lock()
 		v.pending = append(v.pending, m)
 		if v.timer == nil {

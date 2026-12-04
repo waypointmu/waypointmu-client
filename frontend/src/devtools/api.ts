@@ -29,9 +29,20 @@ function binding(): DevToolsBinding | null {
 
 const missing = (): Promise<never> => Promise.reject(new Error('Developer Tools need the WaypointMU engine'));
 
+// Attach and detach run one after the other. Wails runs each bound call on a goroutine of its own,
+// so a detach sent right after an attach (React mounting the panel twice in development, the panel
+// closed and opened quickly, the editor view and back) could run first on the Go side and leave the
+// window detached while the panel shows: the hub then records no traffic and no events at all.
+let order: Promise<unknown> = Promise.resolve();
+function inOrder<T>(call: () => Promise<T>): Promise<T> {
+  const p = order.then(call, call);
+  order = p.catch(() => undefined);
+  return p;
+}
+
 export const dtApi = {
-  attach: (): Promise<Snapshot> => binding()?.DevToolsAttach() ?? missing(),
-  detach: (): Promise<void> => binding()?.DevToolsDetach() ?? Promise.resolve(),
+  attach: (): Promise<Snapshot> => inOrder(() => binding()?.DevToolsAttach() ?? missing()),
+  detach: (): Promise<void> => inOrder(() => binding()?.DevToolsDetach() ?? Promise.resolve()),
   eval: (lang: string, session: string, code: string): Promise<Result> =>
     binding()?.DevToolsEval(lang, session, code) ?? missing(),
   clear: (panel: string): Promise<void> => binding()?.DevToolsClear(panel) ?? Promise.resolve(),

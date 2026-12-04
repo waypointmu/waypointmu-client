@@ -8,28 +8,127 @@ import { ObjectTree, fromJSON } from './ObjectTree';
 import { bytes, clock, hexDump, matches, summary } from './format';
 import type { Frame, LogEntry, StackFrame } from './types';
 import { focusPlace, openDevTools, winnav } from './winnav';
+import { useSessions, useUi } from '../state/stores';
 import './devtools.css';
 
-/** Keeps the panel fed while it is shown: a snapshot, then the hub's batches. */
+/** An error from a bound method (Wails rejects with a string) as text. */
+export const errText = (e: unknown): string =>
+  e instanceof Error ? e.message : typeof e === 'string' ? e : (JSON.stringify(e) ?? String(e));
+
+/** A failed action, said (a toast) rather than dropped. */
+const showFailure =
+  (what: string) =>
+  (e: unknown): void =>
+    useUi.getState().toast('error', `${what}: ${errText(e)}`);
+
+let attachGen = 0;
+
+/** Attaches to the engine's hub and loads its snapshot; a failure is shown in the panel (with
+ * Retry), never swallowed: an empty panel must mean "nothing happened", not "not connected". */
+export function attachDevTools(): Promise<void> {
+  const gen = ++attachGen;
+  useDevTools.getState().setError(null);
+  return dtApi.attach().then(
+    (s) => {
+      if (gen === attachGen) useDevTools.getState().load(s);
+    },
+    (e: unknown) => {
+      if (gen !== attachGen) return;
+      const st = useDevTools.getState();
+      st.setAttached(false);
+      st.setError(`Developer Tools could not attach to the engine: ${errText(e)}`);
+    },
+  );
+}
+
+/** Evaluates code in the Console. The result is shown from the call's own answer (the hub's
+ * Console entry for it is not shown twice), and a call that fails is shown as an error. */
+export async function evaluate(lang: string, world: string, code: string): Promise<void> {
+  const st = useDevTools.getState();
+  try {
+    const r = await dtApi.eval(lang, world, code);
+    if (!r) throw new Error('the engine sent no result');
+    st.addResult({
+      ...r,
+      lang: r.lang || lang,
+      session: r.session ?? world,
+      code: r.code || code,
+      micros: r.micros ?? 0,
+    });
+  } catch (e) {
+    st.addResult({
+      lang,
+      session: world,
+      code,
+      micros: 0,
+      error: { message: `the evaluation did not reach the engine: ${errText(e)}` },
+    });
+  }
+}
+
+/** Keeps the panel fed while it is shown: the hub's batches (subscribed first, so nothing sent
+ * between the attach and the subscription is lost), then a snapshot. */
 export function useDevToolsFeed(active: boolean): void {
   useEffect(() => {
     if (!active) return;
-    let live = true;
-    void dtApi
-      .attach()
-      .then((s) => live && useDevTools.getState().load(s))
-      .catch(() => undefined);
     const off = dtApi.onMessages((b) => useDevTools.getState().take(b));
-    void dtApi.worlds().then((ws) => {
-      const st = useDevTools.getState();
-      if (!st.world && ws.length) st.setWorld(ws[0]);
-    });
+    void attachDevTools();
+    void dtApi
+      .worlds()
+      .then((ws) => {
+        const st = useDevTools.getState();
+        if (!st.world && ws.length) st.setWorld(ws[0]);
+      })
+      .catch(() => undefined); // the attach above reports an engine that is not there
     return () => {
-      live = false;
+      attachGen++; // a snapshot still on its way is not for this panel any more
       off();
+      useDevTools.getState().setAttached(false);
       void dtApi.detach();
     };
   }, [active]);
+}
+
+/** The foreground world when it is attached from another engine: its traffic is not here. */
+function useRemoteWorld(): { name: string; host: string } | null {
+  const fg = useSessions((s) => (s.fg ? s.sessions[s.fg] : undefined));
+  const squatters = useUi((s) => s.squatters);
+  if (!fg || !fg.via || fg.via === 'direct') return null;
+  const q = squatters.find((x) => x.id === fg.via);
+  return { name: fg.name || fg.id, host: q ? q.name : fg.via };
+}
+
+/** What the panel cannot show, said in the panel: the attach failed, or the world in front is
+ * another engine's. */
+function Notices({ tab }: { tab: DtTab }) {
+  const { error, attached } = useDevTools();
+  const remote = useRemoteWorld();
+  return (
+    <>
+      {error && (
+        <div className="dt-notice dt-notice-error" role="alert">
+          <span>{error}</span>
+          <button onClick={() => void attachDevTools()}>Retry</button>
+        </div>
+      )}
+      {remote && (
+        <div className="dt-notice" role="note">
+          <b>{remote.name}</b> is attached from <b>{remote.host}</b>: its connection and its scripts run on
+          that engine, so its network traffic, events and script messages are not shown here (DevTools for
+          an attached world is not available yet).{' '}
+          {tab === 'console'
+            ? `The Console evaluates in this window’s own engine, not on ${remote.host}.`
+            : 'This panel shows the worlds this window connects to itself.'}
+        </div>
+      )}
+      {!error && !attached && <div className="dt-notice dt-dim">Attaching to the engine…</div>}
+    </>
+  );
+}
+
+/** An empty list, said: what would appear and when. */
+function Empty({ children }: { children: React.ReactNode }) {
+  return <div className="dt-empty dt-dim">{children}</div>;
 }
 
 const stackText = (f: StackFrame): string => {
@@ -114,7 +213,7 @@ function ConsolePanel() {
     setCode('');
     // a line starting with / is TinyFugue's (so /quit, /winnav and /devtools always work): Lua
     // and JavaScript never start a line with /
-    void dtApi.eval(c.startsWith('/') ? 'tf' : lang, world, c);
+    void evaluate(c.startsWith('/') ? 'tf' : lang, world, c);
   };
   return (
     <div className="dt-body dt-console">
@@ -144,6 +243,13 @@ function ConsolePanel() {
         </button>
       </div>
       <div className="dt-scroll">
+        {!shown.length && (
+          <Empty>
+            {logs.length
+              ? 'Nothing matches the filter.'
+              : 'Nothing logged yet: script errors, warnings and messages appear here. Evaluate TF, Lua or JavaScript below (a line starting with / is TF).'}
+          </Empty>
+        )}
         {shown.map((l) => (
           <ConsoleEntry key={l.seq} l={l} />
         ))}
@@ -235,7 +341,7 @@ function NetworkPanel() {
         <button onClick={() => void dtApi.clear('net')}>Clear</button>
         <button
           title="Save the traffic as a capture a test can replay"
-          onClick={() => void dtApi.export(world).catch(() => undefined)}
+          onClick={() => void dtApi.export(world).catch(showFailure("Export"))}
         >
           Export…
         </button>
@@ -278,6 +384,15 @@ function NetworkPanel() {
         }}
       >
         {dropped > 0 && <div className="dt-dim">{dropped} older entries dropped</div>}
+        {!shown.length && (
+          <Empty>
+            {net.length
+              ? 'No traffic of this world matches.'
+              : recording
+                ? 'No traffic yet: frames appear as the game and this client send them.'
+                : 'No traffic yet. Traffic is recorded while DevTools is open (tick Record always to record while it is closed too); a world connected before shows from its next frame.'}
+          </Empty>
+        )}
         {shown.map((f) => (
           <div
             key={f.seq}
@@ -338,6 +453,13 @@ function EventsPanel() {
         />
       </div>
       <div className="dt-scroll">
+        {!shown.length && (
+          <Empty>
+            {events.length
+              ? 'No event of this world matches.'
+              : 'No events yet: hooks, GMCP messages, connections and script events appear as they are raised.'}
+          </Empty>
+        )}
         {shown.map((e) => (
           <div key={e.seq} className="dt-event">
             <span className="dt-time">{clock(e.t)}</span> <span className="dt-src">{e.source}</span>{' '}
@@ -398,7 +520,7 @@ export function DevToolsPanel() {
     ...DT_TABS.map((t): [string, () => void] => [t.label, () => setTab(t.id)]),
     ['Clear', () => void dtApi.clear(tab === 'net' ? 'net' : tab === 'events' ? 'events' : 'console')],
     ['Pause / Resume', () => st().setPaused(!st().paused)],
-    ['Export capture…', () => void dtApi.export(st().world).catch(() => undefined)],
+    ['Export capture…', () => void dtApi.export(st().world).catch(showFailure("Export"))],
     ['Arrange (window mode)', () => winnav('mode')],
     [
       'Pop out',
@@ -406,7 +528,7 @@ export function DevToolsPanel() {
         void dtApi
           .popOut()
           .then(() => st().setPopped(true))
-          .catch(() => undefined),
+          .catch(showFailure("Pop out")),
     ],
     ['Back to the world', () => winnav('world')],
     ['Close', () => openDevTools(false)],
@@ -469,7 +591,7 @@ export function DevToolsPanel() {
                   void dtApi
                     .popOut()
                     .then(() => useDevTools.getState().setPopped(true))
-                    .catch(() => undefined)
+                    .catch(showFailure("Pop out"))
                 }
               >
                 ⧉
@@ -483,6 +605,7 @@ export function DevToolsPanel() {
           )}
         </span>
       </header>
+      {(tab === 'console' || tab === 'net' || tab === 'events') && <Notices tab={tab} />}
       {tab === 'console' && <ConsolePanel />}
       {tab === 'net' && <NetworkPanel />}
       {tab === 'events' && <EventsPanel />}

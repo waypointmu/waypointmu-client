@@ -404,3 +404,30 @@
 .dt-menu button {
   text-align: left;
 }
+
+/* What the panel cannot show, said in it: a failed attach (with Retry) or a world attached from
+   another engine; and an empty list says what would appear there. */
+.dt-notice {
+  flex: none;
+  margin: 6px 8px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--ui-border, rgba(127, 127, 127, 0.4));
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.dt-notice-error {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border-color: var(--ui-danger);
+  color: var(--ui-danger);
+}
+.dt-notice-error span {
+  flex: 1;
+}
+.dt-empty {
+  padding: 10px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}

@@ -49,6 +49,8 @@ type App struct {
 	dtv     devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
 	pops    panelPops       // a world's panels popped out into windows of their own (panelwin.go)
 	att     *attach.Service // the engines this window is attached to (app_attach.go)
+
+	emitHook func(name string, payload any) // tests: receives what emit would send the window
 }
 
 // NewApp creates the App; the engine is built in startup.
@@ -271,8 +273,12 @@ func (a *App) domReady(ctx context.Context) {
 
 func (a *App) emit(name string, payload any) {
 	a.mu.RLock()
-	ctx := a.ctx
+	ctx, hook := a.ctx, a.emitHook
 	a.mu.RUnlock()
+	if hook != nil {
+		hook(name, payload)
+		return
+	}
 	if ctx != nil {
 		wailsruntime.EventsEmit(ctx, name, payload)
 	}

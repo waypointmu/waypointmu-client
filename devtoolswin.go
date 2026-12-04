@@ -311,11 +311,15 @@ func (a *App) servePop(p *devtoolsPop, e interface{ DevTools() *devtools.Hub }) 
 	var mu sync.Mutex
 	var pending []devtools.Msg
 	var timer *time.Timer
+	var amu sync.Mutex // p.detach: the requests run on goroutines of their own
 	attach := func() {
+		amu.Lock()
+		defer amu.Unlock()
 		if p.detach != nil {
 			return
 		}
 		p.detach = h.Attach(func(m devtools.Msg) {
+			m = dtFixState(h, m)
 			mu.Lock()
 			pending = append(pending, m)
 			if timer == nil {
@@ -329,6 +333,14 @@ func (a *App) servePop(p *devtoolsPop, e interface{ DevTools() *devtools.Hub }) 
 			}
 			mu.Unlock()
 		})
+	}
+	detach := func() {
+		amu.Lock()
+		defer amu.Unlock()
+		if p.detach != nil {
+			p.detach()
+			p.detach = nil
+		}
 	}
 	sc := bufio.NewScanner(p.conn)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
@@ -356,18 +368,18 @@ func (a *App) servePop(p *devtoolsPop, e interface{ DevTools() *devtools.Hub }) 
 			switch m.Method {
 			case "Attach":
 				attach()
-				res = h.Snapshot("")
+				res = dtSnapshot(h)
 			case "Detach":
-				if p.detach != nil {
-					p.detach()
-					p.detach = nil
-				}
+				detach()
 			case "Eval":
 				res = h.Eval(str(0), str(1), str(2))
 			case "Clear":
 				h.Clear(str(0))
 			case "SetRecording":
-				on, _ := m.Args[0].(bool)
+				on := false
+				if len(m.Args) > 0 {
+					on, _ = m.Args[0].(bool)
+				}
 				h.SetRecording(on)
 			case "Worlds":
 				res = a.DevToolsWorlds()
@@ -385,9 +397,7 @@ func (a *App) servePop(p *devtoolsPop, e interface{ DevTools() *devtools.Hub }) 
 			p.send(r)
 		}(m)
 	}
-	if p.detach != nil {
-		p.detach()
-	}
+	detach()
 	a.dtv.mu.Lock()
 	if a.dtv.pop == p {
 		a.dtv.pop = nil
