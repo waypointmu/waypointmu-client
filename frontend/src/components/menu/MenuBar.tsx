@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { handleMenuAction } from '../../state/controller';
 import { useControllerRef } from '../../state/controller-context';
 import { useSessions, useUi } from '../../state/stores';
 import type { Platform } from '../../lib/platform';
+import type { EngineAPI as Engine, MenuEntry, MenuModel } from '../../api/types';
+import { ownerOf, useMenuModel } from './worldMenus';
 
 interface MenuItem {
   label: string;
@@ -13,12 +15,21 @@ interface MenuItem {
   action?: string;
   run?: () => void;
   needsSession?: boolean;
+  /** a submenu (world menus: Tools > <world> > <package>) */
+  children?: Entry[];
+  /** the hover text: who owns a package's item */
+  hover?: string;
+  disabled?: boolean;
+  checked?: boolean;
+  /** right-click > Remove (a package's items only) */
+  remove?: () => void;
 }
 type Entry = MenuItem | 'sep';
 interface Menu {
   label: string;
   key: string;
   items: Entry[];
+  hover?: string;
 }
 
 const exec = (cmd: string) => () => {
@@ -122,6 +133,203 @@ export const MENUS: readonly Menu[] = [
   },
 ];
 
+/** Asks, then removes: right-click > Remove on a package's item or submenu (25 3.6). */
+function remover(engine: Engine | null, world: string, e: MenuEntry): (() => void) | undefined {
+  if (!engine) return undefined;
+  if (e.command) {
+    const c = e.command;
+    return () => {
+      if (window.confirm(`Remove the menu item "${c.name}" (${ownerOf(e.hover)})?`))
+        void engine.removeMenuItem(c.world ?? '', c.id).catch(() => undefined);
+    };
+  }
+  const pkg = firstPackage(e);
+  if (pkg === undefined || !world) return undefined;
+  return () => {
+    if (window.confirm(`Remove the menu items of ${e.hover || e.title}?`))
+      void engine.removePackageMenuItems(world, pkg).catch(() => undefined);
+  };
+}
+
+function firstPackage(e: MenuEntry): string | undefined {
+  if (e.command) return e.command.package ?? '';
+  for (const c of e.children ?? []) {
+    const p = firstPackage(c);
+    if (p !== undefined) return p;
+  }
+  return undefined;
+}
+
+/** Model entries as menu items. */
+function itemsOf(es: MenuEntry[] | undefined, engine: Engine | null, world: string): Entry[] {
+  return (es ?? []).map((e): Entry => {
+    if (e.separator) return 'sep';
+    if (e.command) {
+      const c = e.command;
+      return {
+        label: c.name,
+        shortcut: c.shortcut,
+        hover: e.hover,
+        disabled: !c.enabled,
+        checked: c.checked,
+        run: () => void engine?.runMenuItem(c.world ?? '', c.id).catch(() => undefined),
+        remove: remover(engine, world, e),
+      };
+    }
+    return {
+      label: e.title,
+      hover: e.hover,
+      children: itemsOf(e.children, engine, world),
+      remove: remover(engine, world, e),
+    };
+  });
+}
+
+/**
+ * The menus with the world menus of m: app-wide items appended to the menu of their title (no path:
+ * Tools), new app-wide menus and the world's own menus before Help, and Tools > <world> at the end
+ * of Tools.
+ */
+export function composeMenus(base: readonly Menu[], m: MenuModel, engine: Engine | null): Menu[] {
+  const menus: Menu[] = base.map((x) => ({ ...x, items: [...x.items] }));
+  const help = (): number => {
+    const i = menus.findIndex((x) => x.label === 'Help');
+    return i < 0 ? menus.length : i;
+  };
+  const tools = menus.find((x) => x.label === 'Tools');
+  for (const e of m.app ?? []) {
+    if (e.command || e.separator) {
+      tools?.items.push(...(tools.items.length ? ['sep' as const] : []), ...itemsOf([e], engine, ''));
+      continue;
+    }
+    const same = menus.find((x) => x.label.toLowerCase() === e.title.toLowerCase());
+    if (same) same.items.push('sep', ...itemsOf(e.children, engine, ''));
+    else
+      menus.splice(help(), 0, {
+        label: e.title,
+        key: '',
+        hover: e.hover,
+        items: itemsOf(e.children, engine, ''),
+      });
+  }
+  if (m.tools && tools) {
+    tools.items.push('sep', {
+      label: m.tools.title,
+      hover: m.tools.hover,
+      children: (m.tools.children ?? []).map((p): Entry => ({
+        label: p.title,
+        hover: p.hover,
+        children: itemsOf(p.children, engine, m.focus),
+        remove: remover(engine, m.focus, p),
+      })),
+    });
+  }
+  for (const t of m.top ?? [])
+    menus.splice(help(), 0, {
+      label: t.title,
+      key: '',
+      hover: t.hover,
+      items: itemsOf(t.children, engine, m.focus),
+    });
+  return menus;
+}
+
+/** A submenu: opens on hover, a click or the right arrow. */
+function SubMenu({
+  it,
+  choose,
+  hasSession,
+}: {
+  it: MenuItem;
+  choose(it: MenuItem): void;
+  hasSession: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className="mb-subwrap"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight' && !open) {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen(true);
+        } else if (e.key === 'ArrowLeft' && open) {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={it.hover}
+        onClick={() => setOpen(true)}
+        onContextMenu={(e: ReactMouseEvent) => {
+          if (!it.remove) return;
+          e.preventDefault();
+          it.remove();
+        }}
+      >
+        <span className="mb-text">{it.label}</span>
+        <span className="mb-key">▸</span>
+      </button>
+      {open && (
+        <div className="mb-drop mb-sub" role="menu" aria-label={it.label}>
+          <Items items={it.children ?? []} choose={choose} hasSession={hasSession} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Items({
+  items,
+  choose,
+  hasSession,
+}: {
+  items: Entry[];
+  choose(it: MenuItem): void;
+  hasSession: boolean;
+}) {
+  return (
+    <>
+      {items.map((it, i) =>
+        it === 'sep' ? (
+          <hr key={i} role="separator" />
+        ) : it.children ? (
+          <SubMenu key={`${it.label}-${i}`} it={it} choose={choose} hasSession={hasSession} />
+        ) : (
+          <button
+            key={`${it.label}-${i}`}
+            type="button"
+            role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={it.checked === undefined ? undefined : it.checked}
+            title={it.hover}
+            disabled={!!it.disabled || (!!it.needsSession && !hasSession)}
+            onClick={() => choose(it)}
+            onContextMenu={(e: ReactMouseEvent) => {
+              if (!it.remove) return;
+              e.preventDefault();
+              it.remove();
+            }}
+          >
+            <span className="mb-text">
+              {it.checked ? '✓ ' : ''}
+              {it.label}
+            </span>
+            {it.shortcut && <span className="mb-key">{it.shortcut}</span>}
+          </button>
+        ),
+      )}
+    </>
+  );
+}
+
 /**
  * An in-window menu bar in the style of the platform ('windows' or 'linux'): drawn by the page so it
  * looks the same everywhere and can be themed. Click, hover while open, arrow keys, Enter, Escape,
@@ -129,7 +337,10 @@ export const MENUS: readonly Menu[] = [
  */
 export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
   const controller = useControllerRef();
+  const engine = useUi((s) => s.engine);
   const hasSession = useSessions((s) => s.order.length > 0);
+  const model = useMenuModel();
+  const menus = useMemo(() => composeMenus(MENUS, model, engine), [model, engine]);
   const [open, setOpen] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const diagAvailable = useUi((s) => s.diagAvailable); // false in a build with diagnostics compiled out
@@ -147,14 +358,14 @@ export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent): void => {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.key.length !== 1) return;
-      const i = MENUS.findIndex((m) => m.key.toLowerCase() === e.key.toLowerCase());
+      const i = menus.findIndex((m) => m.key.toLowerCase() === e.key.toLowerCase());
       if (i < 0) return;
       e.preventDefault();
       setOpen(i);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [menus]);
 
   useEffect(() => {
     if (open !== null)
@@ -181,10 +392,10 @@ export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
       btns[(i + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length]?.focus();
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      setOpen((open + (e.key === 'ArrowRight' ? 1 : -1) + MENUS.length) % MENUS.length);
+      setOpen((open + (e.key === 'ArrowRight' ? 1 : -1) + menus.length) % menus.length);
     } else if (e.key.length === 1 && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      const m = MENUS[open].items.find(
-        (x): x is MenuItem => x !== 'sep' && x.key?.toLowerCase() === e.key.toLowerCase(),
+      const m = menus[open].items.find(
+        (x): x is MenuItem => x !== 'sep' && !x.children && x.key?.toLowerCase() === e.key.toLowerCase(),
       );
       if (m && !(m.needsSession && !hasSession)) {
         e.preventDefault();
@@ -201,7 +412,7 @@ export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
       aria-label="Application menu"
       onKeyDown={onKey}
     >
-      {MENUS.map((m, mi) => (
+      {menus.map((m, mi) => (
         <div key={m.label} className="mb-menu">
           <button
             type="button"
@@ -209,6 +420,7 @@ export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
             aria-label={m.label}
             aria-haspopup="menu"
             aria-expanded={open === mi}
+            title={m.hover}
             className={open === mi ? 'mb-top on' : 'mb-top'}
             onClick={() => setOpen(open === mi ? null : mi)}
             onMouseEnter={() => open !== null && setOpen(mi)}
@@ -219,24 +431,11 @@ export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
           </button>
           {open === mi && (
             <div className="mb-drop" role="menu" aria-label={m.label}>
-              {m.items
-                .filter((it) => it === 'sep' || it.action !== 'diaglog' || diagAvailable)
-                .map((it, i) =>
-                  it === 'sep' ? (
-                    <hr key={i} role="separator" />
-                  ) : (
-                    <button
-                      key={it.label}
-                      type="button"
-                      role="menuitem"
-                      disabled={!!it.needsSession && !hasSession}
-                      onClick={() => choose(it)}
-                    >
-                      <span className="mb-text">{it.label}</span>
-                      {it.shortcut && <span className="mb-key">{it.shortcut}</span>}
-                    </button>
-                  ),
-                )}
+              <Items
+                items={m.items.filter((it) => it === 'sep' || it.action !== 'diaglog' || diagAvailable)}
+                choose={choose}
+                hasSession={hasSession}
+              />
             </div>
           )}
         </div>

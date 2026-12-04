@@ -596,9 +596,59 @@ export interface AddonCommand {
   pulse?: boolean;
 }
 
+/** A menu item or toolbar button as the world menus model carries it (waypointmu ui/wm Command). */
+export interface MenuCommand {
+  id: number;
+  /** the package that added it, as shown ('' your own scripts) */
+  package?: string;
+  name: string;
+  icon?: string;
+  tooltip?: string;
+  menuPath?: string;
+  /** a key sequence in Qt's notation ("Ctrl+Shift+M"; Ctrl is Cmd on macOS, Meta the Control key) */
+  shortcut?: string;
+  menu: boolean;
+  toolbar: boolean;
+  enabled: boolean;
+  checked?: boolean;
+  pinned?: boolean;
+  pulse?: { color1: string; color2: string; interval: number };
+  /** the world it belongs to ('' or absent: app-wide) */
+  world?: string;
+  /** the world's own top-level menu it is in */
+  top?: string;
+  separator?: boolean;
+}
+
+/** One entry of the menus model: a submenu (children), an item (command) or a separator. */
+export interface MenuEntry {
+  title: string;
+  /** whose it is: "package <name> in world <world>" */
+  hover?: string;
+  separator?: boolean;
+  command?: MenuCommand;
+  children?: MenuEntry[];
+}
+
+/** The world menus for the world in front (waypointmu docs/design/25 3.6, 5.4). */
+export interface MenuModel {
+  /** the world in front ('' none) */
+  focus: string;
+  /** app-wide items: a root with children is a top-level menu, one without goes in Tools */
+  app?: MenuEntry[];
+  /** Tools > <world>: one submenu per package, "Your scripts" last */
+  tools?: MenuEntry;
+  /** the world's own top-level menus, between Tools and Window (Help on Windows and Linux) */
+  top?: MenuEntry[];
+  /** the toolbar: the app-wide buttons, then the world in front's */
+  toolbar?: MenuCommand[];
+}
+
 export interface EngineEvents extends MudletEvents {
   /** A world's addon commands changed: read them again (addonCommands). */
   'addon-commands': { session: string };
+  /** The world menus changed, or another world came to the front: the new model. */
+  menus: MenuModel;
   /** A package or extension asks for a permission: one prompt at a time. */
   'perm-ask': PermQuestion;
   /** A permission question was answered (here or elsewhere): drop its prompt. */
@@ -1162,6 +1212,14 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   runAddonCommand(session: string, id: number): Promise<void>;
   /** Removes one, whoever added it. */
   removeAddonCommand(session: string, id: number): Promise<boolean>;
+  /** The world menus for the world in front (also the "menus" event). */
+  menuModel(): Promise<MenuModel>;
+  /** Runs a menu item or toolbar button (world '' for an app-wide one). */
+  runMenuItem(world: string, id: number): Promise<void>;
+  /** Right-click > Remove on one menu item or toolbar button. */
+  removeMenuItem(world: string, id: number): Promise<boolean>;
+  /** Removes every menu item a package ('' your scripts) added in a world; how many. */
+  removePackageMenuItems(world: string, pkg: string): Promise<number>;
   /** Permission questions waiting for an answer (asked again when the window loads). */
   pendingPermissions(): Promise<PermQuestion[]>;
   /** Answers a permission question. */

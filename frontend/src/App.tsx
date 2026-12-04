@@ -17,6 +17,7 @@ import { StatusBar } from './components/statusbar/StatusBar';
 import { AddonCommandsBar } from './components/AddonCommandsBar';
 import { TabBar } from './components/tabs/TabBar';
 import { MenuBar } from './components/menu/MenuBar';
+import { useMenuShortcuts } from './components/menu/worldMenus';
 import { detectPlatform } from './lib/platform';
 import { QuickConnect } from './components/dialogs/QuickConnect';
 import { SettingsDialog } from './components/dialogs/SettingsDialog';
@@ -282,6 +283,7 @@ export function App({ engine }: { engine: EngineAPI }) {
   }, [engine, unread, badgeOn]);
   useGlobalKeys(controller, getOutput);
   const platform = useMemo(() => detectPlatform(), []);
+  useMenuShortcuts(platform === 'mac'); // the world menus' shortcuts (waypointmu 25 3.6)
 
   return (
     <ControllerContext.Provider value={controller}>

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useUi } from '../../state/stores';
 import type { LibraryItem, LibraryOp, WorldPackages, WorldPkg } from '../../api/mudlet';
-import { stateLine, usePkgNav } from './PackageDialogs';
+import { stateLine, usePkgNav, WorldDataRow } from './PackageDialogs';
 
 const KIND: Record<string, string> = {
   mudlet: 'Mudlet',
@@ -22,6 +22,7 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
   const [wp, setWp] = useState<WorldPackages | null>(null);
   const [lib, setLib] = useState<LibraryItem[]>([]);
   const [adding, setAdding] = useState(false);
+  const [dataOf, setDataOf] = useState('');
   const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -87,7 +88,7 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
   const list = wp?.packages ?? [];
   const row = (p: WorldPkg, i: number) => {
     const active = p.state !== 'inactive';
-    return (
+    return [
       <tr key={p.id} data-testid={`wm-pkg-${p.id}`}>
         <td>{i + 1}</td>
         <td>
@@ -127,12 +128,27 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
           <button type="button" disabled={busy} onClick={() => void op({ op: 'remove', id: p.id })}>
             {p.rule ? 'Remove from this world' : 'Remove'}
           </button>
+          <button
+            type="button"
+            aria-expanded={dataOf === p.id}
+            onClick={() => setDataOf(dataOf === p.id ? '' : p.id)}
+          >
+            Data…
+          </button>
           <button type="button" onClick={() => usePkgNav.getState().open(world, p.id)}>
             Details…
           </button>
         </td>
-      </tr>
-    );
+      </tr>,
+      dataOf === p.id && (
+        <tr key={`${p.id}-data`}>
+          <td />
+          <td colSpan={5}>
+            <WorldDataRow world={world} id={p.id} title={p.title} />
+          </td>
+        </tr>
+      ),
+    ];
   };
   const shared = (p: WorldPkg) => (
     <li key={p.id} data-testid={`wm-shared-${p.id}`}>

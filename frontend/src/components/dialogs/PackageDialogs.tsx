@@ -13,6 +13,7 @@ import type {
   LibraryItem,
   LibraryOp,
   PackageConsent,
+  PackageData,
   PackageInfo,
   PackageWhere,
   RepoListing,
@@ -46,6 +47,14 @@ const bytes = (n: number): string =>
       ? `${(n / 1024).toFixed(1)} KiB`
       : `${n} bytes`;
 
+/** A button's label from what an answer does: "Use Mudlet's own Lua library (download ...)" is "Use Mudlet's own Lua library". */
+export function buttonLabel(text: string | undefined, fallback: string): string {
+  const t = (text ?? '').trim();
+  if (!t) return fallback;
+  const i = t.indexOf(' (');
+  return i > 0 ? t.slice(0, i) : t;
+}
+
 /** The install question: unsigned, where from, size and sha256 said plainly; nothing is installed without Yes. */
 export function PackageConsentHost() {
   const engine = useUi((s) => s.engine);
@@ -70,6 +79,39 @@ export function PackageConsentHost() {
     usePackageConsents.getState().remove(q.id);
     void engine?.answerPackageConsent(q.id, yes).catch(() => undefined);
   };
+  if (q.question)
+    // not an install: a choice whose answers say what they do ('lua-library': which Lua library a
+    // Mudlet package runs on; waypointmu 25 4.5), so the buttons carry them
+    return (
+      <Dialog
+        title={q.question === 'lua-library' ? 'Which Lua library?' : 'A package asks'}
+        onClose={() => answer(false)}
+        footer={
+          <>
+            <button type="button" onClick={() => answer(false)} title={q.no}>
+              {buttonLabel(q.no, 'No')}
+            </button>
+            <button type="button" className="primary" onClick={() => answer(true)} title={q.yes} autoFocus>
+              {buttonLabel(q.yes, 'Yes')}
+            </button>
+          </>
+        }
+      >
+        <div className="pkg-consent" data-testid="package-question">
+          <p className="pkg-consent-title">
+            <strong>{q.title}</strong>
+          </p>
+          {q.lines.length > 0 && (
+            <ul className="pkg-lines">
+              {q.lines.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          )}
+          <p className="hint">Closing this dialog answers “{buttonLabel(q.no, 'No')}”.</p>
+        </div>
+      </Dialog>
+    );
   const unsigned = q.kind === 'mudlet' || !!q.warn;
   return (
     <Dialog
@@ -783,6 +825,76 @@ export function ClientLevelPrompt({
   );
 }
 
+const dataSize = (n: number): string =>
+  n >= 1 << 20
+    ? `${(n / (1 << 20)).toFixed(1)} MiB`
+    : n >= 1024
+      ? `${Math.round(n / 1024)} KB`
+      : `${n} bytes`;
+
+/**
+ * A package's data in one world (waypointmu 25 1.3, 1.4): its size, Open data folder and Reset this
+ * world's data (after a confirm: the package sees its own files again, other worlds keep theirs).
+ */
+export function WorldDataRow({ world, id, title }: { world: string; id: string; title: string }) {
+  const engine = useUi((s) => s.engine);
+  const [data, setData] = useState<PackageData | null>(null);
+  const [ask, setAsk] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const load = useCallback(() => {
+    if (!engine) return;
+    void engine
+      .packageData(world, id)
+      .then(setData)
+      .catch(() => setData(null));
+  }, [engine, world, id]);
+  useEffect(() => load(), [load]);
+  const fail = (e: unknown): void =>
+    setErr(String(e instanceof Error ? e.message : e).replace(/^Error: /, ''));
+  return (
+    <div className="pkg-data" data-testid={`pkg-data-${world}`}>
+      <span>
+        {world} data: {data ? (data.files ? dataSize(data.size) : 'none yet') : '-'}
+      </span>{' '}
+      <button
+        type="button"
+        title={data?.dir}
+        onClick={() => void engine?.openPackageData(world, id).catch(fail)}
+      >
+        Open data folder
+      </button>{' '}
+      <button type="button" disabled={!data} onClick={() => setAsk(true)}>
+        Reset this world&rsquo;s data…
+      </button>
+      {ask && (
+        <Ask
+          q={{
+            text: `Reset ${title}'s data in ${world}? What it saved there (settings, downloads, caches) is deleted and it starts again with its own files. Other worlds keep theirs.`,
+            yes: `Reset its data in ${world}`,
+            run: () =>
+              void engine
+                ?.resetPackageData(world, id)
+                .then((m) => {
+                  setMsg(m.replace(/^%\s*/, ''));
+                  load();
+                })
+                .catch(fail),
+          }}
+          onNo={() => setAsk(false)}
+        />
+      )}
+      {msg && <span role="status"> {msg}</span>}
+      {err && (
+        <span role="alert" className="err">
+          {' '}
+          {err}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** A yes/no question inside a page (adoption notice, uninstall here or everywhere). */
 interface Question {
   text: string;
@@ -1241,6 +1353,18 @@ function PackageDetails({
               </button>
             )}
           </div>
+        </section>
+      )}
+
+      {!ext && !lib && p.worlds.some((w) => w.state !== 'inactive') && (
+        <section aria-label="Data" className="pkg-sec">
+          <h3>Data</h3>
+          <p className="hint">Each world keeps its own data for this package.</p>
+          {p.worlds
+            .filter((w) => w.state !== 'inactive')
+            .map((w) => (
+              <WorldDataRow key={w.world} world={w.world} id={p.id} title={p.title} />
+            ))}
         </section>
       )}
 

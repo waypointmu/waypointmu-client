@@ -43,10 +43,25 @@ export interface PackageConsent {
   size: number;
   /** a game's Client.GUI offer */
   offer?: boolean;
+  /** set when it is not an install: 'lua-library' asks which Lua library a Mudlet package runs on */
+  question?: string;
+  /** what Yes does, the Yes button's label (with question) */
+  yes?: string;
+  /** what No does, the No button's label (with question) */
+  no?: string;
   /** set for a question of an attached engine: the package installs there (internal/attach) */
   host?: string;
   /** the world's name on that engine */
   hostWorld?: string;
+}
+
+/** A package's data folder in one world (waypointmu 25 1.3, 1.4). */
+export interface PackageData {
+  world: string;
+  id: string;
+  dir: string;
+  size: number;
+  files: number;
 }
 
 /** Where a world's packages install and run (attach.Where): always this computer (waypointmu 25 5.3); for an attached world it also names the relay. */
@@ -266,6 +281,12 @@ export interface MudletAPI {
   libraryOp(op: LibraryOp): Promise<string>;
   /** A world's Packages section; worldOrSession is a saved world's id or a session id. */
   worldPackages(worldOrSession: string): Promise<WorldPackages>;
+  /** A package's data folder in a world and what it holds. */
+  packageData(world: string, id: string): Promise<PackageData>;
+  /** Shows it in the file manager. */
+  openPackageData(world: string, id: string): Promise<void>;
+  /** "Reset this world's data": it goes, and the package runs again with its own files. */
+  resetPackageData(world: string, id: string): Promise<string>;
   /** The notice before adding a package another world's game delivered ('' when none). */
   adoptionNotice(world: string, id: string): Promise<string>;
   /** What a relay itself runs for an attached world: read only, managed on the relay. */

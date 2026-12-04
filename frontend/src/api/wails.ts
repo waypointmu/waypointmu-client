@@ -43,6 +43,7 @@ import type {
   HistoryPage,
   HistoryQueryOpts,
   LibStatus,
+  MenuModel,
   AskQuestion,
   LayoutBundle,
   LayoutInfo,
@@ -72,6 +73,7 @@ import type {
   LibraryOp,
   PackageAction,
   PackageConsent,
+  PackageData,
   PackageInfo,
   PackageWhere,
   RepoListing,
@@ -252,6 +254,9 @@ export class WailsEngine implements EngineAPI {
       every: p.every ?? [],
       extensions: p.extensions ?? [],
     }));
+  packageData = (world: string, id: string) => call<PackageData>('PackageData', sid(world), id);
+  openPackageData = (world: string, id: string) => call<void>('OpenPackageData', sid(world), id);
+  resetPackageData = (world: string, id: string) => call<string>('ResetPackageData', sid(world), id);
   adoptionNotice = (world: string, id: string) => call<string>('AdoptionNotice', sid(world), id);
   relayPackages = (world: string) =>
     list(call<PackageInfo[] | null>('RelayPackages', sid(world))).then((ps) =>
@@ -329,6 +334,11 @@ export class WailsEngine implements EngineAPI {
   addonCommands = (id: string) => list(call<AddonCommand[] | null>('AddonCommands', sid(id)));
   runAddonCommand = (id: string, cmd: number) => call<void>('RunAddonCommand', sid(id), cmd);
   removeAddonCommand = (id: string, cmd: number) => call<boolean>('RemoveAddonCommand', sid(id), cmd);
+  menuModel = () => call<MenuModel>('MenuModel').then((m) => ({ ...m, focus: m?.focus ?? '' }));
+  runMenuItem = (world: string, id: number) => call<void>('RunMenuItem', sid(world), id);
+  removeMenuItem = (world: string, id: number) => call<boolean>('RemoveMenuItem', sid(world), id);
+  removePackageMenuItems = (world: string, pkg: string) =>
+    call<number>('RemovePackageMenuItems', sid(world), pkg);
   pendingPermissions = () => list(call<PermQuestion[] | null>('PendingPermissions'));
   answerPermission = (id: number, answer: PermAnswer) => call<void>('AnswerPermission', id, answer);
   trustCertificate = (world: string, worldId: string, mode: 'pin' | 'insecure') =>

@@ -6,11 +6,12 @@ import { BeaconLoader, BrandArt } from '../brand/Brand';
 
 /** What each library is for, in a line. */
 const PURPOSE: Record<string, string> = {
-  'cairn-tf': "WaypointMU's own TF library: the client's start-up (it offers the other libraries)",
+  'cairn-tf': "WaypointMU's own TF library: the client's start-up (it offers tf-lib with it)",
   'tf-lib': "TinyFugue's own library: its standard macros, key bindings and help",
-  'cmcp-0.2': 'draws the console screens of games that speak CMCP',
-  'wpmu-ui': 'the screen and widget toolkit scripts and cmcp-0.2 draw with',
-  'mudlet-lua': "Mudlet's Lua library, for Mudlet scripts",
+  // the on-demand ones (waypointmu 25 4.5) are offered when a feature first needs them, never at start
+  'cmcp-0.2': 'draws the console screens of games that speak CMCP (offered when a game first does)',
+  'wpmu-ui': "JavaScript's wpmu.ui window and widget classes (offered when JavaScript first runs)",
+  'mudlet-lua': "Mudlet's Lua library, for Mudlet packages (offered when one chooses it)",
 };
 
 const size = (n: number): string =>

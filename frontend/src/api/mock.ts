@@ -6,6 +6,7 @@ import type {
   LibraryOp,
   PackageAction,
   PackageConsent,
+  PackageData,
   PackageInfo,
   PackageWhere,
   RepoListing,
@@ -19,6 +20,9 @@ import { GAME_TYPES } from '../lib/modules';
 import { mergeLimits, validateLimits } from '../lib/scriptLimits';
 import type {
   AddonCommand,
+  MenuCommand,
+  MenuEntry,
+  MenuModel,
   GrantInfo,
   PermAnswer,
   PermQuestion,
@@ -495,6 +499,7 @@ export class MockEngine implements EngineAPI {
     };
     (this.addonCmds[session] ??= []).push(cmd);
     this.emit('addon-commands', { session });
+    this.emit('menus', this.menuModelNow());
     return cmd;
   }
   async addonCommands(session: string): Promise<AddonCommand[]> {
@@ -510,9 +515,133 @@ export class MockEngine implements EngineAPI {
     const before = this.addonCmds[session]?.length ?? 0;
     this.addonCmds[session] = (this.addonCmds[session] ?? []).filter((x) => x.id !== id);
     const removed = this.addonCmds[session].length < before;
-    if (removed) this.emit('addon-commands', { session });
+    if (removed) {
+      this.emit('addon-commands', { session });
+      this.emit('menus', this.menuModelNow());
+    }
     return removed;
   }
+  // ---- world menus (waypointmu 25 3.6, 5.4): the addon commands of the world in front, plus app-wide ones
+  /** App-wide menu items and toolbar buttons (client-level extensions): addAppMenuItem. */
+  appCmds: MenuCommand[] = [];
+  menuRuns: { world: string; id: number }[] = [];
+  /** A client-level extension adds an app-wide item (demos and tests): emits `menus`. */
+  addAppMenuItem(c: Partial<MenuCommand> & { name: string }): MenuCommand {
+    const cmd: MenuCommand = {
+      package: '',
+      menu: true,
+      toolbar: false,
+      enabled: true,
+      ...c,
+      id: ++this.addonNext,
+    };
+    this.appCmds.push(cmd);
+    this.emit('menus', this.menuModelNow());
+    return cmd;
+  }
+  /** A world's script or package adds a menu item (top: its world's own menu): emits `menus`. */
+  addMenuItem(world: string, c: Partial<MenuCommand> & { name: string }): MenuCommand {
+    const cmd = this.addAddonCommand(world, { toolbar: false, ...c } as Partial<AddonCommand> & {
+      name: string;
+    });
+    return cmd as MenuCommand;
+  }
+  /** The model the engine's wm.Menus gives for the world in front (menus.go). */
+  menuModelNow(): MenuModel {
+    const world = this.fg;
+    const owner = (c: MenuCommand, w: string): string =>
+      `${c.package ? `package ${c.package}` : 'your scripts'}${w ? ` in world ${w}` : ''}`;
+    const tree = (cs: MenuCommand[], w: string): MenuEntry[] => {
+      const root: MenuEntry[] = [];
+      for (const c of cs) {
+        let at = root;
+        for (const p of (c.menuPath ?? '')
+          .split('/')
+          .map((x) => x.trim())
+          .filter(Boolean)) {
+          let e = at.find((x) => !x.command && !x.separator && x.title === p);
+          if (!e) at.push((e = { title: p, hover: owner(c, w), children: [] }));
+          at = e.children!;
+        }
+        const hover = c.tooltip ? `${c.tooltip} (${owner(c, w)})` : owner(c, w);
+        at.push(
+          c.separator ? { title: '', separator: true, hover } : { title: c.name, hover, command: { ...c } },
+        );
+      }
+      return root;
+    };
+    const m: MenuModel = {
+      focus: world,
+      toolbar: this.appCmds.filter((c) => c.toolbar).map((c) => ({ ...c })),
+    };
+    m.app = tree(
+      this.appCmds.filter((c) => c.menu),
+      '',
+    );
+    const mine = ((this.addonCmds[world] ?? []) as MenuCommand[]).map((c) => ({ ...c, world }));
+    m.toolbar!.push(...mine.filter((c) => c.toolbar));
+    const byPkg = new Map<string, MenuCommand[]>();
+    const tops = new Map<string, MenuCommand[]>();
+    for (const c of mine.filter((x) => x.menu)) {
+      const into = c.top ? tops : byPkg;
+      const k = c.top ?? c.package ?? '';
+      into.set(k, [...(into.get(k) ?? []), c]);
+    }
+    if (byPkg.size) {
+      const pkgs = [...byPkg.keys()].filter((p) => p).sort();
+      if (byPkg.has('')) pkgs.push('');
+      m.tools = {
+        title: world,
+        hover: `menus of the packages in world ${world}`,
+        children: pkgs.map((p) => ({
+          title: p || 'Your scripts',
+          hover: owner(byPkg.get(p)![0], world),
+          children: tree(byPkg.get(p)!, world),
+        })),
+      };
+    }
+    m.top = [...tops.entries()].map(([t, cs]) => ({
+      title: t,
+      hover: owner(cs[0], world),
+      children: tree(cs, world),
+    }));
+    return m;
+  }
+  async menuModel(): Promise<MenuModel> {
+    return this.menuModelNow();
+  }
+  async runMenuItem(world: string, id: number): Promise<void> {
+    if (world && world !== this.fg)
+      throw new Error(`the world ${world} is not in front; its commands run only while it is`);
+    const c = world
+      ? (this.addonCmds[world] ?? []).find((x) => x.id === id)
+      : this.appCmds.find((x) => x.id === id);
+    if (!c) throw new Error(`no command ${id}`);
+    if (!c.enabled) throw new Error(`the command "${c.name}" is switched off`);
+    this.menuRuns.push({ world, id });
+  }
+  async removeMenuItem(world: string, id: number): Promise<boolean> {
+    if (!world) {
+      const before = this.appCmds.length;
+      this.appCmds = this.appCmds.filter((x) => x.id !== id);
+      this.emit('menus', this.menuModelNow());
+      return this.appCmds.length < before;
+    }
+    return this.removeAddonCommand(world, id);
+  }
+  async removePackageMenuItems(world: string, pkg: string): Promise<number> {
+    const before = this.addonCmds[world]?.length ?? 0;
+    this.addonCmds[world] = (this.addonCmds[world] ?? []).filter(
+      (x) => !(x.menu && (x.package ?? '') === pkg),
+    );
+    const n = before - this.addonCmds[world].length;
+    if (n) {
+      this.emit('addon-commands', { session: world });
+      this.emit('menus', this.menuModelNow());
+    }
+    return n;
+  }
+
   /** A package asks for a permission (demos and tests): emits `perm-ask`. */
   askPermission(q: Omit<PermQuestion, 'id'>): PermQuestion {
     const pq: PermQuestion = { ...q, id: ++this.permNext };
@@ -1387,6 +1516,23 @@ export class MockEngine implements EngineAPI {
   async worldPackages(worldOrSession: string): Promise<WorldPackages> {
     return this.mudlet.worldPackages(this.pkgWorld(worldOrSession));
   }
+  /** Each package's data per world (demos and tests): world -> id -> files. */
+  pkgData: Record<string, Record<string, number>> = {};
+  dataOpened: { world: string; id: string }[] = [];
+  async packageData(world: string, id: string): Promise<PackageData> {
+    const w = this.pkgWorld(world);
+    const files = this.pkgData[w]?.[id] ?? 0;
+    return { world: w, id, dir: `~/.wpmu/packages/${w.toLowerCase()}/data/${id}`, size: files * 1024, files };
+  }
+  async openPackageData(world: string, id: string): Promise<void> {
+    this.dataOpened.push({ world: this.pkgWorld(world), id });
+  }
+  async resetPackageData(world: string, id: string): Promise<string> {
+    const w = this.pkgWorld(world);
+    (this.pkgData[w] ??= {})[id] = 0;
+    this.emit('packages', { world: w });
+    return `% ${id}'s data in ${w} was reset.`;
+  }
   async adoptionNotice(world: string, id: string): Promise<string> {
     return this.mudlet.adoptionNotice(this.pkgWorld(world), id);
   }
@@ -1533,6 +1679,7 @@ export class MockEngine implements EngineAPI {
     // the engine tells the window which session is in front, as the real one does (it suppresses only an echo of the window's own choice)
     // the real engine answers over an IPC round trip, so the window hears about it a tick later, never inside the call
     if (changed) setTimeout(() => this.emit('foreground', { session: sessionId }), 0);
+    if (changed) this.emit('menus', this.menuModelNow());
   }
 
   /** What each input box reported last (tests read it: scripts would). */

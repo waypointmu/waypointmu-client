@@ -1160,6 +1160,14 @@ body.resizing {
   border: 0;
   border-top: 1px solid var(--border, #555);
 }
+/* world menus: Tools > <world> > <package> (waypointmu 25 5.4) */
+.menubar .mb-subwrap {
+  position: relative;
+}
+.menubar .mb-drop.mb-sub {
+  left: 100%;
+  top: -5px;
+}
 /* Windows 11 look: rounded, softer */
 .menubar.windows {
   font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
