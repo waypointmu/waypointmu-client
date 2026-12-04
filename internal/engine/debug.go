@@ -10,8 +10,8 @@ import (
 
 // The debug protocol (waypointmu docs/design/24-execution-contexts.md, section 3): the engine has
 // a debug.Server whose streams are the DevTools hub's and whose "Stop this script" is the loop's
-// watchdog, and debugger agents (lang/debugsync) kept in step with the TF interpreter and the Lua
-// and JS runtimes. DevTools' Sources panel is its client (the app's debugroute).
+// watchdog, and debugger agents (each binding's DebugAgents) kept in step with the TF interpreter
+// and the Lua and JS runtimes. DevTools' Sources panel is its client (the app's debugroute).
 
 // Debug is the engine's debug server. Safe from any goroutine.
 func (e *Engine) Debug() *debug.Server { return e.dbg }
@@ -49,7 +49,9 @@ func (e *Engine) syncDebug() {
 	if e.sc != nil {
 		lw, rs = e.sc.lua, e.sc.rs
 	}
-	e.dbgAgents.Sync(e.dbg, e.in, lw, rs)
+	e.dbgTF.Sync(e.dbg, e.in)
+	e.dbgLua.Sync(e.dbg, lw)
+	e.dbgJS.Sync(e.dbg, rs)
 }
 
 // syncDebugIfUsed keeps the agents current after a unit of work once a debugger has been used (a

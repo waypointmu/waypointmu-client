@@ -33,7 +33,8 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/gmcp"
 	"github.com/itsnotyoutoday/waypointmu/head"
-	"github.com/itsnotyoutoday/waypointmu/lang/debugsync"
+	"github.com/itsnotyoutoday/waypointmu/lang/js"
+	"github.com/itsnotyoutoday/waypointmu/lang/lua"
 	"github.com/itsnotyoutoday/waypointmu/lang/lua/mudlet"
 	"github.com/itsnotyoutoday/waypointmu/lang/tf"
 	"github.com/itsnotyoutoday/waypointmu/paths"
@@ -145,9 +146,11 @@ type Engine struct {
 	mud                          mudletState   // Mudlet mode (mudlet.go)
 	pkgs                         *mpkg.Manager // packages (packages.go), created on first use
 
-	dt           *devtools.Hub // Developer Tools (devtools.go)
-	dbg          *debug.Server // the debug protocol (debug.go)
-	dbgAgents    debugsync.Agents
+	dt           *devtools.Hub  // Developer Tools (devtools.go)
+	dbg          *debug.Server  // the debug protocol (debug.go)
+	dbgTF        tf.DebugAgents // the debugger agents, one set per language (debug.go)
+	dbgLua       lua.DebugAgents
+	dbgJS        js.DebugAgents
 	dbgUsed      atomic.Bool // a debugger client has connected: keep the agents current after every task
 	dtEvaluating bool        // loop-owned: a DevTools evaluation is running
 	focusFn      func(world, op, arg string) (any, error)
