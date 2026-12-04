@@ -56,7 +56,7 @@ func (e *Engine) cmcpCanRun(s *session) bool {
 		sc := e.scr()
 		if !sc.noted[world] {
 			sc.noted[world] = true
-			e.echoTo(s, "", "% The cmcp-0.2 extension is not installed, so CMCP 0.2 screens are off for "+world+" (Help > Libraries, or /fetch_libs).")
+			e.echoTo(s, "", "% The cmcp-0.2 extension is not installed, so CMCP 0.2 screens are off for "+world+" (/fetch_libs "+cmcpExtID+" downloads it).")
 		}
 		return false
 	}

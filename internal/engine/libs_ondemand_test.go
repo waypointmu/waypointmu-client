@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/itsnotyoutoday/waypointmu/pkg"
+)
+
+func needIDs(ns []pkg.Need) string {
+	var ids []string
+	for _, n := range ns {
+		ids = append(ids, n.ID)
+	}
+	return strings.Join(ids, " ")
+}
+
+// Only tf-lib and cairn-tf are needed to start; cmcp-0.2, wpmu-ui and mudlet-lua are on demand.
+func TestStartNeedsAreTFLibAndCairn(t *testing.T) {
+	if got := needIDs(startNeeds()); got != "tf-lib cairn-tf" {
+		t.Fatalf("start needs %q", got)
+	}
+	data := t.TempDir()
+	t.Setenv("TFLIBDIR", "")
+	t.Setenv("WPMU_SCRIPTLIBS", t.TempDir())
+	if got := needIDs(bootNeeds(data)); got != "tf-lib cairn-tf" {
+		t.Fatalf("boot needs with nothing installed %q", got)
+	}
+	e := &Engine{data: data}
+	if got := needIDs(e.missingNeeds()); got != "tf-lib cairn-tf" {
+		t.Fatalf("the Libraries dialog offers %q", got)
+	}
+}
+
+// startOnlyCairn is a $WPMU_SCRIPTLIBS with only cairn-tf, whose GUI entry point does what the real
+// one does at start: offer lib_missing(), then finish.
+func startOnlyCairn(t *testing.T) string {
+	t.Helper()
+	dev := t.TempDir()
+	d := filepath.Join(dev, "cairn-tf")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(d, "stdlib.wpmu.tf"), []byte(""), 0o644)
+	os.WriteFile(filepath.Join(d, "stdlib.wpmu-gui.tf"), []byte(`/eval /load -q %{wpmu_cairn}/stdlib.wpmu.tf
+/def -i libs_done = /set offered=%*%; /wpmu_boot worlds%; /wpmu_boot startup%; /wpmu_boot done
+/let _miss=$[lib_missing()]%; /set miss_at_start=%{_miss}%; /if ( _miss !~ "" ) /lib offer -clibs_done %{_miss}%; /else /libs_done%; /endif
+`), 0o644)
+	return dev
+}
+
+// The owner's case: tf-lib and cairn-tf in place, cmcp-0.2, wpmu-ui and mudlet-lua missing: the
+// start-up asks nothing.
+func TestStartAsksNothingForOnDemandLibraries(t *testing.T) {
+	tf := t.TempDir()
+	os.WriteFile(filepath.Join(tf, "stdlib.tf"), []byte(""), 0o644)
+	t.Setenv("TFLIBDIR", tf)
+	t.Setenv("WPMU_SCRIPTLIBS", startOnlyCairn(t))
+	home := t.TempDir()
+	r := &recorder{}
+	e, err := New(Options{Emit: r, Version: "test", Home: home, DataDir: filepath.Join(home, ".wpmu"), NoRC: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Start()
+	defer e.Close()
+	eventually(t, r, "boot-done", func() bool { return len(r.named("boot-done")) == 1 })
+	var miss, needs string
+	_ = e.Do(func() { miss, needs = e.in.Var("miss_at_start"), e.in.Exec("/test lib_needs()").String() })
+	if miss != "" || len(r.named("wp-ask")) != 0 || len(e.PendingQuestions()) != 0 {
+		t.Fatalf("asked at start: lib_missing() %q, questions %v", miss, e.PendingQuestions())
+	}
+	if needs != "tf-lib cairn-tf" {
+		t.Fatalf("lib_needs() %q", needs)
+	}
+	if st := e.LibraryStatus(); len(st.Missing) != 0 || len(st.Absent) != 0 {
+		t.Fatalf("the Libraries dialog offers %+v", st)
+	}
+}
+
+func TestFetchLibsUsage(t *testing.T) {
+	t.Setenv("TFLIBDIR", "")
+	home := t.TempDir()
+	r := &recorder{}
+	e, err := New(Options{Emit: r, Version: "test", Home: home, DataDir: filepath.Join(home, ".wpmu"), NoRC: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Start()
+	defer e.Close()
+	_ = e.Do(func() { e.cmdFetchLibs("no-such-library") })
+	eventually(t, r, "usage", func() bool { return r.has("/fetch_libs [--all | <library>...]") })
+}
