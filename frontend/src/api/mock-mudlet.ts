@@ -43,8 +43,6 @@ const REPO: RepoListing = {
   ],
 };
 
-export const WAIT_RELAY = 'needs engine support for local scripts in relayed worlds';
-
 interface Act {
   world: string;
   enabled: boolean;
@@ -198,7 +196,6 @@ export class MockMudlet {
   private actState(e: Entry, a: Act): Pick<LibWorld, 'state' | 'why'> {
     if (!a.enabled) return { state: 'inactive' };
     if (e.suspended) return { state: 'waiting', why: 'the package is suspended everywhere' };
-    if (attached(a.world)) return { state: 'waiting', why: WAIT_RELAY };
     return { state: 'running' };
   }
 
@@ -223,7 +220,7 @@ export class MockMudlet {
       path: `~/.wpmu/packages/library/${e.id}/${e.version}`,
       enabled: a.enabled,
       grants: [],
-      running: (a.enabled && !attached(world) && !e.suspended ? { scripts: 1 } : {}) as Record<
+      running: (a.enabled && !e.suspended ? { scripts: 1 } : {}) as Record<
         string,
         number
       >,

@@ -543,8 +543,9 @@ describe('packages', () => {
     await waitFor(async () => expect(await engine.packages(A)).toHaveLength(1));
     const lib = await engine.library();
     const g = lib.find((p) => p.id === 'GUIFlex');
-    expect(g?.worlds[0].state).toBe('waiting');
-    expect(g?.worlds[0].why).toBe('needs engine support for local scripts in relayed worlds');
+    // an attached world's packages run on this computer (25 5.3): it runs like any other world
+    expect(g?.worlds[0].state).toBe('running');
+    expect(g?.worlds[0].why).toBeUndefined();
     // a package an earlier version installed under the world's old id moves to its key here
     const oldSec = await screen.findByTestId('pkg-old-attached');
     expect(oldSec.textContent).toMatch(/earlier version/);

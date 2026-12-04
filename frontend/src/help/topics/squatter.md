@@ -38,7 +38,9 @@ A world the relay opened with no name of its own shows as **host:port @relay** (
 
 ## Typing in a relay's world
 
-The world's scripts run on the relay, so what you type in its tab goes there: game text, and world commands such as `/def`, `/send`, `/set`, `/trigger`, `/lua` and `/js`. Commands about this computer and this window run here instead, whatever tab you type them in: `/connect` (it opens the world here, or on a relay with `-r`), `/quit`, `/help`, `/devtools`, `/winnav`, `/hints`, `/emoji`, `/bugreport`, `/diaglog`, `/lib`, `/wpstate`, the world list (`/addworld`, `/unworld`...) and the like; the tab notes "on this computer". `/package` acts on the relay's packages.
+The relay holds the game connection; the world's packages and scripts run here, on this computer, fed by what the relay passes on: game lines, prompts and GMCP go through your triggers, a package such as GUIFlex draws its windows in the world's tab, and gags and substitutions change what this window shows (the relay keeps the game's text). What you type in the tab runs here first: world commands such as `/def`, `/set`, `/lua` and `/js` and your aliases act on this computer, and what is left to send (game text, `/send`) goes to the relay. Commands about this computer and this window run here too, whatever tab you type them in: `/connect` (it opens the world here, or on a relay with `-r`), `/quit`, `/help`, `/devtools`, `/winnav`, `/hints`, `/emoji`, `/bugreport`, `/diaglog`, `/lib`, `/wpstate`, the world list (`/addworld`, `/unworld`...) and the like; the tab notes "on this computer". `/package` installs on this computer for that world; what the relay itself runs is managed on the relay.
+
+When several displays show one relayed world, each runs its own packages. What you type always goes out, but sends your scripts make by themselves (triggers, timers, events) go out only from the session's primary display; on the others they are not sent, and the tab says so once. Gauges, maps and windows work on every display.
 
 ## Reconnecting a relay's world
 
