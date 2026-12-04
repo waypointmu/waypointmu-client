@@ -179,11 +179,13 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 	}
 	s.dec = e.newDecoder(s)
 	e.sessions[w.Name] = s
+	// the window hears of the session before it is brought forward: a "foreground" event for a
+	// session the window does not know yet is one it cannot show
+	e.publish(s)
 	cw := e.in.CurrentWorld()
 	if o.Foreground || (!o.Background && (e.fg == nil || cw == "" || cw == e.fg.id())) {
 		e.foreground(s, false)
 	}
-	e.publish(s)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	s.cancel = cancel
 	tr := &DialTrace{
@@ -199,6 +201,13 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 			e.post(func() {
 				if !s.dead() {
 					e.fireWorld(s, gtfparser.HookEvent{Name: "ICONFAIL", Args: []string{w.Name, addr + ":", why}, World: w.Name})
+				}
+			})
+		},
+		Connected: func(addr string) { // the address that won the race (posted before the connection)
+			e.post(func() {
+				if !s.dead() {
+					s.addr = addr
 				}
 			})
 		},

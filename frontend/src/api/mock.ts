@@ -1401,8 +1401,9 @@ export class MockEngine implements EngineAPI {
     if (this.opts.connectDelayMs <= 0) queueMicrotask(finish);
     else setTimeout(finish, this.opts.connectDelayMs);
     // the real engine answers the call first and the window hears about the new session a tick later, over its event channel
-    const focus = !('noFocus' in target && target.noFocus);
-    if (focus || !this.fg) this.fg = sd.info.id;
+    // a background connect (the worlds connected at start) never comes to the front, as in the engine
+    const focus = !target.background;
+    if (focus) this.fg = sd.info.id;
     setTimeout(() => {
       this.emit('session', info);
       if (focus) this.emit('foreground', { session: sd.info.id });

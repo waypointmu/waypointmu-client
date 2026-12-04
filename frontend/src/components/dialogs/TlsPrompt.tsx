@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TlsQuestion } from '../../api/types';
 import { useUi } from '../../state/stores';
+import { showConnected } from '../../state/controller';
 import { Dialog } from './Dialog';
 
 /**
@@ -27,6 +28,7 @@ export function TlsPromptHost() {
     void engine
       .trustCertificate(q.world, q.worldId ?? '', mode)
       .then(() => (q.worldId ? engine.connect({ worldId: q.worldId }) : engine.reconnect(q.session)))
+      .then((info) => showConnected(engine, info)) // you chose to connect: that world comes to the front
       .catch((e: unknown) =>
         useUi
           .getState()

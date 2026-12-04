@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useUi } from '../../state/stores';
+import { showConnected } from '../../state/controller';
 import { Dialog, Field } from './Dialog';
 
 export function QuickConnect() {
@@ -24,13 +25,14 @@ export function QuickConnect() {
     if (!engine || !valid) return;
     try {
       // with a character, TinyFugue's login hook logs in (and logs in again on Reconnect)
-      await engine.connect({
+      const info = await engine.connect({
         host: host.trim(),
         port: portNum,
         tls,
         ...(character.trim() ? { character: character.trim(), password } : {}),
       });
       close();
+      showConnected(engine, info); // the world you connected to is the one in front
     } catch (x) {
       setErr(String(x));
     }

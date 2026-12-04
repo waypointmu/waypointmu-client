@@ -5,6 +5,7 @@ import type { LayoutInfo } from '../../api/types';
 import type { FormEvent } from 'react';
 import type { WorldConfig } from '../../api/types';
 import { useUi } from '../../state/stores';
+import { showConnected } from '../../state/controller';
 import { squatterLabel } from '../../lib/tfcontrol';
 import { Dialog, Field } from './Dialog';
 import { EmptyArt } from '../brand/Brand';
@@ -121,8 +122,9 @@ export function WorldManager() {
   const connect = async (w: WorldConfig): Promise<void> => {
     if (!engine || !w.id) return;
     try {
-      await engine.connect({ worldId: w.id });
+      const info = await engine.connect({ worldId: w.id });
       close();
+      showConnected(engine, info); // the world you connected to is the one in front
     } catch (x) {
       fail(x);
     }

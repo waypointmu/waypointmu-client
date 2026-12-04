@@ -55,7 +55,7 @@ func (e *Engine) diagConnected(s *session) {
 		if s.world.SSL {
 			tls = " (tls)"
 		}
-		l.Infof("conn", s.world.Name, "connected to %s %s%s", s.world.Host, s.world.Port, tls)
+		l.Infof("conn", s.world.Name, "connected to %s %s%s%s", s.world.Host, s.world.Port, viaAddr(s.world.Host, s.addr), tls)
 	}
 }
 

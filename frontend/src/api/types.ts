@@ -494,9 +494,13 @@ export interface HistoryPage {
   total: number;
 }
 
+/**
+ * `background` connects without bringing the world to the front (TinyFugue's /connect -b): the
+ * worlds connected at start. A connection the user asks for comes to the front.
+ */
 export type ConnectTarget =
   /** `via` overrides the world's own route for this connection ("direct" or a squatter id): a reconnect keeps the route the session used. */
-  | { worldId: string; via?: string }
+  | { worldId: string; via?: string; background?: boolean }
   | {
       host: string;
       port: number;
@@ -509,6 +513,7 @@ export type ConnectTarget =
       encoding?: string;
       /** "direct" or a squatter id. */
       via?: string;
+      background?: boolean;
     };
 
 export interface SearchHit {

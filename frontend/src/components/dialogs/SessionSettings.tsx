@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Dialog } from './Dialog';
 import { useSessions, useUi } from '../../state/stores';
+import { showConnected } from '../../state/controller';
 import { GAME_TYPES } from '../../lib/modules';
 import { squatterLabel } from '../../lib/tfcontrol';
 import type { LayoutInfo, WorldConfig } from '../../api/types';
@@ -86,9 +87,11 @@ export function SessionSettings() {
 
   const reconnect = async (): Promise<void> => {
     try {
-      if (s.worldId) await engine.connect({ worldId: s.worldId, via: route }); // the route chosen here, not the world's saved one
-      else await engine.reconnect(s.id); // as the world it was: its character logs in again
+      const info = s.worldId
+        ? await engine.connect({ worldId: s.worldId, via: route }) // the route chosen here, not the world's saved one
+        : await engine.reconnect(s.id); // as the world it was: its character logs in again
       close();
+      showConnected(engine, info);
     } catch (x) {
       fail(x);
     }

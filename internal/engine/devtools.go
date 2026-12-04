@@ -165,8 +165,8 @@ func (e *Engine) devtoolsConnected(s *session) {
 	if s.conn != nil {
 		t.SetStates(s.conn.OptionStates)
 	}
-	t.Note("connected to " + s.world.Host + " " + s.world.Port)
-	e.devtoolsEvent(s.id(), "session.connected", "engine", s.id())
+	t.Note("connected to " + s.world.Host + " " + s.world.Port + viaAddr(s.world.Host, s.addr))
+	e.devtoolsEvent(s.id(), "session.connected", "engine", s.id(), s.addr)
 }
 
 // SetFocusFunc gives scripts wpmu.ui.focus: the window carries out the /winnav operation (panel

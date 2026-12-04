@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SessionInfo } from '../../api/types';
-import { useSessions, useUi } from '../../state/stores';
+import { useUi } from '../../state/stores';
+import { showConnected } from '../../state/controller';
 import { useControllerRef } from '../../state/controller-context';
 import { formatTime, humanizeReason } from '../../lib/humanize';
 import { StatusGlyph } from '../brand/Brand';
@@ -34,8 +35,7 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
       // (a quick connect, a /addworld world) reconnects as the world it was, so it logs in again
       const via = session.via || 'direct';
       const fresh = world ? await engine.connect({ worldId: world.id, via }) : await engine.reconnect(session.id);
-      useUi.getState().showConsole(false);
-      useSessions.getState().setFg(fresh.id);
+      showConnected(engine, fresh);
       if (fresh.id !== session.id) await controller?.dismiss(session.id); // the same tab when the world name is the same
     } catch (e) {
       useUi.getState().toast('error', String(e));

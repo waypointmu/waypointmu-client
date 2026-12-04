@@ -56,7 +56,7 @@ describe('connecting makes that world the active tab', () => {
     const engine = await boot('demo');
     await waitFor(() => expect(useSessions.getState().order.length).toBeGreaterThan(1));
     const first = useSessions.getState().fg;
-    await act(async () => engine.connect({ host: 'auto.example', port: 4201, tls: false, noFocus: true } as never));
+    await act(async () => engine.connect({ host: 'auto.example', port: 4201, tls: false, background: true }));
     await new Promise((r) => setTimeout(r, 30));
     expect(useSessions.getState().fg).toBe(first);
   });

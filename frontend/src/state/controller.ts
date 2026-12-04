@@ -21,6 +21,32 @@ import { lineText } from '../lib/runs';
 const nullToUndefined = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v ?? undefined]));
 
+/** A world the engine brought to the front before the window knew of it, and when. */
+let pendingFg: { id: string; at: number } | null = null;
+/** How long such a world waits for its "session" event before the request is forgotten. */
+const PENDING_FG_MS = 5_000;
+
+/** A world came to the front in the engine (one you connected to, or the first): show its tab. */
+function showForeground(id: string): void {
+  const s = useSessions.getState();
+  if (s.fg !== id) s.setFg(id);
+  useUi.getState().showConsole(false);
+}
+
+/**
+ * Shows a world the user just connected to (Quick connect, Worlds > Connect, Reconnect): its tab
+ * becomes the active one and the engine brings it to the front. A world through a squatter is
+ * focused there too. Only for connections the user asked for: background ones (the worlds
+ * connected at start) never take the front.
+ */
+export function showConnected(engine: EngineAPI, info: SessionInfo): void {
+  const s = useSessions.getState();
+  if (!s.sessions[info.id]) s.upsert(info);
+  pendingFg = null;
+  showForeground(info.id);
+  void engine.foreground(info.id).catch(() => undefined);
+}
+
 /** Sessions that need attention when the UI attaches: unread output or ended. */
 /** One native notification per world per this long for ordinary text (a bell has its own, shorter limit). */
 const NOTIFY_QUIET_MS = 60_000;
@@ -87,6 +113,7 @@ export async function startController(
   opts: { raf?: (cb: () => void) => void } = {},
 ): Promise<Controller> {
   const raf = opts.raf ?? ((cb: () => void): void => void requestAnimationFrame(() => cb()));
+  pendingFg = null;
   const ui = useUi.getState();
   ui.setEngine(engine);
 
@@ -181,6 +208,12 @@ export async function startController(
     }),
     engine.on('session', (info) => {
       useSessions.getState().upsert(info);
+      // the engine brought this session forward before the window had heard of it
+      if (pendingFg && pendingFg.id === info.id) {
+        const fresh = Date.now() - pendingFg.at < PENDING_FG_MS;
+        pendingFg = null;
+        if (fresh) showForeground(info.id);
+      }
     }),
     engine.on('status', (p) => useSessions.getState().setStatus(p.session, p.fields)),
     engine.on('prompt', (p) => useSessions.getState().setPrompt(p.session, p.text)),
@@ -244,9 +277,11 @@ export async function startController(
       useUi.getState().openDialog('away');
     }),
     engine.on('foreground', ({ session }) => {
-      const s = useSessions.getState();
-      if (s.sessions[session] && s.fg !== session) s.setFg(session);
-      if (s.sessions[session]) useUi.getState().showConsole(false); // a world came to the front (one you connected to, or the first): show it
+      pendingFg = null;
+      if (useSessions.getState().sessions[session]) showForeground(session);
+      // the engine's events can overtake each other (a session's state is coalesced to its newest
+      // value): a world brought forward before its "session" event is shown when that arrives
+      else if (session) pendingFg = { id: session, at: Date.now() };
     }),
     engine.on('reset', ({ session }) => {
       void reloadSession(session);
@@ -373,6 +408,7 @@ export async function startController(
     switchTo(id) {
       const s = useSessions.getState();
       if (!s.sessions[id]) return;
+      pendingFg = null; // the user's own choice wins over a world the engine brought forward earlier
       useUi.getState().showConsole(false);
       s.setFg(id);
       void engine.foreground(id).catch(() => undefined);
@@ -412,7 +448,8 @@ export async function autoConnect(engine: EngineAPI): Promise<void> {
   try {
     if (!(await engine.claimAutoConnect())) return;
     for (const w of await engine.listWorlds()) {
-      if (w.autoConnect && w.id) await engine.connect({ worldId: w.id }).catch(() => undefined);
+      // in the background: a world connecting at start never takes the tab you are on
+      if (w.autoConnect && w.id) await engine.connect({ worldId: w.id, background: true }).catch(() => undefined);
     }
   } catch {
     /* the engine is not ready: nothing to connect */

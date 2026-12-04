@@ -38,6 +38,9 @@ type WorldSpec struct {
 	LoginDelayMs  int
 	// TLSVerify is the world's certificate policy: strict (verify; the default), pin or insecure.
 	TLSVerify string
+	// Background connects without bringing the world to the front (TinyFugue's /connect -b): the
+	// worlds connected at start. A connection the user asks for comes to the front.
+	Background bool
 }
 
 // WorldName is the TF world name a spec gets: its name with characters TF macros cannot quote
@@ -57,7 +60,8 @@ func WorldName(w WorldSpec) string {
 }
 
 // Connect defines the world in TF (as /addworld does) and connects it in the foreground (as
-// /connect does). A world already open is brought to the front instead.
+// /connect does), or with w.Background behind the world in front (/connect -b). A world already
+// open is brought to the front instead (left where it is with w.Background).
 func (e *Engine) Connect(w WorldSpec) (SessionInfo, error) {
 	if w.Host == "" || w.Port <= 0 || w.Port > 65535 {
 		return SessionInfo{}, errors.New("a world needs a host and a port")
@@ -67,7 +71,9 @@ func (e *Engine) Connect(w WorldSpec) (SessionInfo, error) {
 	var err error
 	_ = e.Do(func() {
 		if s := e.sessions[name]; s != nil && !s.dead() {
-			e.foreground(s, false)
+			if !w.Background {
+				e.foreground(s, false)
+			}
 			info = s.info()
 			return
 		}
@@ -83,7 +89,7 @@ func (e *Engine) Connect(w WorldSpec) (SessionInfo, error) {
 		} else {
 			delete(e.devHTTP, name)
 		}
-		if err = e.host.ConnectWith(name, gtfparser.ConnectOptions{Foreground: true, SSL: w.TLS}); err != nil {
+		if err = e.host.ConnectWith(name, gtfparser.ConnectOptions{Foreground: !w.Background, Background: w.Background, SSL: w.TLS}); err != nil {
 			delete(e.pending, name)
 			return
 		}

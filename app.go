@@ -334,6 +334,10 @@ type ConnectTarget struct {
 	Password  string `json:"password,omitempty"`
 	// Via overrides the world's route for this connection: "direct" or a squatter id.
 	Via string `json:"via,omitempty"`
+	// Background connects without bringing the world to the front (TinyFugue's /connect -b): the
+	// worlds connected at start. Anything the user starts (Quick connect, Worlds > Connect) comes
+	// to the front.
+	Background bool `json:"background,omitempty"`
 }
 
 // Connect opens a connection: here, or in the attached engine the world (or t.Via) names.
@@ -342,7 +346,8 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 	if err != nil {
 		return engine.SessionInfo{}, err
 	}
-	spec := engine.WorldSpec{Host: t.Host, Port: t.Port, TLS: t.TLS, Name: t.Name, Character: t.Character, Password: t.Password}
+	spec := engine.WorldSpec{Host: t.Host, Port: t.Port, TLS: t.TLS, Name: t.Name, Character: t.Character, Password: t.Password,
+		Background: t.Background}
 	if t.WorldID != "" {
 		cfg, err := a.config()
 		if err != nil {
@@ -364,7 +369,7 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 			return s.OpenWorld(via, proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS})
 		}
 		spec = engine.WorldSpec{ID: w.ID, Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS, DevHTTP: w.DevHTTP,
-			Mxp: w.Mxp, Pueblo: w.Pueblo, TLSVerify: w.TLSVerify}
+			Mxp: w.Mxp, Pueblo: w.Pueblo, TLSVerify: w.TLSVerify, Background: t.Background}
 		if w.Login != nil {
 			spec.Character = w.Login.CharName
 			spec.LoginTemplate, spec.LoginDelayMs = w.Login.Template, w.Login.DelayMs
