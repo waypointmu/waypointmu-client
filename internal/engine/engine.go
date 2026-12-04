@@ -228,6 +228,7 @@ func New(o Options) (*Engine, error) {
 	e.loadLibrary()
 	e.loop.Post(srcEngine, e.rearm)
 	e.diagInstall()
+	e.installGameType() // gametype.go: /gametype, gametype(), gametype_info()
 	return e, nil
 }
 

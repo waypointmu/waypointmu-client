@@ -61,20 +61,44 @@ export interface SessionInfo {
   lastText?: string;
   /** The world runs Mudlet mode now (its Lua has Mudlet's layer: keys, links, windows). */
   mudlet?: boolean;
-  /** Kind of game ("pennmush", "cobramush", "tinymux", "tinymush", "rhostmush", "mush", "other"); absent until detected. */
+  /** Kind of game ("pennmush", "cobramush", "tinymux", "evennia", "circlemud", ... "other"); absent until known. */
   gameType?: string;
   /** Module family of the game: "mush" for the MU* family; absent when unknown or not a MU*. */
   gameFamily?: string;
+  /** The game type's name for menus ("CobraMUSH"). */
+  gameTypeName?: string;
+  /** How sure the client is, 0..1 (1 for the world's or the player's choice). */
+  gameTypeConfidence?: number;
+  /** What decided it ("MSSP CODEBASE=PennMUSH 1.8.8p0"). */
+  gameTypeSignal?: string;
+  /** What detection found, also while a choice is in force. */
+  gameTypeDetected?: string;
   /** The settings the connection was opened with. */
   encoding?: string;
   tlsVerify?: string;
-  gameTypeSource?: 'world' | 'user' | 'banner' | 'probe';
+  /** world or user: a choice; mssp, gmcp, probe, banner or hint: detection (engine session.Detector). */
+  gameTypeSource?: GameTypeSource;
   /** TinyFugue squatter sessions only: who may type and who runs triggers. */
   tf?: TFInfo;
   /** The connection's text is UTF-8 (the effective charset: CHARSET negotiation, else the world's encoding); absent = true. */
   utf8?: boolean;
   /** The effective charset's name ("UTF-8", "ISO-8859-1"...). */
   charset?: string;
+}
+
+/** Where a session's game type came from: the world's or the player's choice, or a detection signal. */
+export type GameTypeSource = 'world' | 'user' | 'mssp' | 'gmcp' | 'probe' | 'banner' | 'hint';
+
+/** Is the game type a choice (the world's or the player's) rather than detected? */
+export const isGameTypeChoice = (s: GameTypeSource | undefined): boolean => s === 'world' || s === 'user';
+
+/** A world's pinned TLS certificate (App.WorldPin). */
+export interface WorldPin {
+  fingerprint: string;
+  host?: string;
+  port?: string;
+  /** when it was pinned, ms since the epoch */
+  added?: number;
 }
 
 /** Who may type into a TinyFugue session. */
@@ -835,7 +859,14 @@ export interface DiagSession {
 export interface DiagStatus {
   info: DiagInfo;
   /** sessions are this client's log files, newest first (id = the file name, current = being written); total is the folder, both clients */
-  log: { enabled: boolean; session: string; sessions: DiagSession[]; dropped: number; budget: number; total?: number };
+  log: {
+    enabled: boolean;
+    session: string;
+    sessions: DiagSession[];
+    dropped: number;
+    budget: number;
+    total?: number;
+  };
   redactions: number;
 }
 export interface DiagZipOptions {
@@ -1140,6 +1171,10 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
    * A saved world (worldId) keeps the choice. Resolves to the pinned fingerprint ('' if none).
    */
   trustCertificate(world: string, worldId: string, mode: 'pin' | 'insecure'): Promise<string>;
+  /** The certificate pinned for a saved world, or null. */
+  worldPin(worldId: string): Promise<WorldPin | null>;
+  /** Forgets a saved world's pinned certificate: the next connection pins again (pin mode). */
+  forgetWorldPin(worldId: string): Promise<void>;
   /** The remembered permission grants. */
   grants(): Promise<GrantInfo[]>;
   /** Removes a remembered grant; the package's next use of it fails (or asks again). */

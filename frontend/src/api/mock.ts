@@ -3,7 +3,7 @@ import type { Activation, ModelState } from '../model/types';
 import { MockMudlet } from './mock-mudlet';
 import type { PackageAction, PackageConsent, PackageInfo, PackageWhere, RepoListing } from './mudlet';
 import { DEFAULT_SETTINGS } from './types';
-import type { ConnectSettings, HintSettings, PoppedPanel } from './types';
+import type { ConnectSettings, HintSettings, PoppedPanel, WorldPin } from './types';
 import { MockScripting } from './mock-scripting';
 import type { ScriptLogEntry } from './scripting';
 import { GAME_TYPES } from '../lib/modules';
@@ -538,7 +538,16 @@ export class MockEngine implements EngineAPI {
   }
   async trustCertificate(world: string, worldId: string, mode: 'pin' | 'insecure'): Promise<string> {
     this.tlsTrusted.push({ world, worldId, mode });
+    if (mode === 'pin') this.pins.set(worldId, { fingerprint: 'AA:BB', added: Date.now() });
     return mode === 'pin' ? 'AA:BB' : '';
+  }
+  /** Pinned certificates by world id (tests set them). */
+  readonly pins = new Map<string, WorldPin>();
+  async worldPin(worldId: string): Promise<WorldPin | null> {
+    return this.pins.get(worldId) ?? null;
+  }
+  async forgetWorldPin(worldId: string): Promise<void> {
+    this.pins.delete(worldId);
   }
   // ---- Preferences > Scripting and Extensions (mock-scripting.ts)
   libraries = () => this.scripting.libraries();
@@ -1173,11 +1182,16 @@ export class MockEngine implements EngineAPI {
     if (!sd) throw new Error(`no such session: ${id}`);
     const auto = t === '' || t === 'auto';
     const family = GAME_TYPES.find((g) => g.type === t)?.family;
+    if (!auto && t !== 'other' && !family) throw new Error(`unknown game type "${t}"`);
     sd.info = {
       ...sd.info,
-      gameType: auto ? undefined : t,
-      gameFamily: auto ? undefined : family,
-      gameTypeSource: auto ? undefined : 'user',
+      gameType: auto ? sd.info.gameTypeDetected : t,
+      gameFamily: auto ? GAME_TYPES.find((g) => g.type === sd.info.gameTypeDetected)?.family : family,
+      gameTypeName: auto ? undefined : (GAME_TYPES.find((g) => g.type === t)?.name ?? 'Something else'),
+      gameTypeSource: auto ? (sd.info.gameTypeDetected ? 'probe' : undefined) : 'user',
+      gameTypeConfidence: auto ? undefined : 1,
+      gameTypeDetected:
+        sd.info.gameTypeDetected ?? (sd.info.gameTypeSource === 'user' ? undefined : sd.info.gameType),
     };
     this.emit('session', sd.info);
   }

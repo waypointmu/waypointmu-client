@@ -385,7 +385,7 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 			return s.OpenWorld(via, proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS})
 		}
 		spec = engine.WorldSpec{ID: w.ID, Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS, DevHTTP: w.DevHTTP,
-			Mxp: w.Mxp, Pueblo: w.Pueblo, TLSVerify: w.TLSVerify, Background: t.Background}
+			Mxp: w.Mxp, Pueblo: w.Pueblo, TLSVerify: w.TLSVerify, Background: t.Background, GameType: w.GameType}
 		if w.Login != nil {
 			spec.Character = w.Login.CharName
 			spec.LoginTemplate, spec.LoginDelayMs = w.Login.Template, w.Login.DelayMs
@@ -711,6 +711,7 @@ func (a *App) SaveWorld(w config.World) (config.World, error) {
 	if err == nil {
 		if e, err := a.engine(); err == nil {
 			applyEngineSettings(e, cfg)
+			e.SetWorldGameType(saved.ID, saved.GameType) // a live connection follows the world's game type
 		}
 	}
 	return saved, err

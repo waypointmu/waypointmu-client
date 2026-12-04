@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { GAME_TYPES } from '../../lib/modules';
 import { BUILTIN_LAYOUTS } from '../../layout/builtin';
-import type { LayoutInfo } from '../../api/types';
-import type { FormEvent } from 'react';
-import type { WorldConfig } from '../../api/types';
-import { useUi } from '../../state/stores';
+import { LIMITS, limitText, parseLimit } from '../../lib/scriptLimits';
+import type { LimitName } from '../../lib/scriptLimits';
+import type { LayoutInfo, ScriptLimits, SessionInfo, WorldConfig, WorldPin } from '../../api/types';
+import { useSessions, useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
 import { squatterLabel } from '../../lib/tfcontrol';
 import { Dialog, Field } from './Dialog';
 import { EmptyArt } from '../brand/Brand';
+
+const DEFAULT_TEMPLATE = 'connect {name} {password}';
 
 const blank = (): WorldConfig => ({
   id: '',
@@ -19,11 +22,15 @@ const blank = (): WorldConfig => ({
   tlsVerify: 'strict',
   encoding: 'utf-8',
   via: 'direct',
-  login: { template: 'connect {name} {password}', charName: '', hasPassword: false },
+  login: { template: DEFAULT_TEMPLATE, charName: '', hasPassword: false },
 });
 
 /** The group a world is in when it has not been put in another one (the engine applies the same default). */
 export const DEFAULT_GROUP = 'My Worlds';
+
+/** The menu name of a game type ('' = detect). */
+export const gameTypeName = (t: string | undefined): string =>
+  !t ? '' : t === 'other' ? 'Something else' : (GAME_TYPES.find((g) => g.type === t)?.name ?? t);
 
 /** Worlds by group, the default group first. `extra` are empty groups made in this dialog (shown as drop targets, never filtered out). */
 export function groupWorlds(
@@ -36,7 +43,8 @@ export function groupWorlds(
   if (!f) for (const g of [DEFAULT_GROUP, ...extra]) groups.set(g, []);
   for (const w of worlds) {
     const g = w.group || DEFAULT_GROUP;
-    if (f && !`${w.name} ${w.host} ${g}`.toLowerCase().includes(f)) continue;
+    const hay = `${w.name} ${w.host} ${g} ${w.notes ?? ''} ${w.gameType ?? ''} ${gameTypeName(w.gameType)}`;
+    if (f && !hay.toLowerCase().includes(f)) continue;
     groups.set(g, [...(groups.get(g) ?? []), w]);
   }
   return [...groups.entries()]
@@ -44,14 +52,146 @@ export function groupWorlds(
     .map(([g, ws]) => [g, ws.sort((x, y) => x.name.localeCompare(y.name))]);
 }
 
+/** The TinyFugue name a world gets (internal/config TFWorldName): two worlds with the same one collide. */
+const tfName = (n: string): string =>
+  n
+    .trim()
+    .replace(/[\s%$\\;"'`]/g, '_')
+    .toLowerCase();
+
+/** What is wrong with a world before it is saved ('' = nothing); the engine checks again. */
+export function validateWorld(w: WorldConfig, others: readonly WorldConfig[]): string {
+  const name = w.name.trim();
+  if (!name) return 'Give the world a name.';
+  if (name.toLowerCase() === 'default')
+    return '"default" is the name TinyFugue keeps for the defaults of every world; choose another name.';
+  if (name.startsWith('(')) return 'A world name cannot start with "(".';
+  const clash = others.find((o) => o.id !== w.id && tfName(o.name) === tfName(name));
+  if (clash) return `A world named "${clash.name}" exists already.`;
+  const host = w.host.trim();
+  if (!host) return "Give the game's host name or address.";
+  if (/\s/.test(host)) return 'The host cannot contain spaces.';
+  if (host.includes('://')) return 'Give the host name only, without telnet:// or another scheme.';
+  if (!Number.isInteger(w.port) || w.port < 1 || w.port > 65535)
+    return 'The port is a whole number from 1 to 65535.';
+  const delay = w.login?.delayMs ?? 0;
+  if (!Number.isInteger(delay) || delay < 0 || delay > 60000)
+    return 'The login delay is 0 to 60000 milliseconds.';
+  if (w.macrosFile && /[\r\n]/.test(w.macrosFile)) return 'The macro file is one file name.';
+  return '';
+}
+
+/** A warning about the login that does not stop a save ('' = none). */
+export function loginWarning(w: WorldConfig, typedPassword: boolean): string {
+  const l = w.login;
+  if (!l || !l.template.trim()) return '';
+  const missing: string[] = [];
+  if (l.template.includes('{name}') && !l.charName?.trim()) missing.push('a character name');
+  if (l.template.includes('{password}') && !l.hasPassword && !typedPassword) missing.push('a password');
+  return missing.length
+    ? `The login uses ${missing.join(' and ')} that this world does not have, so no login is sent.`
+    : '';
+}
+
+/** A section of the editor: a titled group of fields that spans both columns. */
+function Section({ title, children, hint }: { title: string; children: ReactNode; hint?: string }) {
+  return (
+    <fieldset className="wm-sec wide">
+      <legend>{title}</legend>
+      {hint && <p className="hint">{hint}</p>}
+      <div className="form grid">{children}</div>
+    </fieldset>
+  );
+}
+
+/** A choice for a per-world override ('' follows the global setting). */
+function Choice<T extends string>({
+  label,
+  hint,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: T | '' | undefined;
+  options: readonly (readonly [T | '', string])[];
+  onChange: (v: T | '') => void;
+}) {
+  return (
+    <Field label={label} hint={hint}>
+      <select aria-label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value as T | '')}>
+        {options.map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+const FOLLOW_ON_OFF = [
+  ['', 'Follow preferences'],
+  ['on', 'On'],
+  ['off', 'Off'],
+] as const;
+const PROTO = [
+  ['', 'Follow preferences'],
+  ['auto', 'Automatic (when the game offers it)'],
+  ['on', 'On'],
+  ['off', 'Off'],
+] as const;
+
+/** The live (not ended) session of a saved world, if any. */
+const liveSession = (sessions: Record<string, SessionInfo>, worldId: string): SessionInfo | undefined =>
+  Object.values(sessions).find((s) => s.worldId === worldId && s.state !== 'ended');
+
+/** The game type menu's first entry: "Detect automatically: CobraMUSH (MSSP, 95%)" for a connected world. */
+export function detectedLabel(s: SessionInfo | undefined): string {
+  if (!s) return 'Detect automatically';
+  const chosen = s.gameTypeSource === 'world' || s.gameTypeSource === 'user';
+  const t = chosen ? s.gameTypeDetected : s.gameType;
+  if (!t) return 'Detect automatically (not detected yet)';
+  const src = chosen ? '' : (s.gameTypeSource ?? '');
+  const how = src
+    ? ` (${src === 'mssp' || src === 'gmcp' ? src.toUpperCase() : src}${
+        s.gameTypeConfidence ? `, ${Math.round(s.gameTypeConfidence * 100)}%` : ''
+      })`
+    : '';
+  return `Detect automatically: ${gameTypeName(t)}${how}`;
+}
+
+/** The script limit fields as stored values, or the first error. */
+function limitsOf(texts: Partial<Record<LimitName, string>>): { value?: ScriptLimits; error?: string } {
+  const out: Record<string, string | number> = {};
+  for (const d of LIMITS) {
+    const r = parseLimit(d, texts[d.name] ?? '');
+    if (r.error) return { error: `${d.label}: ${r.error}` };
+    if (r.value !== undefined) out[d.name] = r.value;
+  }
+  return { value: Object.keys(out).length ? (out as ScriptLimits) : undefined };
+}
+
+const limitTexts = (l: ScriptLimits | undefined): Partial<Record<LimitName, string>> =>
+  Object.fromEntries(Object.entries(l ?? {}).map(([k, v]) => [k, limitText(v as string | number)]));
+
+type Ask = { text: string; yes: string; run: () => void };
+
 export function WorldManager() {
   const engine = useUi((s) => s.engine);
   const worlds = useUi((s) => s.worlds);
   const squatters = useUi((s) => s.squatters);
+  const sessions = useSessions((s) => s.sessions);
   const [filter, setFilter] = useState('');
   const [draft, setDraft] = useState<WorldConfig | null>(null);
+  const [orig, setOrig] = useState<WorldConfig | null>(null);
   const [password, setPassword] = useState('');
+  const [limits, setLimits] = useState<Partial<Record<LimitName, string>>>({});
   const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [pin, setPin] = useState<WorldPin | null>(null);
   const [userLayouts, setUserLayouts] = useState<LayoutInfo[]>([]);
   useEffect(() => {
     void engine
@@ -66,13 +206,58 @@ export function WorldManager() {
   const groupNames = useMemo(() => groups.map(([g]) => g), [groups]);
   const close = (): void => useUi.getState().openDialog(null);
   const editWorldId = useUi((s) => s.editWorldId);
+
+  /** Puts w in the editor (orig is what Save compares with: null for a world not saved yet). */
+  const open = (w: WorldConfig | null, from: WorldConfig | null = w): void => {
+    setDraft(w);
+    setOrig(from);
+    setPassword('');
+    setErr('');
+    setNote('');
+    setAsk(null);
+    setLimits(limitTexts(w?.scriptLimits));
+  };
+  const dirty =
+    !!draft &&
+    (orig === null ||
+      password !== '' ||
+      JSON.stringify(draft) !== JSON.stringify(orig) ||
+      JSON.stringify(limitsOf(limits).value ?? {}) !== JSON.stringify(orig.scriptLimits ?? {}));
+  /** Runs go, first asking when the editor has changes that would be lost. */
+  const leave = (what: string, go: () => void): void => {
+    if (!dirty || (orig === null && !draft?.name && !draft?.host)) return go();
+    setAsk({
+      text: `Discard your changes to ${draft?.name || 'the new world'} and ${what}?`,
+      yes: 'Discard',
+      run: go,
+    });
+  };
+
   useEffect(() => {
     // "Edit world..." from a tab: select that world when the dialog opens
     if (!editWorldId) return;
     const w = worlds.find((x) => x.id === editWorldId);
-    if (w) setDraft(w);
+    if (w) open(w);
     useUi.getState().setEditWorld(null);
   }, [editWorldId, worlds]);
+
+  // the pinned certificate of the world being edited
+  const draftId = draft?.id ?? '';
+  const pinMode = !!draft?.tls && draft.tlsVerify === 'pin';
+  useEffect(() => {
+    setPin(null);
+    if (!engine || !draftId || !pinMode) return;
+    let live = true;
+    void engine
+      .worldPin(draftId)
+      .then((p) => {
+        if (live) setPin(p);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [engine, draftId, pinMode]);
 
   const refresh = async (): Promise<void> => {
     if (engine) useUi.getState().setWorlds(await engine.listWorlds());
@@ -82,13 +267,24 @@ export function WorldManager() {
   const save = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     if (!engine || !draft) return;
+    const lim = limitsOf(limits);
+    if (lim.error) return setErr(lim.error);
+    const w: WorldConfig = {
+      ...draft,
+      name: draft.name.trim(),
+      host: draft.host.trim(),
+      scriptLimits: lim.value,
+    };
+    const bad = validateWorld(w, worlds);
+    if (bad) return setErr(bad);
     try {
-      const saved = await engine.saveWorld(draft);
+      const saved = await engine.saveWorld(w);
       if (password) await engine.setWorldPassword(saved.id, password);
-      setPassword('');
       await refresh();
-      setDraft(saved);
-      setErr('');
+      const now =
+        password && saved.login ? { ...saved, login: { ...saved.login, hasPassword: true } } : saved;
+      open(now);
+      setNote(`Saved ${saved.name}.`);
     } catch (x) {
       fail(x);
     }
@@ -102,21 +298,74 @@ export function WorldManager() {
       await engine.saveWorld({ ...w, group });
       await refresh();
       setDraft((d) => (d && d.id === id ? { ...d, group } : d));
+      setOrig((d) => (d && d.id === id ? { ...d, group } : d));
       setErr('');
     } catch (x) {
       fail(x);
     }
   };
 
-  const remove = async (): Promise<void> => {
+  const remove = (): void => {
+    if (!engine || !draft?.id) return;
+    const id = draft.id;
+    setAsk({
+      text: liveSession(sessions, id)
+        ? `${draft.name} is connected. Delete it from your worlds anyway? The connection stays open until you close it.`
+        : `Delete ${draft.name} from your worlds? Its stored password goes too.`,
+      yes: 'Delete',
+      run: () =>
+        void (async () => {
+          try {
+            await engine.deleteWorld(id);
+            open(null);
+            await refresh();
+          } catch (x) {
+            fail(x);
+          }
+        })(),
+    });
+  };
+
+  const removePassword = async (): Promise<void> => {
     if (!engine || !draft?.id) return;
     try {
-      await engine.deleteWorld(draft.id);
-      setDraft(null);
+      await engine.setWorldPassword(draft.id, '');
       await refresh();
+      const login = { ...(draft.login ?? { template: DEFAULT_TEMPLATE }), hasPassword: false };
+      setDraft({ ...draft, login });
+      setOrig((o) => (o ? { ...o, login } : o));
+      setNote('The stored password is removed.');
     } catch (x) {
       fail(x);
     }
+  };
+
+  const forgetPin = async (): Promise<void> => {
+    if (!engine || !draft?.id) return;
+    try {
+      await engine.forgetWorldPin(draft.id);
+      setPin(null);
+      setNote('The pinned certificate is forgotten: the next connection pins the one the game shows.');
+    } catch (x) {
+      fail(x);
+    }
+  };
+
+  const duplicate = (): void => {
+    if (!draft) return;
+    const copy: WorldConfig = {
+      ...draft,
+      id: '',
+      name: `Copy of ${draft.name}`,
+      autoConnect: false,
+      login: draft.login ? { ...draft.login, hasPassword: false } : undefined,
+    };
+    const lim = limits;
+    leave('copy it', () => {
+      open(copy, null);
+      setLimits(lim);
+      setNote('A copy: change what differs and save it. The password is not copied.');
+    });
   };
 
   const connect = async (w: WorldConfig): Promise<void> => {
@@ -132,7 +381,14 @@ export function WorldManager() {
 
   const set = <K extends keyof WorldConfig>(k: K, v: WorldConfig[K]): void =>
     setDraft((d) => (d ? { ...d, [k]: v } : d));
-  const login = draft?.login ?? { template: 'connect {name} {password}', hasPassword: false };
+  const login = draft?.login ?? { template: DEFAULT_TEMPLATE, hasPassword: false };
+  const setLogin = (p: Partial<NonNullable<WorldConfig['login']>>): void => set('login', { ...login, ...p });
+  const live = draft?.id ? liveSession(sessions, draft.id) : undefined;
+  const warn = draft ? loginWarning(draft, password !== '') : '';
+  const limitErr = (n: LimitName): string => {
+    const def = LIMITS.find((d) => d.name === n);
+    return def ? (parseLimit(def, limits[n] ?? '').error ?? '') : '';
+  };
 
   return (
     <Dialog title="Worlds" onClose={close} wide>
@@ -168,29 +424,37 @@ export function WorldManager() {
               <h3>{g}</h3>
               <ul>
                 {ws.length === 0 && <li className="hint dropHint">Drag a world here</li>}
-                {ws.map((w) => (
-                  <li key={w.id}>
-                    <button
-                      type="button"
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('text/x-squat-world', w.id);
-                        e.dataTransfer.effectAllowed = 'move';
-                      }}
-                      className={draft?.id === w.id ? 'sel' : ''}
-                      onClick={() => {
-                        setDraft(w);
-                        setPassword('');
-                      }}
-                      onDoubleClick={() => void connect(w)}
-                    >
-                      {w.name}{' '}
-                      <span className="dim">
-                        {w.host}:{w.port}
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                {ws.map((w) => {
+                  const on = liveSession(sessions, w.id);
+                  const kind = on?.gameTypeName || gameTypeName(w.gameType);
+                  return (
+                    <li key={w.id}>
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/x-squat-world', w.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        className={draft?.id === w.id ? 'sel' : ''}
+                        title={w.notes || undefined}
+                        onClick={() => leave(`open ${w.name}`, () => open(w))}
+                        onDoubleClick={() => void connect(w)}
+                      >
+                        {on && (
+                          <span className="wm-live" role="img" aria-label="connected" title="Connected" />
+                        )}
+                        {w.name}{' '}
+                        <span className="dim">
+                          {w.host}:{w.port}
+                          {w.tls ? ' TLS' : ''}
+                          {w.via && w.via !== 'direct' ? ' relay' : ''}
+                        </span>
+                        {kind && <span className="wm-kind">{kind}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ))}
@@ -228,244 +492,443 @@ export function WorldManager() {
           )}
           <button
             type="button"
-            onClick={() => {
-              setDraft({ ...blank(), group: DEFAULT_GROUP });
-              setPassword('');
-            }}
+            onClick={() => leave('add a new world', () => open({ ...blank(), group: DEFAULT_GROUP }, null))}
           >
             + Add world
           </button>
         </nav>
         <div className="worldedit">
-          {draft ? (
-            <form className="form grid" onSubmit={(e) => void save(e)} aria-label="Edit world">
-              <Field label="Name">
-                <input required value={draft.name} onChange={(e) => set('name', e.target.value)} />
-              </Field>
-              <Field label="Group">
-                <input
-                  list="world-groups"
-                  value={draft.group ?? ''}
-                  placeholder={DEFAULT_GROUP}
-                  onChange={(e) => set('group', e.target.value || undefined)}
-                />
-                <datalist id="world-groups">
-                  {groupNames.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              </Field>
-              <Field label="Host">
-                <input required value={draft.host} onChange={(e) => set('host', e.target.value)} />
-              </Field>
-              <Field label="Port">
-                <input
-                  required
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={draft.port}
-                  onChange={(e) => set('port', Number(e.target.value))}
-                />
-              </Field>
-              <Field label="Connect via">
-                <select value={draft.via} onChange={(e) => set('via', e.target.value)}>
-                  <option value="direct">Direct</option>
-                  {squatters.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {squatterLabel(s)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Layout" hint="How this world's window is arranged (Layouts in the View menu)">
-                <select value={draft.layout ?? ''} onChange={(e) => set('layout', e.target.value)}>
-                  <option value="">Default</option>
-                  {BUILTIN_LAYOUTS.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                  {userLayouts.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {squatters.length === 0 && (
-                <p className="hint wide">
-                  To keep a world connected while this window is closed, run it in a wpmu (wpmu --headless) and pair
-                  with it in Relays (the &#9729; button); then pick it in Connect via.
-                </p>
-              )}
-              <Field
-                label="Game type"
-                hint="Decides which modules apply (the Object Editor is for MU* games; other kinds get their own tools)"
-              >
-                <select value={draft.gameType ?? ''} onChange={(e) => set('gameType', e.target.value)}>
-                  <option value="">Detect automatically</option>
-                  {GAME_TYPES.map((g) => (
-                    <option key={g.type} value={g.type}>
-                      {g.name}
-                    </option>
-                  ))}
-                  <option value="other">Something else</option>
-                </select>
-              </Field>
-              <Field
-                label="Local echo"
-                hint="Show what you type in this world's output. Follow the setting uses Settings > Show what I type."
-              >
-                <select
-                  value={draft.localEcho ?? ''}
-                  onChange={(e) => set('localEcho', e.target.value as WorldConfig['localEcho'])}
+          {ask && (
+            <div className="wm-ask" role="alertdialog" aria-label={ask.yes}>
+              <p>{ask.text}</p>
+              <div className="actions">
+                <button type="button" onClick={() => setAsk(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => {
+                    const run = ask.run;
+                    setAsk(null);
+                    run();
+                  }}
                 >
-                  <option value="">Follow the setting</option>
-                  <option value="on">On</option>
-                  <option value="off">Off</option>
-                </select>
-              </Field>
-              <Field
-                label="Emoji"
-                hint="Emoji shortcodes (:tada:) and the picker in this world. They work only when the world's text is UTF-8."
-              >
-                <select
-                  aria-label="Emoji"
-                  value={draft.emoji ?? ''}
-                  onChange={(e) => set('emoji', e.target.value as WorldConfig['emoji'])}
-                >
-                  <option value="">Follow preferences</option>
-                  <option value="on">On</option>
-                  <option value="off">Off</option>
-                </select>
-              </Field>
-              <Field
-                label="Typed emoticons"
-                hint="Turn faces such as :) into emoji when you type the space after them."
-              >
-                <select
-                  aria-label="Typed emoticons"
-                  value={draft.emojiType ?? ''}
-                  onChange={(e) => set('emojiType', e.target.value as WorldConfig['emojiType'])}
-                >
-                  <option value="">Follow preferences</option>
-                  <option value="on">On</option>
-                  <option value="off">Off</option>
-                </select>
-              </Field>
-              <Field
-                label="CMCP version"
-                hint="Which version of the console protocol this world speaks (never both). Default is 2; choose 1 for a game that has not moved to 2 yet. Takes effect on the next connection."
-              >
-                <select
-                  aria-label="CMCP version"
-                  value={draft.cmcp ?? ''}
-                  onChange={(e) => set('cmcp', e.target.value as WorldConfig['cmcp'])}
-                >
-                  <option value="">Default (2)</option>
-                  <option value="2">CMCP 2</option>
-                  <option value="1">CMCP 1 (older games)</option>
-                </select>
-              </Field>
-              <Field
-                label="Local development game"
-                hint="Tick this for a game running on this computer (localhost / 127.0.0.1) that serves its definition, packs and sounds over plain http. It only works when the host is local."
-              >
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    aria-label="Local development game"
-                    checked={!!draft.devHttp}
-                    onChange={(e) => set('devHttp', e.target.checked || undefined)}
-                  />{' '}
-                  Allow plain http from this game's own local server
-                </label>
-              </Field>
-              <Field label="Encoding">
-                <select
-                  value={draft.encoding}
-                  onChange={(e) => set('encoding', e.target.value as WorldConfig['encoding'])}
-                >
-                  <option value="utf-8">UTF-8</option>
-                  <option value="latin1">Latin-1</option>
-                </select>
-              </Field>
-              <div className="checks">
-                <label className="check">
-                  <input type="checkbox" checked={draft.tls} onChange={(e) => set('tls', e.target.checked)} />{' '}
-                  TLS
-                </label>
-                <label className="check">
-                  Certificate{' '}
-                  <select
-                    disabled={!draft.tls}
-                    value={draft.tlsVerify === 'pin' || draft.tlsVerify === 'insecure' ? draft.tlsVerify : 'strict'}
-                    onChange={(e) => set('tlsVerify', e.target.value as WorldConfig['tlsVerify'])}
-                    title="verify: the certificate must be valid for the host; pin: remember the first certificate and refuse a different one; insecure: no check"
-                  >
-                    <option value="strict">verify</option>
-                    <option value="pin">pin (trust on first use)</option>
-                    <option value="insecure">insecure (no check)</option>
-                  </select>
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={!!draft.autoConnect}
-                    onChange={(e) => set('autoConnect', e.target.checked)}
-                  />{' '}
-                  Auto-connect at startup
-                </label>
+                  {ask.yes}
+                </button>
               </div>
-              <Field label="Login template" hint="{name} and {password} are substituted">
-                <input
-                  value={login.template}
-                  onChange={(e) => set('login', { ...login, template: e.target.value })}
+            </div>
+          )}
+          {draft ? (
+            <form className="form grid" onSubmit={(e) => void save(e)} aria-label="Edit world" noValidate>
+              <Section title="Connection">
+                <Field label="Name">
+                  <input required value={draft.name} onChange={(e) => set('name', e.target.value)} />
+                </Field>
+                <Field label="Group">
+                  <input
+                    list="world-groups"
+                    value={draft.group ?? ''}
+                    placeholder={DEFAULT_GROUP}
+                    onChange={(e) => set('group', e.target.value || undefined)}
+                  />
+                  <datalist id="world-groups">
+                    {groupNames.map((g) => (
+                      <option key={g} value={g} />
+                    ))}
+                  </datalist>
+                </Field>
+                <Field label="Host">
+                  <input
+                    required
+                    value={draft.host}
+                    spellCheck={false}
+                    onChange={(e) => set('host', e.target.value)}
+                  />
+                </Field>
+                <Field label="Port">
+                  <input
+                    required
+                    type="number"
+                    min={1}
+                    max={65535}
+                    value={draft.port}
+                    onChange={(e) => set('port', Number(e.target.value))}
+                  />
+                </Field>
+                <Field
+                  label="Connect via"
+                  hint="Direct, or through a relay: a wpmu you paired with in Relays (the &#9729; button) keeps the world connected while this window is closed."
+                >
+                  <select
+                    aria-label="Connect via"
+                    value={draft.via}
+                    onChange={(e) => set('via', e.target.value)}
+                  >
+                    <option value="direct">Direct</option>
+                    {squatters.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {squatterLabel(s)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label="Encoding"
+                  hint="How the game's text is decoded, unless the game says otherwise."
+                >
+                  <select
+                    value={draft.encoding}
+                    onChange={(e) => set('encoding', e.target.value as WorldConfig['encoding'])}
+                  >
+                    <option value="utf-8">UTF-8</option>
+                    <option value="latin1">Latin-1</option>
+                  </select>
+                </Field>
+                <div className="checks">
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={draft.tls}
+                      onChange={(e) => set('tls', e.target.checked)}
+                    />{' '}
+                    TLS (an encrypted connection)
+                  </label>
+                  <label className="check">
+                    Certificate{' '}
+                    <select
+                      aria-label="Certificate"
+                      disabled={!draft.tls}
+                      value={
+                        draft.tlsVerify === 'pin' || draft.tlsVerify === 'insecure'
+                          ? draft.tlsVerify
+                          : 'strict'
+                      }
+                      onChange={(e) => set('tlsVerify', e.target.value as WorldConfig['tlsVerify'])}
+                      title="verify: the certificate must be valid for the host; pin: remember the first certificate and refuse a different one; insecure: no check"
+                    >
+                      <option value="strict">verify</option>
+                      <option value="pin">pin (trust on first use)</option>
+                      <option value="insecure">insecure (no check)</option>
+                    </select>
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={!!draft.autoConnect}
+                      onChange={(e) => set('autoConnect', e.target.checked)}
+                    />{' '}
+                    Auto-connect at startup
+                  </label>
+                </div>
+                {pinMode && (
+                  <p className="hint wide" aria-label="Pinned certificate">
+                    {pin ? (
+                      <>
+                        Pinned certificate: <code className="fp">{pin.fingerprint}</code>
+                        {pin.added ? ` (since ${new Date(pin.added).toLocaleDateString()})` : ''}{' '}
+                        <button type="button" onClick={() => void forgetPin()}>
+                          Forget pin
+                        </button>
+                      </>
+                    ) : (
+                      'No certificate pinned yet: the next connection pins the one the game shows.'
+                    )}
+                  </p>
+                )}
+                {draft.tls && draft.tlsVerify === 'insecure' && (
+                  <p className="hint wide warn">
+                    The certificate is not checked: anyone between you and the game could read what you send.
+                  </p>
+                )}
+              </Section>
+
+              <Section title="Login">
+                <Field
+                  label="Login template"
+                  hint="Sent when the connection opens; {name} and {password} are filled in. Empty: no automatic login."
+                >
+                  <input value={login.template} onChange={(e) => setLogin({ template: e.target.value })} />
+                </Field>
+                <Field label="Character name">
+                  <input
+                    value={login.charName ?? ''}
+                    onChange={(e) => setLogin({ charName: e.target.value })}
+                  />
+                </Field>
+                <Field
+                  label="Password"
+                  hint={
+                    login.hasPassword
+                      ? 'A password is stored. Type to replace it.'
+                      : 'Stored in the OS keychain.'
+                  }
+                >
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Login delay (ms)"
+                  hint="Wait between the lines of a login, for games that need it."
+                >
+                  <input
+                    type="number"
+                    min={0}
+                    max={60000}
+                    step={100}
+                    value={login.delayMs ?? 0}
+                    onChange={(e) => setLogin({ delayMs: Number(e.target.value) || undefined })}
+                  />
+                </Field>
+                {draft.id && login.hasPassword && (
+                  <div className="wide">
+                    <button type="button" onClick={() => void removePassword()}>
+                      Remove stored password
+                    </button>
+                  </div>
+                )}
+                {warn && <p className="hint wide warn">{warn}</p>}
+              </Section>
+
+              <Section title="Game">
+                <Field
+                  label="Game type"
+                  hint="Decides which tools apply: the Object Editor and softcode tools are for MU* games. Detection reads what the game says about itself (MSSP, GMCP, its version, its welcome text); a type chosen here always wins."
+                >
+                  <select
+                    aria-label="Game type"
+                    value={draft.gameType ?? ''}
+                    onChange={(e) => set('gameType', e.target.value || undefined)}
+                  >
+                    <option value="">{detectedLabel(live)}</option>
+                    {GAME_TYPES.map((g) => (
+                      <option key={g.type} value={g.type}>
+                        {g.name}
+                      </option>
+                    ))}
+                    <option value="other">Something else</option>
+                  </select>
+                </Field>
+                <Field label="Layout" hint="How this world's window is arranged (Layouts in the View menu)">
+                  <select value={draft.layout ?? ''} onChange={(e) => set('layout', e.target.value)}>
+                    <option value="">Default</option>
+                    {BUILTIN_LAYOUTS.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                    {userLayouts.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Choice
+                  label="MXP"
+                  value={draft.mxp}
+                  options={PROTO}
+                  onChange={(v) => set('mxp', v || undefined)}
+                  hint="Links, menus and sounds the game marks up."
                 />
-              </Field>
-              <Field label="Character name">
-                <input
-                  value={login.charName ?? ''}
-                  onChange={(e) => set('login', { ...login, charName: e.target.value })}
+                <Choice
+                  label="Pueblo"
+                  value={draft.pueblo}
+                  options={PROTO}
+                  onChange={(v) => set('pueblo', v || undefined)}
+                  hint="The older HTML-like markup some MU*s send."
                 />
-              </Field>
-              <Field
-                label="Password"
-                hint={
-                  login.hasPassword
-                    ? 'A password is stored. Type to replace it.'
-                    : 'Stored in the OS keychain.'
-                }
+                <Choice
+                  label="CMCP version"
+                  value={draft.cmcp}
+                  options={[
+                    ['', 'Default (2)'],
+                    ['2', 'CMCP 2'],
+                    ['1', 'CMCP 1 (older games)'],
+                  ]}
+                  onChange={(v) => set('cmcp', v || undefined)}
+                  hint="Which version of the console protocol this world speaks (never both). Takes effect on the next connection."
+                />
+                <Field
+                  label="Local development game"
+                  hint="For a game on this computer (localhost / 127.0.0.1) that serves its definition, packs and sounds over plain http. Only works when the host is local."
+                >
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      aria-label="Local development game"
+                      checked={!!draft.devHttp}
+                      onChange={(e) => set('devHttp', e.target.checked || undefined)}
+                    />{' '}
+                    Allow plain http from this game&apos;s own local server
+                  </label>
+                </Field>
+              </Section>
+
+              <Section title="Display and sound">
+                <Choice
+                  label="Local echo"
+                  value={draft.localEcho}
+                  options={[
+                    ['', 'Follow the setting'],
+                    ['on', 'On'],
+                    ['off', 'Off'],
+                  ]}
+                  onChange={(v) => set('localEcho', v)}
+                  hint="Show what you type in this world's output."
+                />
+                <Field label="Sound" hint="Sounds off in all worlds still mutes this one.">
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      aria-label="Sounds off in this world"
+                      checked={!!draft.soundMuted}
+                      onChange={(e) => set('soundMuted', e.target.checked || undefined)}
+                    />{' '}
+                    Sounds off in this world
+                  </label>
+                </Field>
+                <Choice
+                  label="Emoji"
+                  value={draft.emoji}
+                  options={FOLLOW_ON_OFF}
+                  onChange={(v) => set('emoji', v)}
+                  hint="Shortcodes (:tada:) and the picker; only when the world's text is UTF-8."
+                />
+                <Choice
+                  label="Typed emoticons"
+                  value={draft.emojiType}
+                  options={FOLLOW_ON_OFF}
+                  onChange={(v) => set('emojiType', v)}
+                  hint="Turn faces such as :) into emoji as you type."
+                />
+              </Section>
+
+              <Section title="Scripting">
+                <Choice
+                  label="Lua mode"
+                  value={draft.luaMode}
+                  options={[
+                    ['', 'Automatic (Mudlet once a Mudlet package is installed)'],
+                    ['native', 'Native (the WaypointMU Lua API)'],
+                    ['mudlet', 'Mudlet (Mudlet scripts and packages)'],
+                  ]}
+                  onChange={(v) => set('luaMode', v)}
+                />
+                <Choice
+                  label="Lua"
+                  value={draft.lua}
+                  options={FOLLOW_ON_OFF}
+                  onChange={(v) => set('lua', v)}
+                  hint="TinyFugue scripts always run."
+                />
+                <Choice
+                  label="JavaScript"
+                  value={draft.js}
+                  options={FOLLOW_ON_OFF}
+                  onChange={(v) => set('js', v)}
+                />
+                <Choice
+                  label="Mudlet interfaces from the game"
+                  value={draft.mudletPush}
+                  options={[
+                    ['', 'Follow preferences'],
+                    ['never', 'Never install'],
+                    ['ask', 'Ask'],
+                    ['automatic', 'Install automatically'],
+                  ]}
+                  onChange={(v) => set('mudletPush', v)}
+                />
+                <Choice
+                  label="New panels from the game"
+                  value={draft.uiPlace}
+                  options={[
+                    ['', 'Follow preferences'],
+                    ['allow', 'Place them'],
+                    ['ask', 'Ask'],
+                    ['deny', 'Do not place them'],
+                  ]}
+                  onChange={(v) => set('uiPlace', v)}
+                />
+                <Field
+                  label="Macro file"
+                  hint="A TinyFugue file kept with the world (its /addworld file). Not loaded by itself: a CONNECT hook can /load it."
+                >
+                  <input
+                    value={draft.macrosFile ?? ''}
+                    spellCheck={false}
+                    placeholder="~/games/cave.tf"
+                    onChange={(e) => set('macrosFile', e.target.value || undefined)}
+                  />
+                </Field>
+                <details className="wide wm-limits">
+                  <summary>Script limits for this world</summary>
+                  <p className="hint">Blank follows the limits in Preferences &gt; Scripting.</p>
+                  <div className="form grid">
+                    {LIMITS.map((d) => (
+                      <Field key={d.name} label={d.label} hint={limitErr(d.name) || d.hint}>
+                        <input
+                          aria-label={d.label}
+                          aria-invalid={!!limitErr(d.name)}
+                          value={limits[d.name] ?? ''}
+                          placeholder={d.shown}
+                          spellCheck={false}
+                          onChange={(e) => setLimits((l) => ({ ...l, [d.name]: e.target.value }))}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                </details>
+              </Section>
+
+              <Section
+                title="Packages"
+                hint="Choosing which installed packages run in this world comes in a later version. Until then, Packages (in the Scripting menu) installs, enables and disables them."
               >
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </Field>
-              <Field label="Notes">
-                <input
-                  value={draft.notes ?? ''}
-                  onChange={(e) => set('notes', e.target.value || undefined)}
-                />
-              </Field>
+                <p className="hint wide" data-testid="world-packages">
+                  {draft.id ? 'No per-world package choices yet.' : 'Save the world first.'}
+                </p>
+              </Section>
+
+              <Section title="Notes">
+                <Field label="Notes" hint="Shown when you point at the world in the list.">
+                  <textarea
+                    rows={3}
+                    value={draft.notes ?? ''}
+                    onChange={(e) => set('notes', e.target.value || undefined)}
+                  />
+                </Field>
+              </Section>
+
               {err && (
                 <p role="alert" className="err wide">
                   {err}
                 </p>
               )}
+              {note && !err && (
+                <p role="status" className="hint wide">
+                  {note}
+                </p>
+              )}
               <div className="actions wide">
                 {draft.id && (
-                  <button type="button" className="danger" onClick={() => void remove()}>
+                  <button type="button" className="danger" onClick={remove}>
                     Delete
+                  </button>
+                )}
+                {draft.id && (
+                  <button type="button" onClick={duplicate}>
+                    Duplicate
                   </button>
                 )}
                 <span className="grow" />
                 {draft.id && (
                   <button type="button" onClick={() => void connect(draft)}>
-                    Connect
+                    {live ? 'Show' : 'Connect'}
                   </button>
                 )}
                 <button type="submit" className="primary">

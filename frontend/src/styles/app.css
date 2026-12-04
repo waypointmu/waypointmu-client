@@ -628,6 +628,62 @@ textarea {
 .worldlist .newgroup input {
   width: 100%;
 }
+.worldlist .wm-kind {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--ui-text-dim);
+}
+.worldlist .wm-live {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--ui-accent);
+  vertical-align: middle;
+}
+/* the world editor's sections */
+.worldedit .wm-sec {
+  margin: 0;
+  padding: 6px 10px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+}
+.worldedit .wm-sec legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+.worldedit .wm-sec > .hint {
+  margin: 0 0 6px;
+}
+.worldedit .wm-limits summary {
+  cursor: pointer;
+  margin: 4px 0;
+}
+.worldedit .warn {
+  color: var(--ui-warn, var(--ui-accent));
+}
+.worldedit .wm-ask {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-accent);
+  border-radius: 6px;
+  background: var(--ui-panel-alt);
+}
+.worldedit .wm-ask p {
+  margin: 0 0 6px;
+}
+.worldedit .wm-ask .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .rowline,
 .awayitem {
   display: flex;

@@ -293,6 +293,10 @@ describe('dialogs', () => {
       expect(w?.login?.hasPassword).toBe(true);
     });
     await userEvent.click(within(dlg).getByRole('button', { name: 'Delete' }));
+    // Delete asks first
+    const ask = within(dlg).getByRole('alertdialog', { name: 'Delete' });
+    expect(ask).toHaveTextContent('Delete Test World from your worlds?');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Delete' }));
     await waitFor(async () =>
       expect((await e.listWorlds()).some((x) => x.name === 'Test World')).toBe(false),
     );

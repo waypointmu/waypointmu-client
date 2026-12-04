@@ -5,6 +5,7 @@
 import type { CmcpEventResult, CmcpUI } from '../cmcp/types';
 import type {
   AddonCommand,
+  WorldPin,
   BugReportFile,
   BugReportInfo,
   ConnectTarget,
@@ -298,6 +299,8 @@ export class WailsEngine implements EngineAPI {
   answerPermission = (id: number, answer: PermAnswer) => call<void>('AnswerPermission', id, answer);
   trustCertificate = (world: string, worldId: string, mode: 'pin' | 'insecure') =>
     call<string>('TrustCertificate', world, worldId, mode);
+  worldPin = (worldId: string) => call<WorldPin | null>('WorldPin', worldId);
+  forgetWorldPin = (worldId: string) => call<void>('ForgetWorldPin', worldId);
   grants = () => list(call<GrantInfo[] | null>('Grants'));
   revokeGrant = (g: GrantInfo) => call<void>('RevokeGrant', g);
   // Preferences > Scripting and Extensions (app_scripting.go)
@@ -431,7 +434,7 @@ export class WailsEngine implements EngineAPI {
   gfxEvent = (..._a: unknown[]) => notYet<void>();
   sendMsdp = (..._a: unknown[]) => notYet<void>();
   getSessionData = (..._a: unknown[]) => notYet<SessionData>();
-  setGameType = (..._a: unknown[]) => notYet<void>();
+  setGameType = (id: string, gameType: string) => call<void>('SetGameType', sid(id), gameType);
   loadLayout = (id: string) => call<LayoutBundle>('LoadLayout', id);
   allowLayout = (id: string, hash: string, allow: boolean) => call<void>('AllowLayout', id, hash, allow);
   readLayout = (id: string) => call<string>('ReadLayout', id);
@@ -442,7 +445,7 @@ export class WailsEngine implements EngineAPI {
   themesDir = () => call<string>('ThemesDir');
   saveTheme = (id: string, json: string) => call<void>('SaveTheme', id, json);
   deleteTheme = (id: string) => call<void>('DeleteTheme', id);
-  setSessionWorld = (..._a: unknown[]) => notYet<void>();
+  setSessionWorld = (id: string, worldId: string) => call<void>('SetSessionWorld', sid(id), worldId);
   saveTextFile = (..._a: unknown[]) => notYet<string>();
   deleteHistory = (id: string, entry: number) => call<void>('DeleteHistory', sid(id), entry);
   clearHistory = (id: string) => call<void>('ClearHistory', sid(id));

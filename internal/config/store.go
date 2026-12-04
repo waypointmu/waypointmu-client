@@ -29,6 +29,7 @@ import (
 	"github.com/itsnotyoutoday/gtfparser"
 	"github.com/itsnotyoutoday/waypointmu/core"
 	"github.com/itsnotyoutoday/waypointmu/paths"
+	wsess "github.com/itsnotyoutoday/waypointmu/session"
 )
 
 // CurrentVersion is the on-disk schema version of client.json (and of the legacy files).
@@ -179,6 +180,7 @@ func (s *Store) reloadWorlds(force bool) error {
 			w.Name = t.Name
 		}
 		w.Host, w.TLS = t.Host, t.SSL
+		w.MacrosFile = t.MFile
 		w.Port, _ = strconv.Atoi(t.Port)
 		if t.Character != "" || w.Login != nil {
 			l := Login{Template: "connect {name} {password}"}
@@ -404,9 +406,8 @@ func (w *World) Validate(defaultEncoding string) error {
 	if w.GameType == "auto" {
 		w.GameType = ""
 	}
-	// the engine knows the valid types; an unknown one is ignored there (detection is used)
-	if len(w.GameType) > 24 || strings.Trim(w.GameType, "abcdefghijklmnopqrstuvwxyz0123456789_") != "" {
-		return fmt.Errorf("bad gameType %q", w.GameType)
+	if !wsess.ValidGameType(w.GameType) { // the engine's kinds (session.GameKinds), other, or "" to detect
+		return fmt.Errorf("bad gameType %q (known: %s)", w.GameType, wsess.GameTypeNames())
 	}
 	switch w.Encoding {
 	case "":
@@ -477,7 +478,8 @@ func (s *Store) SaveWorld(w World) (World, error) {
 		order = append(order, name)
 	}
 	t := tfWorld(w, prev.Type, prev.Password)
-	t.MFile, t.SrcHost, t.NoProxy, t.Echo, t.Charset = prev.MFile, prev.SrcHost, prev.NoProxy, prev.Echo, prev.Charset
+	t.SrcHost, t.NoProxy, t.Echo, t.Charset = prev.SrcHost, prev.NoProxy, prev.Echo, prev.Charset
+	t.MFile = strings.TrimSpace(w.MacrosFile) // TF's macro file field: wpmu's /addworld file, the same world
 	s.tf[name] = t
 	s.cf.Worlds[name] = cloneWorlds([]World{w})[0]
 	if err := s.writeWorlds(order); err != nil {

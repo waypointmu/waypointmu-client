@@ -6,6 +6,8 @@ import { showConnected } from '../../state/controller';
 import { GAME_TYPES } from '../../lib/modules';
 import { squatterLabel } from '../../lib/tfcontrol';
 import type { LayoutInfo, WorldConfig } from '../../api/types';
+import { isGameTypeChoice } from '../../api/types';
+import { detectedLabel } from './WorldManager';
 import { BUILTIN_LAYOUTS } from '../../layout/builtin';
 
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -71,9 +73,7 @@ export function SessionSettings() {
         encoding: s.encoding === 'latin1' ? 'latin1' : 'utf-8',
         via: s.via || 'direct',
         ...(layoutHere ? { layout: layoutHere } : {}),
-        ...(s.gameType && s.gameTypeSource !== 'banner' && s.gameTypeSource !== 'probe'
-          ? { gameType: s.gameType }
-          : {}),
+        ...(s.gameType && isGameTypeChoice(s.gameTypeSource) ? { gameType: s.gameType } : {}),
       };
       const saved = await engine.saveWorld(w);
       await engine.setSessionWorld(s.id, saved.id);
@@ -198,11 +198,7 @@ export function SessionSettings() {
               value={s.gameTypeSource === 'user' || s.gameTypeSource === 'world' ? (s.gameType ?? '') : ''}
               onChange={(e) => void engine.setGameType(s.id, e.target.value).catch(fail)}
             >
-              <option value="">
-                {s.gameType
-                  ? `Detected: ${GAME_TYPES.find((g) => g.type === s.gameType)?.name ?? s.gameType}`
-                  : 'Not detected yet'}
-              </option>
+              <option value="">{detectedLabel(s)}</option>
               {GAME_TYPES.map((g) => (
                 <option key={g.type} value={g.type}>
                   {g.name}

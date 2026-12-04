@@ -36,6 +36,8 @@ type WorldSpec struct {
 	// {password} substituted, LoginDelayMs apart.
 	LoginTemplate string
 	LoginDelayMs  int
+	// GameType is the world's game type ("" = detect; see waypointmu session.GameKinds).
+	GameType string
 	// TLSVerify is the world's certificate policy: strict (verify; the default), pin or insecure.
 	TLSVerify string
 	// Background connects without bringing the world to the front (TinyFugue's /connect -b): the

@@ -1,7 +1,7 @@
 ---
 title: The world manager
 order: 2
-keywords: world, worlds.tf, tls, ssl, encoding, utf-8, latin1, login, login template, password, keychain, host, port, auto-connect, groups, disconnect, disconnected, reconnect, ended, addworld, saveworld
+keywords: world, worlds.tf, game type, cobramush, pennmush, detection, pin, duplicate, tls, ssl, encoding, utf-8, latin1, login, login template, password, keychain, host, port, auto-connect, groups, disconnect, disconnected, reconnect, ended, addworld, saveworld
 aliases: world manager, world fields, passwords, keychain, disconnected, encoding
 ---
 
@@ -15,27 +15,45 @@ Passwords are not in either file: the client keeps them in your operating system
 
 ## World fields
 
-| Field                         | Meaning                                                                                                   |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Name                          | what the tab shows; also the world's TinyFugue name (blanks become `_`)                                   |
-| Group                         | optional folder name used to group the list                                                               |
-| Host and Port                 | where the game listens                                                                                    |
-| Connect via                   | **Direct**, from this computer, or a paired relay that holds the connection; see [Relays](help:squatter) |
-| Layout                        | how the window is arranged for this world; see [Layouts](help:layouts)                                    |
-| Local echo                    | whether what you type is shown in the output: follow the preference, on or off                            |
-| CMCP version                  | whether this world may draw CMCP consoles; see [CMCP consoles](help:cmcp-window)                                 |
-| Encoding                      | how text from the game is decoded: UTF-8 (default) or Latin-1                                             |
-| Use TLS                       | encrypt the connection                                                                                    |
-| Skip certificate verification | accept any certificate; only for games with a self-signed certificate                                     |
-| Connect automatically         | connect when the app starts                                                                               |
-| Login template                | what to send after connecting, when the game wants something other than `connect {name} {password}`       |
-| Character name                | replaces `{name}`                                                                                         |
-| Password                      | replaces `{password}`; stored in the OS keychain                                                          |
-| Notes                         | free text for yourself                                                                                    |
+The editor has sections. Everything marked "follow" uses the matching setting in Preferences unless you choose something for this world.
+
+| Section | Field | Meaning |
+| --- | --- | --- |
+| Connection | Name | what the tab shows; also the world's TinyFugue name (blanks become `_`). Two worlds cannot share a name, and `default` is TinyFugue's |
+| | Group | optional folder name used to group the list (drag a world onto a group to move it) |
+| | Host and Port | where the game listens: a host name or address only (no `telnet://`), and a port from 1 to 65535 |
+| | Connect via | **Direct**, from this computer, or a paired relay that holds the connection; see [Relays](help:squatter) |
+| | Encoding | how text from the game is decoded: UTF-8 (default) or Latin-1 |
+| | TLS, Certificate | encrypt the connection; check the certificate (verify), pin the first one, or do not check (insecure) |
+| | Auto-connect at startup | connect when the app starts |
+| Login | Login template | what to send after connecting, when the game wants something other than `connect {name} {password}`; empty sends nothing |
+| | Character name, Password | fill in `{name}` and `{password}`; the password is stored in the OS keychain (**Remove stored password** drops it) |
+| | Login delay | milliseconds between the lines of a login |
+| Game | Game type | what kind of game it is: detected, or chosen here; see below |
+| | Layout | how the window is arranged for this world; see [Layouts](help:layouts) |
+| | MXP, Pueblo | markup the game may send: follow, automatic, on or off |
+| | CMCP version | which version of the console protocol this world speaks; see [CMCP consoles](help:cmcp-window) |
+| | Local development game | a game on this computer that serves its files over plain http |
+| Display and sound | Local echo | whether what you type is shown in the output |
+| | Sounds off in this world | mute this world only |
+| | Emoji, Typed emoticons | emoji shortcodes and the picker, and faces such as `:)` turned into emoji |
+| Scripting | Lua mode | **Automatic** (Mudlet once a Mudlet package is installed), **Native** or **Mudlet** |
+| | Lua, JavaScript | switch a language on or off for this world (TinyFugue scripts always run) |
+| | Mudlet interfaces from the game, New panels from the game | what happens when the game offers an interface or a new panel |
+| | Macro file | the TinyFugue file kept with the world (`/addworld`'s file); a `CONNECT` hook can `/load` it |
+| | Script limits | this world's limits for Lua and JavaScript; blank follows Preferences |
+| Packages | | where you will choose which packages run in this world (coming in a later version) |
+| Notes | Notes | free text for yourself; shown when you point at the world in the list |
+
+**Duplicate** copies a world (without its password); **Delete** asks first. If you pick another world with unsaved changes, the editor asks before it drops them.
+
+## Game type
+
+The game type decides which tools a world gets: the MU* family (PennMUSH, CobraMUSH, TinyMUX, TinyMUSH, RhostMUSH and other MU*s) gets the Object Editor and the softcode tools. Left on **Detect automatically**, the client works it out from what the game says about itself: its MSSP status report, GMCP `Cobra.Server`, the answer to a quiet `think [version()]` sent after you log in (hidden from the output), or its welcome text. For a connected world the menu shows what was detected and how sure the client is. A type you choose always wins; the tab's **Connection settings** can change it for one connection. `/gametype` shows and changes it from the command line; see [Game type](help:cmd-gametype).
 
 ## Encryption (TLS)
 
-Tick **Use TLS** when the game offers an encrypted port. Certificates are checked strictly by default. Some games use a self-signed certificate; for those, tick **Skip certificate verification**. That removes the protection against someone impersonating the game, so only use it for games you trust.
+Tick **TLS** when the game offers an encrypted port. Certificates are checked strictly by default (**verify**). For a game with a self-signed certificate choose **pin**: the first certificate is remembered and a different one is refused; the editor shows the pinned fingerprint and **Forget pin** starts over. **insecure** does not check at all, so only use it for games you trust.
 
 ## Text encoding
 

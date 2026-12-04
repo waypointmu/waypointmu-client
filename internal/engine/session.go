@@ -62,6 +62,13 @@ type session struct {
 	mxpOwn, puebloOwn string // auto | on | off; "" = the TF variable
 	login             string // a login template ("" = TinyFugue's login hook)
 	loginDelay        time.Duration
+	gameTypeOwn       string // the world's game type ("" = detect)
+
+	// gt is the connection's game-type detection (gametype.go); gtLast the result last published,
+	// gtGen the version probe's generation
+	gt     *wsess.Detector
+	gtLast wsess.GameType
+	gtGen  int
 }
 
 func (s *session) id() string { return s.world.Name }
@@ -111,6 +118,16 @@ type SessionInfo struct {
 	Charset string `json:"charset"`
 	// Listening is set while this session holds the microphone (speech.go).
 	Listening bool `json:"listening,omitempty"`
+	// The game type (gametype.go): the world's or the player's choice, else what detection found.
+	// GameFamily "mush" gives the session the MU* modules (the Object Editor). Absent until known.
+	GameType           string  `json:"gameType,omitempty"`
+	GameFamily         string  `json:"gameFamily,omitempty"`
+	GameTypeName       string  `json:"gameTypeName,omitempty"`
+	GameTypeSource     string  `json:"gameTypeSource,omitempty"`
+	GameTypeConfidence float64 `json:"gameTypeConfidence,omitempty"`
+	GameTypeSignal     string  `json:"gameTypeSignal,omitempty"`
+	// GameTypeDetected is what detection found, also while a choice is in force.
+	GameTypeDetected string `json:"gameTypeDetected,omitempty"`
 }
 
 func (s *session) info() SessionInfo {
@@ -123,6 +140,11 @@ func (s *session) info() SessionInfo {
 	}
 	if s.conn != nil {
 		in.UTF8, in.Charset = s.conn.UTF8(), s.conn.Charset()
+	}
+	if s.gt != nil {
+		g := s.gt.Result()
+		in.GameType, in.GameFamily, in.GameTypeName, in.GameTypeSource = g.Type, g.Family, g.Name, g.Source
+		in.GameTypeConfidence, in.GameTypeSignal, in.GameTypeDetected = g.Confidence, g.Signal, g.Detected
 	}
 	if !s.ended.IsZero() {
 		in.EndedAt = s.ended.UnixMilli()
@@ -159,6 +181,7 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 		s.out, s.worldID = old.out, old.worldID
 		s.charset = old.charset
 		s.mxpOwn, s.puebloOwn, s.login, s.loginDelay = old.mxpOwn, old.puebloOwn, old.login, old.loginDelay
+		s.gameTypeOwn = old.gameTypeOwn
 		for i, x := range e.order {
 			if x == old {
 				e.order[i] = s
@@ -174,12 +197,14 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 	if p, ok := e.pending[w.Name]; ok {
 		s.worldID, s.mxpOwn, s.puebloOwn = p.ID, p.Mxp, p.Pueblo
 		s.login, s.loginDelay = loginTemplate(p.LoginTemplate), time.Duration(p.LoginDelayMs)*time.Millisecond
+		s.gameTypeOwn = p.GameType
 		delete(e.pending, w.Name)
 	}
 	if o.Quiet && !o.NoLogin && w.Character != "" {
 		s.numquiet = 25
 	}
 	s.dec = e.newDecoder(s)
+	e.gameTypeStart(s)
 	e.sessions[w.Name] = s
 	// the window hears of the session before it is brought forward: a "foreground" event for a
 	// session the window does not know yet is one it cannot show
@@ -388,6 +413,7 @@ func (e *Engine) onMessage(s *session, m gnet.Message) {
 		e.mxpOption(s, m.Name)
 	case "gmcp":
 		e.gmcpFeed(s, m.Name, m.Raw)
+		e.gameTypeMessage(s, m.Proto, m.Name, m.Raw, m.Value)
 		arg := m.Name
 		if m.Raw != "" {
 			arg += " " + m.Raw
@@ -396,6 +422,8 @@ func (e *Engine) onMessage(s *session, m gnet.Message) {
 		e.emitOnce(s.id(), "gmcp", map[string]any{"session": s.id(), "package": m.Name, "data": m.Value})
 	case "msdp":
 		e.withWorld(s, func() { e.in.FireHook("MSDP", m.Name+"="+fmt.Sprint(m.Value)) })
+	case "mssp":
+		e.gameTypeMessage(s, m.Proto, m.Name, m.Raw, m.Value)
 	case "charset": // the game chose a charset: the input bar's emoji follow it
 		e.publish(s)
 	}
@@ -485,6 +513,9 @@ func (s *session) flushPartial() {
 // Lua's and JS's (decision C14), attributes, display, history.
 func (e *Engine) processLine(s *session, spans []gui.Span) {
 	plain := spansText(spans)
+	if e.gameTypeLine(s, plain) {
+		return // the game-type probe's answer (gametype.go)
+	}
 	var res *gtfparser.LineResult
 	e.withWorld(s, func() {
 		res = e.in.ProcessText(gtfparser.LineInput{Text: plain, World: s.id()})
@@ -585,7 +616,11 @@ func (s *session) write(f func(*gnet.Conn) error) error {
 
 func (s *session) sendLine(text string) error {
 	s.lastSend = s.e.o.Now()
-	return s.write(func(c *gnet.Conn) error { return c.SendLine(text) })
+	if err := s.write(func(c *gnet.Conn) error { return c.SendLine(text) }); err != nil {
+		return err
+	}
+	s.e.gameTypeSent(s, text)
+	return nil
 }
 
 func (s *session) sendProto(proto, name string, value any) error {
