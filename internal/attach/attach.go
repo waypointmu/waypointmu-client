@@ -29,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/itsnotyoutoday/waypointmu/debug"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/front/remote"
 	"github.com/itsnotyoutoday/waypointmu/head"
@@ -63,6 +64,11 @@ type Options struct {
 	Version string
 	// Path is the engine's SWP path (default remote.EnginePath, wpmu's /tfsp).
 	Path string
+	// OnDevtools receives a squatter's debug protocol answers and events (feature devtools), on its
+	// link's goroutine; it must not block. OnLinkDown is called when a link stops being usable
+	// (lost, closed), so commands still waiting on it can be answered.
+	OnDevtools func(squatter string, m debug.Message)
+	OnLinkDown func(squatter string)
 	// AwayQuiet is how long the replay after a resume must be quiet before the summary is made
 	// (default 1.5 s); AwayMax caps the wait (default 8 s).
 	AwayQuiet, AwayMax time.Duration
@@ -679,3 +685,53 @@ func (s *Service) Model() ([]SourcedTree, []gui.Layout) {
 
 // LocalTrees wraps the local engine's trees in the same form (Source "").
 func LocalTrees(s ui.Snapshot) []SourcedTree { return sourced("", s).Trees }
+
+// ---- remote DevTools (feature devtools) ----
+
+// Devtools sends a debug protocol command to a squatter's engine. agreed is false when the engine
+// does not serve DevTools to this device (its devtools_remote setting); err when there is no such
+// squatter or its link is not up.
+func (s *Service) Devtools(squatter string, m debug.Message) (agreed bool, err error) {
+	c := s.conn(squatter)
+	if c == nil {
+		return false, fmt.Errorf("no squatter %s", squatter)
+	}
+	switch c.link.Info().State {
+	case remote.StateAttached, remote.StateDetached:
+	default:
+		c.mu.Lock()
+		name := c.q.Name
+		c.mu.Unlock()
+		return false, fmt.Errorf("%s is not connected", name)
+	}
+	return c.link.Devtools(m), nil
+}
+
+// HostSession is the engine's own DevTools session name for a window session id: its world's
+// name (the engine's hub names sessions by world), else its session id.
+func (s *Service) HostSession(id string) (squatter, name string, ok bool) {
+	q, rid, ok := Split(id)
+	if !ok {
+		return "", "", false
+	}
+	if c := s.conn(q); c != nil {
+		c.mu.Lock()
+		r := c.sess[rid]
+		c.mu.Unlock()
+		if r != nil && r.info.Name != "" {
+			return q, r.info.Name, true
+		}
+	}
+	return q, rid, true
+}
+
+// WindowSession is the window's id for a name in a squatter's DevTools streams.
+func (s *Service) WindowSession(squatter, name string) string {
+	if name == "" {
+		return ""
+	}
+	if c := s.conn(squatter); c != nil {
+		return Join(squatter, c.sessionID(name))
+	}
+	return Join(squatter, name)
+}

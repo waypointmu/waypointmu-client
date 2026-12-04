@@ -16,7 +16,8 @@ import (
 
 // startAttach makes the attach service and connects the paired squatters.
 func (a *App) startAttach(cfg *config.Store) {
-	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: version})
+	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: version,
+		OnDevtools: a.debugFromRemote, OnLinkDown: a.debugLinkDown})
 	a.mu.Lock()
 	a.att = s
 	a.mu.Unlock()

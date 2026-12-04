@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/itsnotyoutoday/waypointmu/debug"
 	"github.com/itsnotyoutoday/waypointmu/display"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/front/remote"
@@ -82,6 +83,11 @@ func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string,
 		Display:       &caps,
 		Sink:          c,
 		AutoReconnect: s.o.Config.Settings().AutoReconnectSquatters,
+		OnDevtools: func(m debug.Message) {
+			if s.o.OnDevtools != nil {
+				s.o.OnDevtools(q.ID, m)
+			}
+		},
 	})
 	if suspended {
 		// the window is suspended: the link connects but attaches nothing until Resume
@@ -320,6 +326,9 @@ func (c *conn) linkState(in remote.Info) {
 	}
 	ids := slices.Clone(c.order)
 	c.mu.Unlock()
+	if up := func(st string) bool { return st == remote.StateAttached || st == remote.StateDetached }; up(was) && !up(in.State) && c.s.o.OnLinkDown != nil {
+		c.s.o.OnLinkDown(c.q.ID) // DevTools commands waiting on this engine get their answer
+	}
 	switch {
 	case was == remote.StateAttached && in.State != remote.StateAttached:
 		c.markAway() // detached or lost: what arrives from now is "while you were away"

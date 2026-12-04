@@ -255,6 +255,9 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 			return e.setClipboard(text)
 		})
 	}
+	if !existed {
+		e.syncDebug() // its debugger agent before its scripts load: Sources keeps their text
+	}
 	if !existed && world != "" {
 		e.luaSetupMode(world, rt)
 		e.packagesNative(world, rt)

@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/itsnotyoutoday/waypointmu/debug"
 	"github.com/itsnotyoutoday/waypointmu/devtools"
 	"github.com/itsnotyoutoday/waypointmu/diaglog"
 	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
@@ -32,6 +33,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/gmcp"
 	"github.com/itsnotyoutoday/waypointmu/head"
+	"github.com/itsnotyoutoday/waypointmu/lang/debugsync"
 	"github.com/itsnotyoutoday/waypointmu/lang/lua/mudlet"
 	"github.com/itsnotyoutoday/waypointmu/lang/tf"
 	"github.com/itsnotyoutoday/waypointmu/paths"
@@ -142,7 +144,10 @@ type Engine struct {
 	pkgs                         *mpkg.Manager // packages (packages.go), created on first use
 
 	dt           *devtools.Hub // Developer Tools (devtools.go)
-	dtEvaluating bool          // loop-owned: a DevTools evaluation is running
+	dbg          *debug.Server // the debug protocol (debug.go)
+	dbgAgents    debugsync.Agents
+	dbgUsed      atomic.Bool // a debugger client has connected: keep the agents current after every task
+	dtEvaluating bool        // loop-owned: a DevTools evaluation is running
 	focusFn      func(world, op, arg string) (any, error)
 
 	running  atomic.Bool
@@ -216,9 +221,10 @@ func New(o Options) (*Engine, error) {
 	if err := e.hub.Attach(e.gh, head.Info{Role: head.Local, Display: e.caps}); err != nil {
 		return nil, err
 	}
+	e.initDevtools()
+	e.initDebug()
 	e.loadLibrary()
 	e.loop.Post(srcEngine, e.rearm)
-	e.initDevtools()
 	e.diagInstall()
 	return e, nil
 }
@@ -288,6 +294,7 @@ func (e *Engine) afterTask() {
 	e.rearm()
 	e.syncStatus()
 	e.mudletKeysChanged()
+	e.syncDebugIfUsed()
 }
 
 // ---- the interpreter's timers on the loop (wpmu's engine.rearm) ----

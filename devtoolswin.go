@@ -12,6 +12,7 @@ package main
 //	main -> devtools  {"id":1,"result":{...}}  or  {"id":1,"error":"..."}
 //	main -> devtools  {"msgs":[...]}            the hub's messages, batched
 //	devtools -> main  {"geom":{...}}            where the window was, when it closes
+//	main -> devtools  {"dbg":{target,msg}}      a debug protocol answer or event (debugger.go)
 //
 // Closing the window docks DevTools in the main window again ("devtools-docked").
 
@@ -39,6 +40,7 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
+	"github.com/itsnotyoutoday/waypointmu-client/internal/debugroute"
 	"github.com/itsnotyoutoday/waypointmu/devtools"
 )
 
@@ -50,6 +52,7 @@ type dtWire struct {
 	Error  string          `json:"error,omitempty"`
 	Msgs   []devtools.Msg  `json:"msgs,omitempty"`
 	Geom   *config.Window  `json:"geom,omitempty"`
+	Dbg    *debugroute.Out `json:"dbg,omitempty"`
 }
 
 func devtoolsSocket(dataDir string) string {
@@ -127,6 +130,7 @@ func (d *DevToolsApp) DevToolsClear(panel string)   { _ = d.call("Clear", nil, p
 func (d *DevToolsApp) DevToolsSetRecording(on bool) { _ = d.call("SetRecording", nil, on) }
 func (d *DevToolsApp) DevToolsWorlds() []string     { var w []string; _ = d.call("Worlds", &w); return w }
 func (d *DevToolsApp) DevToolsDock()                { wailsruntime.Quit(d.ctx) }
+func (d *DevToolsApp) DebugSend(target, raw string) { _ = d.call("Debug", nil, target, raw) }
 func (d *DevToolsApp) DevToolsPopOut() error        { return nil } // already out
 func (d *DevToolsApp) DevToolsExport(session string) (string, error) {
 	path, err := wailsruntime.SaveFileDialog(d.ctx, wailsruntime.SaveDialogOptions{
@@ -224,6 +228,10 @@ func (d *DevToolsApp) serve(ctx context.Context, ln net.Listener) {
 		}
 		if m.Msgs != nil {
 			wailsruntime.EventsEmit(ctx, "devtools", m.Msgs)
+			continue
+		}
+		if m.Dbg != nil {
+			wailsruntime.EventsEmit(ctx, "debug", *m.Dbg)
 			continue
 		}
 		d.mu.Lock()
@@ -342,6 +350,16 @@ func (a *App) servePop(p *devtoolsPop, e interface{ DevTools() *devtools.Hub }) 
 			p.detach = nil
 		}
 	}
+	// the window's own debug protocol view: its answers and events go to it only
+	var dv *debugroute.View
+	dbgView := func() *debugroute.View {
+		amu.Lock()
+		defer amu.Unlock()
+		if dv == nil {
+			dv = a.debugRouter().View("WaypointMU Client (DevTools window)", func(o debugroute.Out) { p.send(dtWire{Dbg: &o}) })
+		}
+		return dv
+	}
 	sc := bufio.NewScanner(p.conn)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
 	for sc.Scan() {
@@ -353,6 +371,18 @@ func (a *App) servePop(p *devtoolsPop, e interface{ DevTools() *devtools.Hub }) 
 			if cfg, err := a.config(); err == nil {
 				_ = cfg.SaveDevToolsWindow(*m.Geom)
 			}
+			continue
+		}
+		if m.Method == "Debug" { // in order: the view queues it and answers later
+			arg := func(i int) string {
+				if i < len(m.Args) {
+					s, _ := m.Args[i].(string)
+					return s
+				}
+				return ""
+			}
+			dbgView().Send(arg(0), []byte(arg(1)))
+			p.send(dtWire{ID: m.ID})
 			continue
 		}
 		go func(m dtWire) {
@@ -398,6 +428,11 @@ func (a *App) servePop(p *devtoolsPop, e interface{ DevTools() *devtools.Hub }) 
 		}(m)
 	}
 	detach()
+	amu.Lock()
+	if dv != nil {
+		dv.Close()
+	}
+	amu.Unlock()
 	a.dtv.mu.Lock()
 	if a.dtv.pop == p {
 		a.dtv.pop = nil

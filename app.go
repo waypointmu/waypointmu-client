@@ -49,6 +49,7 @@ type App struct {
 	dtv     devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
 	pops    panelPops       // a world's panels popped out into windows of their own (panelwin.go)
 	att     *attach.Service // the engines this window is attached to (app_attach.go)
+	dbg     debugState      // DevTools' debug protocol client routing (debugger.go)
 
 	emitHook func(name string, payload any) // tests: receives what emit would send the window
 }
@@ -228,6 +229,7 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 func (a *App) shutdown(context.Context) {
 	a.closeHelp()
 	a.closeDevtoolsPop()
+	a.closeDebug()
 	a.closePanelPops()
 	if s, err := a.attachSvc(); err == nil {
 		s.Close()
