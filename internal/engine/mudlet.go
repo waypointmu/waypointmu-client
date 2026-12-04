@@ -50,6 +50,8 @@ type mudletState struct {
 	worldModes   map[string]WorldModes // TF world name -> the saved world's choices
 	uiPlace      string                // the global ui_place (Preferences > Security)
 	consentNext  int
+	// attachedNote shows a package notice in an attached world's window (SetAttachedNote).
+	attachedNote func(world, text string)
 	consents     map[int]*pkgConsent // consent questions the window has not answered yet
 	keysSent     map[string]string   // world -> the key bindings last sent to the window (mudletkeys)
 }

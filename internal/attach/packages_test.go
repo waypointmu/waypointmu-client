@@ -69,31 +69,13 @@ func mpackage(t *testing.T, name string) []byte {
 	return buf.Bytes()
 }
 
-// localPkgs is this computer's package manager (engine.Engine's role in the window).
-type localPkgs struct{ m *mpkg.Manager }
-
-func (l localPkgs) PackageList(world string) []engine.PkgInfo {
-	var out []engine.PkgInfo
-	for _, r := range l.m.List(world) {
-		out = append(out, engine.PkgInfo{Name: r.Name, Title: r.Title(), Kind: r.Kind, Version: r.Version, Origin: r.Origin,
-			Source: r.Source, Path: r.Path, Enabled: r.Enabled})
-	}
-	return out
-}
-func (l localPkgs) PackageForget(world, name string) (string, error) {
-	var msg string
-	var err error
-	l.m.Uninstall(world, name, func(m string, e error) { msg, err = m, e })
-	return msg, err
-}
-
 type yes struct{}
 
 func (yes) Confirm(_ mpkg.Consent, f func(bool)) { f(true) }
 
 // pairedRig is an engine that serves packages for its session "live" (world "Live") and a
 // service paired with it as operator.
-func pairedRig(t *testing.T) (*rig, *hostTarget, *Service, *window, string) {
+func pairedRig(t *testing.T) (*rig, *mpkg.Manager, *hostTarget, *Service, *window, string) {
 	t.Helper()
 	r := newRig(t)
 	r.e.addSession("live")
@@ -126,117 +108,75 @@ func pairedRig(t *testing.T) (*rig, *hostTarget, *Service, *window, string) {
 	}
 	id := Join(cfg.Squatters()[0].ID, "live")
 	eventually(t, "attached", func() bool { _, ok := w.session(id); return ok })
-	return r, tgt, s, w, id
+	return r, m, tgt, s, w, id
 }
 
-// answer says yes to the engine's questions shown in the window until stop.
-func answer(s *Service, w *window, stop chan struct{}) {
-	for {
-		select {
-		case <-stop:
-			return
-		case <-time.After(5 * time.Millisecond):
-		}
-		for _, q := range s.PendingConsents() {
-			_ = s.AnswerConsent(q.ID, true)
-		}
-	}
-}
-
-// The window's package operations for an attached world go to its engine: a dropped file installs
-// there after the engine's question, shown in the window, is answered; the list, actions and
-// "where" are the engine's; /package typed in the world answers in it.
-func TestAttachedWorldPackagesAreTheEngines(t *testing.T) {
-	_, tgt, s, w, id := pairedRig(t)
+// A relay's own packages for an attached world are read only: the window lists them over
+// ext.head pkg, says packages install on this computer, and has no call that changes the relay.
+func TestRelayPackagesAreReadOnly(t *testing.T) {
+	r, m, tgt, s, _, id := pairedRig(t)
 	wh := s.WhereFor(id)
-	if !wh.Remote || wh.Host != "Nexus" || !wh.Supported || !wh.CanChange || !strings.Contains(wh.Text, "installs on Nexus") {
+	if !wh.Remote || wh.Host != "Nexus" || !wh.Supported || !strings.Contains(wh.Text, "installs on this computer") {
 		t.Fatalf("where %+v", wh)
 	}
-	stop := make(chan struct{})
-	defer close(stop)
-	go answer(s, w, stop)
-	msg, err := s.PackageInstallData(id, "GUIFlex.mpackage", mpackage(t, "GUIFlex"))
-	if err != nil || !strings.Contains(msg, "Installed the Mudlet package GUIFlex") {
-		t.Fatalf("install: %q %v", msg, err)
-	}
-	if !tgt.runs("GUIFlex") {
-		t.Fatal("not running in the engine's world")
-	}
-	var asked engine.PkgConsent
-	for _, d := range w.all("package.consent") {
-		asked = d.(engine.PkgConsent)
-	}
-	if asked.ID < ConsentBase || asked.Host != "Nexus" || asked.HostWorld != "Live" || asked.World != id || asked.Warn == "" {
-		t.Fatalf("question %+v", asked)
-	}
-	eventually(t, "packages event for the window's world", func() bool {
-		for _, d := range w.all("packages") {
-			if d.(map[string]any)["world"] == id {
-				return true
-			}
-		}
-		return false
-	})
-	l, err := s.PackageList(id)
-	if err != nil || len(l) != 1 || l[0].Name != "GUIFlex" || l[0].Running["windows"] != 3 {
-		t.Fatalf("list %+v %v", l, err)
-	}
-	if msg, err := s.PackageAction(id, "disable", "GUIFlex"); err != nil || tgt.runs("GUIFlex") {
-		t.Fatalf("disable %q %v", msg, err)
-	}
-	if err := s.PackageCommand(id, "/package list"); err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, "/package list answered in the world", func() bool {
-		return strings.Contains(w.text(id), "GUIFlex") && strings.Contains(w.text(id), "on Nexus")
-	})
-	if _, err := s.PackageAction(id, "uninstall", "GUIFlex"); err != nil {
-		t.Fatal(err)
-	}
-	if left := s.PackageLeft(id, "GUIFlex"); len(left) != 0 {
-		t.Fatalf("left %v", left)
-	}
-}
-
-// A package installed on this computer for an attached world (it never ran) is found, moved to
-// the engine and its local copy removed.
-func TestMisplacedPackageMovesToTheEngine(t *testing.T) {
-	_, tgt, s, w, id := pairedRig(t)
-	data := t.TempDir()
-	local := localPkgs{mpkg.NewManager(mpkg.Options{DataDir: data, Asker: yes{}})}
 	src := filepath.Join(t.TempDir(), "GUIFlex.mpackage")
 	if err := os.WriteFile(src, mpackage(t, "GUIFlex"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	var ierr error
-	local.m.Install(mpkg.Request{World: id, Arg: src}, func(_ string, err error) { ierr = err })
-	if ierr != nil {
-		t.Fatal(ierr)
+	m.SetAsker(yes{})
+	done := make(chan error, 1)
+	if err := r.e.loop.Do(t.Context(), func() {
+		m.Install(mpkg.Request{World: "Live", Arg: src}, func(_ string, err error) { done <- err })
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if ws := s.MisplacedWorlds(data); len(ws) != 1 || ws[0] != id {
-		t.Fatalf("misplaced worlds %v (want %s)", ws, id)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("install on the relay did not finish")
 	}
-	if mp := s.Misplaced(local, id); len(mp) != 1 || mp[0].Name != "GUIFlex" {
-		t.Fatalf("misplaced %+v", mp)
+	eventually(t, "running on the relay", func() bool { return tgt.runs("GUIFlex") })
+	l, err := s.RelayPackages(id)
+	if err != nil || len(l) != 1 || l[0].Name != "GUIFlex" || l[0].Origin != mpkg.OriginFile {
+		t.Fatalf("relay packages %+v %v", l, err)
 	}
-	stop := make(chan struct{})
-	defer close(stop)
-	go answer(s, w, stop)
-	msg, err := s.MoveToHost(local, id, "GUIFlex")
-	if err != nil || !strings.Contains(msg, "copy on this computer was removed") {
-		t.Fatalf("move %q %v", msg, err)
+	if _, _, err := LocalSource(l[0]); err == nil || !strings.Contains(err.Error(), "from that file") {
+		t.Fatalf("a file package has no local source: %v", err)
 	}
 	if !tgt.runs("GUIFlex") {
-		t.Fatal("not running on the engine after the move")
+		t.Fatal("listing changed the relay")
 	}
-	if mp := s.Misplaced(local, id); len(mp) != 0 {
-		t.Fatalf("still on this computer: %+v", mp)
+}
+
+func TestLocalSource(t *testing.T) {
+	for _, c := range []struct {
+		p           engine.PkgInfo
+		arg, origin string
+	}{
+		{engine.PkgInfo{Name: "GUIFlex", Origin: mpkg.OriginRepo}, "GUIFlex", mpkg.OriginRepo},
+		{engine.PkgInfo{Name: "x", Origin: mpkg.OriginURL, Source: "https://e.example/x.mpackage"}, "https://e.example/x.mpackage", mpkg.OriginURL},
+		{engine.PkgInfo{Name: "map", Origin: mpkg.OriginRegistry, Source: "map@1.2"}, "map@1.2", mpkg.OriginRegistry},
+	} {
+		a, o, err := LocalSource(c.p)
+		if err != nil || a != c.arg || o != c.origin {
+			t.Errorf("%+v: %q %q %v", c.p, a, o, err)
+		}
 	}
-	if ws := s.MisplacedWorlds(data); len(ws) != 0 {
-		t.Fatalf("misplaced worlds after the move %v", ws)
+	if _, _, err := LocalSource(engine.PkgInfo{Name: "x", Origin: mpkg.OriginURL, Source: "http://plain"}); err == nil {
+		t.Error("a plain http source is not offered")
 	}
-	// a local world is never "misplaced"
-	if mp := s.Misplaced(local, "Local World"); len(mp) != 0 {
-		t.Fatalf("%+v", mp)
+}
+
+func TestPackageCommandsAreRecognised(t *testing.T) {
+	for _, l := range []string{"/package list", "/mudletrepo search x", "/pkg", " /PACKAGE install x"} {
+		if !IsPackageCommand(l) {
+			t.Errorf("%q", l)
+		}
+	}
+	if IsPackageCommand("/packages") || IsPackageCommand("say /package") {
+		t.Error("not a package command")
 	}
 }

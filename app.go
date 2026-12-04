@@ -471,10 +471,12 @@ func (a *App) Input(id, text string) error {
 				continue
 			}
 			if attach.IsPackageCommand(l) {
-				// the world's packages are its engine's (internal/attach pkgcmd.go)
-				if err := r.PackageCommand(id, l); err != nil {
+				// the world's packages are this computer's (waypointmu 25 5.3), never the relay's
+				e, err := a.engine()
+				if err != nil {
 					return err
 				}
+				e.PackageCommand(id, l)
 				continue
 			}
 			if err := r.SendLine(id, l); err != nil {

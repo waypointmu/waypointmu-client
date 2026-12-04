@@ -64,8 +64,7 @@ type conn struct {
 	order []string
 	away  *awayRound
 	// pkgLeft is what each uninstalled package still had running on the engine (packages.go)
-	pkgLeft map[string]map[string]int
-	closed  bool
+	closed bool
 }
 
 func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string, suspended bool) *conn {

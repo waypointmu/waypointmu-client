@@ -42,7 +42,9 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		},
 		Target: func(world string) mpkg.Target {
 			if world == "" || isAttachedID(world) {
-				return nil // an attached world's scripts run on its engine, never here
+				// an attached world's packages are this computer's (waypointmu 25 5.3), but the
+				// engine does not run local scripts for relayed worlds yet: they wait (library.go)
+				return nil
 			}
 			rt := e.luaRuntime(world)
 			if rt == nil {
@@ -54,6 +56,8 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		Output:     e.pkgOutput,
 		PushPolicy: e.mudletPush,
 		MudletMode: e.packageMudletMode,
+		Stopped:    e.scriptsDisabled,
+		GameType:   e.gameTypeOf,
 	})
 	return e.pkgs
 }
@@ -77,6 +81,26 @@ func (e *Engine) packageMudletMode(world string) bool {
 	}
 	e.luaRuntime(world)
 	return e.isMudlet(world)
+}
+
+// SetAttachedNote sets where package notices for attached worlds ("@<relay>/<id>") are shown:
+// their windows are the attach service's.
+func (e *Engine) SetAttachedNote(f func(world, text string)) {
+	_ = e.Do(func() { e.mud.attachedNote = f })
+}
+
+// PackageCommand runs /package or /mudletrepo typed in an attached world on this computer: the
+// world's packages are this computer's (waypointmu 25 5.3). The answers go to the world's window.
+func (e *Engine) PackageCommand(world, text string) {
+	cmd, args, _ := strings.Cut(strings.TrimSpace(text), " ")
+	_ = e.Do(func() {
+		c := e.pkgManager().Commands()
+		if strings.EqualFold(cmd, "/mudletrepo") {
+			c.MudletRepo(world, strings.TrimSpace(args))
+			return
+		}
+		c.Package(world, strings.TrimSpace(args))
+	})
 }
 
 // DataDir is the data folder (packages are under its packages/ and mudlet/).
@@ -107,6 +131,12 @@ func (e *Engine) Packages() *mpkg.Commands { return e.pkgManager().Commands() }
 
 // pkgOutput shows a package notice in the world's window ("" the current screen).
 func (e *Engine) pkgOutput(world, text string) {
+	if isAttachedID(world) && e.mud.attachedNote != nil {
+		// an attached world's window is the attach service's (internal/attach)
+		e.mud.attachedNote(world, text)
+		e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
+		return
+	}
 	s := e.screenFor()
 	if ws := e.sessions[world]; ws != nil && world != "" {
 		s = ws

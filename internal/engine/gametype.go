@@ -42,6 +42,10 @@ func (e *Engine) gameTypeChanged(s *session) {
 	e.devtoolsEvent(s.id(), "session.gametype", "engine", g.Fields())
 	e.luaEvent(s.id(), "gametype", g.Fields())
 	e.publish(s)
+	if g.Type != "" {
+		// packages whose auto-add rule names this game type (waypointmu 25 1.1a)
+		e.pkgManager().GameTypeSettled(s.id(), g.Type)
+	}
 }
 
 // gameTypeLine feeds one line of the game's text; true hides it (the probe's answer).

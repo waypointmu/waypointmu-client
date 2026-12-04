@@ -20,7 +20,12 @@ func (a *App) startAttach(cfg *config.Store) {
 		OnDevtools: a.debugFromRemote, OnLinkDown: a.debugLinkDown})
 	a.mu.Lock()
 	a.att = s
+	eng := a.eng
 	a.mu.Unlock()
+	if eng != nil {
+		// /package answers for an attached world go to that world's window
+		eng.SetAttachedNote(func(world, text string) { _ = s.Note(world, text) })
+	}
 	s.Start()
 }
 
