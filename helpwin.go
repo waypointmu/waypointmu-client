@@ -40,6 +40,7 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
+	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
 )
 
 // helpMsg is one line on the help channel.
@@ -56,9 +57,10 @@ func helpSocket(dataDir string) string {
 	return filepath.Join(os.TempDir(), "wpmu-help-"+hex.EncodeToString(sum[:6])+".sock")
 }
 
-// helpArgs are the help process's flags: --window=help --sock=<path> --topic=<query> --geom=x,y,w,h.
+// helpArgs are the help process's flags: --window=help --sock=<path> --topic=<query> --geom=x,y,w,h --data=<dir>.
 type helpArgs struct {
 	sock, topic string
+	data        string // the data folder: where the help package is installed
 	geom        config.Window
 }
 
@@ -74,6 +76,8 @@ func parseHelpArgs(args []string) (helpArgs, bool) {
 			h.sock = v
 		case "topic":
 			h.topic = v
+		case "data":
+			h.data = v
 		case "geom":
 			f := strings.Split(v, ",")
 			if len(f) == 4 {
@@ -100,6 +104,11 @@ type HelpApp struct {
 
 // InitialTopic is what the window shows first.
 func (h *HelpApp) InitialTopic() string { return h.args.topic }
+
+// HelpPackage is the installed help package, which the window builds its pages from (frontend help/load.ts).
+func (h *HelpApp) HelpPackage() engine.HelpPackage {
+	return engine.ReadHelpPackage(h.args.data, version)
+}
 
 // Insert puts a help example on the main window's input line (never runs it).
 func (h *HelpApp) Insert(text string) error {
@@ -230,7 +239,7 @@ func (a *App) OpenHelpWindow(topic string) error {
 		return err
 	}
 	sock := helpSocket(cfg.Dir())
-	args := []string{"--window=help", "--sock=" + sock, "--topic=" + topic}
+	args := []string{"--window=help", "--sock=" + sock, "--topic=" + topic, "--data=" + cfg.Dir()}
 	if g := cfg.HelpWindow(); g.Valid {
 		args = append(args, fmt.Sprintf("--geom=%d,%d,%d,%d", g.X, g.Y, g.Width, g.Height))
 	}

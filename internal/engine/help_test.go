@@ -4,67 +4,53 @@ package engine
 
 import (
 	"encoding/json"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/itsnotyoutoday/gtfparser"
-	sharedhelp "github.com/itsnotyoutoday/waypointmu/help"
 )
 
 // frontendHelp is the window's help folder, from this package.
 const frontendHelp = "../../frontend/src/help"
 
-// The window's copy of the shared help topics (frontend/src/help/shared, made by `make help-sync`) is exactly the
-// topics of the help module version in go.mod: the help is one source for both clients.
-func TestSharedHelpCopyMatchesTheModule(t *testing.T) {
-	want := map[string][]byte{}
-	err := fs.WalkDir(sharedhelp.Files(), "topics", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := fs.ReadFile(sharedhelp.Files(), p)
-		want[p] = b
-		return err
-	})
+// helpFixture is the help package at the minimum version this client requires (make help-fixture).
+const helpFixture = "../../testdata/libs/help"
+
+// The fixture is the help release libNeeds names as the minimum (a floor, never a ceiling), so this client cannot pass its
+// tests with help older than its commands; the window's test build (generated/topics.json) is made from it.
+func TestHelpFixtureIsTheMinimumVersion(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("../../testdata/libs", "help-"+HelpMinVersion+".manifest.json"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("no fixture for help %s (make help-fixture): %v", HelpMinVersion, err)
 	}
-	dir := filepath.Join(frontendHelp, "shared")
-	got := map[string][]byte{}
-	err = filepath.WalkDir(filepath.Join(dir, "topics"), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel, _ := filepath.Rel(dir, p)
-		b, err := os.ReadFile(p)
-		got[filepath.ToSlash(rel)] = b
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
+	var m struct{ ID, Version string }
+	if err := json.Unmarshal(b, &m); err != nil || m.ID != HelpLibID || m.Version != HelpMinVersion {
+		t.Fatalf("fixture manifest %+v %v", m, err)
 	}
-	for p, b := range want {
-		if g, ok := got[p]; !ok {
-			t.Errorf("%s is missing from the window's copy: run make help-sync", p)
-		} else if string(g) != string(b) {
-			t.Errorf("%s differs from the help module: run make help-sync", p)
-		}
-	}
-	for p := range got {
-		if _, ok := want[p]; !ok {
-			t.Errorf("%s is not in the help module: run make help-sync", p)
-		}
-	}
-	names, err := os.ReadFile(filepath.Join(dir, "tf-manual-topics.txt"))
-	if err != nil || strings.Join(strings.Fields(string(names)), " ") == "" {
-		t.Errorf("no copy of the TinyFugue manual's topic names: run make help-sync (%v)", err)
+	if n := needFor(HelpLibID); n.Range != ">="+HelpMinVersion || n.OnDemand {
+		t.Errorf("libNeeds asks for help %+v, not a start library with a floor at %s", n, HelpMinVersion)
 	}
 }
 
-// Every command the engine's interpreter accepts has a page in the window's help: `/help name` opens it.
+// The help window reads the installed package through ReadHelpPackage; without one it says so (found: false).
+func TestReadHelpPackage(t *testing.T) {
+	abs, _ := filepath.Abs(helpFixture)
+	t.Setenv("WPMU_HELP", abs)
+	hp := ReadHelpPackage(t.TempDir(), "1.2.3")
+	if !hp.Found || hp.Client != "1.2.3" || len(hp.Topics) < 150 || !strings.HasPrefix(hp.Topics["cmd-def.md"], "---\n") {
+		t.Fatalf("found %v, %d topics, client %q", hp.Found, len(hp.Topics), hp.Client)
+	}
+	t.Setenv("WPMU_HELP", "")
+	t.Setenv("WPMU_SCRIPTLIBS", t.TempDir())
+	if hp := ReadHelpPackage(t.TempDir(), "1.2.3"); hp.Found || len(hp.Topics) != 0 {
+		t.Fatalf("found a help package in an empty data folder: %+v", hp.Dir)
+	}
+}
+
+// Every command the engine's interpreter accepts has a page in the window's help (built from the fixture, the minimum help
+// version): `/help name` opens it.
 func TestEveryCommandHasAHelpPage(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(frontendHelp, "generated", "topics.json"))
 	if err != nil {

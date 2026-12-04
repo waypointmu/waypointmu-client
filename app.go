@@ -307,6 +307,18 @@ type HelloInfo struct {
 }
 
 // Hello returns the version and the sessions.
+// HelpPackage is the installed help package, for the help browser when it opens in this window (frontend help/load.ts).
+func (a *App) HelpPackage() engine.HelpPackage {
+	a.mu.RLock()
+	cfg := a.cfg
+	a.mu.RUnlock()
+	dir := ""
+	if cfg != nil {
+		dir = cfg.Dir()
+	}
+	return engine.ReadHelpPackage(dir, version)
+}
+
 func (a *App) Hello() (HelloInfo, error) {
 	e, err := a.engine()
 	if err != nil {

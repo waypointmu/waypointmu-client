@@ -9,6 +9,9 @@ export interface HelpState {
   pos: number;
   /** a `/help ...` request waiting for the browser to resolve it */
   pending: string | null;
+  /** goes up when the help content is installed (load.ts): the browser draws itself again */
+  dataVersion: number;
+  dataChanged(): void;
   go(v: HelpView): void;
   setSearch(q: string): void;
   back(): void;
@@ -28,6 +31,8 @@ export const useHelp = create<HelpState>((set, get) => ({
   stack: [HOME],
   pos: 0,
   pending: null,
+  dataVersion: 0,
+  dataChanged: () => set((s) => ({ dataVersion: s.dataVersion + 1 })),
   go: (v) =>
     set((s) => {
       if (sameView(s.stack[s.pos], v)) return s;
