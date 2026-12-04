@@ -20,7 +20,7 @@ Passwords are not in either file: the client keeps them in your operating system
 | Name                          | what the tab shows; also the world's TinyFugue name (blanks become `_`)                                   |
 | Group                         | optional folder name used to group the list                                                               |
 | Host and Port                 | where the game listens                                                                                    |
-| Connect via                   | **Direct**, from this computer, or a paired squatter that holds the connection; see [Squatter](help:squatter) |
+| Connect via                   | **Direct**, from this computer, or a paired relay that holds the connection; see [Relays](help:squatter) |
 | Layout                        | how the window is arranged for this world; see [Layouts](help:layouts)                                    |
 | Local echo                    | whether what you type is shown in the output: follow the preference, on or off                            |
 | CMCP version                  | whether this world may draw CMCP consoles; see [CMCP consoles](help:cmcp-window)                                 |

@@ -178,7 +178,7 @@ func (s *Service) Start() {
 		}
 		c, err := s.add(q, "")
 		if err != nil {
-			s.emit("notice", map[string]string{"level": "error", "text": fmt.Sprintf("squatter %s: %v", q.Name, err)})
+			s.emit("notice", map[string]string{"level": "error", "text": fmt.Sprintf("relay %s: %v", q.Name, err)})
 			continue
 		}
 		go c.connect(s.ctx, 20*time.Second)
@@ -225,7 +225,7 @@ func (s *Service) connOf(id string) (*conn, string, error) {
 	}
 	c := s.conn(q)
 	if c == nil {
-		return nil, "", fmt.Errorf("attach: no squatter %s", q)
+		return nil, "", fmt.Errorf("attach: no relay %s", q)
 	}
 	return c, rid, nil
 }
@@ -413,7 +413,7 @@ func (s *Service) Reconnect(id string) error {
 		}
 	}
 	if c == nil {
-		return fmt.Errorf("no paired squatter %s", id)
+		return fmt.Errorf("no paired relay %s", id)
 	}
 	if err := c.connect(s.ctx, 20*time.Second); err != nil {
 		return errors.New(c.why(err))
@@ -596,7 +596,7 @@ func (s *Service) Activate(id string, a gui.Activation) error {
 	}
 	c := s.conn(q)
 	if c == nil {
-		return fmt.Errorf("attach: no squatter %s", q)
+		return fmt.Errorf("attach: no relay %s", q)
 	}
 	p := prefixer(q)
 	a.Tree = p.unid(a.Tree)
@@ -618,7 +618,7 @@ func (s *Service) Scrollback(id string, beforeSeq uint64, limit int) ([]gui.Line
 func (s *Service) OpenWorld(squatter string, w proto.World) (engine.SessionInfo, error) {
 	c := s.conn(squatter)
 	if c == nil {
-		return engine.SessionInfo{}, fmt.Errorf("the squatter this world connects through is not paired on this device (%s)", squatter)
+		return engine.SessionInfo{}, fmt.Errorf("the relay this world connects through is not paired on this device (%s)", squatter)
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
 	defer cancel()
@@ -695,7 +695,7 @@ func LocalTrees(s ui.Snapshot) []SourcedTree { return sourced("", s).Trees }
 func (s *Service) Devtools(squatter string, m debug.Message) (agreed bool, err error) {
 	c := s.conn(squatter)
 	if c == nil {
-		return false, fmt.Errorf("no squatter %s", squatter)
+		return false, fmt.Errorf("no relay %s", squatter)
 	}
 	switch c.link.Info().State {
 	case remote.StateAttached, remote.StateDetached:

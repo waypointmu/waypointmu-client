@@ -538,7 +538,7 @@ export function handleMenuAction(action: string, controller: Controller): void {
       break;
     case 'suspend':
       if (u.squatters.length === 0) {
-        u.toast('info', 'Nothing to suspend: this window is not attached to a wpmu (pair one in Squatters).');
+        u.toast('info', 'Nothing to suspend: this window is not attached to a wpmu (pair one in Relays).');
         break;
       }
       void engine

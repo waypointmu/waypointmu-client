@@ -16,9 +16,14 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
   const worlds = useUi((s) => s.worlds);
   const controller = useControllerRef();
   const [hidden, setHidden] = useState(false);
+  // why the last Reconnect failed, shown in the strip (a relay too old to reconnect from here says so)
+  const [why, setWhy] = useState('');
 
   // a new disconnect shows the strip again
-  useEffect(() => setHidden(false), [session.endedAt]);
+  useEffect(() => {
+    setHidden(false);
+    setWhy('');
+  }, [session.endedAt]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape' && !e.defaultPrevented && useUi.getState().dialog === null) setHidden(true);
@@ -34,11 +39,13 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
       // a saved world connects as saved now (edits and the keychain password apply); anything else
       // (a quick connect, a /addworld world) reconnects as the world it was, so it logs in again
       const via = session.via || 'direct';
-      const fresh = world ? await engine.connect({ worldId: world.id, via }) : await engine.reconnect(session.id);
+      const fresh = world
+        ? await engine.connect({ worldId: world.id, via })
+        : await engine.reconnect(session.id);
       showConnected(engine, fresh);
       if (fresh.id !== session.id) await controller?.dismiss(session.id); // the same tab when the world name is the same
     } catch (e) {
-      useUi.getState().toast('error', String(e));
+      setWhy(String(e).replace(/^Error: /, ''));
     }
   };
 
@@ -49,6 +56,12 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
       <span className="what">{humanizeReason(session.endReason)}</span>
       {session.endedAt !== undefined && <span className="dim"> · {formatTime(session.endedAt)}</span>}
       {session.endDetail && <span className="dim detail"> · {session.endDetail}</span>}
+      {why && (
+        <span className="err detail" role="alert" data-testid="reconnect-error">
+          {' · '}
+          {why}
+        </span>
+      )}
       <span className="actions">
         <button type="button" onClick={() => void reconnect()}>
           Reconnect
@@ -56,7 +69,13 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
         <button type="button" onClick={() => void controller?.dismiss(session.id)}>
           Close tab
         </button>
-        <button type="button" className="x" aria-label="Hide (Esc)" title="Hide (Esc)" onClick={() => setHidden(true)}>
+        <button
+          type="button"
+          className="x"
+          aria-label="Hide (Esc)"
+          title="Hide (Esc)"
+          onClick={() => setHidden(true)}
+        >
           &times;
         </button>
       </span>

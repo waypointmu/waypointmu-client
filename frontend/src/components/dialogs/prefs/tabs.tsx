@@ -30,6 +30,7 @@ import type { RowDef, SectionDef, TabDef } from './model';
 import type { MudletPush } from '../../../api/mudlet';
 import type { UIPlace } from '../../../api/types';
 import { keyName } from '../../../lib/keymap';
+import { ConnectVia } from './ConnectVia';
 
 export type Scope = 'global' | 'world';
 
@@ -926,6 +927,13 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
       id: 'defaults',
       title: 'Defaults for new worlds',
       rows: [
+        {
+          id: 'connect-via',
+          label: 'Open new worlds on',
+          hint: 'Where a plain /connect and Quick connect open a world: this computer, or a relay that keeps it running. /connect -r and -L choose for one connection.',
+          keys: ['relay', 'connect via', 'rconnect', 'lconnect'],
+          control: (id) => <ConnectVia id={id} />,
+        },
         pick(
           'defaultEncoding',
           'encoding',
@@ -967,19 +975,19 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
     },
     {
       id: 'squatters',
-      title: 'Squatters',
+      title: 'Relays',
       rows: [
         check(
           'autoReconnectSquatters',
           'squatter-reconnect',
-          'Reconnect to squatters automatically',
+          'Reconnect to relays automatically',
           'After sleep or a network drop.',
         ),
         check(
           'showGagged',
           'show-gagged',
           'Show lines TinyFugue gagged',
-          'TinyFugue squatters; the lines are marked, not removed.',
+          'Relays that run TinyFugue; the lines are marked, not removed.',
         ),
         check(
           'tfHideQueries',

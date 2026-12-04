@@ -40,8 +40,8 @@ func buildMenu(a *App) *menu.Menu {
 	// The engines this window attaches to (app_attach.go): pairing and the list, then Suspend and
 	// Resume. The page owns the actions (as File > Suspend does on Windows and Linux): it calls
 	// App.Suspend / App.Resume, which detach and re-attach every link (remote.Link).
-	session.AddText("Squatters...", nil, act("squatters"))
-	session.AddText("Suspend (detach from squatters)", keys.Combo("d", keys.CmdOrCtrlKey, keys.ShiftKey), act("suspend"))
+	session.AddText("Relays...", nil, act("squatters"))
+	session.AddText("Suspend (detach from relays)", keys.Combo("d", keys.CmdOrCtrlKey, keys.ShiftKey), act("suspend"))
 	session.AddText("Resume", keys.Combo("r", keys.CmdOrCtrlKey, keys.ShiftKey), act("resume"))
 	session.AddSeparator()
 	session.AddText("Close Session", keys.CmdOrCtrl("w"), func(*menu.CallbackData) { go a.closeSession() })
@@ -53,8 +53,6 @@ func buildMenu(a *App) *menu.Menu {
 	view.AddText("Layouts...", nil, act("layouts"))
 	// Lua and JavaScript errors (Preferences > Scripting > Errors)
 	view.AddText("Script Log...", nil, act("scriptlog"))
-	view.AddText("Packages...", nil, act("packages"))            // the foreground world's Package Manager
-	view.AddText("Mudlet Repository...", nil, act("mudletrepo")) // Mudlet's package repository
 	// panel focus (waypointmu docs/design/13-ui-api.md): the page also takes Ctrl-O and the Ctrl-X keys
 	view.AddSeparator()
 	view.AddText("Next Panel", nil, act("winnav-next"))
@@ -68,11 +66,15 @@ func buildMenu(a *App) *menu.Menu {
 	tools := m.AddSubmenu("Tools")
 	tools.AddText("Developer Tools", keys.Combo("i", keys.CmdOrCtrlKey, keys.OptionOrAltKey), act("devtools"))
 	tools.AddSeparator()
+	// packages and libraries: what runs in the worlds (View keeps what shows or hides)
+	tools.AddText("Packages...", nil, act("packages"))            // the foreground world's Package Manager
+	tools.AddText("Mudlet Repository...", nil, act("mudletrepo")) // Mudlet's package repository
+	tools.AddText("Libraries...", nil, act("libraries"))          // the script libraries dialog (download, status)
+	tools.AddSeparator()
 	tools.AddText("Report a Bug...", nil, act("bugreport")) // BugReportDialog.tsx; bugreport.go
 	m.Append(menu.WindowMenu())                             // Minimize, Zoom, Full Screen, ...
 	help := m.AddSubmenu("Help")
 	help.AddText("WaypointMU Help", nil, act("help"))
-	help.AddText("Libraries...", nil, act("libraries")) // the script libraries dialog (download, status)
 	help.AddText("Diagnostics...", nil, act("diagnostics"))
 	help.AddText("Restart in Safe Mode", nil, func(*menu.CallbackData) { go a.RestartSafe() }) // no libraries or startup files: for repairs
 	if diagLogAvailable {                                                                      // as squatClient with the log compiled out: no menu entry

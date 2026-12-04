@@ -93,6 +93,8 @@ type SessionInfo struct {
 	Attached   int    `json:"attached"`
 	RemoteEcho bool   `json:"remoteEcho"`
 	Via        string `json:"via"`
+	// ViaName is the name of the relay that holds the session (set with Link).
+	ViaName string `json:"viaName,omitempty"`
 	// Link is set for a session of another engine this window is attached to (internal/attach):
 	// attached, detached (suspended) or unreachable.
 	Link      string `json:"link,omitempty"`

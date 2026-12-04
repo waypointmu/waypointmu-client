@@ -3,8 +3,6 @@
 package main
 
 import (
-	"errors"
-
 	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
 )
 
@@ -53,10 +51,17 @@ func (a *App) ClearHistory(id string) error {
 	return e.ClearHistory(id)
 }
 
-// Reconnect opens an ended session again as the world it was (login included).
+// Reconnect opens an ended session again as the world it was (login included). A relay's world is
+// reconnected by the relay (ext.head session.reconnect); a relay too old for that is said so.
 func (a *App) Reconnect(id string) (engine.SessionInfo, error) {
-	if a.remote(id) != nil {
-		return engine.SessionInfo{}, errors.New("reconnect this world in the engine that holds it (/connect there)")
+	if r := a.remote(id); r != nil {
+		in, err := r.ReconnectWorld(id)
+		if err == nil {
+			if e, eerr := a.engine(); eerr == nil {
+				_ = e.SetLastRelay(in.Via)
+			}
+		}
+		return in, err
 	}
 	e, err := a.engine()
 	if err != nil {

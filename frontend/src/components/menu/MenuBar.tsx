@@ -45,8 +45,8 @@ export const MENUS: readonly Menu[] = [
         needsSession: true,
       },
       'sep',
-      { label: 'Squatters...', key: 'q', action: 'squatters' },
-      { label: 'Suspend (detach from squatters)', key: 'S', shortcut: 'Ctrl+Shift+D', action: 'suspend' },
+      { label: 'Relays...', key: 'a', action: 'squatters' },
+      { label: 'Suspend (detach from relays)', key: 'S', shortcut: 'Ctrl+Shift+D', action: 'suspend' },
       { label: 'Resume', key: 'R', shortcut: 'Ctrl+Shift+R', action: 'resume' },
       'sep',
       {
@@ -83,8 +83,6 @@ export const MENUS: readonly Menu[] = [
       { label: 'Object Editor', key: 'O', shortcut: 'Ctrl+E', action: 'editor', needsSession: true },
       { label: 'Layouts...', key: 'L', action: 'layouts' },
       { label: 'Script Log...', key: 'S', action: 'scriptlog' },
-      { label: 'Packages...', key: 'P', action: 'packages', needsSession: true },
-      { label: 'Mudlet Repository...', key: 'M', action: 'mudletrepo' },
       'sep',
       { label: 'Next Panel', key: 'N', shortcut: 'Ctrl+X N', action: 'winnav-next' },
       { label: 'Previous Panel', key: 'v', shortcut: 'Ctrl+X P', action: 'winnav-prev' },
@@ -102,6 +100,11 @@ export const MENUS: readonly Menu[] = [
     items: [
       { label: 'Developer Tools', key: 'D', shortcut: 'Ctrl+Alt+I', action: 'devtools' },
       'sep',
+      // packages and libraries: what runs in the worlds (View keeps what shows or hides)
+      { label: 'Packages...', key: 'P', action: 'packages', needsSession: true },
+      { label: 'Mudlet Repository...', key: 'M', action: 'mudletrepo' },
+      { label: 'Libraries...', key: 'L', action: 'libraries' },
+      'sep',
       { label: 'Report a Bug...', key: 'R', action: 'bugreport' },
     ],
   },
@@ -111,7 +114,6 @@ export const MENUS: readonly Menu[] = [
     items: [
       { label: 'WaypointMU Help', key: 'H', shortcut: 'F1', action: 'help' },
       'sep',
-      { label: 'Libraries...', key: 'L', action: 'libraries' },
       { label: 'Diagnostics...', key: 'D', action: 'diagnostics' },
       { label: 'Restart in Safe Mode', key: 'R', action: 'safe-restart' },
       { label: 'Send Diagnostics Log...', key: 'S', action: 'diaglog' },

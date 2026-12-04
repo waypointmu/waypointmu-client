@@ -5,7 +5,7 @@ const REASONS: Record<string, string> = {
   tls_error: 'A TLS/security error occurred',
   connect_failed: 'Could not connect to the server',
   client_quit: 'You disconnected',
-  squatter_stopped: 'The squatter relay stopped',
+  squatter_stopped: 'The relay stopped',
 };
 
 export function humanizeReason(reason: string | undefined): string {

@@ -27,6 +27,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu-client/internal/secrets"
 	"github.com/itsnotyoutoday/waypointmu/diaglog"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/itsnotyoutoday/waypointmu/front/remote"
 	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 )
 
@@ -161,6 +162,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		SpeechConsent:  func() bool { return cfg.Settings().SpeechConsent },
 		SpeechLanguage: func() string { return cfg.Settings().SpeechLanguage },
 		Diag:           dl,
+		Relays:         appRelays{a}, // /connect -r (app_relays.go)
 		OpenFolder: func(p string) error {
 			if err := os.MkdirAll(p, 0o700); err != nil {
 				return err
@@ -350,6 +352,18 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 	}
 	spec := engine.WorldSpec{Host: t.Host, Port: t.Port, TLS: t.TLS, Name: t.Name, Character: t.Character, Password: t.Password,
 		Background: t.Background}
+	if t.WorldID == "" && t.Via != "" && t.Via != "direct" {
+		// Quick connect's "Connect on": an address opened on a relay (it logs in there, if at all)
+		s, err := a.attachSvc()
+		if err != nil {
+			return engine.SessionInfo{}, err
+		}
+		in, err := s.OpenOn(t.Via, proto.World{Name: t.Name, Host: t.Host, Port: t.Port, TLS: t.TLS})
+		if err == nil {
+			_ = e.SetLastRelay(in.Via)
+		}
+		return in, err
+	}
 	if t.WorldID != "" {
 		cfg, err := a.config()
 		if err != nil {
@@ -445,6 +459,17 @@ func (a *App) InputText(id, text string) error {
 func (a *App) Input(id, text string) error {
 	if r := a.remote(id); r != nil {
 		for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+			if remote.RouteTyped(l) == remote.Here {
+				// a client-level command (/connect, /quit, /devtools, /help...) acts on this computer,
+				// whichever tab it was typed in (waypointmu docs/design/05-forwarding.md, "Relays")
+				e, err := a.engine()
+				if err != nil {
+					return err
+				}
+				_ = r.Note(id, "% on this computer: "+strings.TrimSpace(l))
+				e.Exec("", l)
+				continue
+			}
 			if attach.IsPackageCommand(l) {
 				// the world's packages are its engine's (internal/attach pkgcmd.go)
 				if err := r.PackageCommand(id, l); err != nil {

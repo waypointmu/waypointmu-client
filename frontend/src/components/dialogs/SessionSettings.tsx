@@ -51,7 +51,7 @@ export function SessionSettings() {
   const routeName = (via: string): string => {
     if (via === 'direct') return 'Direct';
     const q = squatters.find((x) => x.id === via);
-    return q ? squatterLabel(q) : `Squatter: ${via}`;
+    return q ? squatterLabel(q) : `Relay: ${via}`;
   };
   const world = s.worldId ? worlds.find((w) => w.id === s.worldId) : undefined;
   const fail = (e: unknown): void => setMsg(e instanceof Error ? e.message : String(e));
@@ -139,7 +139,7 @@ export function SessionSettings() {
           {live ? (
             <p className="dim">
               The connection is fixed while it is open, including how it reaches the game (direct or through a
-              squatter). To change it, {s.worldId ? 'edit the world' : 'save it as a world'} and reconnect, or
+              relay). To change it, {s.worldId ? 'edit the world' : 'save it as a world'} and reconnect, or
               disconnect this tab first.
             </p>
           ) : s.worldId ? (

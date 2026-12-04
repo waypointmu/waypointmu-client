@@ -239,9 +239,9 @@ export function buildReport(d: DiagData, o: ReportOptions): string {
   const sq = d.squatters;
   const ss = d.sessions;
   const sqLines: string[] = [
-    kv('Squatters', `${sq.length} (${countBy(sq, (x) => x.kind)})`),
+    kv('Relays', `${sq.length} (${countBy(sq, (x) => x.kind)})`),
     kv(
-      'Squatter states',
+      'Relay states',
       countBy(sq, (x) => x.state),
     ),
     kv('Sessions', `${ss.length} (${countBy(ss, (x) => x.state)})`),
@@ -254,7 +254,7 @@ export function buildReport(d: DiagData, o: ReportOptions): string {
     ),
     kv(
       'Routes',
-      countBy(ss, (x) => (x.via === 'direct' ? 'direct' : 'via squatter')),
+      countBy(ss, (x) => (x.via === 'direct' ? 'direct' : 'via relay')),
     ),
     kv(
       'Game types',
@@ -263,7 +263,7 @@ export function buildReport(d: DiagData, o: ReportOptions): string {
   ];
   sq.forEach((x, i) =>
     sqLines.push(
-      `Squatter ${i + 1}: kind=${x.kind} paired=${x.paired} state=${x.state}${x.problem ? ` problem=${clean(x.problem)}` : ''}` +
+      `Relay ${i + 1}: kind=${x.kind} paired=${x.paired} state=${x.state}${x.problem ? ` problem=${clean(x.problem)}` : ''}` +
         `${x.automation ? ` automation=${x.automation}` : ''}${x.role ? ` role=${x.role}` : ''}` +
         `${x.sessions !== undefined ? ` sessions=${x.sessions}` : ''}` +
         ` features=[${x.features.join(',')}]` +
@@ -272,13 +272,13 @@ export function buildReport(d: DiagData, o: ReportOptions): string {
   );
   ss.forEach((x, i) =>
     sqLines.push(
-      `Session ${i + 1}: state=${x.state}${x.link ? ` link=${x.link}` : ''} route=${x.via === 'direct' ? 'direct' : 'squatter'}` +
+      `Session ${i + 1}: state=${x.state}${x.link ? ` link=${x.link}` : ''} route=${x.via === 'direct' ? 'direct' : 'relay'}` +
         ` game=${x.gameType ?? '-'}${x.gameFamily ? `/${x.gameFamily}` : ''}${x.gameTypeSource ? ` (${x.gameTypeSource})` : ''}` +
         ` tls=${x.tls}${x.tlsVerify ? `/${x.tlsVerify}` : ''} encoding=${x.encoding ?? '-'} remoteEcho=${x.remoteEcho}${x.tf ? ' tinyfugue' : ''}` +
         (o.includeHostnames ? ` host=${x.host}:${x.port}` : ''),
     ),
   );
-  out.push(section('Squatters and sessions', sqLines), '');
+  out.push(section('Relays and sessions', sqLines), '');
 
   const pr = d.problems;
   out.push(

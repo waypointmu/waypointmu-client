@@ -66,7 +66,7 @@ describe('TinyFugue squatter UI', () => {
   it('squatters dialog: type choice swaps the default port and pairs a TinyFugue squatter', async () => {
     const e = await boot();
     act(() => useUi.getState().openDialog('squatters'));
-    const dlg = await screen.findByRole('dialog', { name: 'Squatters' });
+    const dlg = await screen.findByRole('dialog', { name: 'Relays' });
     expect(within(dlg).getByTestId('sqkind-sq-tf')).toHaveTextContent('TinyFugue · admin');
     await userEvent.selectOptions(within(dlg).getByLabelText('Type'), 'tf-squatterd');
     expect(within(dlg).getByLabelText(/^Port/)).toHaveValue(10328);
@@ -88,7 +88,7 @@ describe('TinyFugue squatter UI', () => {
   it('squatters dialog: gtf (GoTinyFugue) is a first-class choice with its own defaults and wording', async () => {
     const e = await boot();
     act(() => useUi.getState().openDialog('squatters'));
-    const dlg = await screen.findByRole('dialog', { name: 'Squatters' });
+    const dlg = await screen.findByRole('dialog', { name: 'Relays' });
     await userEvent.selectOptions(within(dlg).getByLabelText('Type'), 'gtf');
     expect(within(dlg).getByLabelText(/^Port/)).toHaveValue(10328);
     expect(within(dlg).getByLabelText('Host')).toHaveValue('localhost');
@@ -107,7 +107,7 @@ describe('TinyFugue squatter UI', () => {
   it('squatters dialog: stores the automation preference', async () => {
     const e = await boot();
     act(() => useUi.getState().openDialog('squatters'));
-    const dlg = await screen.findByRole('dialog', { name: 'Squatters' });
+    const dlg = await screen.findByRole('dialog', { name: 'Relays' });
     await userEvent.selectOptions(within(dlg).getByLabelText('Automation for Home TinyFugue'), 'client');
     await waitFor(async () =>
       expect((await e.listSquatters()).find((s) => s.id === 'sq-tf')?.automation).toBe('client'),
@@ -125,19 +125,19 @@ describe('Connect via lists both kinds of squatter, named by kind', () => {
     const opts = within(via)
       .getAllByRole('option')
       .map((o) => o.textContent);
-    expect(opts).toEqual(['Direct', 'Squatter: Home server', 'TinyFugue: Home TinyFugue']);
+    expect(opts).toEqual(['Direct', 'Relay: Home server', 'TinyFugue: Home TinyFugue']);
     await userEvent.selectOptions(via, 'sq-tf');
     expect((via as HTMLSelectElement).value).toBe('sq-tf');
   });
 });
 
 describe('TinyFugue tabs: marker, tooltip, rename', () => {
-  it('marks a TinyFugue tab with (tf) and says in the tooltip which squatter holds it', async () => {
+  it('marks a TinyFugue tab with (tf) and says in the tooltip which relay holds it', async () => {
     await boot();
     const id = useSessions.getState().order[0];
     const tab = screen.getByRole('tab', { name: /alpha/ });
     expect(within(tab).getByLabelText('through TinyFugue')).toHaveTextContent('(tf)');
-    expect(tab.getAttribute('title')).toContain('TinyFugue: Home TinyFugue (tf.example.com:10328)');
+    expect(tab.getAttribute('title')).toContain('runs on the relay TinyFugue on Home TinyFugue (tf.example.com:10328)');
     expect(id).toBeTruthy();
   });
 

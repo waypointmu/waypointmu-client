@@ -302,7 +302,7 @@ func (c *conn) sessionID(s string) string {
 // which names its source so the window replaces only this engine's trees.
 func (c *conn) emitGUI(name string, data any) {
 	if s, ok := data.(ui.Snapshot); ok && name == gui.EvSnapshot {
-		c.s.emit(name, sourced(c.q.ID, s))
+		c.s.emit(name, sourced(string(c.pre), s)) // the id, fixed at creation (c.q changes under c.mu)
 		return
 	}
 	c.s.emit(name, data)
@@ -498,9 +498,12 @@ func (c *conn) infoLocked(rid string, r *rsess) engine.SessionInfo {
 	if state == "" {
 		state = proto.StateConnected
 	}
+	if s.Name != "" || s.Host != "" {
+		name = RelayLabel(s.Name, s.Host, s.Port, c.q.Name) // "(unnamed1)": host:port @relay
+	}
 	in := engine.SessionInfo{ID: c.pre.id(rid), Name: name, Host: s.Host, Port: s.Port, TLS: s.TLS, State: state,
 		StartedAt: s.StartedAt, LastSeq: r.last(), Unread: r.unread, Attached: s.Attached, RemoteEcho: s.RemoteEcho,
-		Via: c.q.ID, Link: c.linkName(), EndedAt: s.EndedAt, EndReason: s.EndReason, EndDetail: s.EndDetail,
+		Via: c.q.ID, ViaName: c.q.Name, Link: c.linkName(), EndedAt: s.EndedAt, EndReason: s.EndReason, EndDetail: s.EndDetail,
 		LastText: s.LastText}
 	if len(r.lines) > 0 {
 		in.FirstSeq = r.lines[0].Seq

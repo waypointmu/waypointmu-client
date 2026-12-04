@@ -68,7 +68,7 @@ import type {
 } from './types';
 import type { PackageAction, PackageConsent, PackageInfo, PackageWhere, RepoListing } from './mudlet';
 import type { Activation, ModelState } from '../model/types';
-import type { HintSettings, PoppedPanel } from './types';
+import type { ConnectSettings, HintSettings, PoppedPanel } from './types';
 import type { ExtView, LibEntry, ScriptLogEntry } from './scripting';
 
 interface WailsApp {
@@ -355,6 +355,8 @@ export class WailsEngine implements EngineAPI {
   // ---- asked for at start-up: harmless empty answers
   cmcpState = (..._a: unknown[]): Promise<CmcpUI | null> => Promise.resolve(null);
   // remote attach (app_attach.go): the engines this window is a head of
+  connectSettings = () => call<ConnectSettings>('ConnectSettings');
+  setConnectVia = (via: string) => call<void>('SetConnectVia', via);
   listSquatters = () =>
     list(call<SquatterConfig[] | null>('ListSquatters')).catch(() => [] as SquatterConfig[]);
   nudgeSquatters = () => call<number>('NudgeSquatters').catch(() => 0);

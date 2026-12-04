@@ -9,7 +9,7 @@ aliases: cmcp window, ship console, sound, sounds, audio, interface pack, interf
 
 ## The cmcp-0.2 extension
 
-CMCP 0.2 comes through the **cmcp-0.2** extension, one of the libraries the client downloads on first run (see [Getting started](help:getting-started#the-libraries)); it is the same extension wpmu uses. When a game turns GMCP on, the extension starts for that world and the game's screens appear. Without it the client says so once and the game stays text only; **Help > Libraries** or `/fetch_libs` downloads it.
+CMCP 0.2 comes through the **cmcp-0.2** extension, one of the libraries the client downloads on first run (see [Getting started](help:getting-started#the-libraries)); it is the same extension wpmu uses. When a game turns GMCP on, the extension starts for that world and the game's screens appear. Without it the client says so once and the game stays text only; **Tools > Libraries** or `/fetch_libs` downloads it.
 
 *Preferences > Game interfaces*: **Let games draw their consoles** is on by default. A world can have its own choice in the world editor (**CMCP version**).
 

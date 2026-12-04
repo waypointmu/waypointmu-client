@@ -5,7 +5,7 @@ import { useEffect, type ReactNode } from 'react';
 import { dtApi } from './api';
 import { DevToolsDock } from './DevTools';
 import { useDevTools } from './store';
-import { winnav } from './winnav';
+import { devtoolsCommand, winnav, type DevtoolsCmd } from './winnav';
 
 export function DevToolsRow({ children }: { children: ReactNode }) {
   const { open, popped, focus, focusMode, hints } = useDevTools();
@@ -13,6 +13,8 @@ export function DevToolsRow({ children }: { children: ReactNode }) {
     const offs = [
       dtApi.on('devtools-popped', () => useDevTools.getState().setPopped(true)),
       dtApi.on('devtools-docked', () => useDevTools.getState().setPopped(false)),
+      // /devtools typed in a world (the engine's relays.go): open, close or toggle the docked panel, as wpmu's does
+      dtApi.on('devtools-cmd', (p) => devtoolsCommand(p as DevtoolsCmd)),
       dtApi.on('winnav', (p) => {
         const { op, arg } = (p as { op?: string; arg?: string }) ?? {};
         if (op) winnav(op, arg ?? '');

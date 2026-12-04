@@ -296,7 +296,7 @@ export function WorldManager() {
               {squatters.length === 0 && (
                 <p className="hint wide">
                   To keep a world connected while this window is closed, run it in a wpmu (wpmu --headless) and pair
-                  with it in Squatters (the &#9729; button); then pick it in Connect via.
+                  with it in Relays (the &#9729; button); then pick it in Connect via.
                 </p>
               )}
               <Field

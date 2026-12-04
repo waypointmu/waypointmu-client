@@ -60,11 +60,11 @@ export function SquattersDialog() {
   };
 
   return (
-    <Dialog title="Squatters" onClose={close} wide>
-      <h3>Paired squatters</h3>
+    <Dialog title="Relays" onClose={close} wide>
+      <h3>Paired relays</h3>
       {squatters.length === 0 ? (
         <p className="hint">
-          None yet. A squatter is a wpmu that keeps your sessions alive while this window is closed:{' '}
+          None yet. A relay is a wpmu that keeps your sessions alive while this window is closed:{' '}
           <code>wpmu --headless</code> on a server or this machine. Pair with it below and its sessions open here as tabs.
         </p>
       ) : (
@@ -135,7 +135,7 @@ export function SquattersDialog() {
           ))}
         </ul>
       )}
-      <h3>Add a squatter</h3>
+      <h3>Add a relay</h3>
       {pending ? (
         <div role="group" aria-label="Confirm fingerprint" className="form">
           <p>
@@ -143,7 +143,7 @@ export function SquattersDialog() {
               ? 'Compare this with the TLS fingerprint wpmu printed with the pairing code (/pair, or wpmu --pair). Trust it only if they are identical:'
               : kind === 'gtf'
                 ? 'Compare this with the TLS fingerprint gtf printed with the pairing code (/pair, or /squatter fingerprint). Trust it only if they are identical:'
-                : 'Confirm this is the fingerprint shown by your squatter (trust on first use):'}
+                : 'Confirm this is the fingerprint shown by your relay (trust on first use):'}
           </p>
           <code className="fp big" data-testid="fingerprint">
             {pending.fingerprint}

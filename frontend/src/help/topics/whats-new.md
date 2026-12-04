@@ -15,8 +15,14 @@ The WaypointMU Client is the desktop client of WaypointMU. This release puts the
 
 ## Shared with wpmu
 
-- **Libraries on first run**: tf-lib, cmcp-0.2, wpmu-ui and mudlet-lua are downloaded once, signed and checked, from the Libraries dialog (later: Help > Libraries or `/fetch_libs`). See [Getting started](help:getting-started#the-libraries).
+- **Libraries on first run**: tf-lib, cmcp-0.2, wpmu-ui and mudlet-lua are downloaded once, signed and checked, from the Libraries dialog (later: Tools > Libraries or `/fetch_libs`). See [Getting started](help:getting-started#the-libraries).
 - **One data folder**, `~/.wpmu`: the world list `worlds.tf`, the libraries and your scripts are the same in both clients. Startup files: the shared `~/.wpmurc`, then the client's own `~/.wpmu/clientrc`. See [Startup files](help:startup).
+
+## Relays
+
+- **Relays** (once called squatters) keep worlds running while this computer is away. `/connect -r` and Quick connect's **Connect on** open a world on one, Preferences > Connections > **Open new worlds on** makes that the default, and `/connect -L` opens one here. Commands about this computer (`/connect`, `/quit`, `/help`, `/devtools`...) typed in a relay's world run here; game text and world commands go to the relay. Reconnect works on a relay's ended world. See [Relays](help:squatter).
+- **`/devtools`** opens, closes and switches the docked Developer Tools, as in wpmu.
+- **Packages, Mudlet Repository and Libraries** moved to the Tools menu.
 
 ## The window
 
@@ -28,7 +34,7 @@ The WaypointMU Client is the desktop client of WaypointMU. This release puts the
 
 ## Not here yet
 
-The Object Editor and the diagnostics log of the old client are not in the WaypointMU Client yet. Squatters are: pair a `wpmu --headless` and its sessions open here (see [Squatter](help:squatter)).
+The Object Editor and the diagnostics log of the old client are not in the WaypointMU Client yet. Relays are: pair a `wpmu --headless` and its sessions open here (see [Relays](help:squatter)).
 
 ## What next
 

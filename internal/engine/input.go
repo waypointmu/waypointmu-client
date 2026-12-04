@@ -8,6 +8,7 @@ import (
 	"github.com/itsnotyoutoday/gtfparser"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/head"
+	"github.com/itsnotyoutoday/waypointmu/lang/tf"
 )
 
 // install registers the client's own commands next to TinyFugue's.
@@ -17,6 +18,8 @@ func (e *Engine) install() {
 		"js": e.cmdJS, "loadjs": e.cmdLoadJS, "scripts": e.cmdScripts,
 		"fetch_libs": e.cmdFetchLibs, "winnav": e.cmdWinnav, "copy": e.cmdCopy,
 	}
+	e.in.RegisterCommand("devtools", e.cmdDevtools) // relays.go
+	tf.WrapConnect(e.in, e.o.Relays)                // /connect -r and -L (relays.go)
 	for name, f := range cmds {
 		e.in.RegisterCommand(name, func(_ *gtfparser.Interp, args string) gtfparser.Value {
 			f(args)

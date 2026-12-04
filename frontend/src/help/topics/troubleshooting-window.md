@@ -17,7 +17,7 @@ Find the symptom, try the steps in order.
 
 ## TinyFugue commands are missing
 
-The libraries were not downloaded yet (the Home tab says so). Choose **Help > Libraries** or type `/fetch_libs`. See [The libraries](help:getting-started#the-libraries).
+The libraries were not downloaded yet (the Home tab says so). Choose **Tools > Libraries** or type `/fetch_libs`. See [The libraries](help:getting-started#the-libraries).
 
 ## My ~/.tfrc is not loaded
 

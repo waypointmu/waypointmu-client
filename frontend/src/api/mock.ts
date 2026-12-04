@@ -3,7 +3,7 @@ import type { Activation, ModelState } from '../model/types';
 import { MockMudlet } from './mock-mudlet';
 import type { PackageAction, PackageConsent, PackageInfo, PackageWhere, RepoListing } from './mudlet';
 import { DEFAULT_SETTINGS } from './types';
-import type { HintSettings, PoppedPanel } from './types';
+import type { ConnectSettings, HintSettings, PoppedPanel } from './types';
 import { MockScripting } from './mock-scripting';
 import type { ScriptLogEntry } from './scripting';
 import { GAME_TYPES } from '../lib/modules';
@@ -571,6 +571,13 @@ export class MockEngine implements EngineAPI {
   }
 
   // ---- squatters
+  connectVia: ConnectSettings = { via: '' };
+  async connectSettings(): Promise<ConnectSettings> {
+    return { ...this.connectVia };
+  }
+  async setConnectVia(via: string): Promise<void> {
+    this.connectVia = { ...this.connectVia, via };
+  }
   async listSquatters(): Promise<SquatterConfig[]> {
     return this.squatters.map((s) => ({ ...s }));
   }
@@ -1423,6 +1430,14 @@ export class MockEngine implements EngineAPI {
           ...(this.tfWorlds.get(via) ?? []),
           { name: `(unnamed${n})`, host: target.host, port: String(target.port), passSet: false, temp: true },
         ]);
+      } else if (via && via !== 'direct') {
+        // Quick connect's "Connect on <relay>": the relay holds it, unnamed, as host:port @relay
+        const q = this.squatters.find((x) => x.id === via);
+        if (!q) throw new Error(`no relay ${via} is paired`);
+        sd.info.via = via;
+        sd.info.viaName = q.name;
+        sd.info.link = 'attached';
+        sd.info.name = `${target.host}:${target.port} @${q.name}`;
       }
     }
     const info = this.snapshot(sd);

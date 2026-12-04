@@ -349,7 +349,7 @@ describe('dialogs', () => {
     const e = await boot();
     await userEvent.keyboard('{Escape}');
     act(() => useUi.getState().openDialog('squatters'));
-    const dlg = await screen.findByRole('dialog', { name: 'Squatters' });
+    const dlg = await screen.findByRole('dialog', { name: 'Relays' });
     await userEvent.type(within(dlg).getByLabelText('Name'), 'Office');
     await userEvent.type(within(dlg).getByLabelText('Host'), 'office.example');
     await userEvent.type(within(dlg).getByLabelText('Pair code'), 'AAAA-1111');

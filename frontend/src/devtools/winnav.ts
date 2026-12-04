@@ -2,7 +2,7 @@
 // docs/design/13-ui-api.md, "Panel focus"), the same keys (Ctrl-O, ^X n/p, the Ctrl-X family, Esc
 // Esc), the View menu's items, and wpmu.ui.focus from scripts (the engine's "winnav" event).
 import { dtApi } from './api';
-import { cycles, focusRing, panelWindows, useDevTools, type Place } from './store';
+import { DT_TABS, cycles, focusRing, panelWindows, useDevTools, type Place } from './store';
 import { useHints } from './hints';
 import { isTfBound, tfKeySeq } from '../lib/tfkeys';
 import { useSessions, useUi } from '../state/stores';
@@ -21,7 +21,9 @@ export function focusPlace(p: Place): boolean {
     const engine = useUi.getState().engine;
     const fg = useSessions.getState().fg;
     if (engine && fg)
-      void engine.activate(fg, { tree: '', node: '', event: 'focus', window: p.slice(4) }).catch(() => undefined);
+      void engine
+        .activate(fg, { tree: '', node: '', event: 'focus', window: p.slice(4) })
+        .catch(() => undefined);
   }
   requestAnimationFrame(() => {
     if (p.startsWith('win:')) {
@@ -60,6 +62,31 @@ export function toggleDevTools(): void {
   openDevTools(!s.open);
 }
 
+/** What /devtools asks of the window (the engine's "devtools-cmd" event). */
+export interface DevtoolsCmd {
+  op?: 'open' | 'close' | 'toggle';
+  /** a tab: console, net, events, elements, sources, storage, perf ("" keeps the current one) */
+  panel?: string;
+  /** -f: move the focus in */
+  focus?: boolean;
+}
+
+/** /devtools [-f] [panel] opens the docked panel (on that tab), /devtools close closes it, as in wpmu. */
+export function devtoolsCommand(c: DevtoolsCmd | null | undefined): void {
+  if (!c?.op) return;
+  if (c.op === 'close') {
+    if (useDevTools.getState().open) openDevTools(false);
+    return;
+  }
+  if (c.op === 'toggle') {
+    toggleDevTools();
+    return;
+  }
+  const tab = DT_TABS.find((t) => t.id === c.panel);
+  if (tab) useDevTools.getState().setTab(tab.id);
+  openDevTools(true, !!c.focus);
+}
+
 export function showNumbers(): void {
   useDevTools.getState().setHints(true);
   clearTimeout(hintTimer);
@@ -81,7 +108,9 @@ export function placePanel(window: string, op: string, arg = ''): boolean {
 export function popOutPanel(session: string, window: string, title: string): void {
   const engine = useUi.getState().engine;
   if (!engine) return;
-  void engine.panelPopOut(session, window, title).catch((e: unknown) => useUi.getState().toast('error', String(e)));
+  void engine
+    .panelPopOut(session, window, title)
+    .catch((e: unknown) => useUi.getState().toast('error', String(e)));
 }
 
 /** ^X a: the oldest flagged panel (a request, urgent or pending one first), shown if it is not, then focused. */

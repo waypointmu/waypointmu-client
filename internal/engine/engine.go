@@ -92,6 +92,8 @@ type Options struct {
 	Diag *diaglog.Log
 	// OpenFolder shows a folder in the file manager (/diaglog open); nil prints where it is.
 	OpenFolder func(string) error
+	// Relays are the relays this window is attached to, for /connect -r (relays.go); nil: none.
+	Relays tf.Relays
 }
 
 // Engine is the running assembly.

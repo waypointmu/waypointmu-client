@@ -49,6 +49,8 @@ export interface SessionInfo {
   attached: number;
   remoteEcho: boolean;
   via: 'direct' | string;
+  /** A relay's session: the name of the relay that holds it. */
+  viaName?: string;
   /** Squatter sessions only: attached (live), detached (suspended / closed on purpose) or unreachable (connection lost). */
   link?: SessionLink;
   /** Id of the world this session was opened from (absent for quick connects). */
@@ -223,6 +225,14 @@ export interface GrantInfo {
 }
 
 export type PermAnswer = 'once' | 'always' | 'deny';
+
+/** Where new worlds open (Preferences > Connections; state.json, section gui). */
+export interface ConnectSettings {
+  /** "" for this computer, else a relay's id. */
+  via: string;
+  /** The relay the last relay connection went through (its id). */
+  lastRelay?: string;
+}
 
 export interface SquatterConfig {
   id: string;
@@ -1134,6 +1144,10 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   grants(): Promise<GrantInfo[]>;
   /** Removes a remembered grant; the package's next use of it fails (or asks again). */
   revokeGrant(g: GrantInfo): Promise<void>;
+  /** Where new worlds open: via "" (this computer) or a relay's id; lastRelay is the relay used last. */
+  connectSettings(): Promise<ConnectSettings>;
+  /** Chooses where new worlds open (Preferences > Connections). */
+  setConnectVia(via: string): Promise<void>;
   listSquatters(): Promise<SquatterConfig[]>;
   pairSquatter(
     host: string,

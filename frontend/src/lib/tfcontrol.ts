@@ -63,5 +63,5 @@ export const PRESETS: { id: TFPreset; label: string; hint: string }[] = [
 /** How a squatter is named in a "Connect via" list: its kind first, so the two kinds are never confused. */
 export function squatterLabel(s: { name: string; kind?: string; flavor?: string }): string {
   if (s.flavor === 'gtf') return `gtf: ${s.name}`;
-  return s.kind === 'tf-squatterd' ? `TinyFugue: ${s.name}` : `Squatter: ${s.name}`;
+  return s.kind === 'tf-squatterd' ? `TinyFugue: ${s.name}` : `Relay: ${s.name}`;
 }

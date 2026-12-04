@@ -94,7 +94,7 @@ export function StatusBar() {
       {cur?.link && (
         <span
           className={`seg link ${cur.link}`}
-          title={`This session runs in ${squatters.find((q) => q.id === cur.via)?.name ?? 'a squatter'}; the state of this window's link to it`}
+          title={`This session runs in ${squatters.find((q) => q.id === cur.via)?.name ?? 'a relay'}; the state of this window's link to it`}
           data-testid="link-state"
         >
           <StatusGlyph status={cur.link === 'attached' ? 'connected' : cur.link} /> {LINK_LABEL[cur.link]}

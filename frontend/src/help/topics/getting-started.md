@@ -26,7 +26,7 @@ The dialog shows each library's version, size, licence and source. It asks your 
 
 - **Download** fetches them into `~/.wpmu/libs`. Each one is signed and its checksum (sha256) is checked before it is installed, and it is used at once: TinyFugue's library loads, and CMCP starts for worlds that turn GMCP on.
 - **Not now** is remembered (in `~/.wpmu/libs.declined`, shared with wpmu), so you are not asked at every start.
-- Later, choose **Help > Libraries** or type `/fetch_libs` to download what is missing.
+- Later, choose **Tools > Libraries** or type `/fetch_libs` to download what is missing.
 
 Without tf-lib, TinyFugue compatibility is limited and the Home tab says so. Without cmcp-0.2, games that draw CMCP consoles stay text only.
 

@@ -83,7 +83,7 @@ export function LibrariesDialog() {
             </ul>
             <p className="dim">
               Each download is checked against the WaypointMU registry&apos;s signature and its SHA-256 before it is
-              installed. You can also download them later from Help &gt; Libraries or with <code>/fetch_libs</code>.
+              installed. You can also download them later from Tools &gt; Libraries or with <code>/fetch_libs</code>.
             </p>
           </>
         )}

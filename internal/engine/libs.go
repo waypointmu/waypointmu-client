@@ -39,7 +39,7 @@ const mudletLuaID = "mudlet-lua"
 // library, the CMCP 0.2 client extension, the UI API it draws with, and Mudlet's Lua library.
 var libNeeds = []pkg.Need{
 	{ID: "tf-lib", Range: "^5.0.8"},
-	{ID: boot.LibID, Range: "^0.1.0"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go)
+	{ID: boot.LibID, Range: "^0.1.2"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go); 0.1.2: /lconnect, /rconnect
 	{ID: cmcpExtID, Range: "^0.4.0"},
 	{ID: "wpmu-ui", Range: "^0.1.0"},
 	{ID: mudletLuaID, Range: "^5.1.2"}, // 5.1.2: Mudlet 5.1.2 with its translations

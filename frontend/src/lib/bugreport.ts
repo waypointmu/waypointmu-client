@@ -18,7 +18,7 @@ export const SHOT_TARGETS: readonly { id: ShotTarget; label: string }[] = [
   { id: 'settings', label: 'Settings' },
   { id: 'worlds', label: 'Worlds' },
   { id: 'session', label: 'Connection Settings' },
-  { id: 'squatters', label: 'Squatters' },
+  { id: 'squatters', label: 'Relays' },
   { id: 'layouts', label: 'Layouts' },
   { id: 'libraries', label: 'Libraries' },
   { id: 'packages', label: 'Packages' },

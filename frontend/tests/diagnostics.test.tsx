@@ -193,7 +193,7 @@ describe('buildReport', () => {
       'Display',
       'Rendering checks',
       'Settings',
-      'Squatters and sessions',
+      'Relays and sessions',
       'Recent problems',
       'Paths',
     ]) {

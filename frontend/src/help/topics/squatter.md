@@ -1,36 +1,52 @@
 ---
-title: Squatter
+title: Relays
 order: 3
-keywords: squatter, squatterd, daemon, persistent, session, relay, remote attach, attach, headless, wpmu, pairing, suspend, resume, detach, while you were away
-aliases: squatterd, daemon, persistent, pairing, pair, attach, headless, suspend, resume, detach, relay, while you were away
+keywords: relay, relays, squatter, squatterd, daemon, persistent, session, remote attach, attach, headless, wpmu, pairing, suspend, resume, detach, while you were away
+aliases: relays, squatter, squatters, squatterd, daemon, persistent, pairing, pair, attach, headless, suspend, resume, detach, relay, while you were away
 ---
 
-A **squatter** is a wpmu that holds your game connections for you, usually `wpmu --headless` on a server or on this computer. The games never see you leave: the connections stay up while this window is closed, asleep or on another network, and the squatter keeps recording what happens. This window **attaches** to it: each session the squatter holds opens here as a tab, with its text, its CMCP screens and its layout, and what you type goes to the game through the squatter.
+A **relay** is a wpmu that holds your game connections for you, usually `wpmu --headless` on a server or on this computer (wpmu's own help calls it the squatter). The games never see you leave: the connections stay up while this window is closed, asleep or on another network, and the relay keeps recording what happens. This window **attaches** to it: each session the relay holds opens here as a tab, with its text, its CMCP screens and its layout, and what you type goes to the game through the relay.
 
-## Pairing a squatter
+## Pairing a relay
 
-1. On the squatter's machine, run wpmu with `/set squatter=on` in its startup file (`wpmu --headless` for one with no terminal).
+1. On the relay's machine, run wpmu with `/set squatter=on` in its startup file (`wpmu --headless` for one with no terminal).
 2. Make a one-time pairing code there: in a wpmu terminal type `/pair`; for a headless wpmu run `wpmu --pair` in a shell on that machine. It prints the code, the **TLS fingerprint** and the address.
-3. Here, open **Squatters** (the cloud button at the right of the tab bar, or Session > Squatters...; File on Windows and Linux). Choose **wpmu**, give it a name, the host (`localhost` for this computer), port **10328** unless `squatter_port` was changed, and the code. Choose **Pair**.
-4. The window shows the fingerprint the squatter presented. Compare it with the one wpmu printed: only if they are identical choose **Trust and pair**. Otherwise choose **Reject**: someone may be between you and the squatter.
+3. Here, open **Relays** (the cloud button at the right of the tab bar, or Session > Relays...; File on Windows and Linux). Choose **wpmu**, give it a name, the host (`localhost` for this computer), port **10328** unless `squatter_port` was changed, and the code. Choose **Pair**.
+4. The window shows the fingerprint the relay presented. Compare it with the one wpmu printed: only if they are identical choose **Trust and pair**. Otherwise choose **Reject**: someone may be between you and the relay.
 
-The sessions the squatter holds open as tabs at once. The squatter stays paired: next time the app starts it attaches by itself.
+The sessions the relay holds open as tabs at once. The relay stays paired: next time the app starts it attaches by itself.
 
 ## The link
 
-The status bar shows how this window is linked to the squatter of the session in front:
+The status bar shows how this window is linked to the relay of the session in front:
 
-| Link            | Meaning                                                                                                                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Attached**    | live: text arrives as it happens and what you type is sent                                                                                                                                |
-| **Detached**    | suspended: the session keeps running in the squatter; nothing arrives until you resume                                                                                                    |
-| **Unreachable** | the connection to the squatter was lost; it is retried by itself (unless turned off in Preferences > Squatters), and at once when the window comes back or the network returns |
+| Link            | Meaning                                                                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Attached**    | live: text arrives as it happens and what you type is sent                                                                                                                    |
+| **Detached**    | suspended: the session keeps running in the relay; nothing arrives until you resume                                                                                           |
+| **Unreachable** | the connection to the relay was lost; it is retried by itself (unless turned off in Preferences > Relays), and at once when the window comes back or the network returns |
 
-A tab whose link is not attached says so with a small badge. The Squatters dialog lists every squatter with its state; **Reconnect** retries one now and **Remove** forgets it on this device (the squatter keeps its sessions; unpair the device there with `/squatter unpair`).
+A tab whose link is not attached says so with a small badge. The Relays dialog lists every relay with its state; **Reconnect** retries one now and **Remove** forgets it on this device (the relay keeps its sessions; unpair the device there with `/squatter unpair`).
+
+## Opening worlds on a relay
+
+- **Quick connect** has **Connect on**: This computer, or a paired relay. A world opened on a relay keeps running there when this computer sleeps or quits.
+- **Preferences > Connections > Open new worlds on** chooses where a plain `/connect` and Quick connect open worlds: this computer (the default) or a relay.
+- **`/connect -r [relay] host port`** (or `/connect -r [relay] world`) opens one on a relay, `/connect -L host port` here, whatever the default. After `-r`, a word that names a paired relay is the relay; otherwise the relay you used last is taken, then your default relay, then the only one paired. A relay wins over a host of the same name: write `-r -- name port`, or quote the name, to mean the host. `/rconnect` and `/lconnect` are short for `-r` and `-L`. See `/help connect`.
+
+A world the relay opened with no name of its own shows as **host:port @relay** (for example `localhost:4101 @Nexus`); hover over a tab to see where its world lives.
+
+## Typing in a relay's world
+
+The world's scripts run on the relay, so what you type in its tab goes there: game text, and world commands such as `/def`, `/send`, `/set`, `/trigger`, `/lua` and `/js`. Commands about this computer and this window run here instead, whatever tab you type them in: `/connect` (it opens the world here, or on a relay with `-r`), `/quit`, `/help`, `/devtools`, `/winnav`, `/hints`, `/emoji`, `/bugreport`, `/diaglog`, `/lib`, `/wpstate`, the world list (`/addworld`, `/unworld`...) and the like; the tab notes "on this computer". `/package` acts on the relay's packages.
+
+## Reconnecting a relay's world
+
+When a relay's world ends, **Reconnect** in its strip asks the relay to connect it again, and the new connection replaces the tab. A relay running an older wpmu cannot do that for this window: the strip says so; update wpmu on the relay, or connect the world again there.
 
 ## Suspend and Resume
 
-**Suspend** (Session menu, Cmd-Shift-D; File on Windows and Linux, Ctrl-Shift-D) detaches every session from this window and minimises it. The sessions keep running in the squatter, recording everything. **Resume** (Cmd-Shift-R, or Resume in the status bar) attaches them again: what you missed is replayed from the squatter's scrollback, nothing twice and nothing lost.
+**Suspend** (Session menu, Cmd-Shift-D; File on Windows and Linux, Ctrl-Shift-D) detaches every session from this window and minimises it. The sessions keep running in the relay, recording everything. **Resume** (Cmd-Shift-R, or Resume in the status bar) attaches them again: what you missed is replayed from the relay's scrollback, nothing twice and nothing lost.
 
 ## While you were away
 
@@ -38,6 +54,6 @@ After a resume, or when a lost link comes back, the **While you were away** wind
 
 ## Security
 
-The connection is TLS with the squatter's certificate pinned by the fingerprint you confirmed: if it ever changes, the window refuses to connect (pair again if it was replaced on purpose). This device has its own key, kept in the system keychain; it signs every connect and never leaves the machine. A pairing code works once and expires after ten minutes. When a game turns echo off for a password, what you type goes to the squatter marked secret: it is never recorded, echoed or logged there.
+The connection is TLS with the relay's certificate pinned by the fingerprint you confirmed: if it ever changes, the window refuses to connect (pair again if it was replaced on purpose). This device has its own key, kept in the system keychain; it signs every connect and never leaves the machine. A pairing code works once and expires after ten minutes. When a game turns echo off for a password, what you type goes to the relay marked secret: it is never recorded, echoed or logged there.
 
-See also [Squatters and routing](help:squatter/routing) and [TinyFugue as a squatter](help:squatter/tinyfugue).
+See also [Relays and routing](help:squatter/routing) and [TinyFugue on a relay](help:squatter/tinyfugue).
