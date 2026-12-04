@@ -19,8 +19,10 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/front/remote"
 	"github.com/itsnotyoutoday/waypointmu/head"
 	"github.com/itsnotyoutoday/waypointmu/line"
+	"github.com/itsnotyoutoday/waypointmu/media"
 	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/itsnotyoutoday/waypointmu/ui/wm"
 
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
@@ -215,6 +217,19 @@ func (c *conn) Deliver(batch []head.Message) error {
 		case gui.Event:
 			p.Data = c.pre.eventData(p.Data)
 			fwd = append(fwd, head.Message{Class: m.Class, Session: c.pre.id(m.Session), Payload: p})
+		case remote.Panels:
+			// this window's own panel list of the world (ext.head wm): states, badges, attention
+			sid := c.pre.id(c.sessionID(p.Session))
+			panels := p.Panels
+			if panels == nil {
+				panels = []wm.PanelView{}
+			}
+			c.s.emit("model.panels", map[string]any{"session": sid, "panels": panels, "focus": p.Focus})
+		case media.Cue:
+			// a game sound for this window to play (ext.head media); stops are left to the sound's own end
+			if p.Op == media.OpPlay && p.Event != "" {
+				c.s.emit("sound", map[string]any{"session": c.pre.id(c.sessionID(p.Session)), "sound": p.Event})
+			}
 		case display.Caps:
 			fwd = append(fwd, m)
 		}

@@ -43,6 +43,7 @@ type fakeEngine struct {
 	sent     []string
 	secrets  []string
 	snap     ui.Snapshot
+	inputs   []head.Input
 }
 
 type fsession struct {
@@ -64,6 +65,11 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 				e.mu.Lock()
 				defer e.mu.Unlock()
 				return []head.Message{{Class: head.Reply, Payload: e.snap.Clone()}}
+			},
+			OnInput: func(_ head.Info, in head.Input) {
+				e.mu.Lock()
+				e.inputs = append(e.inputs, in)
+				e.mu.Unlock()
 			},
 		})
 	}); err != nil {

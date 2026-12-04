@@ -560,7 +560,15 @@ func (a *App) Model() (ModelState, error) {
 // Activate is a click on a widget.
 // PanelPlace is a layout move on a world's panel (Window menu, window mode, a title drag): dock,
 // float, tab, untab, hide, show, reset, depth, cycle (19-window-management.md).
+// A world of an attached engine keeps this window's layout in that engine (ext.head wm).
 func (a *App) PanelPlace(session, window, op, arg string) error {
+	if attach.IsRemote(session) {
+		r, err := a.attachSvc()
+		if err != nil {
+			return err
+		}
+		return r.PanelPlace(session, window, op, arg)
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err
@@ -572,6 +580,14 @@ func (a *App) PanelPlace(session, window, op, arg string) error {
 // panel of that owner); always also places that package's panels from now on (the world's
 // uiPlaceAllow, "Always for this package").
 func (a *App) AcceptPanels(session, owner string, always bool) error {
+	if attach.IsRemote(session) {
+		// the attached engine's own ui_place decides "always"; here the pending panels are shown
+		r, err := a.attachSvc()
+		if err != nil {
+			return err
+		}
+		return r.PanelPlace(session, owner, "accept", "")
+	}
 	e, err := a.engine()
 	if err != nil {
 		return err

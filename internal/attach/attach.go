@@ -31,10 +31,12 @@ import (
 
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/front/remote"
+	"github.com/itsnotyoutoday/waypointmu/head"
 	"github.com/itsnotyoutoday/waypointmu/swp/auth"
 	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 	"github.com/itsnotyoutoday/waypointmu/swp/tlsutil"
 	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/itsnotyoutoday/waypointmu/ui/wm"
 
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
@@ -551,8 +553,34 @@ func (s *Service) Focus(id string) error {
 	return nil
 }
 
-// Activate is a click on a widget of an attached engine's tree.
+// PanelPlace is the player's move of a panel of an attached engine's world (dock, float, tab,
+// untab, hide, show, reset, depth, cycle; accept with window = an owner). The engine keeps it as
+// this window's own layout of the world (ext.head wm; waypointmu docs/design/05-forwarding.md).
+func (s *Service) PanelPlace(id, window, op, arg string) error {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return err
+	}
+	if !c.link.Has(remote.FeatWM) {
+		return fmt.Errorf("attach: that engine does not keep this window's layout (no ext.head wm)")
+	}
+	c.link.Input(head.Input{Session: rid, Kind: head.Window, Data: head.WindowOp{Kind: wm.OpPlace, Window: window, Op: op, Arg: arg}})
+	return nil
+}
+
+// Activate is a click on a widget of an attached engine's tree. A focus with no tree (the window's
+// panel ring moved) is this window's own focus in the engine's world (ext.head wm).
 func (s *Service) Activate(id string, a gui.Activation) error {
+	if a.Tree == "" && a.Event == "focus" {
+		c, rid, err := s.connOf(id)
+		if err != nil {
+			return err
+		}
+		if c.link.Has(remote.FeatWM) {
+			c.link.Input(head.Input{Session: rid, Kind: head.Window, Data: head.WindowOp{Kind: wm.OpFocus, Window: a.Window}})
+		}
+		return nil
+	}
 	q, _, ok := Split(a.Tree)
 	if !ok {
 		if q, _, ok = Split(id); !ok {
