@@ -347,7 +347,7 @@ func (s *Service) MisplacedWorlds(data string) []string {
 		pre := mpkg.SafeWorld("@" + q.ID + "/") // "_sq..._"
 		for _, e := range ents {
 			if e.IsDir() && strings.HasPrefix(e.Name(), pre) && len(e.Name()) > len(pre) {
-				if b, err := os.ReadFile(filepath.Join(data, "packages", e.Name(), "index.json")); err == nil && bytes.Contains(b, []byte(`"name"`)) {
+				if b, err := os.ReadFile(filepath.Join(data, "packages", e.Name(), "index.json")); err == nil && (bytes.Contains(b, []byte(`"name"`)) || bytes.Contains(b, []byte(`"id"`))) { // schema 1 lists packages by name, schema 2 (waypointmu v0.0.72) activations by id
 					out = append(out, Join(q.ID, e.Name()[len(pre):]))
 				}
 			}
