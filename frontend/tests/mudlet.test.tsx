@@ -504,6 +504,20 @@ describe('packages', () => {
         running: {},
       },
     ]);
+    engine.oldAttached.set(A, [
+      {
+        name: 'echo',
+        title: 'echo',
+        kind: 'mudlet',
+        origin: 'mudlet-repo',
+        source: 'echo',
+        path: '/y',
+        enabled: true,
+        grants: [],
+        running: {},
+      },
+    ]);
+    const old = vi.spyOn(engine, 'installOldPackageHere');
     const here = vi.spyOn(engine, 'installRelayPackageHere');
     vi.spyOn(engine, 'packageWorlds').mockResolvedValue([W, A]);
     useUi.setState({ engine });
@@ -519,7 +533,10 @@ describe('packages', () => {
     expect(relay.textContent).toMatch(/Runs on nexus: manage it there/);
     expect(screen.queryByRole('button', { name: /Move to/ })).toBeNull();
     expect(screen.getByRole('button', { name: /Link a folder/ })).toBeTruthy();
-    await userEvent.click(within(relay).getByRole('button', { name: 'Install on this computer' }));
+    const guiflex = within(relay)
+      .getAllByRole('listitem')
+      .find((li) => li.textContent?.includes('GUIFlex'))!;
+    await userEvent.click(within(guiflex).getByRole('button', { name: 'Install on this computer' }));
     expect(here).toHaveBeenCalledWith(A, 'GUIFlex');
     await waitFor(() => expect(engine.mudlet.pending()).toHaveLength(1));
     await engine.answerPackageConsent(engine.mudlet.pending()[0].id, true);
@@ -528,6 +545,11 @@ describe('packages', () => {
     const g = lib.find((p) => p.id === 'GUIFlex');
     expect(g?.worlds[0].state).toBe('waiting');
     expect(g?.worlds[0].why).toBe('needs engine support for local scripts in relayed worlds');
+    // a package an earlier version installed under the world's old id moves to its key here
+    const oldSec = await screen.findByTestId('pkg-old-attached');
+    expect(oldSec.textContent).toMatch(/earlier version/);
+    await userEvent.click(within(oldSec).getByRole('button', { name: 'Install on this computer' }));
+    expect(old).toHaveBeenCalledWith(A, 'echo');
     usePkgNav.setState({ world: '', selected: '' });
     useSessions.setState({ fg: W });
   });

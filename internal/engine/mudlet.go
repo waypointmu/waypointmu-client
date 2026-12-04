@@ -52,8 +52,10 @@ type mudletState struct {
 	consentNext  int
 	// attachedNote shows a package notice in an attached world's window (SetAttachedNote).
 	attachedNote func(world, text string)
-	consents     map[int]*pkgConsent // consent questions the window has not answered yet
-	keysSent     map[string]string   // world -> the key bindings last sent to the window (mudletkeys)
+	// pkgWorlds are the client's worlds by name for the package manager (SetPackageWorlds).
+	pkgWorlds func() []string
+	consents  map[int]*pkgConsent // consent questions the window has not answered yet
+	keysSent  map[string]string   // world -> the key bindings last sent to the window (mudletkeys)
 }
 
 // WorldModes are a saved world's Mudlet package choices (config.World mudletPush). A world's

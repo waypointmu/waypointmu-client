@@ -23,8 +23,13 @@ func (a *App) startAttach(cfg *config.Store) {
 	eng := a.eng
 	a.mu.Unlock()
 	if eng != nil {
+		eng.SetPackageWorlds(a.packageWorlds)
 		// /package answers for an attached world go to that world's window
-		eng.SetAttachedNote(func(world, text string) { _ = s.Note(world, text) })
+		eng.SetAttachedNote(func(world, text string) {
+			if w := a.windowOf(world); attach.IsRemote(w) {
+				_ = s.Note(w, text)
+			}
+		})
 	}
 	s.Start()
 }

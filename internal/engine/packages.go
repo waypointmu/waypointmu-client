@@ -58,14 +58,27 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		MudletMode: e.packageMudletMode,
 		Stopped:    e.scriptsDisabled,
 		GameType:   e.gameTypeOf,
+		Worlds: func() []string {
+			var out []string
+			if e.mud.pkgWorlds != nil {
+				out = e.mud.pkgWorlds()
+			}
+			for _, s := range e.order {
+				out = append(out, s.id())
+			}
+			return out
+		},
+		LibraryChanged: func() { e.emitEvent("", "packages:", "packages", map[string]any{"world": ""}) },
+		Extensions:     extHost{e},
 	})
 	return e.pkgs
 }
 
-// isAttachedID reports whether a world id is a session of an engine this window is attached to
-// (internal/attach: "@<squatter>/<id>"); local world names never start with "@".
+// isAttachedID reports whether a world is an attached (relayed) world: a window session of a relay
+// (internal/attach: "@<squatter>/<id>"; local world names never start with "@") or its package
+// world, the relay-world key "host:port @relay" (mpkg.RelayWorld).
 func isAttachedID(world string) bool {
-	return strings.HasPrefix(world, "@") && strings.Contains(world, "/")
+	return (strings.HasPrefix(world, "@") && strings.Contains(world, "/")) || mpkg.IsRelayWorld(world)
 }
 
 // packageMudletMode is mpkg's Options.MudletMode: a Mudlet package arrived in a world whose Lua
@@ -81,6 +94,13 @@ func (e *Engine) packageMudletMode(world string) bool {
 	}
 	e.luaRuntime(world)
 	return e.isMudlet(world)
+}
+
+// SetPackageWorlds sets where the package manager learns the client's worlds (the saved worlds'
+// names and the attached worlds' keys), for /package -w and the auto-add rules. f must not call
+// into the engine's loop.
+func (e *Engine) SetPackageWorlds(f func() []string) {
+	_ = e.Do(func() { e.mud.pkgWorlds = f })
 }
 
 // SetAttachedNote sets where package notices for attached worlds ("@<relay>/<id>") are shown:

@@ -1403,6 +1403,18 @@ export class MockEngine implements EngineAPI {
       );
     return this.mudlet.install(world, p.origin === 'mudlet-repo' ? p.name : p.source);
   }
+  /** Tests put packages here to stand for ones an earlier version installed under an attached world's old id. */
+  readonly oldAttached = new Map<string, PackageInfo[]>();
+  async oldAttachedPackages(world: string): Promise<PackageInfo[]> {
+    return [...(this.oldAttached.get(world) ?? [])];
+  }
+  async installOldPackageHere(world: string, name: string): Promise<string> {
+    this.oldAttached.set(
+      world,
+      (this.oldAttached.get(world) ?? []).filter((p) => p.name !== name),
+    );
+    return this.mudlet.install(world, name);
+  }
   async libraryStatus(): Promise<LibStatus> {
     return { missing: [], absent: [], declined: false };
   }

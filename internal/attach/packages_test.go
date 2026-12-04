@@ -116,8 +116,12 @@ func pairedRig(t *testing.T) (*rig, *mpkg.Manager, *hostTarget, *Service, *windo
 func TestRelayPackagesAreReadOnly(t *testing.T) {
 	r, m, tgt, s, _, id := pairedRig(t)
 	wh := s.WhereFor(id)
-	if !wh.Remote || wh.Host != "Nexus" || !wh.Supported || !strings.Contains(wh.Text, "installs on this computer") {
+	if !wh.Remote || wh.Host != "Nexus" || !wh.Supported || !strings.Contains(wh.Text, "Installs on this computer for world") {
 		t.Fatalf("where %+v", wh)
+	}
+	key, ok := s.PackageWorld(id)
+	if !ok || !mpkg.IsRelayWorld(key) || !strings.HasSuffix(key, " @Nexus") || s.WindowFor(key) != id {
+		t.Fatalf("package world %q %v (window %q)", key, ok, s.WindowFor(key))
 	}
 	src := filepath.Join(t.TempDir(), "GUIFlex.mpackage")
 	if err := os.WriteFile(src, mpackage(t, "GUIFlex"), 0o644); err != nil {

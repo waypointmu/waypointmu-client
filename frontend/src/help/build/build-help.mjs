@@ -380,6 +380,9 @@ for (const t of sharedSorted)
   for (const n of t.names) if (nameKind(n) === 'command') commands[normalizeKey(n)] = t.id;
 for (const t of authored)
   for (const a of list(t.rawAliases ?? '')) if (a.startsWith('/')) commands[normalizeKey(a)] = t.id;
+// an alias command named in extra-aliases.json ("/pkg" -> cmd-package) opens its command's page
+for (const [k, v] of Object.entries(extra))
+  if (k.startsWith('/') && !(normalizeKey(k) in commands)) commands[normalizeKey(k)] = v;
 const sortedCommands = Object.fromEntries(Object.entries(commands).sort((a, b) => a[0].localeCompare(b[0])));
 
 mkdirSync(outDir, { recursive: true });

@@ -476,7 +476,7 @@ func (a *App) Input(id, text string) error {
 				if err != nil {
 					return err
 				}
-				e.PackageCommand(id, l)
+				e.PackageCommand(a.packageWorld(id), l)
 				continue
 			}
 			if err := r.SendLine(id, l); err != nil {

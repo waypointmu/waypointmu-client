@@ -142,6 +142,11 @@ func (e *Engine) knownWorlds(worlds []string) []string {
 	for _, w := range worlds {
 		add(w)
 	}
+	if e.mud.pkgWorlds != nil {
+		for _, w := range e.mud.pkgWorlds() {
+			add(w)
+		}
+	}
 	for _, s := range e.order {
 		add(s.id())
 	}

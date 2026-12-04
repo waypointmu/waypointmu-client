@@ -55,6 +55,34 @@ type pkgQuestion struct {
 	q   engine.PkgConsent
 }
 
+// PackageWorld is the package world of a window session: the engine's relay-world key
+// "host:port @relay" (waypointmu mpkg.RelayWorld), so its packages are distinct from a direct
+// connection to the same game and keep their key across reconnects. ok is false when id is not an
+// attached session or its game address is not known.
+func (s *Service) PackageWorld(id string) (string, bool) {
+	c, rid, err := s.connOf(id)
+	if err != nil {
+		return "", false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r := c.sess[rid]
+	if r == nil || r.info.Host == "" || r.info.Port <= 0 {
+		return "", false
+	}
+	return mpkg.RelayWorld(r.info.Host, r.info.Port, c.q.Name), true
+}
+
+// WindowFor is the window session whose package world is key ("" when none is attached now).
+func (s *Service) WindowFor(key string) string {
+	for _, si := range s.Sessions() {
+		if k, ok := s.PackageWorld(si.ID); ok && k == key {
+			return si.ID
+		}
+	}
+	return ""
+}
+
 // WhereFor says where a window session's packages live.
 func (s *Service) WhereFor(id string) Where {
 	c, rid, err := s.connOf(id)
@@ -68,7 +96,7 @@ func (s *Service) WhereFor(id string) Where {
 	}
 	c.mu.Unlock()
 	return Where{Remote: true, Host: host, Session: name, Supported: c.link.Has(remote.FeatPkg),
-		Text: "installs on this computer for world " + name}
+		Text: "Installs on this computer for world " + name}
 }
 
 // pkgCall runs one read-only package request on the relay holding a window session.

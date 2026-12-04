@@ -259,6 +259,12 @@ export class WailsEngine implements EngineAPI {
     );
   installRelayPackageHere = (world: string, name: string) =>
     call<string>('InstallRelayPackageHere', sid(world), name);
+  oldAttachedPackages = (world: string) =>
+    list(call<PackageInfo[] | null>('OldAttachedPackages', sid(world))).then((ps) =>
+      ps.map((p) => ({ ...p, grants: p.grants ?? [], running: p.running ?? {} })),
+    );
+  installOldPackageHere = (world: string, name: string) =>
+    call<string>('InstallOldPackageHere', sid(world), name);
   libraryStatus = () => call<LibStatus>('LibraryStatus');
   fetchLibraries = () => list(call<string[] | null>('FetchLibraries'));
   declineLibraries = () => call<void>('DeclineLibraries');

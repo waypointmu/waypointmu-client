@@ -272,7 +272,15 @@ export interface MudletAPI {
   relayPackages(world: string): Promise<PackageInfo[]>;
   /** Installs on this computer a package the relay runs (from its source); the relay is left alone. */
   installRelayPackageHere(world: string, name: string): Promise<string>;
+  /** Packages an earlier version installed on this computer for an attached world under its old window id. */
+  oldAttachedPackages(world: string): Promise<PackageInfo[]>;
+  /** Moves such a package to the world's key on this computer (nothing on the relay changes). */
+  installOldPackageHere(world: string, name: string): Promise<string>;
 }
+
+/** An attached (relayed) world: a relay's window session ("@relay/id") or its package key ("host:port @relay"). */
+export const isAttachedWorld = (w: string): boolean =>
+  (w.startsWith('@') && w.includes('/')) || /:\d+ @\S+$/.test(w);
 
 /** Package files the window installs when dropped on it. */
 export const PACKAGE_FILE = /\.(mpackage|zip|xml|wpk)$/i;

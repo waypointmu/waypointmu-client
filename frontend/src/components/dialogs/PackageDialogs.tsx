@@ -18,7 +18,7 @@ import type {
   RepoListing,
   RepoPackage,
 } from '../../api/mudlet';
-import { PACKAGE_FILE } from '../../api/mudlet';
+import { isAttachedWorld, PACKAGE_FILE } from '../../api/mudlet';
 import './packages.css';
 
 // ---------------------------------------------------------------- the install question
@@ -620,8 +620,10 @@ function Status({ busy, msg, err }: { busy: string; msg: string; err: string }) 
 /** Packages a relay itself runs for attached worlds (installed there earlier or by its owner): read only, with "Install on this computer". */
 function RelayPackages({ worlds, after }: { worlds: string[]; after(): void }) {
   const engine = useUi((s) => s.engine);
-  const attachedWorlds = useMemo(() => worlds.filter((w) => w.startsWith('@')), [worlds]);
-  const [lists, setLists] = useState<{ world: string; host: string; list: PackageInfo[] }[]>([]);
+  const attachedWorlds = useMemo(() => worlds.filter(isAttachedWorld), [worlds]);
+  const [lists, setLists] = useState<
+    { world: string; host: string; list: PackageInfo[]; old: PackageInfo[] }[]
+  >([]);
   const { busy, msg, err, run } = useRun(after);
   useEffect(() => {
     if (!engine || attachedWorlds.length === 0) {
@@ -631,14 +633,15 @@ function RelayPackages({ worlds, after }: { worlds: string[]; after(): void }) {
     let dead = false;
     void Promise.all(
       attachedWorlds.map(async (w) => {
-        const [list, where] = await Promise.all([
+        const [list, where, old] = await Promise.all([
           engine.relayPackages(w).catch(() => [] as PackageInfo[]),
           engine.packageWhere(w).catch(() => null),
+          engine.oldAttachedPackages(w).catch(() => [] as PackageInfo[]),
         ]);
-        return { world: w, host: where?.host ?? 'the relay', list };
+        return { world: w, host: where?.host ?? 'the relay', list, old };
       }),
     ).then((l) => {
-      if (!dead) setLists(l.filter((x) => x.list.length > 0));
+      if (!dead) setLists(l.filter((x) => x.list.length > 0 || x.old.length > 0));
     });
     return () => {
       dead = true;
@@ -652,11 +655,36 @@ function RelayPackages({ worlds, after }: { worlds: string[]; after(): void }) {
         These run on the relay itself, not on this computer. Manage them there; removing one from a relay is
         done on the relay. To run one here instead, install it on this computer.
       </p>
-      {lists.map(({ world, host, list }) => (
+      {lists.map(({ world, host, list, old }) => (
         <div key={world}>
-          <h4>
-            Runs on {host}: manage it there <span className="dim">(world {world})</span>
-          </h4>
+          {old.length > 0 && (
+            <div data-testid="pkg-old-attached">
+              <h4>
+                Installed by an earlier version for world {world}{' '}
+                <span className="dim">(under its old name, so it does not run)</span>
+              </h4>
+              <ul>
+                {old.map((p) => (
+                  <li key={p.name}>
+                    <strong>{p.title !== p.name ? `${p.title} (${p.name})` : p.name}</strong>{' '}
+                    {p.version ?? ''}{' '}
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => void run('install', () => engine!.installOldPackageHere(world, p.name))}
+                    >
+                      Install on this computer
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {list.length > 0 && (
+            <h4>
+              Runs on {host}: manage it there <span className="dim">(world {world})</span>
+            </h4>
+          )}
           <ul>
             {list.map((p) => (
               <li key={p.name}>

@@ -5,9 +5,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 
 	"github.com/itsnotyoutoday/waypointmu-client/internal/attach"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
@@ -129,6 +132,7 @@ func (a *App) MudletFile(id, path string) (string, error) {
 
 // Packages lists a world's packages.
 func (a *App) Packages(world string) ([]engine.PkgInfo, error) {
+	world = a.packageWorld(world)
 	e, err := a.engine()
 	if err != nil {
 		return nil, err
@@ -138,6 +142,7 @@ func (a *App) Packages(world string) ([]engine.PkgInfo, error) {
 
 // PackageLeft is what a package that is not installed still has running in a world.
 func (a *App) PackageLeft(world, name string) (map[string]int, error) {
+	world = a.packageWorld(world)
 	e, err := a.engine()
 	if err != nil {
 		return nil, err
@@ -147,6 +152,7 @@ func (a *App) PackageLeft(world, name string) (map[string]int, error) {
 
 // PackageAction enables, disables, reloads, uninstalls or updates a package.
 func (a *App) PackageAction(world, action, name string) (string, error) {
+	world = a.packageWorld(world)
 	e, err := a.engine()
 	if err != nil {
 		return "", err
@@ -156,6 +162,7 @@ func (a *App) PackageAction(world, action, name string) (string, error) {
 
 // PackageInstall installs a package from a file, a URL or Mudlet's repository (asking first).
 func (a *App) PackageInstall(world, arg, origin string) (string, error) {
+	world = a.packageWorld(world)
 	e, err := a.engine()
 	if err != nil {
 		return "", err
@@ -165,6 +172,7 @@ func (a *App) PackageInstall(world, arg, origin string) (string, error) {
 
 // PackageInstallData installs a dropped package file given as base64.
 func (a *App) PackageInstallData(world, name, b64 string) (string, error) {
+	world = a.packageWorld(world)
 	e, err := a.engine()
 	if err != nil {
 		return "", err
@@ -174,6 +182,7 @@ func (a *App) PackageInstallData(world, name, b64 string) (string, error) {
 
 // PackageLink runs a folder or .xml in place as a package.
 func (a *App) PackageLink(world, path string) (string, error) {
+	world = a.packageWorld(world)
 	e, err := a.engine()
 	if err != nil {
 		return "", err
@@ -201,9 +210,22 @@ func (a *App) packageWorlds() []string {
 		}
 	}
 	for _, s := range a.remoteSessions() {
-		out = append(out, s.ID)
+		out = append(out, a.packageWorld(s.ID))
 	}
 	return out
+}
+
+// windowOf is the window session of a package world: an attached session for a relay-world key
+// (when one is attached now), else the world itself.
+func (a *App) windowOf(world string) string {
+	if mpkg.IsRelayWorld(world) {
+		if s, err := a.attachSvc(); err == nil {
+			if w := s.WindowFor(world); w != "" {
+				return w
+			}
+		}
+	}
+	return world
 }
 
 // PackageWorlds lists the worlds packages can be activated in.
@@ -215,6 +237,7 @@ func (a *App) LibraryOp(o engine.LibOp) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	o.World = a.packageWorld(o.World)
 	return e.LibraryOp(o)
 }
 
@@ -228,9 +251,18 @@ func (a *App) WorldPackages(worldOrSession string) (engine.WorldPkgs, error) {
 	return e.WorldPackages(a.packageWorld(worldOrSession)), nil
 }
 
-// packageWorld is the package world of a saved world's id (its TF name), else the name itself.
+// packageWorld is the package world of a window session or a saved world: an attached session's
+// relay-world key ("host:port @relay"), a saved world's TF name (by its id), else the name itself.
 func (a *App) packageWorld(id string) string {
-	if cfg, err := a.config(); err == nil && id != "" && !attach.IsRemote(id) {
+	if attach.IsRemote(id) {
+		if s, err := a.attachSvc(); err == nil {
+			if k, ok := s.PackageWorld(id); ok {
+				return k
+			}
+		}
+		return id
+	}
+	if cfg, err := a.config(); err == nil && id != "" {
 		for _, w := range cfg.Worlds() {
 			if w.ID == id {
 				return config.TFWorldName(w.Name)
@@ -281,6 +313,7 @@ func (a *App) AnswerPackageConsent(id int, yes bool) error {
 
 // MudletRepo is Mudlet's package repository (refresh downloads the index again).
 func (a *App) MudletRepo(world string, refresh bool) (engine.RepoListing, error) {
+	world = a.packageWorld(world)
 	e, err := a.engine()
 	if err != nil {
 		return engine.RepoListing{}, err
@@ -290,6 +323,7 @@ func (a *App) MudletRepo(world string, refresh bool) (engine.RepoListing, error)
 
 // MudletRepoIcon is a repository package's icon as a data URL.
 func (a *App) MudletRepoIcon(world, name string) (string, error) {
+	world = a.packageWorld(world)
 	e, err := a.engine()
 	if err != nil {
 		return "", err
@@ -300,8 +334,12 @@ func (a *App) MudletRepoIcon(world, name string) (string, error) {
 // PackageWhere says where a world's packages install and run: always this computer; for an
 // attached world it also names the relay.
 func (a *App) PackageWhere(world string) (attach.Where, error) {
-	if r := a.remote(world); r != nil {
-		return r.WhereFor(world), nil
+	if w := a.windowOf(world); a.remote(w) != nil {
+		return a.remote(w).WhereFor(w), nil
+	}
+	if mpkg.IsRelayWorld(world) {
+		_, _, relay, _ := mpkg.ParseRelayWorld(world)
+		return attach.Where{Remote: true, Host: relay, Session: world, Text: "Installs on this computer for world " + world}, nil
 	}
 	return attach.Where{Text: "installs on this computer"}, nil
 }
@@ -309,6 +347,7 @@ func (a *App) PackageWhere(world string) (attach.Where, error) {
 // RelayPackages are the packages a relay itself runs for an attached world (installed there by
 // earlier builds or by the relay's owner): read only, managed on the relay.
 func (a *App) RelayPackages(world string) ([]engine.PkgInfo, error) {
+	world = a.windowOf(world)
 	r := a.remote(world)
 	if r == nil {
 		return []engine.PkgInfo{}, nil
@@ -321,6 +360,7 @@ func (a *App) RelayPackages(world string) ([]engine.PkgInfo, error) {
 // runs, from the package's source (Mudlet's repository, its address, the registry). The relay's
 // copy is left alone: removing it is done on the relay.
 func (a *App) InstallRelayPackageHere(world, name string) (string, error) {
+	world = a.windowOf(world)
 	r := a.remote(world)
 	if r == nil {
 		return "", errors.New(world + " is not an attached world")
@@ -339,10 +379,62 @@ func (a *App) InstallRelayPackageHere(world, name string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			return e.PackageInstall(world, arg, origin)
+			return e.PackageInstall(a.packageWorld(world), arg, origin)
 		}
 	}
 	return "", errors.New("the relay runs no package " + name + " for " + world)
+}
+
+// OldAttachedPackages are packages earlier versions installed on this computer for an attached
+// world under its window id ("@<relay>/<id>"), before attached worlds had a stable key: they are
+// offered for installing under the world's key (InstallOldPackageHere).
+func (a *App) OldAttachedPackages(world string) ([]engine.PkgInfo, error) {
+	w := a.windowOf(world)
+	e, err := a.engine()
+	if err != nil || !attach.IsRemote(w) || a.packageWorld(w) == w {
+		return []engine.PkgInfo{}, nil
+	}
+	return nonNil(e.PackageList(w)), nil
+}
+
+// InstallOldPackageHere moves a package installed under an attached world's old key to its
+// relay-world key on this computer: activated from the library (or installed again from its
+// source when the library has no copy), then forgotten under the old key. Nothing on the relay
+// changes.
+func (a *App) InstallOldPackageHere(world, name string) (string, error) {
+	w := a.windowOf(world)
+	key := a.packageWorld(w)
+	e, err := a.engine()
+	if err != nil {
+		return "", err
+	}
+	if !attach.IsRemote(w) || key == w {
+		return "", errors.New(world + " is not an attached world with a known address")
+	}
+	var rec *engine.PkgInfo
+	for _, p := range e.PackageList(w) {
+		if strings.EqualFold(p.Name, name) {
+			rec = &p
+			break
+		}
+	}
+	if rec == nil {
+		return "", errors.New("no package " + name + " under " + w)
+	}
+	msg, err := e.LibraryOp(engine.LibOp{Op: "activate", ID: rec.Name, World: key})
+	if err != nil {
+		arg, origin, serr := attach.LocalSource(*rec)
+		if serr != nil {
+			return "", fmt.Errorf("%v; %v", err, serr)
+		}
+		if msg, err = e.PackageInstall(key, arg, origin); err != nil {
+			return "", err
+		}
+	}
+	if _, ferr := e.PackageForget(w, rec.Name); ferr != nil {
+		return msg, fmt.Errorf("installed for %s, but the old copy could not be removed: %w", key, ferr)
+	}
+	return msg, nil
 }
 
 // PickPackageFile asks for a package file (.mpackage, .zip, .xml, .wpk); "" when cancelled.
