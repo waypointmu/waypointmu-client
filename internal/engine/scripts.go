@@ -94,7 +94,7 @@ func (e *Engine) scr() *scripts {
 		}),
 	})
 	sc.trees.Subscribe(func(u ui.Update) {
-		e.hub.Post(head.Message{Class: head.Entry, Payload: u, Size: 256})
+		e.hub.Post(head.Message{Class: head.Entry, Payload: e.attOutUpdate(u), Size: 256}) // an attached world's trees name its tab (attached.go)
 		e.postLayouts()
 	})
 	sc.pm = perm.NewManager(perm.Options{Asker: jsAsker{e}})
@@ -337,6 +337,10 @@ type luaHost struct {
 }
 
 func (h luaHost) Echo(world string, spans []proto.Span) {
+	if aw := h.e.attached(world); aw != nil && world != "" {
+		h.e.attShow(aw, spans) // its tab is the attach service's (attached.go)
+		return
+	}
 	var b strings.Builder
 	styled := false
 	for _, s := range spans {
@@ -359,6 +363,15 @@ func (h luaHost) Echo(world string, spans []proto.Span) {
 // SendGMCP implements mudlet.GMCPSender: a Mudlet script's sendGMCP goes out on the world's
 // connection as the client's own GMCP does.
 func (h luaHost) SendGMCP(world, pkg, data string) error {
+	if aw := h.e.attached(world); aw != nil && world != "" {
+		if aw.link == nil || !aw.open {
+			return errors.New("gmcp: no connection to " + world)
+		}
+		if h.e.att.replay {
+			return nil
+		}
+		return aw.link.SendGMCP(world, pkg, data) // over the relay's link (attached.go)
+	}
 	s := h.e.sessions[world]
 	if s == nil || !s.open() {
 		return errors.New("gmcp: no connection to " + world)
@@ -390,6 +403,9 @@ func (h luaHost) Log(level lua.LogLevel, plugin, text string) {
 
 // Send sends straight to the world (a script's own send does not go through the aliases again).
 func (h luaHost) Send(world, text string) error {
+	if aw := h.e.attached(world); aw != nil && world != "" {
+		return h.e.attScriptSend(aw, text) // over the relay's link (attached.go)
+	}
 	s := h.e.pick(world)
 	if s == nil || !s.open() {
 		return errors.New("not connected")
@@ -439,6 +455,10 @@ func (h luaHost) ListScripts() ([]string, error) {
 func (h luaHost) RunTF(world, code string) error { return h.e.runTF(world, code) }
 
 func (e *Engine) runTF(world, code string) error {
+	if aw := e.attached(world); aw != nil && world != "" {
+		e.withAttached(aw.key, func() { e.in.ExecFull(code) })
+		return nil
+	}
 	if s := e.sessions[world]; s != nil {
 		e.withWorld(s, func() { e.in.ExecFull(code) })
 		return nil
@@ -723,10 +743,10 @@ func (e *Engine) wmFor(world string) *wm.WM {
 			sc.rs.WMEvent(world, ev)
 		}
 		if ev.Sound != "" {
-			e.emitOnce(world, "sound", map[string]any{"session": world, "sound": ev.Sound})
+			e.emitOnce(e.attWin(world), "sound", map[string]any{"session": e.attWin(world), "sound": ev.Sound})
 		}
 		if ev.Kind == "commands" {
-			e.emitOnce(world, "addon-commands", map[string]any{"session": world})
+			e.emitOnce(e.attWin(world), "addon-commands", map[string]any{"session": e.attWin(world)})
 		}
 		if ev.Kind == "panel" && ev.ByUser && (ev.Head == guiHead || ev.Head == "") {
 			// the player's placement, also one a script made for them (Mudlet's loadWindowLayout):
@@ -759,6 +779,9 @@ func (e *Engine) wmFor(world string) *wm.WM {
 	m.AttachHead(e.wmHead())
 	e.loadPanelProfile(world, m) // the player's layout of this world's panels (panels.go)
 	sc.wms[world] = m
+	if world != "" && e.att.worlds[world] != nil {
+		e.attPublish() // an attached tab's panels are this engine's now (attached.go)
+	}
 	return m
 }
 
@@ -779,13 +802,14 @@ func (e *Engine) postLayout(world string) {
 	if m == nil {
 		return
 	}
-	l, err := gui.LayoutFromWM(m, world, guiHead)
+	win := e.attWin(world) // an attached world's windows are drawn in its tab (attached.go)
+	l, err := gui.LayoutFromWM(m, win, guiHead)
 	if err != nil {
 		return
 	}
-	e.hub.Post(head.Message{Class: head.State, Session: world, Key: "layout", Payload: l})
-	e.hub.Post(head.Message{Class: head.State, Session: world, Key: "panels",
-		Payload: gui.Event{Name: "model.panels", Data: panelsView(world, m)}})
+	e.hub.Post(head.Message{Class: head.State, Session: win, Key: "layout", Payload: l})
+	e.hub.Post(head.Message{Class: head.State, Session: win, Key: "panels",
+		Payload: gui.Event{Name: "model.panels", Data: panelsView(win, m)}})
 }
 
 func (e *Engine) postLayouts() {
@@ -814,7 +838,7 @@ func (e *Engine) activate(session string, a gui.Activation) {
 		return
 	}
 	if a.Event == "focus" && a.Window != "" {
-		if m := e.sc.wms[session]; m != nil {
+		if m := e.sc.wms[e.attKey(session)]; m != nil {
 			_ = m.Focus("engine", guiHead, a.Window)
 		}
 		return
@@ -830,6 +854,17 @@ func (e *Engine) activate(session string, a gui.Activation) {
 // runWidgetCommand sends a widget's command to its world as the player would type it: through the
 // send boundary, echoed.
 func (e *Engine) runWidgetCommand(world, command string) {
+	if aw := e.attached(world); aw != nil && world != "" {
+		// a click is the user's: it goes out from any display (attached.go)
+		if aw.link != nil {
+			aw.link.Typed(aw.key, func() {
+				e.att.typing++
+				defer func() { e.att.typing-- }()
+				e.attSend(aw, command, true)
+			})
+		}
+		return
+	}
 	s := e.sessions[world]
 	if s == nil || !s.open() {
 		e.echo("% " + world + ": not connected (" + command + ")")
@@ -849,6 +884,16 @@ type gmcpSender struct{ e *Engine }
 
 // SendGMCP sends one payload ("Package.Name data") on the world's connection.
 func (g gmcpSender) SendGMCP(world string, payload []byte) error {
+	if aw := g.e.attached(world); aw != nil && world != "" {
+		if aw.link == nil || !aw.open {
+			return errors.New("gmcp: no connection to " + world)
+		}
+		if g.e.att.replay {
+			return nil
+		}
+		name, data := gmcp.Split(payload)
+		return aw.link.SendGMCP(world, name, string(data)) // over the relay's link (attached.go)
+	}
 	s := g.e.sessions[world]
 	if s == nil {
 		return errors.New("gmcp: no connection to " + world)

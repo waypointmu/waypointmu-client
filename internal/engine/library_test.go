@@ -39,7 +39,8 @@ func TestLibraryAppWide(t *testing.T) {
 	if msg, err := e.PackageInstall("Achaea", xml, ""); err != nil {
 		t.Fatalf("install: %v (%s)", err, msg)
 	}
-	worlds := []string{"Achaea", "Nexus", "@sq1/live"}
+	relayKey := mpkg.RelayWorld("startrekkin.net", 1701, "Nexus") // an attached world's package world
+	worlds := []string{"Achaea", "Nexus", relayKey}
 	l := e.Library(worlds)
 	it := libItem(t, l, "uitest")
 	if it.Kind != mpkg.KindMudlet || it.Scope != mpkg.ScopeWorld || it.Trust != mpkg.TrustUser || it.State != mpkg.LibActive ||
@@ -52,7 +53,7 @@ func TestLibraryAppWide(t *testing.T) {
 	}
 
 	// activate in Nexus and in an attached world, from the library
-	for _, w := range []string{"Nexus", "@sq1/live"} {
+	for _, w := range []string{"Nexus", relayKey} {
 		if _, err := e.LibraryOp(LibOp{Op: "activate", ID: "uitest", World: w}); err != nil {
 			t.Fatalf("activate in %s: %v", w, err)
 		}
@@ -61,13 +62,21 @@ func TestLibraryAppWide(t *testing.T) {
 	if len(it.Worlds) != 3 || !strings.Contains(it.Where, "Achaea") || !strings.Contains(it.Where, "Nexus") {
 		t.Fatalf("after activation %+v", it)
 	}
+	// an attached world's packages run here (25 5.3): its activation is the same as a direct world's
+	var nexus, relayed LibWorld
 	for _, w := range it.Worlds {
-		if w.World == "@sq1/live" && (!w.Attached || w.State != mpkg.ActWaiting || w.Why != WaitRelayScripts) {
-			t.Fatalf("attached activation %+v", w)
+		switch w.World {
+		case "Nexus":
+			nexus = w
+		case relayKey:
+			relayed = w
 		}
 	}
-	wp := e.WorldPackages("@sq1/live")
-	if !wp.Attached || len(wp.Packages) != 1 || wp.Packages[0].Why != WaitRelayScripts {
+	if !relayed.Attached || relayed.State != nexus.State || strings.Contains(relayed.Why, "relayed") {
+		t.Fatalf("attached activation %+v (Nexus %+v)", relayed, nexus)
+	}
+	wp := e.WorldPackages(relayKey)
+	if !wp.Attached || len(wp.Packages) != 1 || wp.Packages[0].State != nexus.State {
 		t.Fatalf("attached world's packages %+v", wp)
 	}
 	if len(wp.Every) == 0 || wp.Every[0].ID != cmcpExtID {
@@ -125,7 +134,7 @@ func TestLibraryAppWide(t *testing.T) {
 	if _, err := e.LibraryOp(LibOp{Op: "deactivate", ID: "uitest", World: "Nexus"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.LibraryOp(LibOp{Op: "remove", ID: "uitest", World: "@sq1/live"}); err != nil {
+	if _, err := e.LibraryOp(LibOp{Op: "remove", ID: "uitest", World: relayKey}); err != nil {
 		t.Fatal(err)
 	}
 	it = libItem(t, e.Library(worlds), "uitest")
@@ -148,13 +157,14 @@ func TestLibraryAppWide(t *testing.T) {
 // /package typed in an attached world runs on this computer and answers in that world's window.
 func TestPackageCommandAttachedWorld(t *testing.T) {
 	e, _ := newEngine(t)
+	relayKey := mpkg.RelayWorld("startrekkin.net", 1701, "Nexus")
 	got := make(chan string, 16)
 	e.SetAttachedNote(func(world, text string) {
-		if world == "@sq1/live" {
+		if world == relayKey {
 			got <- text
 		}
 	})
-	e.PackageCommand("@sq1/live", "/package list")
+	e.PackageCommand(relayKey, "/package list")
 	select {
 	case s := <-got:
 		if !strings.Contains(strings.ToLower(s), "package") {

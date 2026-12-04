@@ -42,6 +42,7 @@ type fakeEngine struct {
 	order    []string
 	sent     []string
 	secrets  []string
+	gmcpSent []string
 	snap     ui.Snapshot
 	inputs   []head.Input
 }
@@ -50,6 +51,7 @@ type fsession struct {
 	info     proto.SessionInfo
 	entries  []proto.Line
 	attached map[uint64]wire.Peer
+	oob      uint64 // seqs taken by GMCP entries (local_test.go)
 }
 
 func newFakeEngine(t *testing.T) *fakeEngine {
@@ -101,7 +103,7 @@ func (e *fakeEngine) line(id, text, kind string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	s := e.sessions[id]
-	l := proto.Line{V: 1, T: proto.TLine, Session: id, Seq: uint64(len(s.entries) + 1), Ts: time.Now().UnixMilli(),
+	l := proto.Line{V: 1, T: proto.TLine, Session: id, Seq: uint64(len(s.entries)) + s.oob + 1, Ts: time.Now().UnixMilli(),
 		Kind: kind, Spans: []proto.Span{{S: text}}}
 	s.entries = append(s.entries, l)
 	s.info.LastSeq = l.Seq
@@ -187,6 +189,15 @@ func (e *fakeEngine) WelcomeExt(p wire.Peer) (map[string]any, []string) {
 	return nil, nil
 }
 func (e *fakeEngine) HandleExt(p wire.Peer, t, reqID string, raw []byte) (bool, error) {
+	if t == wire.TGmcpSend { // a display's GMCP for the game (local_test.go)
+		var m wire.GmcpSendReq
+		_ = json.Unmarshal(raw, &m)
+		e.mu.Lock()
+		e.gmcpSent = append(e.gmcpSent, m.Package+" "+string(m.Data))
+		e.mu.Unlock()
+		p.Send(map[string]any{"v": proto.Version, "t": wire.TOK, "reqId": reqID})
+		return true, nil
+	}
 	return e.srv.HandleReq(p, t, reqID, raw)
 }
 

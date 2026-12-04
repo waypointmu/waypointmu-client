@@ -16,13 +16,20 @@ import (
 
 // startAttach makes the attach service and connects the paired squatters.
 func (a *App) startAttach(cfg *config.Store) {
-	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: version,
-		OnDevtools: a.debugFromRemote, OnLinkDown: a.debugLinkDown})
+	a.mu.RLock()
+	eng := a.eng
+	a.mu.RUnlock()
+	o := attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: version,
+		OnDevtools: a.debugFromRemote, OnLinkDown: a.debugLinkDown}
+	if eng != nil {
+		o.Scripts = eng // attached worlds' packages and scripts run here (waypointmu 25 5.3)
+	}
+	s := attach.New(o)
 	a.mu.Lock()
 	a.att = s
-	eng := a.eng
 	a.mu.Unlock()
 	if eng != nil {
+		eng.SetAttachedShow(s.Show) // what those scripts write goes to the world's tab
 		eng.SetPackageWorlds(a.packageWorlds)
 		// /package answers for an attached world go to that world's window
 		eng.SetAttachedNote(func(world, text string) {
@@ -140,4 +147,11 @@ func (a *App) Resume() error {
 		return err
 	}
 	return s.Resume()
+}
+
+// localWM reports whether an attached tab's panels are the local engine's: the world's packages
+// run on this computer (waypointmu 25 5.3) and made windows there.
+func (a *App) localWM(id string) bool {
+	e, err := a.engine()
+	return err == nil && e.LocalWM(id)
 }

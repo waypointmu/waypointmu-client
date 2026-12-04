@@ -24,10 +24,6 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 )
 
-// WaitRelayScripts is the waiting reason of a package activated for an attached world while the
-// engine cannot run local scripts for relayed worlds.
-const WaitRelayScripts = "needs engine support for local scripts in relayed worlds"
-
 // LibWorld is one world's activation of a library package (frontend contract: LibWorld).
 type LibWorld struct {
 	World string `json:"world"`
@@ -234,9 +230,6 @@ func (e *Engine) libWorld(m *mpkg.Manager, world, id string) (LibWorld, bool) {
 		state, why := m.ActivationState(world, r.Name)
 		lw := LibWorld{World: nzs(r.World, world), State: state, Why: why, Position: i + 1, Of: len(list),
 			Rule: r.Origin == "rule", AdoptedFrom: append([]string{}, r.AdoptedFrom...), Trust: r.Trust, Attached: isAttachedID(world)}
-		if lw.Attached && state == mpkg.ActWaiting && r.Enabled {
-			lw.Why = WaitRelayScripts
-		}
 		return lw, true
 	}
 	return LibWorld{}, false

@@ -41,9 +41,9 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 			return fetch.New(fetch.Config{CacheDir: filepath.Join(data, "cache", "fetch"), UserAgent: WireName + "/" + e.o.Version, MaxSize: mpkg.MaxArchive})
 		},
 		Target: func(world string) mpkg.Target {
-			if world == "" || isAttachedID(world) {
-				// an attached world's packages are this computer's (waypointmu 25 5.3), but the
-				// engine does not run local scripts for relayed worlds yet: they wait (library.go)
+			if world == "" || isWindowID(world) {
+				// an attached world's packages run under its relay key "host:port @relay"
+				// (waypointmu 25 5.3; attached.go), never under its tab's id
 				return nil
 			}
 			rt := e.luaRuntime(world)
@@ -78,7 +78,13 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 // (internal/attach: "@<squatter>/<id>"; local world names never start with "@") or its package
 // world, the relay-world key "host:port @relay" (mpkg.RelayWorld).
 func isAttachedID(world string) bool {
-	return (strings.HasPrefix(world, "@") && strings.Contains(world, "/")) || mpkg.IsRelayWorld(world)
+	return isWindowID(world) || mpkg.IsRelayWorld(world)
+}
+
+// isWindowID reports whether a world is an attached world's tab ("@<squatter>/<id>"), which is
+// never a package world: its packages and scripts run under its relay key (attached.go).
+func isWindowID(world string) bool {
+	return strings.HasPrefix(world, "@") && strings.Contains(world, "/")
 }
 
 // packageMudletMode is mpkg's Options.MudletMode: a Mudlet package arrived in a world whose Lua
@@ -86,7 +92,7 @@ func isAttachedID(world string) bool {
 // %lua_mode), its Lua state starts again in Mudlet mode, whose layer loads the world's enabled
 // packages. It reports whether the world runs Mudlet mode now. On the loop.
 func (e *Engine) packageMudletMode(world string) bool {
-	if world == "" || isAttachedID(world) || e.worldLuaMode(world) != "mudlet" || e.luaDisabled(world) {
+	if world == "" || isWindowID(world) || e.worldLuaMode(world) != "mudlet" || e.luaDisabled(world) {
 		return false
 	}
 	if e.luaStop(world) {

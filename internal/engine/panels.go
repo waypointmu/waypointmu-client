@@ -39,6 +39,7 @@ func (e *Engine) savePanelProfile(world string, m *wm.WM) error {
 func (e *Engine) PanelPlace(world, window, op, arg string) error {
 	var err error
 	derr := e.Do(func() {
+		world := e.attKey(world) // an attached tab's own panels (attached.go)
 		m := e.scr().wms[world]
 		if m == nil {
 			err = fmt.Errorf("no window manager for %s", world)
@@ -153,6 +154,7 @@ func panelsView(world string, m *wm.WM) PanelsMsg {
 func (e *Engine) AcceptPanels(world, owner string) error {
 	var err error
 	derr := e.Do(func() {
+		world := e.attKey(world) // an attached tab's own panels (attached.go)
 		m := e.scr().wms[world]
 		if m == nil {
 			err = fmt.Errorf("no window manager for %s", world)

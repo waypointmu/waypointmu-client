@@ -56,6 +56,9 @@ type conn struct {
 	pre  prefixer
 	link *remote.Link
 	gh   *gui.Head
+	// local runs the worlds' scripts on this computer (25 5.3): the link's sink, which hands the
+	// conn what they leave to show (nil without Options.Scripts)
+	local *remote.Local
 
 	mu    sync.Mutex
 	q     config.Squatter
@@ -63,6 +66,9 @@ type conn struct {
 	sess  map[string]*rsess // the engine's session id ->
 	order []string
 	away  *awayRound
+	// echoes are sends this window already showed (a Mudlet script's, echoed into the output):
+	// the relay's echo of each is not shown again (localScripts.Echoed)
+	echoes map[string][]sentEcho
 	// pkgLeft is what each uninstalled package still had running on the engine (packages.go)
 	closed bool
 }
@@ -72,6 +78,14 @@ func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string,
 	c.gh = gui.NewHead(gui.Options{ID: head.ID("gui:" + q.ID), Emit: gui.EmitFunc(c.emitGUI),
 		Input:    func(in head.Input) { c.link.Input(in) },
 		OnResync: func(string) { c.link.ModelGet() }})
+	var sink head.Head = c
+	if sc := s.o.Scripts; sc != nil {
+		// the worlds' packages and scripts run here, fed by the relay's stream (25 5.3)
+		r := sc.AttachedRunner(q.Name, c.pre.id)
+		c.local = remote.NewLocal(remote.LocalConfig{Relay: q.Name, Sink: c, Runner: r, Post: sc.Post})
+		r.SetLink(localScripts{c})
+		sink = c.local
+	}
 	caps := display.GUICaps(120, 40, false)
 	caps.Client.Name, caps.Client.Version = "WaypointMU Client", s.o.Version
 	c.link = remote.NewLink(remote.LinkConfig{
@@ -82,7 +96,7 @@ func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string,
 		ClientName:    "WaypointMU Client",
 		Fingerprint:   q.Fingerprint,
 		Display:       &caps,
-		Sink:          c,
+		Sink:          sink,
 		AutoReconnect: s.o.Config.Settings().AutoReconnectSquatters,
 		OnDevtools: func(m debug.Message) {
 			if s.o.OnDevtools != nil {
@@ -90,6 +104,9 @@ func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string,
 			}
 		},
 	})
+	if c.local != nil {
+		c.local.SetLink(c.link)
+	}
 	if suspended {
 		// the window is suspended: the link connects but attaches nothing until Resume
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -155,7 +172,8 @@ func (c *conn) Kind() head.Kind { return head.GUI }
 // Close implements head.Head.
 func (c *conn) Close(reason string) { c.gh.Close(reason) }
 
-// Deliver implements head.Head (on the link's goroutine, one batch at a time).
+// Deliver implements head.Head (on the link's goroutine, one batch at a time; with local scripts,
+// on the engine's loop after they ran).
 func (c *conn) Deliver(batch []head.Message) error {
 	var fwd []head.Message
 	touched := map[string]bool{}
@@ -174,6 +192,9 @@ func (c *conn) Deliver(batch []head.Message) error {
 		case line.Line:
 			if p.Gagged {
 				continue
+			}
+			if p.Origin == line.Local && c.takeEcho(m.Session, p.Text()) {
+				continue // a send this window showed already (a Mudlet script's)
 			}
 			if p.Session == "" {
 				p.Session = m.Session
@@ -220,6 +241,9 @@ func (c *conn) Deliver(batch []head.Message) error {
 			fwd = append(fwd, head.Message{Class: m.Class, Payload: c.pre.update(p)})
 		case gui.Layout:
 			p.Session = c.sessionID(p.Session)
+			if c.localWM(p.Session) {
+				continue // this computer's scripts arrange the tab (25 5.3)
+			}
 			fwd = append(fwd, head.Message{Class: m.Class, Session: c.pre.id(p.Session), Payload: c.pre.layout(p)})
 		case gui.Event:
 			p.Data = c.pre.eventData(p.Data)
@@ -227,6 +251,9 @@ func (c *conn) Deliver(batch []head.Message) error {
 		case remote.Panels:
 			// this window's own panel list of the world (ext.head wm): states, badges, attention
 			sid := c.pre.id(c.sessionID(p.Session))
+			if c.localWM(c.sessionID(p.Session)) {
+				continue
+			}
 			panels := p.Panels
 			if panels == nil {
 				panels = []wm.PanelView{}

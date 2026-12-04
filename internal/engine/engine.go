@@ -145,6 +145,7 @@ type Engine struct {
 	histOnce                     sync.Once
 	mud                          mudletState   // Mudlet mode (mudlet.go)
 	pkgs                         *mpkg.Manager // packages (packages.go), created on first use
+	att                          attState      // attached (relayed) worlds whose scripts run here (attached.go)
 
 	dt           *devtools.Hub  // Developer Tools (devtools.go)
 	dbg          *debug.Server  // the debug protocol (debug.go)
@@ -434,7 +435,7 @@ func (e *Engine) hubSnapshot(head.Info) []head.Message {
 func (e *Engine) modelReply() head.Message {
 	var snap ui.Snapshot
 	if e.sc != nil && e.sc.trees != nil {
-		snap = e.sc.trees.Snapshot("")
+		snap = e.attOutSnapshot(e.sc.trees.Snapshot("")) // attached worlds' trees name their tabs
 	}
 	return head.Message{Class: head.Reply, Payload: snap}
 }

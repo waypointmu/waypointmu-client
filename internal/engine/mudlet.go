@@ -100,7 +100,7 @@ func (e *Engine) worldLuaMode(world string) string {
 		return strings.ToLower(v)
 	}
 	// not chosen: a world with a Mudlet package runs Mudlet mode, which the package needs
-	if world != "" && !isAttachedID(world) && e.pkgManager().WantsMudlet(world) {
+	if world != "" && !isWindowID(world) && e.pkgManager().WantsMudlet(world) {
 		return "mudlet"
 	}
 	return "native"

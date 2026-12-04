@@ -131,8 +131,9 @@ func relayApp(t *testing.T) (*App, *fakeRelay, string) {
 	}
 	e.Start()
 	t.Cleanup(e.Close)
-	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: "test"})
+	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: "test", Scripts: e})
 	t.Cleanup(s.Close)
+	e.SetAttachedShow(s.Show)
 	a.mu.Lock()
 	a.eng, a.cfg, a.att = e, cfg, s
 	a.mu.Unlock()
@@ -149,6 +150,7 @@ func relayApp(t *testing.T) (*App, *fakeRelay, string) {
 	}
 	id := attach.Join(pr.ID, "s1")
 	waitUntil(t, "the relay's world", func() bool { return len(s.Sessions()) == 1 && s.Sessions()[0].Link == "attached" })
+	waitUntil(t, "its scripts run here", func() bool { _, ok := e.AttachedWorld(id); return ok })
 	return a, f, id
 }
 
@@ -189,7 +191,8 @@ func localGame(t *testing.T) (int, func() int) {
 }
 
 // In a relay's world, /connect is about this computer: it opens a session here and sends nothing
-// to the relay; world commands such as /def go to the relay, where the world's scripts run.
+// to the relay. The world's scripts run here too (waypointmu 25 5.3): /def defines a macro on this
+// computer, and what is left to send goes to the relay.
 func TestTypedInARelayWorld(t *testing.T) {
 	a, f, id := relayApp(t)
 	port, accepted := localGame(t)
@@ -204,15 +207,18 @@ func TestTypedInARelayWorld(t *testing.T) {
 		t.Fatalf("local sessions %+v", ss)
 	}
 
-	if err := a.Input(id, "/def -t* hello = /echo hi"); err != nil {
+	if err := a.Input(id, "/def hello = /send waves"); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Input(id, "look"); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.Input(id, "/hello"); err != nil {
+		t.Fatal(err)
+	}
 	waitUntil(t, "the relay got the world's input", func() bool { sent, _ := f.got(); return len(sent) == 2 })
 	sent, connects := f.got()
-	if sent[0] != "/def -t* hello = /echo hi" || sent[1] != "look" || len(connects) != 0 {
+	if sent[0] != "look" || sent[1] != "waves" || len(connects) != 0 {
 		t.Fatalf("relay got %q, connects %+v", sent, connects)
 	}
 

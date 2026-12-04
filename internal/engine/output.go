@@ -146,7 +146,24 @@ func (e *Engine) screenFor() *session {
 }
 
 // echo shows text (one line per newline) as the client's own output on the current screen.
-func (e *Engine) echo(text string) { e.echoTo(e.screenFor(), "", text) }
+func (e *Engine) echo(text string) {
+	if aw := e.attached(""); aw != nil {
+		e.attShowText(aw, text) // an attached world's tab (attached.go)
+		return
+	}
+	e.echoTo(e.screenFor(), "", text)
+}
+
+// attOut is the attached world a tf.Target names, if it names one.
+func (e *Engine) attOut(t tf.Target) *attWorld {
+	if t.World != "" {
+		return e.attached(t.World)
+	}
+	if t.Fg {
+		return nil
+	}
+	return e.attached("")
+}
 
 // echoTo shows text carrying a TF attribute list (/echo -a) on s's screen.
 func (e *Engine) echoTo(s *session, attrs, text string) {
@@ -329,6 +346,10 @@ func (e *Engine) target(t tf.Target) *session {
 
 // PrintAttr implements tf.Output.
 func (e *Engine) PrintAttr(t tf.Target, s gtfparser.AttrString) bool {
+	if aw := e.attOut(t); aw != nil {
+		e.attShow(aw, protoSpans(e.attrSpans(s)))
+		return false
+	}
 	scr := e.target(t)
 	e.show(scr, gui.Line{Kind: gui.KindSystem, Spans: e.attrSpans(s)})
 	if scr == nil || scr == e.fg {
@@ -338,7 +359,13 @@ func (e *Engine) PrintAttr(t tf.Target, s gtfparser.AttrString) bool {
 }
 
 // PrintText implements tf.Output.
-func (e *Engine) PrintText(t tf.Target, attrs, text string) { e.echoTo(e.target(t), attrs, text) }
+func (e *Engine) PrintText(t tf.Target, attrs, text string) {
+	if aw := e.attOut(t); aw != nil {
+		e.attShowText(aw, text)
+		return
+	}
+	e.echoTo(e.target(t), attrs, text)
+}
 
 // WorldOutput implements tf.Output (tf's world_output: history, log, screen).
 func (e *Engine) WorldOutput(world string, t gtfparser.AttrString) {

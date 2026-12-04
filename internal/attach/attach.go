@@ -72,6 +72,21 @@ type Options struct {
 	// AwayQuiet is how long the replay after a resume must be quiet before the summary is made
 	// (default 1.5 s); AwayMax caps the wait (default 8 s).
 	AwayQuiet, AwayMax time.Duration
+	// Scripts runs attached worlds' packages and scripts on this computer (waypointmu
+	// docs/design/25-package-scope-activation.md 5.3): the local engine. Nil: an attached world's
+	// stream is shown as the relay sends it.
+	Scripts Scripts
+}
+
+// Scripts is the local engine as the attach service uses it (internal/engine).
+type Scripts interface {
+	// AttachedRunner is the script pipeline for one relay's worlds; window names a session's tab.
+	AttachedRunner(relay string, window func(rid string) string) *engine.AttachedRunner
+	// Post runs f on the engine's loop, in order, without waiting.
+	Post(f func())
+	// LocalWM reports whether an attached tab's panels are the local engine's (its scripts made
+	// windows there). Must not wait for the engine's loop.
+	LocalWM(window string) bool
 }
 
 // Squatter is config.Squatter with its live state: the frontend's SquatterConfig.

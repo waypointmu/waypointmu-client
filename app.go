@@ -479,6 +479,13 @@ func (a *App) Input(id, text string) error {
 				e.PackageCommand(a.packageWorld(id), l)
 				continue
 			}
+			if !r.Secret(id) {
+				// the world's scripts run here (waypointmu 25 5.3): TF's commands (/def, /lua, /js)
+				// and the local aliases act on this computer; what is left goes to the relay
+				if e, err := a.engine(); err == nil && e.AttachedTyped(id, l) {
+					continue
+				}
+			}
 			if err := r.SendLine(id, l); err != nil {
 				return err
 			}
@@ -599,7 +606,12 @@ func (a *App) Model() (ModelState, error) {
 	trees := attach.LocalTrees(s)
 	if r, err := a.attachSvc(); err == nil {
 		rt, rl := r.Model()
-		trees, ls = append(trees, rt...), append(ls, rl...)
+		trees = append(trees, rt...)
+		for _, l := range rl {
+			if !e.LocalWM(l.Session) { // an attached tab this computer's scripts arrange (25 5.3)
+				ls = append(ls, l)
+			}
+		}
 	}
 	return ModelState{Snapshot: ModelSnapshot{Trees: nonNil(trees)}, Layouts: nonNil(ls)}, nil
 }
@@ -609,7 +621,7 @@ func (a *App) Model() (ModelState, error) {
 // float, tab, untab, hide, show, reset, depth, cycle (19-window-management.md).
 // A world of an attached engine keeps this window's layout in that engine (ext.head wm).
 func (a *App) PanelPlace(session, window, op, arg string) error {
-	if attach.IsRemote(session) {
+	if attach.IsRemote(session) && !a.localWM(session) {
 		r, err := a.attachSvc()
 		if err != nil {
 			return err
@@ -627,7 +639,7 @@ func (a *App) PanelPlace(session, window, op, arg string) error {
 // panel of that owner); always also places that package's panels from now on (the world's
 // uiPlaceAllow, "Always for this package").
 func (a *App) AcceptPanels(session, owner string, always bool) error {
-	if attach.IsRemote(session) {
+	if attach.IsRemote(session) && !a.localWM(session) {
 		// the attached engine's own ui_place decides "always"; here the pending panels are shown
 		r, err := a.attachSvc()
 		if err != nil {
@@ -677,7 +689,8 @@ func (a *App) SetHintSettings(hs engine.HintSettings) error {
 }
 
 func (a *App) Activate(id string, act gui.Activation) error {
-	if attach.IsRemote(act.Tree) || attach.IsRemote(id) {
+	local := attach.IsRemote(id) && !attach.IsRemote(act.Tree) && (act.Tree != "" || a.localWM(id))
+	if (attach.IsRemote(act.Tree) || attach.IsRemote(id)) && !local {
 		r, err := a.attachSvc()
 		if err != nil {
 			return err
