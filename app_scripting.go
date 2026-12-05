@@ -16,8 +16,8 @@ func applyScriptingSettings(e *engine.Engine, cfg *config.Store) {
 	st := cfg.Settings()
 	per := map[string]engine.WorldLangs{}
 	for _, w := range cfg.Worlds() {
-		if w.Lua != "" || w.JS != "" || w.LuaMode != "" {
-			per[w.ID] = engine.WorldLangs{Lua: w.Lua, JS: w.JS, LuaMode: w.LuaMode}
+		if w.Lua != "" || w.JS != "" || w.LuaMode != "" || w.LuaForceMudlet != "" {
+			per[w.ID] = engine.WorldLangs{Lua: w.Lua, JS: w.JS, LuaMode: w.LuaMode, ForceMudlet: w.LuaForceMudlet}
 		}
 	}
 	e.SetScriptLanguages(engine.LangSettings{LuaOff: st.LuaOff, JSOff: st.JSOff}, per)

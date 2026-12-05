@@ -26,9 +26,21 @@ type LangSettings struct {
 }
 
 // WorldLangs are a saved world's own switches: Lua and JS "" (follow the global switch), "on" or
-// "off"; LuaMode "" or "native", or "mudlet".
+// "off"; LuaMode "" or "native", or "mudlet"; ForceMudlet its lua_force_mudlet ("" follows the
+// TF variable).
 type WorldLangs struct {
 	Lua, JS, LuaMode string
+	ForceMudlet      string
+}
+
+// forceMudlet is world's lua_force_mudlet (waypointmu 16 2.7, the 16 P3 resolver): the library
+// modules, or "all", that resolve to Mudlet's own whatever the compatibility table says. The
+// world's own setting, else %lua_force_mudlet. It is mpkg's Options.ForceMudlet. On the loop.
+func (e *Engine) forceMudlet(world string) string {
+	if v := strings.TrimSpace(e.worldLangs(world).ForceMudlet); v != "" {
+		return v
+	}
+	return strings.TrimSpace(e.in.Var("lua_force_mudlet"))
 }
 
 // ScriptLogEntry is one Lua or JavaScript error or warning in the Script log (frontend contract:

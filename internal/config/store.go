@@ -416,6 +416,9 @@ func (w *World) Validate(defaultEncoding string) error {
 	default:
 		return fmt.Errorf("bad luaMode %q (native or mudlet)", w.LuaMode)
 	}
+	if err := validForceMudlet(w.LuaForceMudlet); err != nil {
+		return err
+	}
 	if err := validCommands(w.AddonCommands); err != nil {
 		return err
 	}
@@ -837,6 +840,26 @@ func validCommands(m map[string]string) error {
 		case "", "allow", "ask", "deny":
 		default:
 			return fmt.Errorf("bad addonCommands %s value %q (allow, ask or deny)", k, v)
+		}
+	}
+	return nil
+}
+
+// validForceMudlet checks lua_force_mudlet: "all", or module names separated by commas (letters,
+// digits, ".", "_", "-", "/").
+func validForceMudlet(v string) error {
+	if strings.TrimSpace(v) == "" || strings.EqualFold(strings.TrimSpace(v), "all") {
+		return nil
+	}
+	for _, m := range strings.Split(v, ",") {
+		m = strings.TrimSpace(m)
+		if m == "" {
+			continue
+		}
+		for _, r := range m {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-/", r)) {
+				return fmt.Errorf("bad luaForceMudlet %q (all, or module names separated by commas)", v)
+			}
 		}
 	}
 	return nil

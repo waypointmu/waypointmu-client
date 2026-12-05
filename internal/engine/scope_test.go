@@ -49,3 +49,16 @@ func TestScopeWiring(t *testing.T) {
 		t.Fatalf("everyworld: %v", err)
 	}
 }
+
+// lua_force_mudlet reaches the resolver: the world's own setting, else the TF variable (16 P3).
+func TestForceMudlet(t *testing.T) {
+	e, _ := newEngine(t)
+	var got string
+	_ = e.Do(func() {
+		e.in.SetVar("lua_force_mudlet", "Geyser")
+		got = e.forceMudlet("w")
+	})
+	if got != "Geyser" {
+		t.Fatalf("forceMudlet %q", got)
+	}
+}

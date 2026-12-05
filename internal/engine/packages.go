@@ -72,6 +72,8 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		Extensions:     extHost{e},
 		// which Lua library a Mudlet package runs on, and Mudlet's fetched with consent (libs.go)
 		Libraries: libsHost{e},
+		// lua_force_mudlet: modules that resolve to Mudlet's own in the world (16 P3; langs.go)
+		ForceMudlet: e.forceMudlet,
 	})
 	excl := e.pkgs.Excluded // the port's exclusions (25 phase F; contexts.go)
 	e.excludedFn.Store(&excl)

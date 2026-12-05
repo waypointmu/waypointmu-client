@@ -864,6 +864,17 @@ export function WorldManager() {
                   ]}
                   onChange={(v) => set('luaMode', v)}
                 />
+                <Field
+                  label="Mudlet's own modules"
+                  hint="Library modules (Geyser, DB, ...) or all that always use Mudlet's own code here, whatever the compatibility table says. Empty follows %lua_force_mudlet."
+                >
+                  <input
+                    aria-label="Mudlet's own modules"
+                    placeholder="Geyser, DB  or  all"
+                    value={draft.luaForceMudlet ?? ''}
+                    onChange={(e) => set('luaForceMudlet', e.target.value)}
+                  />
+                </Field>
                 <Choice
                   label="Lua"
                   value={draft.lua}

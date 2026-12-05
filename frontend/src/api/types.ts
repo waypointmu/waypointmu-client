@@ -174,6 +174,8 @@ export interface WorldConfig {
   js?: '' | 'on' | 'off';
   /** This world's Lua dialect (wpmu's lua_mode): '' or 'native', or 'mudlet'. */
   luaMode?: '' | 'native' | 'mudlet';
+  /** lua_force_mudlet (waypointmu 16 2.7): modules, comma separated, or 'all', that use Mudlet's own; '' follows %lua_force_mudlet. */
+  luaForceMudlet?: string;
   /** What a package this game offers (Client.GUI) does: '' follows the global setting. */
   mudletPush?: MudletPush | '';
   /** What a game's new panel does (waypointmu docs/design/19 §5.3): allow, ask or deny; '' follows the global setting. */

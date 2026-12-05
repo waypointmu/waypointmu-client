@@ -58,6 +58,10 @@ type World struct {
 	// WaypointMU Lua API, "mudlet" runs Mudlet's Lua API in the world's Lua state, "" is automatic:
 	// Mudlet once a Mudlet package is installed in the world (else %lua_mode, else native).
 	LuaMode string `json:"luaMode,omitempty"`
+	// LuaForceMudlet is the world's lua_force_mudlet (waypointmu 16 2.7): library modules, comma
+	// separated, or "all", that resolve to Mudlet's own module whatever the compatibility table
+	// says. "" follows %lua_force_mudlet.
+	LuaForceMudlet string `json:"luaForceMudlet,omitempty"`
 	// MudletPush is what a package the game offers (Client.GUI) does: "" follows the global
 	// setting, never, ask or automatic.
 	MudletPush string `json:"mudletPush,omitempty"`
