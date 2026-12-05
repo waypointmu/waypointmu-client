@@ -21,6 +21,7 @@ func (e *Engine) initDebug() {
 		Run:      e.debugRun,
 		Hub:      e.dt,
 		Watchdog: e.loop.Watchdog(),
+		Contexts: e.ctx.cs, // which context is running (contexts.go)
 		// Policy nil: only the local user (this window) may debug; the GUI serves no heads
 	})
 	// the TF agent now, before the library loads; Lua agents come with their runtimes, before

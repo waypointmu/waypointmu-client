@@ -234,6 +234,7 @@ func (e *Engine) luaWorlds() *lua.Worlds {
 			Watchdog: e.loop.Watchdog(),
 			Front:    tf.FrontGUI,
 		})
+		sc.lua.SetContexts(e.ctx.cs, e.confinedAt) // each world's state in its context (contexts.go)
 		_ = sc.reg.RegisterMatcher(lua.Matcher{Worlds: sc.lua})
 	}
 	return sc.lua
@@ -516,6 +517,9 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 			return os.DirFS(d), true
 		},
 	})
+	if rs != nil {
+		rs.SetContexts(e.ctx.cs) // each world's realms in its context (contexts.go)
+	}
 	sc.rs, sc.jsErr = rs, err
 	return rs, err
 }

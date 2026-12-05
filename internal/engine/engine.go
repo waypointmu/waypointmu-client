@@ -148,6 +148,9 @@ type Engine struct {
 	pkgs                         *mpkg.Manager // packages (packages.go), created on first use
 	att                          attState      // attached (relayed) worlds whose scripts run here (attached.go)
 	menu                         menuState     // world menus (menus.go)
+	ctx                          ctxState      // execution contexts and the line pipeline (contexts.go)
+	excludedFn                   atomic.Pointer[func(owner, world string) bool]
+	confinedFn                   func(world, owner string) bool
 
 	dt           *devtools.Hub  // Developer Tools (devtools.go)
 	dbg          *debug.Server  // the debug protocol (debug.go)
@@ -229,6 +232,7 @@ func New(o Options) (*Engine, error) {
 	if err := e.hub.Attach(e.gh, head.Info{Role: head.Local, Display: e.caps}); err != nil {
 		return nil, err
 	}
+	e.initContexts()
 	e.initDevtools()
 	e.initDebug()
 	e.loadLibrary()

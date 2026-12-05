@@ -510,36 +510,15 @@ func (s *session) flushPartial() {
 }
 
 // processLine is the pipeline for one line received from a world: TF's triggers and gags, then
-// Lua's and JS's (decision C14), attributes, display, history.
+// Lua's and JS's (decision C14), attributes, display, history. The line goes through the world's
+// line sequencer (contexts.go): TF in the TF context, the scripts in the world's context, display
+// here; a line fed while another is being handled waits for it.
 func (e *Engine) processLine(s *session, spans []gui.Span) {
 	plain := spansText(spans)
 	if e.gameTypeLine(s, plain) {
 		return // the game-type probe's answer (gametype.go)
 	}
-	var res *gtfparser.LineResult
-	e.withWorld(s, func() {
-		res = e.in.ProcessText(gtfparser.LineInput{Text: plain, World: s.id()})
-		// tf gags a line its watchdog or watchname catches, after the triggers ran
-		if !res.Gag && e.in.CheckWatch(s.id(), res.Line.Text) {
-			res.Gag = true
-		}
-	})
-	if res.Bell {
-		e.emitOnce(s.id(), "bell", map[string]any{"session": s.id()})
-	}
-	shown := e.overlay(spans, res)
-	r := e.scriptLine(s.id(), shown, res.Gag)
-	defer e.showAfter(s, r.after)
-	if r.gag {
-		return
-	} else if r.changed && !res.Gag {
-		e.showWorldLine(s, r.spans, spansText(r.spans), res)
-		return
-	}
-	if res.Gag || s.isQuiet(plain) {
-		return
-	}
-	e.showWorldLine(s, shown, res.Line.Text, res)
+	e.ctx.lines.Push(s.id(), &lineIn{s: s, spans: spans, plain: plain}, e.freeze(s, 0))
 }
 
 // showAfter shows the lines a script wrote while a game line was handled, after it.
@@ -682,6 +661,8 @@ func (e *Engine) forget(s *session) {
 		return
 	}
 	delete(e.sessions, s.id())
+	e.ctx.lines.Forget(s.id())
+	e.ctx.mirrors.Forget(s.id())
 	for i, x := range e.order {
 		if x == s {
 			e.order = append(e.order[:i], e.order[i+1:]...)
@@ -768,11 +749,16 @@ func (e *Engine) Send(world, text string) bool {
 	if s == nil || !s.open() {
 		return false
 	}
-	text, ok := e.atSend(s.id(), text)
-	if !ok {
-		return true
-	}
-	return s.sendLine(text) == nil
+	sent := false
+	e.viaTFPort(s.id(), func() { // TF's sends reach main through its port (contexts.go)
+		var ok bool
+		if text, ok = e.atSend(s.id(), text); !ok {
+			sent = true
+			return
+		}
+		sent = s.sendLine(text) == nil
+	})
+	return sent
 }
 
 // ConnectWorld implements tf.Sessions.

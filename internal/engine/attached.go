@@ -269,11 +269,19 @@ func (r *AttachedRunner) Line(world string, l line.Line, live bool) []line.Line 
 	if l.Prompt {
 		res = &gtfparser.LineResult{Line: gtfparser.AttrString{Text: plain}}
 	} else {
-		e.withAttached(world, func() { res = e.in.ProcessText(gtfparser.LineInput{Text: plain, World: world}) })
+		e.ctx.tf.Run(func() { // TF's stage in the TF context, as processLine's (contexts.go)
+			e.withAttached(world, func() { res = e.in.ProcessText(gtfparser.LineInput{Text: plain, World: world}) })
+		})
 	}
 	shown := e.overlay(spans, res)
 	var sr lineResult
-	e.withAttached(world, func() { sr = e.attScriptLine(world, shown, res.Gag) })
+	e.withAttached(world, func() {
+		if c, ok := e.ctx.cs.World(world); ok { // the scripts' stage in the world's context
+			c.Run(func() { sr = e.attScriptLine(world, shown, res.Gag) })
+			return
+		}
+		sr = e.attScriptLine(world, shown, res.Gag)
+	})
 	var out []line.Line
 	if !sr.gag && !res.Gag {
 		if sr.changed {
