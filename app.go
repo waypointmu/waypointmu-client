@@ -651,6 +651,21 @@ func (a *App) PanelPlace(session, window, op, arg string) error {
 	return e.PanelPlace(session, window, op, arg)
 }
 
+// PanelDrag is a mouse drag of a panel done by the window manager's own gesture model (title:
+// move a float; an edge or corner: resize it; divider: a dock's depth), dx and dy in cells. A
+// world whose window manager is an attached engine's has none here: the window places the panel
+// itself (PanelPlace).
+func (a *App) PanelDrag(session, window, zone string, dx, dy float64) error {
+	if attach.IsRemote(session) && !a.localWM(session) {
+		return errors.New("the window manager of " + session + " is the relay's")
+	}
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.PanelDrag(session, window, zone, dx, dy)
+}
+
 // AcceptPanels shows a package's pending panels in a world (the pending notice's Accept on every
 // panel of that owner); always also places that package's panels from now on (the world's
 // uiPlaceAllow, "Always for this package").

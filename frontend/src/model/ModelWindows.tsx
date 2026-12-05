@@ -258,6 +258,14 @@ export function DockFrame({
   dragRef.current = drag;
   const wins = modelWindows(layout);
 
+  // a drag the engine's window manager can do is done by its gesture model (wm.BeginDrag, 16 4.9:
+  // minimum sizes, the column floor, what a locked window allows); otherwise the window places it
+  const viaWM = (window: string, zone: string, dx: number, dy: number, fallback: () => void): void => {
+    const engine = useUi.getState().engine;
+    if (!engine) return fallback();
+    void engine.panelDrag(session, window, zone, dx, dy).catch(fallback);
+  };
+
   // the drag follows the pointer anywhere in the window; Esc puts everything back
   useEffect(() => {
     if (!drag) return;
@@ -287,23 +295,31 @@ export function DockFrame({
       if (!d || !layout) return;
       const fr = frame.current?.getBoundingClientRect();
       if (!fr) return;
+      const g = grid(layout);
+      if (d.kind !== 'title' && e.clientX === d.x0 && e.clientY === d.y0) return; // a click, not a drag
       if (d.kind === 'edge') {
         const side = d.edge === 'left' || d.edge === 'right';
-        const g = grid(layout);
-        placePanel(d.window, 'depth', String(pxToCells(d.px, side ? fr.width : fr.height, side ? g.w : g.h)));
+        const cells = pxToCells(d.px, side ? fr.width : fr.height, side ? g.w : g.h);
+        const ddx = ((e.clientX - d.x0) / fr.width) * g.w;
+        const ddy = ((e.clientY - d.y0) / fr.height) * g.h;
+        viaWM(d.window, 'divider', ddx, ddy, () => placePanel(d.window, 'depth', String(cells)));
         return;
       }
       const dx = (e.clientX - d.x0) / fr.width;
       const dy = (e.clientY - d.y0) / fr.height;
       if (d.kind === 'resize') {
-        placePanel(d.window, 'float', fracArg(dragBox(d.from, dx, dy, d.handle)));
+        const box = fracArg(dragBox(d.from, dx, dy, d.handle));
+        viaWM(d.window, d.handle, dx * g.w, dy * g.h, () => placePanel(d.window, 'float', box));
         return;
       }
       if (!d.moved) return;
       const drop = dropAt(fr, e.clientX, e.clientY, titleRects(frame.current, d.window));
       if (drop?.op === 'dock') placePanel(d.window, 'dock', drop.edge);
       else if (drop?.op === 'tab') placePanel(d.window, 'tab', drop.window);
-      else if (d.float) placePanel(d.window, 'float', fracArg(dragBox(d.from, dx, dy)));
+      else if (d.float) {
+        const box = fracArg(dragBox(d.from, dx, dy));
+        viaWM(d.window, 'title', dx * g.w, dy * g.h, () => placePanel(d.window, 'float', box));
+      }
       else if (drop?.op === 'float') {
         const w = 0.4;
         const h = 0.4;
@@ -352,7 +368,13 @@ export function DockFrame({
     const place = `win:${p.window}` as const;
     const n = ring.indexOf(place);
     const fl = edgeOf(p) === 'float';
-    const mark = attentionMark(panels?.find((v) => v.window === p.window));
+    const pv = panels?.find((v) => v.window === p.window);
+    const mark = attentionMark(pv);
+    // the window's chrome (WindowSpec.Chrome) and lock (Movable, Resizable): an adjustable's lock styles
+    const chrome = pv?.chrome ?? '';
+    const titled = chrome === '' || chrome === 'title';
+    const edged = (chrome === '' || chrome === 'border') && !pv?.noResize;
+    const movable = !pv?.fixed;
     const dragging = drag?.kind !== 'edge' && drag?.window === p.window;
     let box = style;
     if (fl && drag && drag.kind !== 'edge' && drag.window === p.window && (drag.kind === 'resize' || drag.moved)) {
@@ -369,6 +391,7 @@ export function DockFrame({
       arrangeWin === p.window ? 'mw-arrange' : '',
       dragging ? 'mw-dragging' : '',
       mark?.cls === 'mw-attn-urgent' ? 'mw-urgent' : '',
+      chrome ? `mw-chrome-${chrome}` : '',
     ].join(' ');
     const btn = (label: string, aria: string, run: () => void): ReactNode => (
       <button type="button" aria-label={aria} title={aria} onClick={run}>
@@ -410,36 +433,43 @@ export function DockFrame({
             })}
           </div>
         )}
-        <header className="mw-window-title" onPointerDown={(e) => startTitle(e, p)}>
-          {hints && n > 0 && (
-            <span className="mw-badge" aria-hidden="true">
-              {n + 1}
-            </span>
-          )}
-          <span className="mw-title-text">{title}</span>
-          {mark && (
-            <span className={`mw-attn ${mark.cls}`} title={mark.label} aria-label={mark.label}>
-              {mark.mark}
-            </span>
-          )}
-          {arrangeWin === p.window && pending && (
-            <span className="mw-pending">
-              → {pending.op} {pending.arg}
-            </span>
-          )}
-          {btn('◧', 'Dock left', place1('dock', 'left'))}
-          {btn('⬒', 'Dock top', place1('dock', 'top'))}
-          {btn('⬓', 'Dock bottom', place1('dock', 'bottom'))}
-          {btn('◨', 'Dock right', place1('dock', 'right'))}
-          {btn('⧉', 'Float', place1('float'))}
-          {btn('⇱', 'Pop out', () => popOutPanel(session, p.window, title))}
-          {btn('×', 'Hide', place1('hide'))}
-        </header>
+        {titled && (
+          <header className="mw-window-title" onPointerDown={(e) => movable && startTitle(e, p)}>
+            {hints && n > 0 && (
+              <span className="mw-badge" aria-hidden="true">
+                {n + 1}
+              </span>
+            )}
+            <span className="mw-title-text">{title}</span>
+            {mark && (
+              <span className={`mw-attn ${mark.cls}`} title={mark.label} aria-label={mark.label}>
+                {mark.mark}
+              </span>
+            )}
+            {arrangeWin === p.window && pending && (
+              <span className="mw-pending">
+                → {pending.op} {pending.arg}
+              </span>
+            )}
+            {movable && (
+              <>
+                {btn('◧', 'Dock left', place1('dock', 'left'))}
+                {btn('⬒', 'Dock top', place1('dock', 'top'))}
+                {btn('⬓', 'Dock bottom', place1('dock', 'bottom'))}
+                {btn('◨', 'Dock right', place1('dock', 'right'))}
+                {btn('⧉', 'Float', place1('float'))}
+              </>
+            )}
+            {btn('⇱', 'Pop out', () => popOutPanel(session, p.window, title))}
+            {btn('×', 'Hide', place1('hide'))}
+          </header>
+        )}
         {menu && focus === place && <PanelMenu session={session} window={p.window} title={title} />}
         <div className="mw-body">
           <NodeView node={t.root} tree={tid} window={p.window} session={session} activate={activate} />
         </div>
         {fl &&
+          edged &&
           HANDLES.map((h) => (
             <span
               key={h}

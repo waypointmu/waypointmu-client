@@ -318,7 +318,11 @@ func (e *Engine) SetMudletMetrics(w, h int, charW, charH, fontPx float64) {
 		changed := w != e.mud.winW || h != e.mud.winH
 		e.mud.winW, e.mud.winH = w, h
 		if charW > 0 && charH > 0 && fontPx > 0 {
+			cell := charW != e.mud.charW || charH != e.mud.charH
 			e.mud.charW, e.mud.charH, e.mud.fontPx = charW, charH, fontPx
+			if cell {
+				e.resizeWMs() // the heads' cell size (HeadInfo.CellW, CellH)
+			}
 		}
 		if changed {
 			e.mudletResized()

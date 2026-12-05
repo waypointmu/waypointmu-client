@@ -1491,6 +1491,12 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   emojiTable(): Promise<string>;
   /** A layout move on a world's panel (docs/design/19): dock (arg edge), float, tab (arg the other window), untab, hide, show, reset, depth, cycle. */
   panelPlace(session: string, window: string, op: string, arg: string): Promise<void>;
+  /**
+   * A mouse drag done by the engine's window manager (wm.BeginDrag): zone title (move a float),
+   * an edge or corner (resize it) or divider (a dock's depth); dx, dy in cells. Rejects when the
+   * manager refuses or has no such panel here; the window then places it itself (panelPlace).
+   */
+  panelDrag(session: string, window: string, zone: string, dx: number, dy: number): Promise<void>;
   /** Shows a package's pending panels in a world; always: its panels are placed from now on (the world's uiPlaceAllow). */
   acceptPanels(session: string, owner: string, always: boolean): Promise<void>;
   /** Pops one of a world's panels out into its own window (panelwin.go). */
@@ -1649,6 +1655,12 @@ export interface PanelView {
   attentionText?: string;
   count?: number;
   since?: number;
+  /** what is drawn around it (wm WindowSpec.Chrome): '' title and edges, 'border' edges, 'title' the title, 'none' nothing */
+  chrome?: '' | 'border' | 'title' | 'none' | string;
+  /** not movable (a locked adjustable) */
+  fixed?: boolean;
+  /** not resizable */
+  noResize?: boolean;
 }
 
 export interface PanelsMsg {

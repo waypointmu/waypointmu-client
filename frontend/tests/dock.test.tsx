@@ -132,6 +132,44 @@ describe('dock frame', () => {
     expect(engine.places.at(-1)).toEqual({ session: 'w', window: 'notes', op: 'depth', arg: '25' });
   });
 
+  it("draws each window's chrome and honours a lock (WindowSpec.Chrome, Movable, Resizable)", () => {
+    useModel.setState({ panels: { w: [pv('map', { chrome: 'border' }), pv('notes', { fixed: true })] } });
+    const { container, unmount } = render(<DockFrame session="w" activate={() => undefined} main={null} />);
+    const map = container.querySelector('[data-window="map"]') as HTMLElement;
+    expect(map.querySelector('.mw-window-title')).toBeNull(); // border: edges only
+    expect(map.querySelectorAll('.mw-handle')).toHaveLength(8);
+    const notes = container.querySelector('[data-window="notes"]') as HTMLElement;
+    expect(notes.querySelector('[aria-label="Dock left"]')).toBeNull(); // locked: not movable
+    expect(notes.querySelector('[aria-label="Hide"]')).not.toBeNull();
+    unmount();
+    useModel.setState({ panels: { w: [pv('map', { chrome: 'none' })] } });
+    const r2 = render(<DockFrame session="w" activate={() => undefined} main={null} />);
+    const map2 = r2.container.querySelector('[data-window="map"]') as HTMLElement;
+    expect(map2.querySelector('.mw-window-title')).toBeNull();
+    expect(map2.querySelectorAll('.mw-handle')).toHaveLength(0);
+    useModel.setState({ panels: { w: [pv('map', { chrome: 'title', noResize: true })] } });
+    expect(map2.querySelectorAll('.mw-handle')).toHaveLength(0);
+  });
+
+  it("a float's resize goes to the window manager's gesture model first, then places it itself", async () => {
+    const { container } = render(<DockFrame session="w" activate={() => undefined} main={null} />);
+    const se = container.querySelector('[data-window="map"] .mw-handle-se') as HTMLElement;
+    const frame = container.querySelector('.dock-frame') as HTMLElement;
+    frame.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 400, right: 1000, bottom: 400, x: 0, y: 0, toJSON: () => ({}) });
+    await act(async () => {
+      se.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 500, clientY: 240, button: 0 }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 600, clientY: 280 }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 600, clientY: 280 }));
+    });
+    expect(engine.drags.at(-1)).toEqual({ session: 'w', window: 'map', zone: 'se', dx: 10, dy: 4 });
+    await act(async () => undefined);
+    expect(engine.places.at(-1)?.op).toBe('float'); // the mock refuses: the window placed it
+  });
+
   it('marks attention after titles and puts the oldest in the hint strip', () => {
     act(() =>
       useModel.getState().setPanels({

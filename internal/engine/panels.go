@@ -8,7 +8,11 @@ package engine
 // manager is made, changed by the player's moves (dock, float, tab, hide, size) and saved at once.
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +20,8 @@ import (
 
 	"github.com/itsnotyoutoday/waypointmu/hints"
 	"github.com/itsnotyoutoday/waypointmu/ledger"
+	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
+	"github.com/itsnotyoutoday/waypointmu/ui"
 	"github.com/itsnotyoutoday/waypointmu/ui/wm"
 )
 
@@ -30,6 +36,137 @@ func (e *Engine) loadPanelProfile(world string, m *wm.WM) {
 // savePanelProfile writes the GUI head's layout of a world.
 func (e *Engine) savePanelProfile(world string, m *wm.WM) error {
 	return wm.SaveProfile(e.layoutsPath(world), world, wm.DefaultProfile, "gui", m.Profile(guiHead), nil, time.Now())
+}
+
+// layoutStore keeps a world's owners' saved element layouts (wpmu.ui.el save_layout / saveLayout,
+// an adjustable's autoSave; waypointmu 16 4.9) on disk:
+// <data>/ui-layouts/<world>/<owner>/<name>.json, so they outlive the session.
+func (e *Engine) layoutStore(world string) wm.LayoutStore {
+	return fileLayouts{dir: filepath.Join(e.data, "ui-layouts", mpkg.SafeWorld(nzs(world, "console")))}
+}
+
+type fileLayouts struct{ dir string }
+
+func (f fileLayouts) path(owner ui.Owner, name string) string {
+	return filepath.Join(f.dir, mpkg.SafeWorld(nzs(string(owner), "user")), mpkg.SafeWorld(name)+".json")
+}
+
+func (f fileLayouts) LoadLayout(owner ui.Owner, name string) ([]byte, bool, error) {
+	b, err := os.ReadFile(f.path(owner, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	return b, err == nil, err
+}
+
+func (f fileLayouts) SaveLayout(owner ui.Owner, name string, data []byte) error {
+	p := f.path(owner, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	return atomicWriteFile(p, data)
+}
+
+// PanelDrag is a mouse drag of one of a world's panels, done by the window manager's own gesture
+// model (wm.BeginDrag; waypointmu 16 4.9, 19 4.2): zone is where the window grabbed it (title: move
+// a float; n, s, e, w, ne, nw, se, sw: resize a float from that edge or corner; divider: a dock's
+// depth) and dx, dy how far the pointer went, in cells. The drag starts at that part of the
+// window's box, so the manager's rules hold (minimum size, kept on screen, the world's column floor,
+// what a locked or chromeless window allows); a drag it refuses returns an error and changes
+// nothing. The result is kept in the player's layout.
+func (e *Engine) PanelDrag(world, window, zone string, dx, dy float64) error {
+	var err error
+	derr := e.Do(func() {
+		world := e.attKey(world)
+		m := e.scr().wms[world]
+		if m == nil {
+			err = fmt.Errorf("no window manager for %s", world)
+			return
+		}
+		a, aerr := m.Arrange(guiHead)
+		if aerr != nil {
+			err = aerr
+			return
+		}
+		var p *wm.Placement
+		for i := range a.Windows {
+			if a.Windows[i].Window == window {
+				p = &a.Windows[i]
+			}
+		}
+		if p == nil || p.Hidden {
+			err = fmt.Errorf("no panel %s on screen", window)
+			return
+		}
+		x, y, want, ok := dragPoint(*p, zone)
+		if !ok {
+			err = fmt.Errorf("no drag zone %q", zone)
+			return
+		}
+		d, berr := m.BeginDrag(guiHead, x, y)
+		if berr != nil {
+			err = berr
+			return
+		}
+		if d.Hit.Window != window || d.Action != want {
+			d.Cancel()
+			err = fmt.Errorf("%s does not %s there", window, want)
+			return
+		}
+		if _, err = d.Move(x+dx, y+dy); err != nil {
+			d.Cancel()
+			return
+		}
+		if err = d.End(); err != nil {
+			return
+		}
+		err = e.savePanelProfile(world, m)
+		e.postLayout(world)
+	})
+	if derr != nil {
+		return derr
+	}
+	return err
+}
+
+// dragPoint is a point in zone of a placement's box (cells) and the drag it should start.
+func dragPoint(p wm.Placement, zone string) (x, y float64, action string, ok bool) {
+	b := p.Box
+	mx, my := b.X+b.W/2, b.Y+b.H/2
+	left, right, top, bottom := b.X+0.5, b.X+b.W-0.5, b.Y+0.5, b.Y+b.H-0.5
+	switch zone {
+	case "title":
+		return mx, top, "move", true
+	case "divider":
+		switch p.Edge {
+		case "right":
+			return left, my, "depth", true
+		case "left":
+			return right, my, "depth", true
+		case "bottom":
+			return mx, top, "depth", true
+		case "top":
+			return mx, bottom, "depth", true
+		}
+		return 0, 0, "", false
+	case "n":
+		return mx, top, "resize", true
+	case "s":
+		return mx, bottom, "resize", true
+	case "w":
+		return left, my, "resize", true
+	case "e":
+		return right, my, "resize", true
+	case "nw":
+		return left, top, "resize", true
+	case "ne":
+		return right, top, "resize", true
+	case "sw":
+		return left, bottom, "resize", true
+	case "se":
+		return right, bottom, "resize", true
+	}
+	return 0, 0, "", false
 }
 
 // PanelPlace applies one of the player's layout moves to a window of a world: dock (arg left,
@@ -124,6 +261,12 @@ type PanelView struct {
 	AttentionText string `json:"attentionText,omitempty"`
 	Count         int    `json:"count,omitempty"`
 	Since         int64  `json:"since,omitempty"` // when it was flagged, Unix ms (^X a goes to the oldest)
+	// Chrome is what the window draws around it (wm.WindowSpec.Chrome: "" title and edges,
+	// "border" edges only, "title" the title only, "none" nothing; an adjustable's lock style).
+	Chrome string `json:"chrome,omitempty"`
+	// Fixed: not movable (WindowSpec.Movable false, a locked adjustable); NoResize: not resizable.
+	Fixed    bool `json:"fixed,omitempty"`
+	NoResize bool `json:"noResize,omitempty"`
 }
 
 // PanelsMsg is the window's "model.panels" event: a world's panels after each layout.
@@ -143,6 +286,12 @@ func panelsView(world string, m *wm.WM) PanelsMsg {
 			HiddenByUser: p.HiddenByUser, Pinned: p.Pinned, Attention: p.Attention}
 		if s, ok := m.Attention().Get(p.Key); ok {
 			v.AttentionText, v.Count, v.Since = s.Text, s.Count, s.Since.UnixMilli()
+		}
+		if win, err := m.Window("engine", p.ID); err == nil {
+			sp := win.Spec
+			v.Chrome = sp.Chrome
+			v.Fixed = sp.Movable != nil && !*sp.Movable
+			v.NoResize = sp.Resizable != nil && !*sp.Resizable
 		}
 		out.Panels = append(out.Panels, v)
 	}

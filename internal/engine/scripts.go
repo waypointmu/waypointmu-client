@@ -256,6 +256,7 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 	_, existed := ws.Lookup(world)
 	rt := ws.Get(world)
 	if !existed {
+		rt.SetWM(e.wmFor)                                          // wpmu.ui.el: the native window model (16 4.9)
 		rt.SetFocus(e.focusAPI)                                    // wpmu.ui.focus
 		rt.SetClipboard(func(owner, _ string, text string) error { // wpmu.clipboard.set
 			if owner != "console" && !strings.HasSuffix(owner, ".lua") {
@@ -780,6 +781,7 @@ func (e *Engine) wmFor(world string) *wm.WM {
 		e.postLayout(world)
 	},
 		Policy: func(owner string) wm.Policy { return e.placePolicy(world, owner) }, // ui_place (panels.go)
+		Layouts: e.layoutStore(world), // owners' saved element layouts (panels.go)
 		// ui:focus (waypointmu 19 section 5.3): an extension needs it in its extension.json, then
 		// focus_installed decides (default ask, through the permission prompt); the player's own
 		// scripts follow focus_user (default allow); games never
@@ -810,7 +812,10 @@ func (e *Engine) wmFor(world string) *wm.WM {
 
 func (e *Engine) wmHead() wm.HeadInfo {
 	caps := e.caps
+	// the cell size in px the window reported (SetMudletMetrics; 0: the nominal 8x16), so each
+	// element's px constraints solve at the window's own size (16 4.9)
 	return wm.HeadInfo{ID: guiHead, Front: "gui", W: float64(caps.Cols), H: float64(caps.Rows),
+		CellW: e.mud.charW, CellH: e.mud.charH,
 		Supports: func(f string) bool {
 			return caps.Supports(f, display.SupportOptions{JS: true, Session: true}) != display.None
 		}}
