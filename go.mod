@@ -6,8 +6,8 @@ require (
 	github.com/evanw/esbuild v0.28.2
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/itsnotyoutoday/cmcp/sdks/go v0.0.3
-	github.com/itsnotyoutoday/gtfparser v0.0.19
-	github.com/itsnotyoutoday/waypointmu v0.0.79
+	github.com/itsnotyoutoday/gtfparser v0.0.20
+	github.com/itsnotyoutoday/waypointmu v0.0.80
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/zalando/go-keyring v0.2.8
