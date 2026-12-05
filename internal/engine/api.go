@@ -238,9 +238,16 @@ func (e *Engine) Exec(world, code string) {
 // ExecTyped runs a line the player typed in tab (a session, an attached world's tab "@<relay>/<id>",
 // or "" Home) as a command of this computer: its output, and what it reports when the work it
 // started finishes, shows in that tab. The WaypointMU Client runs an attached tab's client-level
-// commands (/lib, /connect, /help...) with it (remote.RouteTyped).
+// commands (/lib, /connect, /help...) with it (remote.RouteTyped). It runs as a line typed at TF's
+// prompt (history, %kecho, %sub), so a macro it names sees wpmu_typed() true: /addworld and
+// /listworlds typed there open this window's World manager (cairn-worlds.tf, worldcmds.go).
 func (e *Engine) ExecTyped(tab, code string) {
-	_ = e.Do(func() { e.typedIn(tab, func() { e.in.ExecFull(code) }) })
+	_ = e.Do(func() {
+		e.typedIn(tab, func() {
+			e.in.Input().Set(code, len(code))
+			e.in.SubmitInput()
+		})
+	})
 }
 
 // Var reads a TinyFugue variable.

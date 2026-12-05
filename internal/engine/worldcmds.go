@@ -2,13 +2,18 @@
 
 package engine
 
-// worldcmds.go: /addworld with no arguments and /listworlds -g open the window's World manager, as
-// wpmu's do its text-UI form and manager (wpmu internal/client/worlddlg.go): /addworld opens it on
-// a new world, /listworlds -g on the list. With any other arguments both are TinyFugue's commands,
-// unchanged. Both are client-level commands (front/remote route.go), so in a tab attached from a
-// relay they run here too and open this window's manager.
+// worldcmds.go: the windows TF opens by name. cairn-tf's cairn-worlds.tf makes /addworld typed with
+// no arguments open the World manager on a new world, and /listworlds typed with no arguments or
+// with -g open it on the list; from scripts, and with TF's arguments, both stay TinyFugue's
+// (/@addworld, /@listworlds). The client gives TF the pieces: wpmu_dialog(name) (and /wpmu_dialog
+// name), which opens one of the window's dialogs, %wpmu_dialogs, the names it knows, and
+// wpmu_typed(), whether the macro asking was run by a line the player typed (gtfparser's Typed).
+// wpmu has the same (internal/client/worlddlg.go). /addworld and /listworlds are client-level
+// commands (front/remote route.go): typed in a tab attached from a relay they run here, as typed
+// lines (App.Input, ExecTyped: api.go), and open this window's manager.
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/itsnotyoutoday/gtfparser"
@@ -20,36 +25,64 @@ const (
 	DialogWorldsAdd = "worlds-add"
 )
 
-// installWorldCommands installs /addworld (gtfparser's port of tf-lib's stdlib.tf macro; the
-// macro itself is removed once the library loads, adoptAddworld) and wraps /listworlds.
-func (e *Engine) installWorldCommands() {
-	base := gtfparser.AddWorldCommand("addworld", "")
-	e.in.RegisterCommand("addworld", func(in *gtfparser.Interp, args string) gtfparser.Value {
-		if strings.TrimSpace(args) != "" {
-			return base(in, args)
-		}
-		// no arguments: the World manager on a new world; TF would only print its usage
-		e.emitOnce("", "dialog", map[string]any{"name": DialogWorldsAdd})
-		return gtfparser.Int(1)
-	})
-	if base, ok := e.in.Command("listworlds"); ok {
-		e.in.RegisterCommand("listworlds", func(in *gtfparser.Interp, args string) gtfparser.Value {
-			if strings.TrimSpace(args) != "-g" {
-				return base(in, args)
-			}
-			e.emitOnce("", "dialog", map[string]any{"name": DialogWorlds})
-			return gtfparser.Int(1)
-		})
+// dialogs are the windows wpmu_dialog opens, by name.
+var dialogs = map[string]bool{DialogWorlds: true, DialogWorldsAdd: true}
+
+// dialogNames is %wpmu_dialogs: the names, sorted, separated by spaces.
+func dialogNames() string {
+	out := make([]string, 0, len(dialogs))
+	for n := range dialogs {
+		out = append(out, n)
 	}
+	sort.Strings(out)
+	return strings.Join(out, " ")
 }
 
-// adoptAddworld removes tf-lib's /addworld macro once the library is loaded, so the command above
-// (which does what that macro does) runs instead: a macro of a name always wins over a command. A
-// visible /addworld, the player's own, is kept. wpmu does the same (internal/client/addworld.go).
-func (e *Engine) adoptAddworld() {
-	if m := e.in.FindMacro("addworld"); m != nil && m.Invisible {
-		e.in.Undef("addworld")
+// installWorldCommands installs /addworld (gtfparser's port of tf-lib's stdlib.tf macro: TF's
+// /addworld when the library is not loaded, and /@addworld under cairn-tf's macro) and the pieces
+// cairn-worlds.tf uses.
+func (e *Engine) installWorldCommands() {
+	e.in.RegisterCommand("addworld", gtfparser.AddWorldCommand("addworld", ""))
+	e.in.RegisterCommand("wpmu_dialog", func(_ *gtfparser.Interp, args string) gtfparser.Value {
+		name, rest, _ := strings.Cut(strings.TrimSpace(args), " ")
+		return e.openDialog(name, strings.TrimSpace(rest))
+	})
+	e.in.RegisterFunction("wpmu_dialog", func(_ *gtfparser.Interp, a []gtfparser.Value) (gtfparser.Value, error) {
+		name, rest := "", ""
+		if len(a) > 0 {
+			name = a[0].String()
+		}
+		if len(a) > 1 {
+			rest = a[1].String()
+		}
+		return e.openDialog(name, rest), nil
+	})
+	e.in.RegisterFunction("wpmu_typed", func(in *gtfparser.Interp, _ []gtfparser.Value) (gtfparser.Value, error) {
+		if in.Typed() {
+			return gtfparser.Int(1), nil
+		}
+		return gtfparser.Int(0), nil
+	})
+	e.in.SetVar("wpmu_dialogs", dialogNames())
+}
+
+// openDialog asks the window to open the dialog name (args, when given, go with it); 1 when it
+// was asked, 0 for a name the window does not know.
+func (e *Engine) openDialog(name, args string) gtfparser.Value {
+	if !dialogs[name] {
+		if name == "" {
+			e.echo("% Usage: /wpmu_dialog <name> [args]  (names: " + dialogNames() + ")")
+		} else {
+			e.echo("% /wpmu_dialog: no window named " + name + " (names: " + dialogNames() + ")")
+		}
+		return gtfparser.Int(0)
 	}
+	data := map[string]any{"name": name}
+	if args != "" {
+		data["args"] = args
+	}
+	e.emitOnce("", "dialog", data)
+	return gtfparser.Int(1)
 }
 
 // WorldFile is the file TinyFugue's /saveworld writes with no argument (the WORLDFILE macro, "~"

@@ -46,7 +46,7 @@ const mudletLuaID = "mudlet-lua"
 // check of the installed ones and the decisions Preferences shows.
 var libNeeds = []pkg.Need{
 	{ID: "tf-lib", Range: "^5.0.8"},
-	{ID: boot.LibID, Range: "^0.1.2"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go); 0.1.2: /lconnect, /rconnect
+	{ID: boot.LibID, Range: "^0.1.3"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go); 0.1.2: /lconnect, /rconnect; 0.1.3: /addworld and /listworlds open the World manager (cairn-worlds.tf)
 	{ID: cmcpExtID, Range: "^0.4.0", OnDemand: true},
 	{ID: "wpmu-ui", Range: "^0.1.0", OnDemand: true},
 	{ID: mudletLuaID, Range: "^5.1.2", OnDemand: true}, // 5.1.2: Mudlet 5.1.2 with its translations
@@ -406,7 +406,6 @@ func (e *Engine) loadStdlib(dir string) {
 		if err := e.in.LoadFile(std); err != nil {
 			e.echo("% " + err.Error())
 		}
-		e.adoptAddworld() // worldcmds.go: stdlib's /addworld becomes the client's
 	}
 }
 

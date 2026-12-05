@@ -6,70 +6,149 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
 )
 
-// /addworld with no arguments opens the World manager on a new world, /listworlds -g on the list;
-// with arguments both are TinyFugue's.
-func TestWorldCommandsOpenTheWorldManager(t *testing.T) {
-	e, r := newEngine(t)
-	names := func() []string {
-		var out []string
-		for _, d := range r.named("dialog") {
-			out = append(out, d.(map[string]any)["name"].(string))
-		}
-		return out
+// cairnEngine starts the engine as the app starts: cairn-tf's entry point (the pinned copy in
+// testdata/libs) loads tf-lib (a stand-in stdlib.tf whose /addworld is a macro, as tf-lib's is)
+// with /load, then cairn-worlds.tf, whose /addworld and /listworlds open the World manager.
+func cairnEngine(t *testing.T) (*Engine, *recorder) {
+	t.Helper()
+	libs, err := filepath.Abs("../../testdata/libs")
+	if err != nil {
+		t.Fatal(err)
 	}
-	e.Exec("", "/addworld")
-	eventually(t, r, "the add-world dialog", func() bool { return len(names()) == 1 })
-	e.Exec("", "/listworlds -g")
-	eventually(t, r, "the world manager", func() bool { return len(names()) == 2 })
-	if n := names(); n[0] != DialogWorldsAdd || n[1] != DialogWorlds {
+	tflib := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tflib, "stdlib.tf"), []byte("/def -i addworld = /echo stdlib addworld\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WPMU_SCRIPTLIBS", libs)
+	t.Setenv("TFLIBDIR", tflib)
+	home := t.TempDir()
+	r := &recorder{}
+	e, err := New(Options{Emit: r, Version: "test", Home: home, DataDir: filepath.Join(home, ".wpmu"), NoRC: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Start()
+	t.Cleanup(e.Close)
+	eventually(t, r, "boot-done", func() bool { return len(r.named("boot-done")) == 1 })
+	if !e.boot.Cairn() {
+		t.Fatal("cairn-tf did not run the start-up")
+	}
+	if r.has("Redefined macro addworld") || r.has("conflicts with the builtin") {
+		t.Fatalf("cairn-worlds.tf was not quiet:\n%s", r.dump())
+	}
+	return e, r
+}
+
+// dialogNamesSeen are the names of the "dialog" events so far.
+func dialogNamesSeen(r *recorder) []string {
+	var out []string
+	for _, d := range r.named("dialog") {
+		out = append(out, d.(map[string]any)["name"].(string))
+	}
+	return out
+}
+
+// typeLine runs line as the player typing it in the console's input.
+func typeLine(e *Engine, line string) {
+	_ = e.Do(func() { e.typed("", line) })
+}
+
+// Typed with no arguments, /addworld opens the World manager on a new world and /listworlds on the
+// list, as /listworlds -g does; with TF's arguments both are TinyFugue's: /addworld defines the
+// world and /listworlds lists.
+func TestTypedWorldCommandsOpenTheWorldManager(t *testing.T) {
+	e, r := cairnEngine(t)
+	typeLine(e, "/addworld")
+	eventually(t, r, "the add-world dialog", func() bool { return len(dialogNamesSeen(r)) == 1 })
+	typeLine(e, "/listworlds")
+	eventually(t, r, "the world manager", func() bool { return len(dialogNamesSeen(r)) == 2 })
+	typeLine(e, "/listworlds -g")
+	eventually(t, r, "the world manager (-g)", func() bool { return len(dialogNamesSeen(r)) == 3 })
+	if n := dialogNamesSeen(r); n[0] != DialogWorldsAdd || n[1] != DialogWorlds || n[2] != DialogWorlds {
 		t.Fatalf("dialogs %q", n)
 	}
-	e.Exec("", "/addworld -Ttiny mygame mud.example 4201")
-	e.Exec("", "/listworlds")
+	if r.has("stdlib addworld") {
+		t.Fatal("tf-lib's /addworld ran: cairn-tf's should have replaced it")
+	}
+	typeLine(e, "/addworld -Ttiny mygame bob sekrit mud.example 4201")
+	var ok bool
+	_ = e.Do(func() {
+		w, found := e.in.World("mygame")
+		ok = found && w.Type == "tiny" && w.Character == "bob" && w.Password == "sekrit" && w.Host == "mud.example" && w.Port == "4201"
+	})
+	if !ok {
+		t.Fatal("/addworld with arguments did not define the world as TF does")
+	}
+	typeLine(e, "/listworlds -s")
+	typeLine(e, "/listworlds mygame")
 	eventually(t, r, "TF's /listworlds", func() bool { return r.has("mud.example") })
-	if n := names(); len(n) != 2 {
+	if n := dialogNamesSeen(r); len(n) != 3 {
 		t.Fatalf("TF's forms opened a dialog: %q", n)
 	}
 }
 
-// tf-lib's stdlib.tf defines /addworld as a macro, which would win over the command: loading the
-// library removes it (a player's own visible /addworld stays).
-func TestStdlibAddworldIsAdopted(t *testing.T) {
-	e, r := newEngine(t)
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "stdlib.tf"), []byte("/def -i addworld = /echo stdlib addworld\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_ = e.Do(func() { e.loadStdlib(dir) })
+// From a script (a macro, Exec, $(...)), /addworld and /listworlds are always TinyFugue's: scripts
+// that read /listworlds keep their text. -g is not TF's and opens the manager from a script too.
+func TestScriptWorldCommandsAreTF(t *testing.T) {
+	e, r := cairnEngine(t)
 	e.Exec("", "/addworld")
-	eventually(t, r, "the add-world dialog", func() bool { return len(r.named("dialog")) == 1 })
-	if r.has("stdlib addworld") {
-		t.Fatal("stdlib's macro ran")
+	e.Exec("", "/addworld Cave cave.example 23")
+	e.Exec("", "/listworlds")
+	e.Exec("", "/def mine = /listworlds%; /addworld")
+	typeLine(e, "/mine")
+	typeLine(e, "/set sub=full")
+	typeLine(e, "/echo got $(/listworlds -s)")
+	eventually(t, r, "the captured list", func() bool { return r.has("got Cave") })
+	eventually(t, r, "addworld()'s refusal of no name", func() bool { return r.has("illegal world name") })
+	if n := dialogNamesSeen(r); len(n) != 0 {
+		t.Fatalf("a script opened a dialog: %q", n)
 	}
-	e.Exec("", "/def addworld = /echo mine")
-	_ = e.Do(func() { e.adoptAddworld() })
-	e.Exec("", "/addworld")
-	eventually(t, r, "the player's macro", func() bool { return r.has("mine") })
+	e.Exec("", "/listworlds -g")
+	eventually(t, r, "the world manager", func() bool { return len(dialogNamesSeen(r)) == 1 })
 }
 
-// In the app cairn-tf's boot loads tf-lib with a plain /load, not loadStdlib: the worlds step that
-// follows adopts stdlib's /addworld, so /addworld with no arguments still opens the World manager.
-func TestStdlibAddworldAdoptedAtBootWorldsStep(t *testing.T) {
+// A /def addworld or /def listworlds of the player's own (a startup file runs after cairn-tf)
+// replaces cairn-tf's, typed or not.
+func TestOwnWorldMacrosWin(t *testing.T) {
+	e, r := cairnEngine(t)
+	e.Exec("", "/def addworld = /echo mine")
+	e.Exec("", "/def listworlds = /echo my list")
+	typeLine(e, "/addworld")
+	typeLine(e, "/listworlds")
+	eventually(t, r, "the player's macros", func() bool { return r.has("mine") && r.has("my list") })
+	if n := dialogNamesSeen(r); len(n) != 0 {
+		t.Fatalf("dialogs over the player's macros: %q", n)
+	}
+}
+
+// A client-level command typed in a tab attached from a relay runs here as a typed line
+// (App.Input): /addworld alone opens this window's World manager.
+func TestExecTypedOpensTheWorldManager(t *testing.T) {
+	e, r := cairnEngine(t)
+	e.ExecTyped("", "/addworld")
+	eventually(t, r, "the add-world dialog", func() bool { return len(dialogNamesSeen(r)) == 1 })
+}
+
+// /wpmu_dialog and wpmu_dialog() open a dialog by name (args go with it); an unknown name says so
+// and returns 0; %wpmu_dialogs lists the names.
+func TestWpmuDialog(t *testing.T) {
 	e, r := newEngine(t)
-	dir := t.TempDir()
-	std := filepath.Join(dir, "stdlib.tf")
-	if err := os.WriteFile(std, []byte("/def -i addworld = /echo stdlib addworld\n"), 0o644); err != nil {
-		t.Fatal(err)
+	if v := e.Var("wpmu_dialogs"); v != "worlds worlds-add" {
+		t.Fatalf("wpmu_dialogs %q", v)
 	}
-	e.Exec("", "/load "+std)
-	_ = e.Do(func() { e.bootStep(boot.StepWorlds) })
-	e.Exec("", "/addworld")
-	eventually(t, r, "the add-world dialog", func() bool { return len(r.named("dialog")) == 1 })
-	if r.has("stdlib addworld") {
-		t.Fatal("stdlib's macro ran")
+	e.Exec("", "/wpmu_dialog klingon")
+	eventually(t, r, "the unknown name", func() bool { return r.has("no window named klingon (names: worlds worlds-add)") })
+	e.Exec("", "/set v=$[wpmu_dialog(\"worlds\", \"x y\")]")
+	eventually(t, r, "the dialog", func() bool { return len(r.named("dialog")) == 1 })
+	d := r.named("dialog")[0].(map[string]any)
+	if d["name"] != DialogWorlds || d["args"] != "x y" || e.Var("v") != "1" {
+		t.Fatalf("dialog %v, result %q", d, e.Var("v"))
 	}
+	e.Exec("", "/set v=$[wpmu_dialog(\"nope\")]")
+	if e.Var("v") != "0" {
+		t.Fatalf("unknown name returned %q", e.Var("v"))
+	}
+	eventually(t, r, "the message for the unknown name", func() bool { return r.has("no window named nope") })
 }

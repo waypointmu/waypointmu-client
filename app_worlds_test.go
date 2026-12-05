@@ -41,12 +41,36 @@ func (d *dialogEvents) list() []string {
 	return append([]string(nil), d.names...)
 }
 
-// In a tab attached from a relay, /addworld with no arguments and /listworlds -g open this window's
-// World manager (on a new world, and on the list); nothing goes to the relay. With arguments they
-// are TinyFugue's commands, run here too (client-level commands).
+// cairnLibs makes the engines the test starts boot as the app does: cairn-tf's entry point (the
+// pinned copy in testdata/libs) loads tf-lib (a stand-in stdlib.tf with tf-lib's /addworld macro),
+// then cairn-worlds.tf, whose /addworld and /listworlds open the World manager when typed.
+func cairnLibs(t *testing.T) {
+	t.Helper()
+	libs, err := filepath.Abs("testdata/libs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tflib := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tflib, "stdlib.tf"), []byte("/def -i addworld = /echo stdlib addworld\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WPMU_SCRIPTLIBS", libs)
+	t.Setenv("TFLIBDIR", tflib)
+}
+
+// In a tab attached from a relay, /addworld with no arguments and /listworlds (alone or -g) open
+// this window's World manager (on a new world, and on the list): the line runs here as a typed
+// line. Nothing goes to the relay. With arguments they are TinyFugue's commands, run here too
+// (client-level commands).
 func TestWorldCommandsInARelayWorld(t *testing.T) {
+	cairnLibs(t)
 	var d dialogEvents
 	a, f, id := relayAppEmit(t, d.emit)
+	e, _ := a.engine()
+	waitUntil(t, "cairn-tf's /listworlds", func() bool {
+		e.Exec("", `/set cw=$[ismacro("listworlds") > 0]`)
+		return e.Var("cw") == "1"
+	})
 	if err := a.Input(id, "/addworld"); err != nil {
 		t.Fatal(err)
 	}
@@ -55,21 +79,28 @@ func TestWorldCommandsInARelayWorld(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, "the world manager", func() bool { return len(d.list()) == 2 })
-	if got := d.list(); got[0] != "worlds-add" || got[1] != "worlds" {
+	if err := a.Input(id, "/listworlds"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the world manager (typed /listworlds)", func() bool { return len(d.list()) == 3 })
+	if got := d.list(); got[0] != "worlds-add" || got[1] != "worlds" || got[2] != "worlds" {
 		t.Fatalf("dialogs %q", got)
 	}
 	if err := a.Input(id, "/addworld -Ttiny mygame mud.example 4201"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Input(id, "/listworlds"); err != nil {
+	if err := a.Input(id, "/listworlds -s"); err != nil {
 		t.Fatal(err)
 	}
-	e, _ := a.engine()
 	if v := e.Var("nonexistent"); v != "" { // a round trip through the loop: the lines above ran
 		t.Fatal(v)
 	}
-	if got := d.list(); len(got) != 2 {
+	if got := d.list(); len(got) != 3 {
 		t.Fatalf("TF's forms opened a dialog: %q", got)
+	}
+	e.Exec("", `/set ok=$[world_info("mygame", "host")]`)
+	if e.Var("ok") != "mud.example" {
+		t.Fatalf("/addworld with arguments did not define mygame: %q", e.Var("ok"))
 	}
 	if sent, connects := f.got(); len(sent) != 0 || len(connects) != 0 {
 		t.Fatalf("the relay got %q %+v", sent, connects)

@@ -488,7 +488,8 @@ func (a *App) Input(id, text string) error {
 					return err
 				}
 				_ = r.Note(id, "% on this computer: "+strings.TrimSpace(l))
-				e.ExecTyped(id, l) // its output, now and when its work finishes, shows in this tab
+				e.ExecTyped(id, l) // its output, now and when its work finishes, shows in this tab; a typed line,
+				// so /addworld and /listworlds open this window's World manager (cairn-worlds.tf)
 				continue
 			}
 			if attach.IsPackageCommand(l) {

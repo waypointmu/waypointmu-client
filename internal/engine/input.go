@@ -19,7 +19,7 @@ func (e *Engine) install() {
 		"fetch_libs": e.cmdFetchLibs, "winnav": e.cmdWinnav, "copy": e.cmdCopy,
 	}
 	e.in.RegisterCommand("devtools", e.cmdDevtools) // relays.go
-	e.installWorldCommands()                        // worldcmds.go: /addworld and /listworlds -g open the World manager
+	e.installWorldCommands()                        // worldcmds.go: /addworld, wpmu_dialog() and wpmu_typed() (cairn-worlds.tf)
 	tf.WrapConnect(e.in, e.o.Relays)                // /connect -r and -L (relays.go)
 	for name, f := range cmds {
 		e.in.RegisterCommand(name, func(_ *gtfparser.Interp, args string) gtfparser.Value {

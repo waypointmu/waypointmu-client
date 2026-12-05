@@ -14,7 +14,7 @@ const (
 	HelpLibID = "help"
 	// HelpMinVersion is the oldest help this client accepts (libNeeds): the first with a page for each of its commands. Raise it
 	// when a command is added; testdata/libs/help is that version and the tests read it.
-	HelpMinVersion = "0.1.1"
+	HelpMinVersion = "0.2.0"
 	helpProbe      = "tf-manual-topics.txt"
 )
 
