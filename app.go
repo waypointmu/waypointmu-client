@@ -136,13 +136,10 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	for _, w := range cfg.Worlds() {
 		dl.AddSecret(cfg.FilePassword(w.ID)) // a world's password is never written, whatever surrounds it
 	}
-	// A GUI app has no useful working directory: a relative /load, /log or /save starts in the
-	// scripts folder (Settings > Scripts), else the config folder.
-	work := dir
-	if w := config.ExpandPath(cfg.Settings().ScriptsDir); w != "" {
-		work = w
-	}
-	if err := os.MkdirAll(work, 0o755); err == nil {
+	// The working directory (/sh, a relative /load, /log or /save) is the one the app was started
+	// in when that is a real directory (started from a terminal). Started from Finder or the Dock it
+	// is "/", which is no use: then the scripts folder (Settings > Scripts), else the home folder.
+	if work := startDir(cfg.Settings().ScriptsDir); work != "" {
 		_ = os.Chdir(work)
 	}
 	st := cfg.Settings()
@@ -963,4 +960,22 @@ func (a *App) WorldTypes() WorldTypes {
 		out.ByGameType[k.Family] = world.DefaultTFType(k.Family)
 	}
 	return out
+}
+
+// startDir is where the app's working directory should be, or "" to keep the current one: the
+// directory it was started in unless that is "/" (Finder, the Dock, `open`), else the scripts folder
+// (made if missing), else the home folder.
+func startDir(scripts string) string {
+	if wd, err := os.Getwd(); err == nil && wd != "/" && wd != "" {
+		return ""
+	}
+	if w := config.ExpandPath(scripts); w != "" {
+		if err := os.MkdirAll(w, 0o755); err == nil {
+			return w
+		}
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		return h
+	}
+	return ""
 }
