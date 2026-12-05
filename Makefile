@@ -67,7 +67,7 @@ $(FRONTEND)/node_modules: $(FRONTEND)/package.json
 # The help (the same pages wpmu shows) is the "help" library package, installed like the other libraries and
 # read at run time (engine.ReadHelpPackage, frontend help/load.ts); nothing of it is bundled. testdata/libs/help
 # is the release this client requires at least (engine.HelpMinVersion), with its manifest beside it: the tests
-# read it. make help-fixture WPK=../waypointmu-libs/dist/help-0.1.0.wpk (and set HelpMinVersion to that version)
+# read it. make help-fixture WPK=../waypointmu-libs/dist/help-0.1.1.wpk (and set HelpMinVersion to that version)
 help-fixture:
 	@test -n "$(WPK)" || { echo "WPK is required"; exit 2; }
 	rm -fr testdata/libs/help

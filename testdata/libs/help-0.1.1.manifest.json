@@ -1,12 +1,12 @@
 {
   "id": "help",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kind": "library",
   "lang": "md",
   "licence": "GPL-3.0-or-later",
   "source": {
     "repo": "https://github.com/itsnotyoutoday/waypointmu-libs",
-    "commit": "47ab94e16e1324a98b5bdc8f887e68e81b8a03d3"
+    "commit": "bf37212d98580cd29c03946bf8381ea37cea2efc"
   },
   "files": [
     {
@@ -15,9 +15,19 @@
       "sha256": "957b79225d7e9dfbe6cf3e18f7365507c212f1353c823aeedfef01697c94f4e6"
     },
     {
+      "path": "topics/attach.md",
+      "size": 6449,
+      "sha256": "0d545d5c9c0e360b6befe01c727c83f924f3d5d732d84ae2e1e2e4fece8870de"
+    },
+    {
       "path": "topics/boot.md",
       "size": 7561,
       "sha256": "57a53ef153e7f85283c4fd626c41816a4e08de9c188d9df1c5da323518e61dff"
+    },
+    {
+      "path": "topics/canvases.md",
+      "size": 3467,
+      "sha256": "d37b491408c69a6f41cfe6f5325b90df0820fdcdb1f3443d33b938f3601a3733"
     },
     {
       "path": "topics/cmcp-keys.md",
@@ -46,8 +56,8 @@
     },
     {
       "path": "topics/cmd-addworld.md",
-      "size": 4177,
-      "sha256": "9c1b2f5f2a90e8a875f2fc221c492748c26ac72611cfb862c612f849d12950e6"
+      "size": 5876,
+      "sha256": "b60f6f9f9d13b6fffe706bba8ceb19575f90f1e5ccd6eee4adbc5e9c77ab7e16"
     },
     {
       "path": "topics/cmd-beep.md",
@@ -86,8 +96,8 @@
     },
     {
       "path": "topics/cmd-copy.md",
-      "size": 2291,
-      "sha256": "85980bb5d7acfb1501192b670699db6e8b553d6cfd37e83298b3f5f6a9dbb381"
+      "size": 3509,
+      "sha256": "0d35817278629943502011a24bb3d13074adc52d0587b39de5d6b11a697a5ae0"
     },
     {
       "path": "topics/cmd-core.md",
@@ -281,8 +291,8 @@
     },
     {
       "path": "topics/cmd-listworlds.md",
-      "size": 1823,
-      "sha256": "738c58cd9c637bd2c58d4781217b83428e6893e6caf969cba5704f1d6733ff7c"
+      "size": 2989,
+      "sha256": "073dbda2c235120ff967cfce2b2ed495b181e0161a73b8c17e2751df6915e09a"
     },
     {
       "path": "topics/cmd-load.md",
@@ -361,8 +371,8 @@
     },
     {
       "path": "topics/cmd-recall.md",
-      "size": 3386,
-      "sha256": "4bc6c8f287ad1366987c77a80249ebb7d9fb528720b5f5dc09effee68dfc32dd"
+      "size": 4022,
+      "sha256": "3f00aec73f3404d8f7b6103733c1e7708411313ec462084189f9cc1c978f79f5"
     },
     {
       "path": "topics/cmd-reconnect.md",
@@ -575,9 +585,19 @@
       "sha256": "db866de21dba1dca44c7f928ea649c15142764480655091fd4383ac76110adb2"
     },
     {
+      "path": "topics/commands-index.md",
+      "size": 3513,
+      "sha256": "b39b6f8b9d741e63c1c071bb7ea0ec6fcbef6291bad823513c0cce1ec7911e12"
+    },
+    {
       "path": "topics/compat.md",
       "size": 6203,
       "sha256": "d5d03eb3b7a3b3422a1c9e3209d7769d03bcc8b187e017694f65be7310b7784d"
+    },
+    {
+      "path": "topics/config-startup.md",
+      "size": 4302,
+      "sha256": "c3590c951c98d9336b1cca68f3a4aa25761e56c7cadb3cb5b0ad18a22e5a395a"
     },
     {
       "path": "topics/connecting.md",
@@ -598,6 +618,16 @@
       "path": "topics/extensions.md",
       "size": 3512,
       "sha256": "b122a0c56168affaf06c01a212f0dd81885c584543821985a14588b4a937261b"
+    },
+    {
+      "path": "topics/files-folders.md",
+      "size": 5096,
+      "sha256": "db80a7f912629332d81c2eb985ce631adae51926f31f4da739d15380fba8cbe0"
+    },
+    {
+      "path": "topics/first-run.md",
+      "size": 3266,
+      "sha256": "cde84494f18b0be7a094f3224893462b93704760c281ff9ad80fe04fea8192c7"
     },
     {
       "path": "topics/fn-attrs.md",
@@ -660,14 +690,39 @@
       "sha256": "073dbc232c1ba41e228c54d3f36db1a9f985c4dd59984c4f0a551e5943fdb83b"
     },
     {
+      "path": "topics/getting-around.md",
+      "size": 3021,
+      "sha256": "c0c47192e878590818cf3a0db7f20e64c43793e4b76ee05a43349ed8c96b5f13"
+    },
+    {
       "path": "topics/glossary.md",
       "size": 5880,
       "sha256": "22d8019faebf9f03aeda7586a7afc0a3132cad5aaf24778354de8a937ba25790"
     },
     {
+      "path": "topics/gtf-variables.md",
+      "size": 8927,
+      "sha256": "98b9c6155d3200bc5999250ef99c473a65e772e89e9c18fb0dd522d567bb0b13"
+    },
+    {
       "path": "topics/hints.md",
       "size": 2152,
       "sha256": "caeeb967153abedf0881079bfb4e4c612274a942b61899b589c688672028816a"
+    },
+    {
+      "path": "topics/history-recall.md",
+      "size": 2332,
+      "sha256": "9847a28d6e4109a545701360befeb623d8315d39804f16b67ab9e42571326087"
+    },
+    {
+      "path": "topics/home.md",
+      "size": 2571,
+      "sha256": "df4581840b953261664bfbed3ff0005fb9ab31142990b385e635c85ff2747d6d"
+    },
+    {
+      "path": "topics/install-gtf.md",
+      "size": 3521,
+      "sha256": "19ae9ebb8e12fd69d466a2df61eb95e368159076db601c75233a677d76c591b4"
     },
     {
       "path": "topics/intro.md",
@@ -683,6 +738,11 @@
       "path": "topics/js-api.md",
       "size": 7026,
       "sha256": "d96ad2a85827d6c43a85fb8210e5a9ac93730cd9b21d3f15042f2c34d16fcb29"
+    },
+    {
+      "path": "topics/key-bindings.md",
+      "size": 3490,
+      "sha256": "f72145e0e533cd0686640df4033c05d86c8c1f402aa9c18fdc4b7a074c81ef7f"
     },
     {
       "path": "topics/lang-attributes.md",
@@ -825,6 +885,16 @@
       "sha256": "d5499843e403cca240498cad0ac1a0cd65dd3945baf6aad5bf92304620508f14"
     },
     {
+      "path": "topics/layout-templates.md",
+      "size": 3310,
+      "sha256": "04f8d6a35fb125ebe33bede576e826ab38d39e01c1b256dc21a45349b5240621"
+    },
+    {
+      "path": "topics/layouts.md",
+      "size": 3960,
+      "sha256": "2cc649a760110702da40554393d2260bbc5c5d1a666f46474b7f1c8a6a5aec7b"
+    },
+    {
       "path": "topics/lib-alias.md",
       "size": 2159,
       "sha256": "9c6b1a1bf90b54fb0b44fe22ff6a95ad94f99f16d87328cb81bb597fd78e2a81"
@@ -905,6 +975,16 @@
       "sha256": "0d9e79a2d0727362b85df8e3d4647e079b331acc200b8d5744aa649b5dfc629e"
     },
     {
+      "path": "topics/license.md",
+      "size": 2290,
+      "sha256": "0638b1894ad2758e54e04ec6b0e970feb46a8226f129a0c8aa738ff9c71b4fc1"
+    },
+    {
+      "path": "topics/logging.md",
+      "size": 1198,
+      "sha256": "a53147a3d7d89a67bdd7e70294b200477a4d765e16f8afeb2929bcecccdcc008"
+    },
+    {
       "path": "topics/lua-api.md",
       "size": 10478,
       "sha256": "3d6dd2d789fee1d6bb798ec6c86652ab5fbb1a359b7fefd7b76cee96f31ffe3f"
@@ -915,9 +995,24 @@
       "sha256": "57d7a253f3ac6684c9a56d5cc108447c704277e3fa6b4522861c603b6984e1c4"
     },
     {
+      "path": "topics/mouse-tmux.md",
+      "size": 3632,
+      "sha256": "50627effbd1f6c85c2e57192af4efc06043c40039296869162951ee2ae1dda08"
+    },
+    {
       "path": "topics/mudlet.md",
       "size": 4906,
       "sha256": "fc9832a527c2601f73199b84e497c1e4a73262e16ff0fb341a9a5b4ba2caad8d"
+    },
+    {
+      "path": "topics/options-env.md",
+      "size": 3115,
+      "sha256": "929bf299ab63ba1e143842199b4b4fe5ba6c8f0f686b2fb278426f16b1c444eb"
+    },
+    {
+      "path": "topics/packages-wpmu.md",
+      "size": 4761,
+      "sha256": "a0045433ee5fd8bc2b78f799eeb9bf3281e6d878f71f797f130384b0bb8434b8"
     },
     {
       "path": "topics/packages.md",
@@ -935,6 +1030,16 @@
       "sha256": "d9a2547d9742c794f5e4c6ee044b13d13ad0e37b66d4776e1c88ab48deddd66f"
     },
     {
+      "path": "topics/restart.md",
+      "size": 3708,
+      "sha256": "ebc3f32918bd9c8829eb21ee952cf8c7664f97391816c59e733bd1bcf4947d19"
+    },
+    {
+      "path": "topics/scrollback-store.md",
+      "size": 2338,
+      "sha256": "023711f81c9868532714153a2f9e6b6dad2d84d0562a6131486c5cafe71aebcc"
+    },
+    {
       "path": "topics/security.md",
       "size": 7025,
       "sha256": "787978dcf44cdcdd9e2741ab373095d50b65b6707eb26d17eb6ace0c2d4b9d85"
@@ -943,6 +1048,56 @@
       "path": "topics/speech.md",
       "size": 4681,
       "sha256": "c02e0bf680560fd022eaf04349c037907b11c144e2f5a634e20e32f16b13b3f5"
+    },
+    {
+      "path": "topics/squatter-address.md",
+      "size": 1456,
+      "sha256": "525b15c4bd93ee708c1e207bf0ac9cd84e55abf6610da9d4bc49446144b2ce6a"
+    },
+    {
+      "path": "topics/squatter-control.md",
+      "size": 1218,
+      "sha256": "c529abbfcb2c5211404f4fc6155896d6735720a9fde14936dabc15177cbbafe3"
+    },
+    {
+      "path": "topics/squatter-forwarding.md",
+      "size": 1490,
+      "sha256": "a9342bbf173ced5015e7d3fa548baa9bdbb70c0b98a468e7de30d0f0fd766365"
+    },
+    {
+      "path": "topics/squatter-hooks.md",
+      "size": 474,
+      "sha256": "99e7e8c3cb017405ba6f151086270b54352fa7df13abab3882c12a7c902e1fc6"
+    },
+    {
+      "path": "topics/squatter-pairing.md",
+      "size": 1732,
+      "sha256": "b57510c69f09276be12b8f17cb1512ba1c4678776047327e28455a3837402195"
+    },
+    {
+      "path": "topics/squatter-quickstart.md",
+      "size": 981,
+      "sha256": "3f53f3adf4fd472de7117064cd5b583ccaf94cd1f6845a33661100ec353f9568"
+    },
+    {
+      "path": "topics/squatter-security.md",
+      "size": 1054,
+      "sha256": "7169e490ea511894c4466c8d347c1eecef7ccaf03767a53d33a0b6964634b3e9"
+    },
+    {
+      "path": "topics/squatter-trouble.md",
+      "size": 1208,
+      "sha256": "242da534df4a04dc92f5f43e3499cc12d04b2770a59f69cbb64c49507d1e7794"
+    },
+    {
+      "path": "topics/squatter-variables.md",
+      "size": 2939,
+      "sha256": "e69d13eb886ce5bd88c1fc3a53d742bce047ae8c9acf94e4a9f036d6fbc21244"
+    },
+    {
+      "path": "topics/squatter.md",
+      "size": 1422,
+      "sha256": "d239511e6697eded77246b606f04cd97172a4e2482a7a4db3f53243ebfe7d89a"
     },
     {
       "path": "topics/startup.md",
@@ -970,9 +1125,19 @@
       "sha256": "041829f313e6bf1eccabff329a7a8a4b47030a02377659eff81503945af91caf"
     },
     {
+      "path": "topics/updating.md",
+      "size": 2649,
+      "sha256": "3d29abd1845b12d3751f40e10084018db8bfb7fd1d44fb37a0f3e3a02c9d4084"
+    },
+    {
       "path": "topics/using-help.md",
       "size": 3892,
       "sha256": "08cf6ef3252345b3506b903d0537ca063d9520e90ba39e22b5d422f45d9c4a34"
+    },
+    {
+      "path": "topics/versions.md",
+      "size": 2495,
+      "sha256": "391082a9fe82955024b72986dfbdeeb3e34ed3bbaf45d30c16472c9b9cc70e66"
     },
     {
       "path": "topics/waiting.md",
@@ -980,9 +1145,24 @@
       "sha256": "3300e1ea9c6b31ccdcd2fbde5df5861f75656bd391469210d9eca787c4906a67"
     },
     {
+      "path": "topics/what-is-wpmu.md",
+      "size": 1693,
+      "sha256": "365470abc07a79653128ce0564fba46009d55e7c68f40284c7526bfba51e4e51"
+    },
+    {
       "path": "topics/whats-new.md",
-      "size": 1084,
-      "sha256": "81e7a0b27ac3f75dcd884b53606bd84c639b00e50996c8a5c58819ad0373ae77"
+      "size": 2644,
+      "sha256": "c3b78c18c5e6f916afbf0dcfc278fbfd0f4fce674cab34fdd14b3738d53105e9"
+    },
+    {
+      "path": "topics/windows-status.md",
+      "size": 3049,
+      "sha256": "bf4a8f8f820d24e3b0e574baf3f11a41769373f51c52c72e69049200351e7219"
+    },
+    {
+      "path": "topics/worlds-dialogs.md",
+      "size": 3653,
+      "sha256": "4e31ffe0682c8cf0c9d6f6297b5b33f3db0c7124d675c4bb460dc388e85a7a4d"
     },
     {
       "path": "topics/worlds.md",
