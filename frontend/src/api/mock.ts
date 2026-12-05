@@ -8,6 +8,7 @@ import type {
   PackageConsent,
   PackageData,
   PackageInfo,
+  PkgSettingsView,
   PackageWhere,
   RepoListing,
   WorldPackages,
@@ -1544,6 +1545,25 @@ export class MockEngine implements EngineAPI {
     (this.pkgData[w] ??= {})[id] = 0;
     this.emit('packages', { world: w });
     return `% ${id}'s data in ${w} was reset.`;
+  }
+  async packageSettings(world: string, id: string): Promise<PkgSettingsView> {
+    return this.mudlet.packageSettings(world ? this.pkgWorld(world) : '', id);
+  }
+  async setPackageSetting(world: string, id: string, key: string, value: string): Promise<PkgSettingsView> {
+    return this.mudlet.setPackageSetting(world ? this.pkgWorld(world) : '', id, key, value);
+  }
+  async resetPackageSettings(world: string, id: string, keys: string[]): Promise<PkgSettingsView> {
+    return this.mudlet.resetPackageSettings(world ? this.pkgWorld(world) : '', id, keys);
+  }
+  async setsSecretSetting(_sessionId: string, text: string): Promise<boolean> {
+    const m = /^\s*\/(?:package|pkg)\s+settings\s+(\S+)\s+(?:-[gw]\S*\s+(?:\S+\s+)?)?(\S+?)(?:=|\s+\S)/i.exec(
+      text,
+    );
+    if (!m) return false;
+    const spec = (this.mudlet.settingSpecs.get(m[1]) ?? []).find(
+      (s) => s.key.toLowerCase() === m[2].toLowerCase(),
+    );
+    return !!spec?.secret;
   }
   async adoptionNotice(world: string, id: string): Promise<string> {
     return this.mudlet.adoptionNotice(this.pkgWorld(world), id);

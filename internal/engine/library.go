@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/itsnotyoutoday/waypointmu/perm"
 	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 )
 
@@ -92,6 +93,9 @@ type LibItem struct {
 	Description    string      `json:"description,omitempty"`
 	Installed      int64       `json:"installed,omitempty"`
 	Versions       []string    `json:"versions"`
+	// ClientCaps are the Client-reach capabilities its manifest declares, worded (perm.ClientCaps,
+	// perm.Wording), for the client-level prompt (25 7.2).
+	ClientCaps []CapLine `json:"clientCaps,omitempty"`
 	// CanWorld and CanGlobal: the scopes it may run with (a game's package: world only).
 	CanWorld  bool `json:"canWorld"`
 	CanGlobal bool `json:"canGlobal"`
@@ -317,6 +321,7 @@ func (e *Engine) extItem(v ExtView, worlds []string) LibItem {
 	if v.ID == cmcpExtID || v.ID == "wpmu-ui" {
 		li.Builtin, li.Trust = true, mpkg.TrustOfficial
 	}
+	li.ClientCaps = clientCapLines(v.Permissions)
 	if len(v.Scopes) > 0 { // its manifest's scopes (25 2.1; mpkg.ExtManifest.Scopes)
 		li.Scope, li.Scopes = v.Scopes[0], append([]string{}, v.Scopes...)
 		li.CanWorld, li.CanGlobal = slices.Contains(v.Scopes, mpkg.ScopeWorld), slices.Contains(v.Scopes, mpkg.ScopeGlobal)
@@ -678,4 +683,23 @@ func containsFold(l []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// CapLine is one capability as a prompt words it (frontend contract: CapLine).
+type CapLine struct {
+	Cap     string `json:"cap"`
+	Wording string `json:"wording"`
+}
+
+// clientCapLines are the Client-reach capabilities among a manifest's permissions, worded.
+func clientCapLines(perms []string) []CapLine {
+	caps := make([]perm.Capability, 0, len(perms))
+	for _, p := range perms {
+		caps = append(caps, perm.Capability(strings.TrimSpace(p)))
+	}
+	var out []CapLine
+	for _, c := range perm.ClientCaps(caps) {
+		out = append(out, CapLine{Cap: string(c), Wording: perm.Wording(c)})
+	}
+	return out
 }

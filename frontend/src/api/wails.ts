@@ -76,6 +76,7 @@ import type {
   PackageConsent,
   PackageData,
   PackageInfo,
+  PkgSettingsView,
   PackageWhere,
   RepoListing,
   WorldPackages,
@@ -124,6 +125,9 @@ function list<T>(p: Promise<T[] | null | undefined>): Promise<T[]> {
 
 /** The Home tab's id in the window ('console') is "" (no world) to the engine. */
 const sid = (id: string): string => (id === 'console' ? '' : id);
+
+/** Go's nil slices arrive as null. */
+const settingsView = (v: PkgSettingsView): PkgSettingsView => ({ ...v, fields: v.fields ?? [] });
 
 /** Calls a bound Go method; a missing binding rejects with NOT_YET. */
 function call<T>(method: string, ...args: unknown[]): Promise<T> {
@@ -259,6 +263,13 @@ export class WailsEngine implements EngineAPI {
   openPackageData = (world: string, id: string) => call<void>('OpenPackageData', sid(world), id);
   resetPackageData = (world: string, id: string) => call<string>('ResetPackageData', sid(world), id);
   adoptionNotice = (world: string, id: string) => call<string>('AdoptionNotice', sid(world), id);
+  packageSettings = (world: string, id: string) =>
+    call<PkgSettingsView>('PackageSettings', sid(world), id).then(settingsView);
+  setPackageSetting = (world: string, id: string, key: string, value: string) =>
+    call<PkgSettingsView>('SetPackageSetting', sid(world), id, key, value).then(settingsView);
+  resetPackageSettings = (world: string, id: string, keys: string[]) =>
+    call<PkgSettingsView>('ResetPackageSettings', sid(world), id, keys).then(settingsView);
+  setsSecretSetting = (id: string, text: string) => call<boolean>('SetsSecretSetting', sid(id), text);
   relayPackages = (world: string) =>
     list(call<PackageInfo[] | null>('RelayPackages', sid(world))).then((ps) =>
       ps.map((p) => ({ ...p, grants: p.grants ?? [], running: p.running ?? {} })),

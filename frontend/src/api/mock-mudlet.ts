@@ -11,6 +11,8 @@ import type {
   PackageAction,
   PackageConsent,
   PackageInfo,
+  PkgSettingField,
+  PkgSettingsView,
   RepoListing,
   WorldPackages,
   WorldPkg,
@@ -220,10 +222,7 @@ export class MockMudlet {
       path: `~/.wpmu/packages/library/${e.id}/${e.version}`,
       enabled: a.enabled,
       grants: [],
-      running: (a.enabled && !e.suspended ? { scripts: 1 } : {}) as Record<
-        string,
-        number
-      >,
+      running: (a.enabled && !e.suspended ? { scripts: 1 } : {}) as Record<string, number>,
       installed: e.installed,
     }));
   }
@@ -453,6 +452,97 @@ export class MockMudlet {
     const e = this.entry(id);
     if (!e.originWorlds.length || e.originWorlds.includes(world)) return '';
     return `This package was delivered by the game of world ${e.originWorlds.join(', ')} for that game; it may not work here.`;
+  }
+
+  /** Declared settings per package (the engine's manifest settings, 25 phase H); values per world. */
+  readonly settingSpecs = new Map<string, Omit<PkgSettingField, 'value' | 'isSet' | 'world'>[]>([
+    [
+      'notes-ext',
+      [
+        { key: 'enabled', type: 'bool', default: true, label: 'Take notes' },
+        {
+          key: 'max',
+          type: 'int',
+          default: 100,
+          label: 'Notes kept',
+          min: 1,
+          max: 1000,
+          help: 'Older notes are dropped.',
+        },
+        { key: 'ratio', type: 'number', default: 0.5, label: 'Ratio', min: 0, max: 1 },
+        { key: 'title', type: 'string', default: 'Notes', label: 'Window title' },
+        { key: 'side', type: 'choice', default: 'right', label: 'Side', choices: ['left', 'right'] },
+        { key: 'ink', type: 'colour', default: '#336699', label: 'Ink' },
+        {
+          key: 'token',
+          type: 'string',
+          label: 'API token',
+          secret: true,
+          help: 'Kept on this computer only.',
+        },
+        { key: 'mode', type: 'string', default: 'quiet', label: 'Mode in this world', perWorld: true },
+      ],
+    ],
+  ]);
+  private settingValues = new Map<string, Record<string, boolean | number | string>>();
+
+  packageSettings(world: string, id: string): PkgSettingsView {
+    const e = this.entry(id);
+    const view: PkgSettingsView = { id: e.id, kind: e.kind, scope: e.scope, world, fields: [] };
+    if (e.kind === 'mudlet') return { ...view, note: 'This package keeps its settings itself (its files).' };
+    const specs = this.settingSpecs.get(e.id) ?? [];
+    if (!specs.length) return { ...view, note: 'This package declares no settings.' };
+    for (const s of specs) {
+      const place = e.scope === 'global' && !s.perWorld ? '' : world;
+      const vals = this.settingValues.get(`${place}|${e.id}`) ?? {};
+      const isSet = s.key in vals;
+      const f: PkgSettingField = { ...s, world: place, isSet, value: isSet ? vals[s.key] : s.default };
+      if (s.secret) {
+        delete f.value;
+        delete f.default;
+      }
+      view.fields.push(f);
+    }
+    return view;
+  }
+
+  setPackageSetting(world: string, id: string, key: string, text: string): PkgSettingsView {
+    const e = this.entry(id);
+    const s = (this.settingSpecs.get(e.id) ?? []).find((x) => x.key.toLowerCase() === key.toLowerCase());
+    if (!s) throw new Error(`${e.id} has no setting ${key}`);
+    let v: boolean | number | string = text;
+    if (s.type === 'bool') {
+      if (!/^(true|false|on|off|yes|no|1|0)$/i.test(text)) throw new Error(`${s.key}: want true or false`);
+      v = /^(true|on|yes|1)$/i.test(text);
+    } else if (s.type === 'int' || s.type === 'number') {
+      v = Number(text);
+      if (!Number.isFinite(v) || (s.type === 'int' && !Number.isInteger(v)))
+        throw new Error(`${s.key}: want a number`);
+      if ((s.min !== undefined && v < s.min) || (s.max !== undefined && v > s.max))
+        throw new Error(`${s.key}: between ${s.min} and ${s.max}`);
+    } else if (s.type === 'choice' && !(s.choices ?? []).includes(text)) {
+      throw new Error(`${s.key}: one of ${(s.choices ?? []).join(', ')}`);
+    } else if (s.type === 'colour' && !/^#[0-9a-f]{6}$/i.test(text)) {
+      throw new Error(`${s.key}: a colour #rrggbb`);
+    }
+    const place = e.scope === 'global' && !s.perWorld ? '' : world;
+    const k = `${place}|${e.id}`;
+    this.settingValues.set(k, { ...(this.settingValues.get(k) ?? {}), [s.key]: v });
+    return this.packageSettings(world, id);
+  }
+
+  resetPackageSettings(world: string, id: string, keys: string[]): PkgSettingsView {
+    const e = this.entry(id);
+    for (const place of [world, '']) {
+      const k = `${place}|${e.id}`;
+      const vals = { ...(this.settingValues.get(k) ?? {}) };
+      if (!keys.length) this.settingValues.delete(k);
+      else {
+        for (const key of keys) delete vals[key];
+        this.settingValues.set(k, vals);
+      }
+    }
+    return this.packageSettings(world, id);
   }
 
   /** The worlds with activations (the engine adds the saved worlds and sessions). */

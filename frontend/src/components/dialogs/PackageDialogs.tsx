@@ -21,6 +21,7 @@ import type {
 } from '../../api/mudlet';
 import { isAttachedWorld, PACKAGE_FILE } from '../../api/mudlet';
 import './packages.css';
+import { PackageSettingsSection } from './PackageSettings';
 
 // ---------------------------------------------------------------- the install question
 
@@ -753,6 +754,20 @@ function RelayPackages({ worlds, after }: { worlds: string[]; after(): void }) {
 
 // ---------------------------------------------------------------- a package's page
 
+/** The client-level capabilities a package declares, one line each in the engine's words (25 7.2). */
+function CapLines({ caps }: { caps?: LibraryItem['clientCaps'] }) {
+  if (!caps || caps.length === 0) return null;
+  return (
+    <ul className="pkg-caps" aria-label="What it can do across your client" data-testid="client-caps">
+      {caps.map((c) => (
+        <li key={c.cap}>
+          {c.wording} <span className="dim mono">({c.cap})</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The client-level prompt (25 7.2): its own look, no default button, Run only after the acknowledgement is ticked. */
 export function ClientLevelPrompt({
   p,
@@ -762,7 +777,7 @@ export function ClientLevelPrompt({
 }: {
   p: Pick<
     LibraryItem,
-    'id' | 'title' | 'version' | 'author' | 'signer' | 'kind' | 'lang' | 'linked' | 'canWorld'
+    'id' | 'title' | 'version' | 'author' | 'signer' | 'kind' | 'lang' | 'linked' | 'canWorld' | 'clientCaps'
   >;
   onCancel(): void;
   onApprove(): void;
@@ -807,6 +822,7 @@ export function ClientLevelPrompt({
           </p>
         )}
         {(p.linked || !p.signer) && <p className="pkg-warn">Nobody has checked this code.</p>}
+        <CapLines caps={p.clientCaps} />
         <p>It cannot read your passwords or change security settings.</p>
         {p.canWorld && onWorldInstead && (
           <p>
@@ -1116,6 +1132,7 @@ function PackageDetails({
             })}
           </ul>
           <p className="hint">This extension can act on your whole client.</p>
+          <CapLines caps={p.clientCaps} />
         </section>
       )}
 
@@ -1350,6 +1367,8 @@ function PackageDetails({
           </div>
         </section>
       )}
+
+      {!lib && <PackageSettingsSection key={p.id} p={p} worlds={allWorlds} />}
 
       {!ext && !lib && p.worlds.some((w) => w.state !== 'inactive') && (
         <section aria-label="Data" className="pkg-sec">

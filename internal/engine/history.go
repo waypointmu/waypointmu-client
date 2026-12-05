@@ -378,6 +378,9 @@ func (e *Engine) RecordHistory(id, text string) error {
 	if _, secret := MaskSecret(text); secret {
 		return nil
 	}
+	if e.SetsSecretSetting(id, text) { // /package settings with a secret's value (pkgsettings.go)
+		return nil
+	}
 	_, err = e.histStore().record(key, text)
 	return err
 }

@@ -241,6 +241,44 @@ func (a *App) LibraryOp(o engine.LibOp) (string, error) {
 	return e.LibraryOp(o)
 }
 
+// PackageSettings is a package's Settings section in a world ("" its client-wide values): the
+// declared settings with their values in force; secrets are never sent.
+func (a *App) PackageSettings(world, id string) (mpkg.SettingsView, error) {
+	e, err := a.engine()
+	if err != nil {
+		return mpkg.SettingsView{}, err
+	}
+	return e.PackageSettings(a.packageWorld(world), id)
+}
+
+// SetPackageSetting sets one of a package's settings as typed; the answer is the Settings section.
+func (a *App) SetPackageSetting(world, id, key, value string) (mpkg.SettingsView, error) {
+	e, err := a.engine()
+	if err != nil {
+		return mpkg.SettingsView{}, err
+	}
+	return e.SetPackageSetting(a.packageWorld(world), id, key, value)
+}
+
+// ResetPackageSettings puts a package's settings (no keys: all of them) back to their defaults.
+func (a *App) ResetPackageSettings(world, id string, keys []string) (mpkg.SettingsView, error) {
+	e, err := a.engine()
+	if err != nil {
+		return mpkg.SettingsView{}, err
+	}
+	return e.ResetPackageSettings(a.packageWorld(world), id, keys)
+}
+
+// SetsSecretSetting reports whether an input line sets a package's secret setting
+// (/package settings), so the input line keeps it out of its recall list.
+func (a *App) SetsSecretSetting(sessionID, text string) bool {
+	e, err := a.engine()
+	if err != nil {
+		return false
+	}
+	return e.SetsSecretSetting(a.packageWorld(sessionID), text)
+}
+
 // WorldPackages is a world's Packages section (the World manager; worldOrSession is a saved
 // world's id or a session id).
 func (a *App) WorldPackages(worldOrSession string) (engine.WorldPkgs, error) {

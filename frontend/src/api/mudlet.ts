@@ -150,6 +150,48 @@ export interface LibraryItem {
   /** a client extension this client starts (false: listed only) */
   starts?: boolean;
   note?: string;
+  /** the Client-reach capabilities its manifest declares (perm.ClientCaps), for the client-level prompt */
+  clientCaps?: CapLine[];
+}
+
+/** One declared setting of a package with its value in force (mpkg.SettingField, 25 5.1 phase H). */
+export interface PkgSettingField {
+  key: string;
+  /** bool, int, number, string, choice or colour */
+  type: string;
+  /** the default; absent for a secret */
+  default?: boolean | number | string;
+  label?: string;
+  help?: string;
+  choices?: string[];
+  min?: number;
+  max?: number;
+  /** a secret: its value is never sent to the window */
+  secret?: boolean;
+  /** kept per world for a client-wide package */
+  perWorld?: boolean;
+  /** the value in force (the default when isSet is false); absent for a secret */
+  value?: boolean | number | string;
+  isSet: boolean;
+  /** where the value is kept: the world, '' client-wide */
+  world?: string;
+}
+
+/** A package's Settings section (mpkg.SettingsView). */
+export interface PkgSettingsView {
+  id: string;
+  kind: string;
+  scope: string;
+  world?: string;
+  fields: PkgSettingField[];
+  /** replaces the fields: a Mudlet package keeps its settings itself; none declared */
+  note?: string;
+}
+
+/** A capability a package declares, in words (perm.Wording), for the client-level prompt. */
+export interface CapLine {
+  cap: string;
+  wording: string;
 }
 
 /** A library operation (engine.LibOp). */
@@ -287,6 +329,14 @@ export interface MudletAPI {
   openPackageData(world: string, id: string): Promise<void>;
   /** "Reset this world's data": it goes, and the package runs again with its own files. */
   resetPackageData(world: string, id: string): Promise<string>;
+  /** A package's Settings section in a world ('' its client-wide values); secrets masked. */
+  packageSettings(world: string, id: string): Promise<PkgSettingsView>;
+  /** Sets one value as typed (checked against the schema); answers the section again. */
+  setPackageSetting(world: string, id: string, key: string, value: string): Promise<PkgSettingsView>;
+  /** Puts settings (none named: all) back to their defaults. */
+  resetPackageSettings(world: string, id: string, keys: string[]): Promise<PkgSettingsView>;
+  /** Whether an input line sets a package's secret setting (/package settings): kept out of the history. */
+  setsSecretSetting(sessionId: string, text: string): Promise<boolean>;
   /** The notice before adding a package another world's game delivered ('' when none). */
   adoptionNotice(world: string, id: string): Promise<string>;
   /** What a relay itself runs for an attached world: read only, managed on the relay. */

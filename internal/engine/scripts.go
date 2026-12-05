@@ -518,6 +518,8 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		WM:  e.wmFor,
 		// wpmu.ui.menu: the world's set under the commands_* policy, the app's for extensions (menus.go)
 		MenuTarget: e.jsMenuTarget,
+		// wpmu.pkg.settings: a package's own settings over the package manager (pkgsettings.go)
+		PkgSettings: e.jsPkgSettings,
 		Libraries: func(id string) (fs.FS, bool) {
 			d, ok := e.scriptLib(id)
 			if !ok {
