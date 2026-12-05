@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
 )
 
 // /addworld with no arguments opens the World manager on a new world, /listworlds -g on the list;
@@ -52,4 +54,22 @@ func TestStdlibAddworldIsAdopted(t *testing.T) {
 	_ = e.Do(func() { e.adoptAddworld() })
 	e.Exec("", "/addworld")
 	eventually(t, r, "the player's macro", func() bool { return r.has("mine") })
+}
+
+// In the app cairn-tf's boot loads tf-lib with a plain /load, not loadStdlib: the worlds step that
+// follows adopts stdlib's /addworld, so /addworld with no arguments still opens the World manager.
+func TestStdlibAddworldAdoptedAtBootWorldsStep(t *testing.T) {
+	e, r := newEngine(t)
+	dir := t.TempDir()
+	std := filepath.Join(dir, "stdlib.tf")
+	if err := os.WriteFile(std, []byte("/def -i addworld = /echo stdlib addworld\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.Exec("", "/load "+std)
+	_ = e.Do(func() { e.bootStep(boot.StepWorlds) })
+	e.Exec("", "/addworld")
+	eventually(t, r, "the add-world dialog", func() bool { return len(r.named("dialog")) == 1 })
+	if r.has("stdlib addworld") {
+		t.Fatal("stdlib's macro ran")
+	}
 }

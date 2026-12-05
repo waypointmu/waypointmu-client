@@ -121,6 +121,9 @@ func (e *Engine) bootStep(name string) {
 		}
 		e.loadStdlib(e.libDir)
 	case boot.StepWorlds:
+		// cairn-tf loaded tf-lib with /load (not loadStdlib), so stdlib's /addworld macro is adopted
+		// here, the first step after it: /addworld with no arguments opens the World manager
+		e.adoptAddworld()
 		e.setWorldFile()
 		e.defineVer()
 		if e.o.Worlds != nil {
