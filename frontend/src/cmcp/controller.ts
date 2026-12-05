@@ -130,6 +130,10 @@ export class CmcpController {
         useShake.getState().set(p.session, !scene && !this.reduceMotion && p.shake?.active ? { x: p.shake.x, y: p.shake.y } : undefined); }),
       this.engine.on('cmcp-notes', (p) => { this.onNotes?.(p.session, p.notes); this.noteErrors(p.notes); this.effects(p.session, p.notes); }),
       this.engine.on('session-removed', (p) => this.sess.delete(p.id)),
+      this.engine.on('session-renamed', (p) => {
+        const st = this.sess.get(p.from);
+        if (st) { this.sess.delete(p.from); this.sess.set(p.to, st); }
+      }),
     ];
     return () => { offs.forEach((o) => o()); setActiveCmcp(null); };
   }

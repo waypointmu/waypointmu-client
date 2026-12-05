@@ -25,6 +25,13 @@ export function getBuffer(id: string): LineBuffer {
 export function dropBuffer(id: string): void {
   buffers.delete(id);
 }
+/** A session's world was renamed: its lines go by the new id. */
+export function renameBuffer(from: string, to: string): void {
+  const b = buffers.get(from);
+  if (!b) return;
+  buffers.delete(from);
+  buffers.set(to, b);
+}
 export function setBufferCap(cap: number): void {
   bufferCap = cap;
   for (const b of buffers.values()) b.setCap(cap);
@@ -48,6 +55,8 @@ export interface SessionsState {
   upsert(info: SessionInfo): void;
   setAll(list: SessionInfo[]): void;
   remove(id: string): void;
+  /** a session's world was renamed while open: everything kept by its id moves to the new id, in place */
+  rename(from: string, to: string): void;
   setFg(id: string | null): void;
   bump(ids: string[]): void;
   setStatus(id: string, fields: StatusField[]): void;
@@ -80,6 +89,28 @@ export const useSessions = create<SessionsState>((set) => ({
       const order = s.order.filter((x) => x !== id);
       const fg = s.fg === id ? (order[Math.max(0, s.order.indexOf(id) - 1)] ?? order[0] ?? null) : s.fg;
       return { sessions, order, fg };
+    }),
+  rename: (from, to) =>
+    set((s) => {
+      if (from === to || !(from in s.sessions)) return s;
+      const move = <T>(r: Record<string, T>): Record<string, T> => {
+        if (!(from in r)) return r;
+        const { [from]: v, ...rest } = r;
+        return { ...rest, [to]: v };
+      };
+      const info = s.sessions[to] ?? { ...s.sessions[from], id: to, name: to };
+      const { [from]: _old, ...others } = s.sessions;
+      // the tab keeps its place; an entry the new id got already (published first) is merged into it
+      const order = s.order.filter((x) => x !== to).map((x) => (x === from ? to : x));
+      return {
+        sessions: { ...others, [to]: info },
+        order,
+        fg: s.fg === from ? to : s.fg,
+        versions: move(s.versions),
+        status: move(s.status),
+        paused: move(s.paused),
+        prompts: move(s.prompts),
+      };
     }),
   setFg: (id) => set({ fg: id }),
   bump: (ids) =>
@@ -262,7 +293,15 @@ export const useUi = create<UiState>((set) => ({
 
 export function resetStores(): void {
   resetBuffers();
-  useSessions.setState({ sessions: {}, order: [], fg: null, versions: {}, status: {}, paused: {}, prompts: {} });
+  useSessions.setState({
+    sessions: {},
+    order: [],
+    fg: null,
+    versions: {},
+    status: {},
+    paused: {},
+    prompts: {},
+  });
   useUi.setState({
     view: 'terminal',
     dialog: null,

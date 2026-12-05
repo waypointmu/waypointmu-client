@@ -18,10 +18,13 @@ type Login struct {
 
 // World mirrors docs/UI-CONTRACT.md WorldConfig.
 type World struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Group       string `json:"group,omitempty"`
-	Host        string `json:"host"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Group string `json:"group,omitempty"`
+	Host  string `json:"host"`
+	// Type is the TF world type (/addworld -T: tiny, tiny.mush, lp, diku, telnet...; "" none): tf-lib's
+	// login and prompt hooks follow it. Kept in worlds.tf.
+	Type        string `json:"type,omitempty"`
 	Port        int    `json:"port"`
 	TLS         bool   `json:"tls"`
 	TLSVerify   string `json:"tlsVerify"` // strict (verify) | pin (trust on first use) | insecure

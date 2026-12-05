@@ -7,6 +7,7 @@ import type {
   AddonCommand,
   WorldPin,
   WorldFileInfo,
+  WorldTypes,
   BugReportFile,
   BugReportInfo,
   ConnectTarget,
@@ -360,6 +361,8 @@ export class WailsEngine implements EngineAPI {
   worldPin = (worldId: string) => call<WorldPin | null>('WorldPin', worldId);
   forgetWorldPin = (worldId: string) => call<void>('ForgetWorldPin', worldId);
   worldFile = () => call<WorldFileInfo>('WorldFile');
+  worldTypes = () => call<WorldTypes>('WorldTypes');
+  renameSession = (id: string, name: string) => call<void>('RenameSession', id, name);
   saveWorldToWorldFile = (worldId: string, oldName: string) =>
     call<string>('SaveWorldToWorldFile', worldId, oldName);
   grants = () => list(call<GrantInfo[] | null>('Grants'));
@@ -471,7 +474,6 @@ export class WailsEngine implements EngineAPI {
   deleteTFWorld = (..._a: unknown[]) => notYet<void>();
   renameTFWorld = (..._a: unknown[]) => notYet<void>();
   renameTFSession = (..._a: unknown[]) => notYet<void>();
-  renameSession = (..._a: unknown[]) => notYet<void>();
   connectTFWorld = (..._a: unknown[]) => notYet<SessionInfo>();
   tfExec = (..._a: unknown[]) => notYet<TFExecResult>();
   putTFScript = (..._a: unknown[]) => notYet<TFScriptResult>();

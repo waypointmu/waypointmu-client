@@ -95,6 +95,8 @@ export class CmcpBridge {
       this.base.on('cmcp-js', (p) => this.onJs(p)),
       this.base.on('sound', (p) => this.onWmSound(p)),
       this.base.on('session-removed', (p) => this.drop(p.id)),
+      // a renamed world's tab: what was kept for the old id is made again for the new one
+      this.base.on('session-renamed', (p) => { this.drop(p.from); this.refreshAll(); }),
     );
     this.refreshAll();
     return () => this.dispose();

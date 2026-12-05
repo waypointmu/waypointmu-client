@@ -835,7 +835,6 @@ func (e *Engine) RequestEcho(world string, on bool) {
 }
 
 // WorldEvent implements tf.Sessions: the window's world list may have changed.
-func (e *Engine) WorldEvent(gtfparser.Event) {}
 
 // ---- tf.Terminal: the window is the terminal ----
 
