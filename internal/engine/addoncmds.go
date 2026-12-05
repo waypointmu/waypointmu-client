@@ -13,8 +13,8 @@ package engine
 import (
 	"strings"
 
+	"github.com/itsnotyoutoday/waypointmu/core"
 	"github.com/itsnotyoutoday/waypointmu/perm"
-	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 	"github.com/itsnotyoutoday/waypointmu/ui/wm"
 )
 
@@ -54,27 +54,34 @@ func (e *Engine) commandPolicy(world string, scope perm.CommandScope) perm.Decis
 	return scope.Default()
 }
 
-// commandPrincipal is who a runtime owner of world is: a package ("pkg:<name>"), pushed when the
-// game delivered it, or the player's own scripts.
-func (e *Engine) commandPrincipal(world, owner string) perm.Principal {
-	name, ok := strings.CutPrefix(owner, "pkg:")
-	if !ok {
-		return perm.Principal{Kind: perm.User, World: world}
-	}
-	p := perm.Principal{Kind: perm.WorldPkg, ID: name, World: world}
-	for _, r := range e.pkgManager().List(world) {
-		if r.Name == name {
-			p.Pushed = r.Origin == mpkg.OriginGame
-			p.Hash = r.SHA256
+// principal is who a runtime owner of world is, from its activation (waypointmu 25 3.5, phase F:
+// mpkg.Manager.Principal): a package in a world's context is a world package of that world
+// (pushed when a game delivered it); in the global context ("" world) a package the user made
+// client-wide and approved is a client extension; anything else is the player's own scripts.
+func (e *Engine) principal(world, owner string) perm.Principal {
+	return e.pkgManager().Principal(world, owner)
+}
+
+// reflectPermission is the Mudlet layer's Options.ReflectPermission for world: while
+// lua_debug_reflection is "ask", whether owner may use Lua's debug reflection functions (the
+// per-package grant lua:reflect, asked through the permission prompt; the player's own scripts are
+// allowed).
+func (e *Engine) reflectPermission(world string) func(owner string, answer func(bool)) perm.Decision {
+	return func(owner string, answer func(bool)) perm.Decision {
+		pm := e.scr().pm
+		p := e.principal(world, owner)
+		d := pm.ReflectDecision(p, core.ReflectionAsk)
+		if d == perm.Ask {
+			pm.RequestReflect(p, core.ReflectionAsk, "use Lua's debug reflection functions, which can read other packages' variables", answer)
 		}
+		return d
 	}
-	return p
 }
 
 // commandPermission is the Mudlet layer's Options.CommandPermission for world.
 func (e *Engine) commandPermission(world string) func(owner string, answer func(bool)) perm.Decision {
 	return func(owner string, answer func(bool)) perm.Decision {
-		p := e.commandPrincipal(world, owner)
+		p := e.principal(world, owner)
 		scope := perm.ScopeOf(p)
 		policy := e.commandPolicy(world, scope)
 		pm := e.scr().pm

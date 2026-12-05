@@ -229,6 +229,10 @@ export interface PermQuestion {
   signer: string;
   cap: string;
   why: string;
+  /** what the capability lets it do, in the engine's words (perm.Wording) */
+  wording?: string;
+  /** offer "Allow in every world": a package you installed, active in several worlds */
+  everyWorld?: boolean;
 }
 
 /**
@@ -260,7 +264,7 @@ export interface GrantInfo {
   since: string;
 }
 
-export type PermAnswer = 'once' | 'always' | 'deny';
+export type PermAnswer = 'once' | 'always' | 'everyworld' | 'deny';
 
 /** Where new worlds open (Preferences > Connections; state.json, section gui). */
 export interface ConnectSettings {

@@ -21,6 +21,7 @@ import (
 	"github.com/itsnotyoutoday/gtfparser"
 	"github.com/itsnotyoutoday/waypointmu/core"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 )
 
 // ctxState is the engine's contexts (loop-owned, except what core makes safe).
@@ -40,6 +41,7 @@ func (e *Engine) initContexts() {
 	}
 	e.ctx.cs = cs
 	e.ctx.tf = cs.Open(core.KindTF, "")
+	e.confinedFn = mpkg.Confined // world packages stay in their world (25 phase F)
 	e.ctx.lines = core.NewLineSequencer(core.LineStages{
 		PreMatch: func(j *core.LineJob) bool { return e.scriptsActive(j.World) },
 		TF:       e.lineTF,

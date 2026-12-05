@@ -169,6 +169,8 @@ func (e *Engine) luaSetupMode(world string, rt *lua.Runtime) {
 		Breach:      func(what string) { e.pkgOutput(world, "% Mudlet limit: "+what) },
 		// addon commands: who may add them (addoncmds.go)
 		CommandPermission: e.commandPermission(world),
+		// lua_debug_reflection=ask: the per-package grant lua:reflect (25 3.5, phase A)
+		ReflectPermission: e.reflectPermission(world),
 	}
 	if e.o.Clipboard != nil {
 		opts.Clipboard = e.o.Clipboard

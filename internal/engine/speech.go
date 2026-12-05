@@ -5,7 +5,6 @@ package engine
 import (
 	"github.com/itsnotyoutoday/waypointmu/lang/lua/mudlet"
 	"github.com/itsnotyoutoday/waypointmu/perm"
-	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 	"github.com/itsnotyoutoday/waypointmu/speech"
 	"github.com/itsnotyoutoday/waypointmu/speech/native"
 )
@@ -202,15 +201,20 @@ func (h luaHost) SpeechPrincipal(world, owner string) perm.Principal {
 }
 
 func (e *Engine) speechPrincipal(world, owner string) perm.Principal {
-	if pm := e.pkgManager(); pm != nil && owner != "" {
-		for _, rec := range pm.List(world) {
-			if rec.Owner() == owner {
-				return perm.Principal{Kind: perm.WorldPkg, ID: rec.Name, World: world, Hash: rec.SHA256,
-					Pushed: rec.Origin == mpkg.OriginGame}
-			}
-		}
+	e.syncSpeechPackages()
+	return e.principal(world, owner)
+}
+
+// syncSpeechPackages gives the permission manager speech_packages (allow, ask or deny: whether
+// packages the player installed may speak; waypointmu 25 3.2, D7) from the TF variable
+// %speech_packages (unset or unreadable: allow).
+func (e *Engine) syncSpeechPackages() {
+	pm := e.scr().pm
+	if d, err := perm.ParseDecision(e.in.Var("speech_packages")); err == nil {
+		pm.SetSpeechPackages("", d)
+	} else {
+		pm.SetSpeechPackages("", perm.Allow)
 	}
-	return perm.Principal{Kind: perm.User, World: world, ID: owner}
 }
 
 // sttFor is Mudlet's stt table for a world's layer (used right after the layer).

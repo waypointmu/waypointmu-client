@@ -18,6 +18,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -316,6 +317,10 @@ func (e *Engine) extItem(v ExtView, worlds []string) LibItem {
 	if v.ID == cmcpExtID || v.ID == "wpmu-ui" {
 		li.Builtin, li.Trust = true, mpkg.TrustOfficial
 	}
+	if len(v.Scopes) > 0 { // its manifest's scopes (25 2.1; mpkg.ExtManifest.Scopes)
+		li.Scope, li.Scopes = v.Scopes[0], append([]string{}, v.Scopes...)
+		li.CanWorld, li.CanGlobal = slices.Contains(v.Scopes, mpkg.ScopeWorld), slices.Contains(v.Scopes, mpkg.ScopeGlobal)
+	}
 	if v.ID == cmcpExtID {
 		li.Scope, li.Scopes = mpkg.ScopeWorld, []string{mpkg.ScopeWorld}
 	}
@@ -426,6 +431,15 @@ func (e *Engine) LibraryOp(o LibOp) (string, error) {
 			return "", err
 		}
 		return e.pkgWait(func(done mpkg.Done) { e.pkgManager().Update(o.World, o.ID, done) })
+	case "scope":
+		// a scope change is a re-activation (25 2.1, phase F): "Run client-wide" (after the
+		// client-level prompt) stops it in its worlds and activates it client-wide; "Run in worlds
+		// instead" drops the client-wide activation and activates it in World (or none yet)
+		var worlds []string
+		if o.World != "" {
+			worlds = []string{o.World}
+		}
+		return e.pkgWait(func(done mpkg.Done) { e.pkgManager().Rescope(o.ID, o.Arg, o.Approved, worlds, done) })
 	}
 	var msg string
 	var err error
@@ -483,9 +497,6 @@ func (e *Engine) LibraryOp(o LibOp) (string, error) {
 			msg = "% " + o.ID + " is no longer active client-wide."
 		case "global-exclude", "global-include":
 			err = m.SetGlobalExcluded(o.ID, o.World, o.Op == "global-exclude")
-		case "scope":
-			err = m.SetScope(o.ID, o.Arg, o.Approved)
-			msg = "% " + o.ID + " now runs with " + o.Arg + " scope."
 		default:
 			err = errors.New("unknown package operation " + o.Op)
 		}

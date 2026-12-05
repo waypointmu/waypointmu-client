@@ -14,7 +14,6 @@ package engine
 // not start it.
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -22,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/itsnotyoutoday/waypointmu/pkg"
+	"github.com/itsnotyoutoday/waypointmu/perm"
 	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
 )
 
@@ -48,6 +48,11 @@ type ExtView struct {
 	mpkg.ExtInfo
 	Permissions []string `json:"permissions"`
 	Starts      bool     `json:"starts"` // this client starts it (cmcp-0.2, wpmu-ui); false: listed only
+	// Scopes are the scopes its manifest allows, the default first (mpkg.ExtManifest.Scopes; none
+	// read: global).
+	Scopes []string `json:"scopes,omitempty"`
+	// Refused says why its manifest is refused (perm.CheckManifest); it is not started.
+	Refused string `json:"refused,omitempty"`
 }
 
 // extSwitches reads the switches once; reloadExtSwitches picks up what wpmu changed.
@@ -85,28 +90,24 @@ func (e *Engine) ExtensionsCommand(world, args string) {
 	mpkg.ExtensionsCommand(e.reloadExtSwitches(), extHost{e}, world, args, func(s string) { e.echoTo(e.sessions[world], "", s) })
 }
 
-// extManifest is what the Extensions page reads of an extension's extension.json.
-type extManifest struct {
-	Version     string   `json:"version"`
-	Kind        string   `json:"kind"`
-	Title       string   `json:"title"`
-	Summary     string   `json:"summary"`
-	Permissions []string `json:"permissions"`
-}
+// readExtManifest reads extension.json in dir or, for a waypointmu-libs checkout's <id>/files, its
+// parent (mpkg.ReadExtManifest).
+func readExtManifest(dir string) (mpkg.ExtManifest, bool) { return mpkg.ReadExtManifest(dir) }
 
-// readExtManifest reads extension.json in dir or, for a waypointmu-libs checkout's <id>/files, its parent.
-func readExtManifest(dir string) (extManifest, bool) {
-	var m extManifest
-	for _, d := range []string{dir, filepath.Dir(dir)} {
-		b, err := os.ReadFile(filepath.Join(d, "extension.json"))
-		if err != nil {
-			continue
-		}
-		if json.Unmarshal(b, &m) == nil {
-			return m, true
-		}
+// checkExtManifest is perm.CheckManifest for an extension (waypointmu 25 7.1, phase A): client-wide
+// it may declare anything (its Client capabilities go to the client-level prompt); a jailed copy
+// per world (its manifest's default scope is world) may not declare a cross-world capability nor
+// process.
+func checkExtManifest(m mpkg.ExtManifest) error {
+	caps := make([]perm.Capability, 0, len(m.Permissions))
+	for _, p := range m.Permissions {
+		caps = append(caps, perm.Capability(strings.TrimSpace(p)))
 	}
-	return m, false
+	kind := perm.Extension
+	if sc := m.Scopes(); len(sc) > 0 && sc[0] == mpkg.ScopeWorld {
+		kind = perm.WorldPkg
+	}
+	return perm.CheckManifest(kind, caps)
 }
 
 // extensionList is every extension id: the known ones, then any other in libs.lock, in a
@@ -188,6 +189,10 @@ func (e *Engine) extensionViews(world string) []ExtView {
 				v.Description = strings.TrimPrefix(strings.TrimSuffix(v.Description, ":"), ": ")
 			}
 			v.Permissions = append(v.Permissions, m.Permissions...)
+			v.Scopes = m.Scopes()
+			if err := checkExtManifest(m); err != nil {
+				v.Refused, v.Starts = err.Error(), false
+			}
 		} else if p, ok := extensionPerms[id]; ok {
 			// an installed release carries no extension.json: what this client grants it
 			v.Permissions = append(v.Permissions, p...)
@@ -222,6 +227,8 @@ func (e *Engine) extRuntime(world string, v *ExtView) {
 	sc := e.sc
 	jsOff := e.jsDisabled(world)
 	switch {
+	case v.Refused != "":
+		v.Note = "Not started: " + v.Refused + "."
 	case !v.Starts:
 		v.Note = "Listed only: this client does not start " + v.ID + "."
 	case v.Dir == "":

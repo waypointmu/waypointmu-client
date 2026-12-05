@@ -484,7 +484,8 @@ describe('packages', () => {
     await userEvent.click(within(prompt).getByRole('checkbox'));
     await userEvent.click(run);
     expect(op).toHaveBeenCalledWith({ op: 'scope', id: 'echo', arg: 'global', approved: true });
-    expect(op).toHaveBeenCalledWith({ op: 'global-on', id: 'echo' });
+    // Rescope activates it client-wide itself: no separate global-on
+    expect(op).not.toHaveBeenCalledWith({ op: 'global-on', id: 'echo' });
     usePkgNav.setState({ world: '', selected: '' });
   });
 

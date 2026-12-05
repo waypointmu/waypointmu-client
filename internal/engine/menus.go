@@ -234,7 +234,7 @@ func tfSeqOf(step, goos string) string {
 // MenuTarget implements lang/lua.MenuHost: a world's scripts and packages add to the world's set
 // under its commands_* policy; scripts with no world (the console before any world) to the app's.
 func (h luaHost) MenuTarget(world, owner string) (wm.MenuTarget, bool) {
-	return h.e.menuTargetFor(world, h.e.commandPrincipal(world, owner), ui.Owner(nzs(owner, "user")))
+	return h.e.menuTargetFor(world, h.e.principal(world, owner), ui.Owner(nzs(owner, "user")))
 }
 
 // jsMenuTarget is js.Options.MenuTarget.

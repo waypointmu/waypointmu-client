@@ -318,6 +318,11 @@ type PermQuestion struct {
 	Signer  string `json:"signer"`  // its signer key or hash, "" = unsigned
 	Cap     string `json:"cap"`
 	Why     string `json:"why"`
+	// Wording is what the capability lets it do, in words (perm.Wording).
+	Wording string `json:"wording"`
+	// EveryWorld offers "Allow in every world" (perm.AllowEveryWorld, 25 3.5 D4): a package the
+	// player installed that is active in more than one world.
+	EveryWorld bool `json:"everyWorld,omitempty"`
 }
 
 type permAsks struct {
@@ -355,10 +360,25 @@ func (e *Engine) askPerm(q perm.Question, answer func(perm.Answer)) {
 	if q.Principal.Kind == perm.Extension {
 		kind = "extension"
 	}
-	pq := PermQuestion{ID: pa.next, World: q.Principal.World, Subject: q.Principal.ID, Kind: kind, Signer: q.Principal.Hash, Cap: string(q.Cap), Why: q.Why}
+	pq := PermQuestion{ID: pa.next, World: q.Principal.World, Subject: q.Principal.ID, Kind: kind, Signer: q.Principal.Hash, Cap: string(q.Cap), Why: q.Why,
+		Wording: perm.Wording(q.Cap), EveryWorld: q.Principal.Kind == perm.WorldPkg && !q.Principal.Pushed && e.activeWorlds(q.Principal.ID) > 1}
 	pa.pending[pq.ID], pa.asked[pq.ID] = answer, pq
 	e.echoTo(e.sessions[pq.World], "", fmt.Sprintf("%% %s asks for %s (%s): answer in the window.", pq.Subject, pq.Cap, pq.Why))
 	e.emitOnce(pq.World, "perm-ask", pq)
+}
+
+// activeWorlds is how many worlds a package is active in. On the loop.
+func (e *Engine) activeWorlds(id string) int {
+	pm, n := e.pkgManager(), 0
+	for _, w := range e.knownWorlds(nil) {
+		for _, r := range pm.List(w) {
+			if strings.EqualFold(r.Name, id) {
+				n++
+				break
+			}
+		}
+	}
+	return n
 }
 
 // PendingPermissions lists the questions not answered yet (a window that reloads asks again).
@@ -373,7 +393,8 @@ func (e *Engine) PendingPermissions() []PermQuestion {
 	return out
 }
 
-// AnswerPermission answers a prompt: "once", "always" or "deny".
+// AnswerPermission answers a prompt: "once", "always", "everyworld" (remembered for every world
+// where the package is active) or "deny".
 func (e *Engine) AnswerPermission(id int, answer string) error {
 	var a perm.Answer
 	switch answer {
@@ -381,10 +402,12 @@ func (e *Engine) AnswerPermission(id int, answer string) error {
 		a = perm.AllowOnce
 	case "always":
 		a = perm.AllowAlways
+	case "everyworld":
+		a = perm.AllowEveryWorld
 	case "deny":
 		a = perm.DenyAnswer
 	default:
-		return fmt.Errorf("permission answer %q: want once, always or deny", answer)
+		return fmt.Errorf("permission answer %q: want once, always, everyworld or deny", answer)
 	}
 	var err error
 	_ = e.Do(func() {
@@ -396,7 +419,7 @@ func (e *Engine) AnswerPermission(id int, answer string) error {
 		delete(e.asks.pending, id)
 		delete(e.asks.asked, id)
 		f(a)
-		if a == perm.AllowAlways {
+		if a == perm.AllowAlways || a == perm.AllowEveryWorld {
 			e.saveGrants()
 		}
 		e.emitOnce("", "perm-answered", map[string]any{"id": id})

@@ -73,6 +73,8 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		// which Lua library a Mudlet package runs on, and Mudlet's fetched with consent (libs.go)
 		Libraries: libsHost{e},
 	})
+	excl := e.pkgs.Excluded // the port's exclusions (25 phase F; contexts.go)
+	e.excludedFn.Store(&excl)
 	return e.pkgs
 }
 

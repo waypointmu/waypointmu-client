@@ -977,8 +977,8 @@ function PackageDetails({
   const goGlobal = (): void => setPrompt(true);
   const approveGlobal = async (): Promise<void> => {
     setPrompt(false);
-    if (await op({ op: 'scope', id: p.id, arg: 'global', approved: true }))
-      await op({ op: 'global-on', id: p.id });
+    // a re-activation (25 2.1): it stops in its worlds and runs client-wide (Manager.Rescope)
+    await op({ op: 'scope', id: p.id, arg: 'global', approved: true });
   };
   const rule = p.autoAdd && (p.autoAdd.all || p.autoAdd.gameTypes.length) ? p.autoAdd : undefined;
   const [ruleMode, setRuleMode] = useState<'off' | 'all' | 'types'>(
@@ -1141,12 +1141,7 @@ function PackageDetails({
               <button
                 type="button"
                 disabled={!!busy}
-                onClick={() =>
-                  void (async () => {
-                    if (p.global?.on) await op({ op: 'global-off', id: p.id });
-                    await op({ op: 'scope', id: p.id, arg: 'world' });
-                  })()
-                }
+                onClick={() => void op({ op: 'scope', id: p.id, arg: 'world' })}
               >
                 Run in worlds instead
               </button>

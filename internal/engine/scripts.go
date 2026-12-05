@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/itsnotyoutoday/waypointmu/cmcp"
+	"github.com/itsnotyoutoday/waypointmu/diaglog"
 	"github.com/itsnotyoutoday/waypointmu/display"
 	"github.com/itsnotyoutoday/waypointmu/fetch"
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
@@ -97,7 +98,13 @@ func (e *Engine) scr() *scripts {
 		e.hub.Post(head.Message{Class: head.Entry, Payload: e.attOutUpdate(u), Size: 256}) // an attached world's trees name its tab (attached.go)
 		e.postLayouts()
 	})
-	sc.pm = perm.NewManager(perm.Options{Asker: jsAsker{e}})
+	sc.pm = perm.NewManager(perm.Options{Asker: jsAsker{e},
+		// refused Client-reach requests of packages and grants dropped at load (25 phase A)
+		Logf: func(format string, args ...any) {
+			if l := e.o.Diag; l.Keeps(diaglog.Warn) {
+				l.Warnf("perm", "", format, args...)
+			}
+		}})
 	sc.pm.Load(e.loadGrants())
 	e.sc = sc
 	return sc
@@ -229,6 +236,7 @@ func (e *Engine) atSend(world, text string) (string, bool) {
 func (e *Engine) luaWorlds() *lua.Worlds {
 	sc := e.scr()
 	if sc.lua == nil {
+		e.pkgManager() // its exclusions are the port's before the first world runtime (25 phase F)
 		sc.lua = lua.NewWorlds(func(w string) lua.Host { return luaHost{e: e, w: w} }, lua.Options{
 			Script:   e.limits(""),
 			Watchdog: e.loop.Watchdog(),
@@ -475,6 +483,7 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 	if sc.rs != nil || sc.jsErr != nil {
 		return sc.rs, sc.jsErr
 	}
+	e.pkgManager() // its exclusions are the port's before the first realm (25 phase F)
 	// the data folder is shared with wpmu, and so is each package's storage (~/.wpmu/js-storage)
 	if sc.stores == nil && e.data != "" {
 		sc.stores = js.NewStores(filepath.Join(e.data, "js-storage"))

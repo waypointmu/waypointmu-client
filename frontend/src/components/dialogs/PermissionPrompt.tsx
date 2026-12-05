@@ -107,12 +107,17 @@ export function PermissionPromptHost() {
           <button type="button" className="primary" onClick={() => answer('always')}>
             Always allow in this world
           </button>
+          {q.everyWorld && (
+            <button type="button" onClick={() => answer('everyworld')}>
+              Allow in every world
+            </button>
+          )}
         </>
       }
     >
       <p>
         The {what} <strong>{q.subject}</strong> in <strong>{worldName(q.world)}</strong> asks to{' '}
-        <strong>{describeCap(q.cap)}</strong>.
+        <strong>{q.wording || describeCap(q.cap)}</strong>.
       </p>
       <dl className="perm-facts">
         <dt>World</dt>

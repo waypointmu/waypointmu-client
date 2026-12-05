@@ -395,7 +395,12 @@ export class MockMudlet {
       case 'scope':
         if (o.arg === 'global' && !o.approved) throw new Error('client-wide needs your approval');
         e.scope = o.arg ?? e.scope;
-        if (o.arg === 'global') e.globalApproved = Date.now();
+        // a re-activation, as the engine's Manager.Rescope: client-wide stops it in its worlds
+        if (o.arg === 'global') {
+          e.globalApproved = Date.now();
+          e.acts.forEach((a) => (a.enabled = false));
+          e.global = { ...(e.global ?? { excluded: [], included: [] }), on: true };
+        } else if (e.global) e.global = undefined;
         break;
       case 'order': {
         const order = this.worldActs(w);
