@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"net"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+)
+
+func ids(list []WindowEntry) []string {
+	out := []string{}
+	for _, w := range list {
+		out = append(out, w.ID)
+	}
+	return out
+}
+
+// The registry keeps the opening order; a window registering again is updated in place; an old
+// registration's end does not remove a window reopened under the same id; every change goes to
+// every child (with its own id) and to onChange.
+func TestWinRegistry(t *testing.T) {
+	var r winRegistry
+	var changes [][]string
+	r.onChange = func(l []WindowEntry) { changes = append(changes, ids(l)) }
+	got := map[string][]winMsg{}
+	var mu sync.Mutex
+	sender := func(id string) func(winMsg) error {
+		return func(m winMsg) error {
+			mu.Lock()
+			got[id] = append(got[id], m)
+			mu.Unlock()
+			return nil
+		}
+	}
+	r.register(WindowEntry{ID: "main", Kind: "main", Title: "WaypointMU", PID: 1}, nil)
+	g := r.register(WindowEntry{ID: "help", Kind: "help", Title: "WaypointMU Help", PID: 2}, sender("help"))
+	r.register(WindowEntry{ID: "panel:a/map", Kind: "panel", Title: "Map (a)", PID: 3}, sender("panel"))
+	if want := []string{"main", "help", "panel:a/map"}; !reflect.DeepEqual(ids(r.list()), want) {
+		t.Fatalf("order %v", ids(r.list()))
+	}
+	r.setTitle("help", "Help: /def")
+	if w, _ := r.get("help"); w.Title != "Help: /def" {
+		t.Fatalf("title %q", w.Title)
+	}
+	// the help window closes and opens again before the old channel's end is seen
+	r.unregister("help", g)
+	g2 := r.register(WindowEntry{ID: "help", Kind: "help", Title: "WaypointMU Help", PID: 4}, sender("help"))
+	r.unregister("help", g) // the old channel ends: no effect
+	if want := []string{"main", "panel:a/map", "help"}; !reflect.DeepEqual(ids(r.list()), want) {
+		t.Fatalf("after reopen %v", ids(r.list()))
+	}
+	if w, _ := r.get("help"); w.PID != 4 {
+		t.Fatalf("pid %d", w.PID)
+	}
+	r.unregister("help", g2)
+	if want := []string{"main", "panel:a/map"}; !reflect.DeepEqual(ids(r.list()), want) {
+		t.Fatalf("after close %v", ids(r.list()))
+	}
+	if len(changes) != 7 || !reflect.DeepEqual(changes[len(changes)-1], []string{"main", "panel:a/map"}) {
+		t.Fatalf("changes %v", changes)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	last := got["panel"][len(got["panel"])-1]
+	if last.Op != "list" || last.ID != "panel:a/map" || !reflect.DeepEqual(ids(last.List), []string{"main", "panel:a/map"}) {
+		t.Fatalf("panel's last message %+v", last)
+	}
+	if m := got["help"][0]; m.Op != "list" || m.ID != "help" {
+		t.Fatalf("help's first message %+v", m)
+	}
+}
+
+// Cmd-` goes round the list in opening order; Cmd-Shift-` the other way.
+func TestNextWindow(t *testing.T) {
+	l := []WindowEntry{{ID: "main"}, {ID: "help"}, {ID: "devtools"}}
+	for _, c := range []struct {
+		from string
+		dir  int
+		want string
+	}{
+		{"main", 1, "help"}, {"help", 1, "devtools"}, {"devtools", 1, "main"},
+		{"main", -1, "devtools"}, {"devtools", -1, "help"}, {"gone", 1, "main"},
+	} {
+		if w, ok := nextWindow(l, c.from, c.dir); !ok || w.ID != c.want {
+			t.Errorf("from %s dir %d: %s %v, want %s", c.from, c.dir, w.ID, ok, c.want)
+		}
+	}
+	if _, ok := nextWindow(l[:1], "main", 1); ok {
+		t.Error("one window: nowhere to go")
+	}
+}
+
+// The Window menu's list: Next and Previous Window first, then every window, this process's own
+// checked; the same title twice gets a number.
+func TestWindowMenuModel(t *testing.T) {
+	l := []WindowEntry{
+		{ID: "main", Title: "WaypointMU"},
+		{ID: "panel:a/map", Title: "Map (a)"},
+		{ID: "panel:a/map2", Title: "Map (a)"},
+		{ID: "help", Title: ""},
+	}
+	got := windowMenuModel(l, "panel:a/map2")
+	want := []winMenuItem{
+		{Title: "Next Window", Shortcut: "Cmd+`", Action: "next"},
+		{Title: "Previous Window", Shortcut: "Cmd+Shift+`", Action: "prev"},
+		{Title: "WaypointMU", ID: "main", Action: "raise"},
+		{Title: "Map (a)", ID: "panel:a/map", Action: "raise"},
+		{Title: "Map (a) 2", ID: "panel:a/map2", Checked: true, Action: "raise"},
+		{Title: "WaypointMU", ID: "help", Action: "raise"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+type fakeWinHandler struct {
+	mu     sync.Mutex
+	cycles []int
+	raised []string
+}
+
+func (f *fakeWinHandler) cycleWindow(d int) {
+	f.mu.Lock()
+	f.cycles = append(f.cycles, d)
+	f.mu.Unlock()
+}
+func (f *fakeWinHandler) raiseWindow(id string) {
+	f.mu.Lock()
+	f.raised = append(f.raised, id)
+	f.mu.Unlock()
+}
+
+// A click on the native menu's item runs it by its place in the list last shown.
+func TestChooseWindowItem(t *testing.T) {
+	f := &fakeWinHandler{}
+	winNative.mu.Lock()
+	old := winNative.h
+	winNative.h = f
+	winNative.mu.Unlock()
+	defer func() { winNative.mu.Lock(); winNative.h = old; winNative.mu.Unlock() }()
+	showWindowMenu(windowMenuModel([]WindowEntry{{ID: "main"}, {ID: "help"}}, "main"))
+	chooseWindowItem(0)
+	chooseWindowItem(1)
+	chooseWindowItem(3)
+	chooseWindowItem(9) // out of range: nothing
+	if !reflect.DeepEqual(f.cycles, []int{1, -1}) || !reflect.DeepEqual(f.raised, []string{"help"}) {
+		t.Fatalf("cycles %v raised %v", f.cycles, f.raised)
+	}
+}
+
+// A child keeps the list it is sent and asks the main window to raise the window Cmd-` goes to;
+// it raises itself without asking when the target is its own window.
+func TestWinChild(t *testing.T) {
+	var sent []winMsg
+	fronts := 0
+	w := &winChild{kind: "help", title: "WaypointMU Help", pid: 42,
+		send:  func(m winMsg) error { sent = append(sent, m); return nil },
+		front: func() { fronts++ }}
+	w.hello()
+	w.setTitle("WaypointMU Help") // unchanged: not sent
+	w.setTitle("Help: /def")      // sent
+	w.handle(winMsg{Op: "list", ID: "help", List: []WindowEntry{{ID: "main", PID: 1}, {ID: "help", PID: 42}, {ID: "devtools", PID: 7}}})
+	w.cycleWindow(1)
+	w.cycleWindow(-1)
+	w.raiseWindow("help")
+	w.raiseWindow("nope")
+	w.handle(winMsg{Op: "raise"})
+	want := []winMsg{
+		{Op: "hello", PID: 42, Kind: "help", Title: "WaypointMU Help"},
+		{Op: "title", Title: "Help: /def"},
+		{Op: "raise", ID: "devtools"},
+		{Op: "raise", ID: "main"},
+	}
+	if !reflect.DeepEqual(sent, want) || fronts != 2 {
+		t.Fatalf("sent %+v fronts %d", sent, fronts)
+	}
+}
+
+// pipeReader collects what the main window writes to a child's end of a pipe.
+func pipeReader(t *testing.T, c net.Conn, decode func([]byte) *winMsg) <-chan winMsg {
+	t.Helper()
+	ch := make(chan winMsg, 16)
+	go func() {
+		sc := bufio.NewScanner(c)
+		for sc.Scan() {
+			if m := decode(sc.Bytes()); m != nil {
+				ch <- *m
+			}
+		}
+		close(ch)
+	}()
+	return ch
+}
+
+func nextWin(t *testing.T, ch <-chan winMsg) winMsg {
+	t.Helper()
+	select {
+	case m := <-ch:
+		return m
+	case <-time.After(5 * time.Second):
+		t.Fatal("no window-list message")
+	}
+	return winMsg{}
+}
+
+// Over the help window's channel: its hello registers it after the main window, the list comes
+// back to it with its id, the page is told ("windows"), a raise of another window is passed on,
+// and the end of the channel takes it out of the list.
+func TestWinListHelpChannel(t *testing.T) {
+	a := NewApp()
+	var mu sync.Mutex
+	var events [][]string
+	a.emitHook = func(name string, p any) {
+		if name == "windows" {
+			mu.Lock()
+			events = append(events, ids(p.([]WindowEntry)))
+			mu.Unlock()
+		}
+	}
+	a.startWindowList()
+	// a panel already out, to receive the help window's raise
+	panelMsgs := make(chan winMsg, 16)
+	a.wins.register(WindowEntry{ID: "panel:w/map", Kind: "panel", PID: 5},
+		func(m winMsg) error { panelMsgs <- m; return nil })
+
+	main, help := net.Pipe()
+	done := make(chan struct{})
+	go func() { a.readHelp(main); close(done) }()
+	in := pipeReader(t, help, func(b []byte) *winMsg {
+		var m helpMsg
+		if json.Unmarshal(b, &m) != nil {
+			return nil
+		}
+		return m.Win
+	})
+	write := func(m winMsg) {
+		b, _ := json.Marshal(helpMsg{Win: &m})
+		if _, err := help.Write(append(b, '\n')); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(winMsg{Op: "hello", PID: 99, Kind: "help", Title: "WaypointMU Help"})
+	m := nextWin(t, in)
+	if m.Op != "list" || m.ID != "help" || !reflect.DeepEqual(ids(m.List), []string{"main", "panel:w/map", "help"}) {
+		t.Fatalf("list to help %+v", m)
+	}
+	write(winMsg{Op: "title", Title: "Help: /def"})
+	if m := nextWin(t, in); m.List[2].Title != "Help: /def" {
+		t.Fatalf("title %+v", m)
+	}
+	for len(panelMsgs) > 0 {
+		<-panelMsgs
+	}
+	write(winMsg{Op: "raise", ID: "panel:w/map"})
+	if m := nextWin(t, panelMsgs); m.Op != "raise" {
+		t.Fatalf("panel got %+v", m)
+	}
+	help.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("readHelp did not end")
+	}
+	if got := ids(a.WindowList()); !reflect.DeepEqual(got, []string{"main", "panel:w/map"}) {
+		t.Fatalf("after close %v", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(events) == 0 || !reflect.DeepEqual(events[len(events)-1], []string{"main", "panel:w/map"}) {
+		t.Fatalf("windows events %v", events)
+	}
+}
+
+// Over a popped-out panel's channel: registered under its world and panel, out of the list when
+// the window closes.
+func TestWinListPanelChannel(t *testing.T) {
+	a := NewApp()
+	a.startWindowList()
+	main, child := net.Pipe()
+	p := &panelPop{info: PanelInfo{Session: "w", Window: "map", Title: "Map"}, conn: main, stream: make(chan panelWire, 4)}
+	a.pops.pops = map[string]*panelPop{popKey("w", "map"): p}
+	done := make(chan struct{})
+	go func() { a.servePanelPop(p); close(done) }()
+	in := pipeReader(t, child, func(b []byte) *winMsg {
+		var m panelWire
+		if json.Unmarshal(b, &m) != nil {
+			return nil
+		}
+		return m.Win
+	})
+	b, _ := json.Marshal(panelWire{Win: &winMsg{Op: "hello", PID: 7, Kind: "panel", Title: "Map (w)"}})
+	child.Write(append(b, '\n'))
+	m := nextWin(t, in)
+	if m.ID != "panel:w/map" || len(m.List) != 2 || m.List[1].Title != "Map (w)" || m.List[1].PID != 7 {
+		t.Fatalf("list %+v", m)
+	}
+	child.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("servePanelPop did not end")
+	}
+	if got := ids(a.WindowList()); !reflect.DeepEqual(got, []string{"main"}) {
+		t.Fatalf("after close %v", got)
+	}
+}
+
+// Cmd-` in the main window asks the next window's process to come forward.
+func TestMainCycleWindow(t *testing.T) {
+	a := NewApp()
+	a.startWindowList()
+	got := make(chan winMsg, 4)
+	a.wins.register(WindowEntry{ID: "help", Kind: "help", PID: 0}, func(m winMsg) error { got <- m; return nil })
+	for len(got) > 0 {
+		<-got
+	}
+	a.CycleWindow(1)
+	if m := nextWin(t, got); m.Op != "raise" {
+		t.Fatalf("help got %+v", m)
+	}
+	a.RaiseWindow("nope") // unknown: nothing
+	if len(got) != 0 {
+		t.Fatal("an unknown window was raised")
+	}
+}
+
+func TestPanelListTitle(t *testing.T) {
+	if panelListTitle("Map", "Achaea") != "Map (Achaea)" || panelListTitle("Map", "") != "Map" {
+		t.Fatal(panelListTitle("Map", "Achaea"))
+	}
+}

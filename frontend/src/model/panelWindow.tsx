@@ -1,12 +1,13 @@
 // A world's panel popped out into its own window (panelwin.go): a second process of the app that
 // draws the one panel from the main window's model stream, which the main window forwards, and
 // sends its clicks back. Closing the window puts the panel back in the main window.
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { NodeView } from './ModelWindows';
 import { followModel, treeById, useModel } from './store';
 import type { Activation, ModelState } from './types';
 import { applyTheme, dark } from '../themes';
+import { installWindowCycleKeys } from '../lib/windowCycle';
 import '../styles/app.css';
 import '../components/brand/theme-waypointmu.css';
 import './model.css';
@@ -17,6 +18,10 @@ export interface PanelAppAPI {
   Model(): Promise<ModelState | null>;
   Activate(id: string, a: Activation): Promise<void>;
   Dock(): Promise<void>;
+  /** Ctrl-` (Windows, Linux): the app's next or previous window (winlist.go). */
+  CycleWindow?(dir: number): Promise<void>;
+  /** The window's title, here and in the app's window list. */
+  SetWindowTitle?(title: string): Promise<void>;
 }
 
 interface Runtime {
@@ -29,6 +34,10 @@ function PoppedPanel({ app, session, window: win, title }: { app: PanelAppAPI; s
   const tid = layout?.trees?.[win] ?? '';
   const t = treeById(trees, tid);
   const name = layout?.titles?.[win] || t?.surface.title || title || win;
+  useEffect(() => {
+    document.title = name;
+    void app.SetWindowTitle?.(name)?.catch(() => undefined);
+  }, [app, name]);
   return (
     <section className="model-window mw-popped" role="region" aria-label={name} style={{ height: '100vh', overflow: 'auto' }}>
       <header className="mw-window-title" style={{ cursor: 'default' }}>
@@ -56,6 +65,7 @@ export async function startPanelWindow(app: PanelAppAPI): Promise<void> {
   applyTheme(dark);
   const info = await app.Info();
   document.title = info.title || info.window;
+  if (app.CycleWindow) installWindowCycleKeys((d) => app.CycleWindow?.(d));
   const rt = (window as unknown as { runtime: Runtime }).runtime;
   followModel({
     model: async () => {

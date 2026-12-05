@@ -6,15 +6,20 @@ import { createRoot } from 'react-dom/client';
 import { HelpWindow } from '../components/help/HelpBrowser';
 import { useHelp } from './store';
 import { applyTheme, dark } from '../themes';
+import { installWindowCycleKeys } from '../lib/windowCycle';
 import '../styles/app.css';
 
 interface Runtime {
   EventsOn(name: string, cb: (...d: unknown[]) => void): () => void;
 }
 
-export async function startHelpWindow(app: { InitialTopic: () => Promise<string> }): Promise<void> {
+export async function startHelpWindow(app: {
+  InitialTopic: () => Promise<string>;
+  CycleWindow?: (dir: number) => Promise<void>;
+}): Promise<void> {
   applyTheme(dark);
   document.title = 'WaypointMU Help';
+  if (app.CycleWindow) installWindowCycleKeys((d) => app.CycleWindow?.(d));
   useHelp.getState().request((await app.InitialTopic().catch(() => '')) ?? '');
   const rt = (window as unknown as { runtime?: Runtime }).runtime;
   rt?.EventsOn('help-topic', (q) => useHelp.getState().request(typeof q === 'string' ? q : ''));

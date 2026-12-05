@@ -151,13 +151,14 @@ describe('world menus: the in-window menu bar', () => {
     expect(engine.menuRuns).toEqual([{ world, id: c.id }]);
   });
 
-  it('puts the world’s own menu before Help and app-wide items in Tools', async () => {
+  it('puts the world’s own menu before Window and Help and app-wide items in Tools', async () => {
     engine.addMenuItem(world, { name: 'Who', package: 'nexus-ui', top: 'Nexus tools' });
     engine.addAppMenuItem({ name: 'Notes', package: 'notes-ext' });
     render(<MenuBar platform="linux" />);
     await waitFor(() => {
       const tops = screen.getAllByRole('menuitem').map((b) => b.getAttribute('aria-label'));
-      expect(tops.indexOf('Nexus tools')).toBe(tops.indexOf('Help') - 1);
+      expect(tops.indexOf('Nexus tools')).toBe(tops.indexOf('Window') - 1);
+      expect(tops.indexOf('Window')).toBe(tops.indexOf('Help') - 1);
     });
     await userEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
     expect(screen.getByRole('menuitem', { name: 'Notes' }).getAttribute('title')).toBe('package notes-ext');

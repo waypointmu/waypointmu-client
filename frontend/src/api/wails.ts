@@ -82,7 +82,7 @@ import type {
   WorldPackages,
 } from './mudlet';
 import type { Activation, ModelState } from '../model/types';
-import type { ConnectSettings, HintSettings, PoppedPanel } from './types';
+import type { ConnectSettings, HintSettings, PoppedPanel, WindowEntry } from './types';
 import type { ExtView, LibEntry, ScriptLogEntry } from './scripting';
 
 interface WailsApp {
@@ -321,6 +321,9 @@ export class WailsEngine implements EngineAPI {
   panelPopOut = (session: string, window: string, title: string) =>
     call<void>('PanelPopOut', session, window, title);
   panelsPopped = () => call<PoppedPanel[] | null>('PanelsPopped').then((r) => r ?? []);
+  windowList = () => call<WindowEntry[] | null>('WindowList').then((r) => r ?? []);
+  raiseWindow = (id: string) => call<void>('RaiseWindow', id);
+  cycleWindow = (dir: number) => call<void>('CycleWindow', dir);
   hintSettings = () =>
     call<HintSettings>('HintSettings').then((h) => ({
       mode: h?.mode ?? 'auto',

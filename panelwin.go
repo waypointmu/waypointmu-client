@@ -50,6 +50,7 @@ type panelWire struct {
 	Error  string          `json:"error,omitempty"`
 	Event  string          `json:"event,omitempty"`
 	Data   any             `json:"data,omitempty"`
+	Win    *winMsg         `json:"win,omitempty"` // the window list (winlist.go)
 }
 
 // PanelInfo is which panel a pop-out window shows.
@@ -98,10 +99,27 @@ func parsePanelArgs(args []string) (panelArgs, bool) {
 type PanelApp struct {
 	info    PanelInfo
 	mu      sync.Mutex
+	wmu     sync.Mutex // one message at a time on conn
 	ctx     context.Context
 	conn    net.Conn
 	next    int
 	waiting map[int]chan panelWire
+	win     winChild
+}
+
+// write sends one message to the main window.
+func (p *PanelApp) write(m panelWire) error {
+	p.mu.Lock()
+	c := p.conn
+	p.mu.Unlock()
+	if c == nil {
+		return errors.New("the main window is not connected")
+	}
+	b, _ := json.Marshal(m)
+	p.wmu.Lock()
+	defer p.wmu.Unlock()
+	_, err := c.Write(append(b, '\n'))
+	return err
 }
 
 func (p *PanelApp) call(method string, out any, args ...any) error {
@@ -115,8 +133,7 @@ func (p *PanelApp) call(method string, out any, args ...any) error {
 	if c == nil {
 		return errors.New("the main window is not connected")
 	}
-	b, _ := json.Marshal(panelWire{ID: id, Method: method, Args: args})
-	if _, err := c.Write(append(b, '\n')); err != nil {
+	if err := p.write(panelWire{ID: id, Method: method, Args: args}); err != nil {
 		return err
 	}
 	select {
@@ -151,6 +168,31 @@ func (p *PanelApp) Activate(id string, act gui.Activation) error {
 // Dock closes the window: the panel goes back into the main window.
 func (p *PanelApp) Dock() { wailsruntime.Quit(p.ctx) }
 
+// CycleWindow is Ctrl-` in the page (Windows, Linux): the next (dir > 0) or previous window of the app.
+func (p *PanelApp) CycleWindow(dir int) { p.win.cycleWindow(dir) }
+
+// SetWindowTitle follows the panel's title: the window's and the app's window list's.
+func (p *PanelApp) SetWindowTitle(title string) {
+	if title == "" {
+		return
+	}
+	p.mu.Lock()
+	ctx := p.ctx
+	p.mu.Unlock()
+	if ctx != nil {
+		wailsruntime.WindowSetTitle(ctx, title+" - "+appName)
+	}
+	p.win.setTitle(panelListTitle(title, p.info.Session))
+}
+
+// panelListTitle is a popped-out panel's title in the window list: the panel's, and its world's.
+func panelListTitle(title, session string) string {
+	if session == "" {
+		return title
+	}
+	return title + " (" + session + ")"
+}
+
 func runPanelWindow(a panelArgs) {
 	_ = os.Remove(a.sock)
 	ln, err := net.Listen("unix", a.sock)
@@ -166,6 +208,8 @@ func runPanelWindow(a panelArgs) {
 	if title == "" {
 		title = a.info.Window
 	}
+	p.win = winChild{kind: "panel", title: panelListTitle(title, a.info.Session), pid: os.Getpid(),
+		send: func(m winMsg) error { return p.write(panelWire{Win: &m}) }}
 	err = wails.Run(&options.App{
 		Title:            title + " - " + appName,
 		Width:            420,
@@ -174,10 +218,13 @@ func runPanelWindow(a panelArgs) {
 		MinHeight:        120,
 		BackgroundColour: &options.RGBA{R: bgR, G: bgG, B: bgB, A: 255},
 		AssetServer:      &assetserver.Options{Assets: assets},
+		Menu:             childMenu(ctxGetter(&p.mu, &p.ctx)),
 		OnStartup: func(ctx context.Context) {
 			p.mu.Lock()
 			p.ctx = ctx
 			p.mu.Unlock()
+			p.win.front = func() { frontChild(ctx) }
+			setWinHandler(&p.win)
 			go p.serve(ctx, ln)
 		},
 		Bind:  []any{p},
@@ -209,11 +256,16 @@ func (p *PanelApp) serve(ctx context.Context, ln net.Listener) {
 	p.mu.Lock()
 	p.conn = c
 	p.mu.Unlock()
+	p.win.hello()
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 64<<10), 64<<20)
 	for sc.Scan() {
 		var m panelWire
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			continue
+		}
+		if m.Win != nil {
+			p.win.handle(*m.Win)
 			continue
 		}
 		if m.Event != "" {
@@ -348,11 +400,20 @@ func (a *App) PanelsPopped() []PanelInfo {
 }
 
 func (a *App) servePanelPop(p *panelPop) {
+	peer := a.winPeer(panelWindowID(p.info.Session, p.info.Window), func(m winMsg) error {
+		p.send(panelWire{Win: &m})
+		return nil
+	})
+	defer peer.closed()
 	sc := bufio.NewScanner(p.conn)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
 	for sc.Scan() {
 		var m panelWire
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			continue
+		}
+		if m.Win != nil {
+			peer.handle(*m.Win)
 			continue
 		}
 		go func(m panelWire) {

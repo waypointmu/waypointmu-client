@@ -48,6 +48,7 @@ type helpMsg struct {
 	Topic  *string        `json:"topic,omitempty"`
 	Insert *string        `json:"insert,omitempty"`
 	Geom   *config.Window `json:"geom,omitempty"`
+	Win    *winMsg        `json:"win,omitempty"` // the window list (winlist.go)
 }
 
 // helpSocket is the channel's address for a data folder: short (unix socket paths are limited to
@@ -98,8 +99,10 @@ func parseHelpArgs(args []string) (helpArgs, bool) {
 type HelpApp struct {
 	args helpArgs
 	mu   sync.Mutex
+	wmu  sync.Mutex // one message at a time on conn
 	ctx  context.Context
 	conn net.Conn
+	win  winChild
 }
 
 // InitialTopic is what the window shows first.
@@ -123,9 +126,17 @@ func (h *HelpApp) send(m helpMsg) error {
 		return errors.New("the main window is not connected")
 	}
 	b, _ := json.Marshal(m)
+	h.wmu.Lock()
+	defer h.wmu.Unlock()
 	_, err := c.Write(append(b, '\n'))
 	return err
 }
+
+// CycleWindow is Ctrl-` in the page (Windows, Linux): the next (dir > 0) or previous window of the app.
+func (h *HelpApp) CycleWindow(dir int) { h.win.cycleWindow(dir) }
+
+// SetWindowTitle is the window's title in the app's window list.
+func (h *HelpApp) SetWindowTitle(title string) { h.win.setTitle(title) }
 
 func runHelpWindow(a helpArgs) {
 	_ = os.Remove(a.sock)
@@ -136,6 +147,8 @@ func runHelpWindow(a helpArgs) {
 	}
 	defer func() { ln.Close(); _ = os.Remove(a.sock) }()
 	h := &HelpApp{args: a}
+	h.win = winChild{kind: "help", title: appName + " Help", pid: os.Getpid(),
+		send: func(m winMsg) error { return h.send(helpMsg{Win: &m}) }}
 	helpProcessAccessory() // macOS: no second Dock icon for the help window
 	w, ht := 900, 680
 	if a.geom.Valid && a.geom.Width >= 400 && a.geom.Height >= 300 {
@@ -149,10 +162,13 @@ func runHelpWindow(a helpArgs) {
 		MinHeight:        300,
 		BackgroundColour: &options.RGBA{R: bgR, G: bgG, B: bgB, A: 255},
 		AssetServer:      &assetserver.Options{Assets: assets},
+		Menu:             childMenu(ctxGetter(&h.mu, &h.ctx)),
 		OnStartup: func(ctx context.Context) {
 			h.mu.Lock()
 			h.ctx = ctx
 			h.mu.Unlock()
+			h.win.front = func() { frontChild(ctx) }
+			setWinHandler(&h.win)
 			go h.serve(ctx, ln)
 		},
 		OnDomReady: func(ctx context.Context) {
@@ -194,11 +210,18 @@ func (h *HelpApp) serve(ctx context.Context, ln net.Listener) {
 	h.mu.Lock()
 	h.conn = c
 	h.mu.Unlock()
+	h.win.hello()
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
 		var m helpMsg
-		if json.Unmarshal(sc.Bytes(), &m) != nil || m.Topic == nil {
+		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			continue
+		}
+		if m.Win != nil {
+			h.win.handle(*m.Win)
+		}
+		if m.Topic == nil {
 			continue
 		}
 		wailsruntime.EventsEmit(ctx, "help-topic", *m.Topic)
@@ -213,6 +236,7 @@ func (h *HelpApp) serve(ctx context.Context, ln net.Listener) {
 
 type helpClient struct {
 	mu   sync.Mutex
+	wmu  sync.Mutex // one message at a time on conn
 	conn net.Conn
 	cmd  *exec.Cmd
 }
@@ -228,7 +252,10 @@ func (a *App) OpenHelpWindow(topic string) error {
 	hc.mu.Lock()
 	defer hc.mu.Unlock()
 	if hc.conn != nil {
-		if err := writeHelp(hc.conn, helpMsg{Topic: &topic}); err == nil {
+		hc.wmu.Lock()
+		err := writeHelp(hc.conn, helpMsg{Topic: &topic})
+		hc.wmu.Unlock()
+		if err == nil {
 			return nil
 		}
 		hc.conn.Close()
@@ -274,12 +301,21 @@ func writeHelp(c net.Conn, m helpMsg) error {
 // readHelp takes what the help window sends: an example to insert into the active input line,
 // and the window's place when it closes.
 func (a *App) readHelp(c net.Conn) {
+	peer := a.winPeer("help", func(m winMsg) error {
+		a.help.wmu.Lock()
+		defer a.help.wmu.Unlock()
+		return writeHelp(c, helpMsg{Win: &m})
+	})
+	defer peer.closed()
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
 		var m helpMsg
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
 			continue
+		}
+		if m.Win != nil {
+			peer.handle(*m.Win)
 		}
 		if m.Insert != nil {
 			a.emit("input", map[string]string{"text": *m.Insert})

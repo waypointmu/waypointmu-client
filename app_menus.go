@@ -136,6 +136,7 @@ func (a *App) applyNativeMenu() {
 	wailsruntime.MenuSetApplicationMenu(ctx, buildMenuWith(a, mm, &tips))
 	fixEditMenu(a.emitMenu) // the rebuilt menu needs About, Settings... and the Edit fix again
 	setMenuTooltips(tips)
+	reapplyWindowMenu() // the window list (winlist.go) is not part of the Wails menu
 }
 
 // menuTip is the hover text of a native item, found by its path of titles.

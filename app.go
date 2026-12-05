@@ -51,6 +51,7 @@ type App struct {
 	pops    panelPops       // a world's panels popped out into windows of their own (panelwin.go)
 	att     *attach.Service // the engines this window is attached to (app_attach.go)
 	dbg     debugState      // DevTools' debug protocol client routing (debugger.go)
+	wins    winRegistry     // every open window of the app, the children's too (winlist.go, app_winlist.go)
 
 	emitHook func(name string, payload any) // tests: receives what emit would send the window
 }
@@ -90,6 +91,7 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx, a.cfg, a.eng, a.initErr = ctx, cfg, eng, err
 	a.mu.Unlock()
 	fixEditMenu(a.emitMenu) // macOS: let Cmd+Z / Shift+Cmd+Z reach the code editor
+	a.startWindowList()     // the Window menu and Cmd-` know every window of the app (winlist.go)
 	if err != nil {
 		slog.Error("startup failed", "err", err)
 		return
@@ -261,6 +263,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 // domReady restores the window position (the size is applied at creation).
 func (a *App) domReady(ctx context.Context) {
 	fixEditMenu(a.emitMenu)
+	reapplyWindowMenu()
 	a.screenshotAid(ctx)
 	cfg, err := a.config()
 	if err != nil {

@@ -768,6 +768,8 @@ export interface EngineEvents extends MudletEvents {
   'panel-popped': PoppedPanel;
   /** That window closed: the panel is back in the main window. */
   'panel-docked': PoppedPanel;
+  /** The app's windows changed (one opened, closed or was renamed): the whole list (winlist.go). */
+  windows: WindowEntry[];
   /** An event the cmcp-0.2 extension raised for the window: cmcp.sound (pkg, message), cmcp.event (event), cmcp.notice (text), cmcp.echo (text). */
   'cmcp-js': { session: string; name: string; args: unknown[] };
   /** A world's window manager played one of its theme's sounds (a name of WMTheme.sounds). */
@@ -1503,6 +1505,12 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   panelPopOut(session: string, window: string, title: string): Promise<void>;
   /** The panels out in their own windows. */
   panelsPopped(): Promise<PoppedPanel[]>;
+  /** Every open window of the app (the main window, help, Developer Tools, popped-out panels), in opening order. */
+  windowList(): Promise<WindowEntry[]>;
+  /** Brings one of them to the front (the Window menu). */
+  raiseWindow(id: string): Promise<void>;
+  /** Brings the next (dir 1) or previous (dir -1) window of the list to the front (Ctrl-`). */
+  cycleWindow(dir: number): Promise<void>;
   /** The hint strip's mode and category switches, kept in state.json (docs/design/19 §8.5). */
   hintSettings(): Promise<HintSettings>;
   setHintSettings(hs: HintSettings): Promise<void>;
@@ -1672,6 +1680,15 @@ export interface PoppedPanel {
   session: string;
   window: string;
   title: string;
+}
+
+/** One of the app's windows (winlist.go WindowEntry). */
+export interface WindowEntry {
+  /** "main", "help", "devtools", "panel:<world>/<panel>" */
+  id: string;
+  kind: 'main' | 'help' | 'devtools' | 'panel' | string;
+  title: string;
+  pid: number;
 }
 
 export interface HintSettings {

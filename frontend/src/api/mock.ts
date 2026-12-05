@@ -14,7 +14,14 @@ import type {
   WorldPackages,
 } from './mudlet';
 import { DEFAULT_SETTINGS } from './types';
-import type { ConnectSettings, HintSettings, PoppedPanel, WorldFileInfo, WorldPin } from './types';
+import type {
+  ConnectSettings,
+  HintSettings,
+  PoppedPanel,
+  WindowEntry,
+  WorldFileInfo,
+  WorldPin,
+} from './types';
 import { MockScripting } from './mock-scripting';
 import type { ScriptLogEntry } from './scripting';
 import { GAME_TYPES } from '../lib/modules';
@@ -2161,6 +2168,23 @@ export class MockEngine implements EngineAPI {
   }
   async panelsPopped(): Promise<PoppedPanel[]> {
     return this.popped;
+  }
+  /** The app's windows (the main one only, unless a test adds some) and what was asked of them. */
+  windows: WindowEntry[] = [{ id: 'main', kind: 'main', title: 'WaypointMU', pid: 1 }];
+  windowRequests: string[] = [];
+  async windowList(): Promise<WindowEntry[]> {
+    return this.windows;
+  }
+  async raiseWindow(id: string): Promise<void> {
+    this.windowRequests.push(`raise ${id}`);
+  }
+  async cycleWindow(dir: number): Promise<void> {
+    this.windowRequests.push(`cycle ${dir}`);
+  }
+  /** A window opened or closed (tests). */
+  setWindows(list: WindowEntry[]): void {
+    this.windows = list;
+    this.emit('windows', list);
   }
   hints: HintSettings = { mode: 'auto', categories: {} };
   async hintSettings(): Promise<HintSettings> {

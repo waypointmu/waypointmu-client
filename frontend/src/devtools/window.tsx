@@ -5,12 +5,17 @@ import { createRoot } from 'react-dom/client';
 import { DevToolsPanel } from './DevTools';
 import { useDevTools } from './store';
 import { applyTheme, dark } from '../themes';
+import { installWindowCycleKeys } from '../lib/windowCycle';
 import '../styles/app.css';
 import '../components/brand/theme-waypointmu.css';
 
 export function startDevToolsWindow(): void {
   applyTheme(dark);
   document.title = 'WaypointMU Developer Tools';
+  const app = (
+    window as unknown as { go?: { main?: { DevToolsApp?: { CycleWindow?: (d: number) => Promise<void> } } } }
+  ).go?.main?.DevToolsApp;
+  if (app?.CycleWindow) installWindowCycleKeys((d) => app.CycleWindow?.(d));
   useDevTools.setState({ open: true, focus: 'devtools' });
   createRoot(document.getElementById('root') as HTMLElement).render(
     <StrictMode>

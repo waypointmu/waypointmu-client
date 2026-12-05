@@ -9,6 +9,7 @@ import { toggleEditor } from './lib/inputevents';
 import { toggleEditorView } from './lib/editor/view';
 import { uploadDialogOpen } from './lib/upload/store';
 import { panelKey, toggleDevTools } from './devtools/winnav';
+import { windowCycleKey } from './lib/windowCycle';
 
 /** UI-level shortcuts only. Everything else typed goes to engine.input untouched. */
 export function useGlobalKeys(controller: Controller | null, getOutput: () => OutputHandle | null): void {
@@ -19,6 +20,13 @@ export function useGlobalKeys(controller: Controller | null, getOutput: () => Ou
       if (e.key === 'F12' || (e.altKey && (e.metaKey || e.ctrlKey) && e.code === 'KeyI')) {
         e.preventDefault();
         toggleDevTools();
+        return;
+      }
+      // Ctrl-` / Ctrl-Shift-`: the app's next or previous window (winlist.go; macOS: Cmd-`, natively)
+      const cycle = windowCycleKey(e, detectPlatform() === 'mac');
+      if (cycle) {
+        e.preventDefault();
+        void ui.engine?.cycleWindow(cycle).catch(() => undefined);
         return;
       }
       // the panel keys (waypointmu docs/design/13-ui-api.md, "Panel focus"): Ctrl-O, the Ctrl-X family

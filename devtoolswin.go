@@ -53,6 +53,7 @@ type dtWire struct {
 	Msgs   []devtools.Msg  `json:"msgs,omitempty"`
 	Geom   *config.Window  `json:"geom,omitempty"`
 	Dbg    *debugroute.Out `json:"dbg,omitempty"`
+	Win    *winMsg         `json:"win,omitempty"` // the window list (winlist.go)
 }
 
 func devtoolsSocket(dataDir string) string {
@@ -78,11 +79,31 @@ func parseDevtoolsArgs(args []string) (helpArgs, bool) {
 // the docked panel's, forwarded to the main window.
 type DevToolsApp struct {
 	mu      sync.Mutex
+	wmu     sync.Mutex // one message at a time on conn
 	ctx     context.Context
 	conn    net.Conn
 	next    int
 	waiting map[int]chan dtWire
+	win     winChild
 }
+
+// write sends one message to the main window.
+func (d *DevToolsApp) write(m dtWire) error {
+	d.mu.Lock()
+	c := d.conn
+	d.mu.Unlock()
+	if c == nil {
+		return errors.New("the main window is not connected")
+	}
+	b, _ := json.Marshal(m)
+	d.wmu.Lock()
+	defer d.wmu.Unlock()
+	_, err := c.Write(append(b, '\n'))
+	return err
+}
+
+// CycleWindow is Ctrl-` in the page (Windows, Linux): the next (dir > 0) or previous window of the app.
+func (d *DevToolsApp) CycleWindow(dir int) { d.win.cycleWindow(dir) }
 
 func (d *DevToolsApp) call(method string, out any, args ...any) error {
 	d.mu.Lock()
@@ -95,8 +116,7 @@ func (d *DevToolsApp) call(method string, out any, args ...any) error {
 	if c == nil {
 		return errors.New("the main window is not connected")
 	}
-	b, _ := json.Marshal(dtWire{ID: id, Method: method, Args: args})
-	if _, err := c.Write(append(b, '\n')); err != nil {
+	if err := d.write(dtWire{ID: id, Method: method, Args: args}); err != nil {
 		return err
 	}
 	select {
@@ -154,6 +174,8 @@ func runDevtoolsWindow(a helpArgs) {
 	_ = os.Chmod(a.sock, 0o600)
 	defer func() { ln.Close(); _ = os.Remove(a.sock) }()
 	d := &DevToolsApp{waiting: map[int]chan dtWire{}}
+	d.win = winChild{kind: "devtools", title: appName + " Developer Tools", pid: os.Getpid(),
+		send: func(m winMsg) error { return d.write(dtWire{Win: &m}) }}
 	helpProcessAccessory()
 	w, h := 760, 640
 	if a.geom.Valid && a.geom.Width >= 360 && a.geom.Height >= 300 {
@@ -167,10 +189,13 @@ func runDevtoolsWindow(a helpArgs) {
 		MinHeight:        300,
 		BackgroundColour: &options.RGBA{R: bgR, G: bgG, B: bgB, A: 255},
 		AssetServer:      &assetserver.Options{Assets: assets},
+		Menu:             childMenu(ctxGetter(&d.mu, &d.ctx)),
 		OnStartup: func(ctx context.Context) {
 			d.mu.Lock()
 			d.ctx = ctx
 			d.mu.Unlock()
+			d.win.front = func() { frontChild(ctx) }
+			setWinHandler(&d.win)
 			go d.serve(ctx, ln)
 		},
 		OnDomReady: func(ctx context.Context) {
@@ -181,13 +206,7 @@ func runDevtoolsWindow(a helpArgs) {
 		OnBeforeClose: func(ctx context.Context) bool {
 			x, y := wailsruntime.WindowGetPosition(ctx)
 			ww, hh := wailsruntime.WindowGetSize(ctx)
-			d.mu.Lock()
-			c := d.conn
-			d.mu.Unlock()
-			if c != nil {
-				b, _ := json.Marshal(dtWire{Geom: &config.Window{X: x, Y: y, Width: ww, Height: hh, Valid: true}})
-				_, _ = c.Write(append(b, '\n'))
-			}
+			_ = d.write(dtWire{Geom: &config.Window{X: x, Y: y, Width: ww, Height: hh, Valid: true}})
 			return false
 		},
 		Bind:  []any{d},
@@ -219,11 +238,16 @@ func (d *DevToolsApp) serve(ctx context.Context, ln net.Listener) {
 	d.mu.Lock()
 	d.conn = c
 	d.mu.Unlock()
+	d.win.hello()
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 64<<10), 64<<20)
 	for sc.Scan() {
 		var m dtWire
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			continue
+		}
+		if m.Win != nil {
+			d.win.handle(*m.Win)
 			continue
 		}
 		if m.Msgs != nil {
@@ -360,11 +384,20 @@ func (a *App) servePop(p *devtoolsPop, e interface{ DevTools() *devtools.Hub }) 
 		}
 		return dv
 	}
+	peer := a.winPeer("devtools", func(m winMsg) error {
+		p.send(dtWire{Win: &m})
+		return nil
+	})
+	defer peer.closed()
 	sc := bufio.NewScanner(p.conn)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
 	for sc.Scan() {
 		var m dtWire
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			continue
+		}
+		if m.Win != nil {
+			peer.handle(*m.Win)
 			continue
 		}
 		if m.Geom != nil {

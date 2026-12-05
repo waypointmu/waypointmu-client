@@ -4,8 +4,9 @@ import { handleMenuAction } from '../../state/controller';
 import { useControllerRef } from '../../state/controller-context';
 import { useSessions, useUi } from '../../state/stores';
 import type { Platform } from '../../lib/platform';
-import type { EngineAPI as Engine, MenuEntry, MenuModel } from '../../api/types';
+import type { EngineAPI as Engine, MenuEntry, MenuModel, WindowEntry } from '../../api/types';
 import { ownerOf, useMenuModel } from './worldMenus';
+import { useWindowList, windowTitles } from './windowList';
 
 interface MenuItem {
   label: string;
@@ -234,6 +235,44 @@ export function composeMenus(base: readonly Menu[], m: MenuModel, engine: Engine
   return menus;
 }
 
+/**
+ * The menus with the Window menu before Help: Next and Previous Window (Ctrl-`, Ctrl-Shift-`), then
+ * every window of the app (winlist.go), this one (the main window) checked.
+ */
+export function withWindowMenu(menus: Menu[], list: WindowEntry[], engine: Engine | null): Menu[] {
+  const titles = windowTitles(list);
+  const win: Menu = {
+    label: 'Window',
+    key: 'W',
+    items: [
+      {
+        label: 'Next Window',
+        key: 'N',
+        shortcut: 'Ctrl+`',
+        disabled: list.length < 2,
+        run: () => void engine?.cycleWindow(1).catch(() => undefined),
+      },
+      {
+        label: 'Previous Window',
+        key: 'P',
+        shortcut: 'Ctrl+Shift+`',
+        disabled: list.length < 2,
+        run: () => void engine?.cycleWindow(-1).catch(() => undefined),
+      },
+      ...(list.length ? ['sep' as const] : []),
+      ...list.map((w, i): MenuItem => ({
+        label: titles[i],
+        checked: w.id === 'main',
+        run: () => void engine?.raiseWindow(w.id).catch(() => undefined),
+      })),
+    ],
+  };
+  const out = [...menus];
+  const help = out.findIndex((m) => m.label === 'Help');
+  out.splice(help < 0 ? out.length : help, 0, win);
+  return out;
+}
+
 /** A submenu: opens on hover, a click or the right arrow. */
 function SubMenu({
   it,
@@ -340,7 +379,11 @@ export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
   const engine = useUi((s) => s.engine);
   const hasSession = useSessions((s) => s.order.length > 0);
   const model = useMenuModel();
-  const menus = useMemo(() => composeMenus(MENUS, model, engine), [model, engine]);
+  const windows = useWindowList();
+  const menus = useMemo(
+    () => withWindowMenu(composeMenus(MENUS, model, engine), windows, engine),
+    [model, windows, engine],
+  );
   const [open, setOpen] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const diagAvailable = useUi((s) => s.diagAvailable); // false in a build with diagnostics compiled out
