@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/waypointmu/gtfparser"
 )
 
 // Dialog names the "dialog" event carries for the World manager (frontend App.tsx).

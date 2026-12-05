@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"sync"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/desktop"
+	"github.com/waypointmu/waypointmu-client/internal/desktop"
 )
 
 // desktopID is the .desktop file the app installs (build/linux/waypointmu-client.desktop): the icon, the name and the launcher badge

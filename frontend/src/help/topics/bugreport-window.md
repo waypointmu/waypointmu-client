@@ -53,7 +53,7 @@ The screenshot shows what is on the screen. Look at it closely before you send i
 
 The zip is named `waypointmu-bugreport-<version>-<date>.zip` and is saved in your Downloads folder (your home folder without one), which
 opens with the zip selected. The form is on
-[github.com/itsnotyoutoday/waypointmu-client/issues](https://github.com/itsnotyoutoday/waypointmu-client/issues). The repository is
+[github.com/waypointmu/waypointmu-client/issues](https://github.com/waypointmu/waypointmu-client/issues). The repository is
 public: anyone can read what you post there.
 
 ## Limits on each system

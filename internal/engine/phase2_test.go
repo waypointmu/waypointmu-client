@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/perm"
+	"github.com/waypointmu/waypointmu/perm"
 )
 
 // multiGame accepts any number of connections; greet is written to each, and every line received

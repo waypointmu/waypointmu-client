@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/ui"
 )
 
 // mudletLuaForTest finds a mudlet-lua library: $WPMU_MUDLET_LUA, $WPMU_SCRIPTLIBS, else the copy
@@ -28,7 +28,7 @@ func mudletLuaForTest(t *testing.T) string {
 			}
 		}
 	}
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/itsnotyoutoday/waypointmu").Output()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/waypointmu/waypointmu").Output()
 	if err == nil {
 		d := filepath.Join(strings.TrimSpace(string(out)), "lang", "lua", "mudlet", "testdata", "mudlet-lua")
 		if fileExists(filepath.Join(d, "lua", "LuaGlobal.lua")) {

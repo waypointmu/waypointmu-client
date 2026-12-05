@@ -13,19 +13,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/core"
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/front/remote"
-	"github.com/itsnotyoutoday/waypointmu/head"
-	"github.com/itsnotyoutoday/waypointmu/swp/auth"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
-	"github.com/itsnotyoutoday/waypointmu/swp/tlsutil"
-	"github.com/itsnotyoutoday/waypointmu/swp/wire"
+	"github.com/waypointmu/waypointmu/core"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/front/remote"
+	"github.com/waypointmu/waypointmu/head"
+	"github.com/waypointmu/waypointmu/swp/auth"
+	"github.com/waypointmu/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/swp/tlsutil"
+	"github.com/waypointmu/waypointmu/swp/wire"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/attach"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu-client/internal/secrets"
 )
 
 // fakeRelay is a relay holding one live session, "s1": it records what is typed there and the

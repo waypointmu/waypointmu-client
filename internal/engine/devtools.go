@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/itsnotyoutoday/gtfparser"
-	"github.com/itsnotyoutoday/waypointmu/devtools"
-	"github.com/itsnotyoutoday/waypointmu/lang/js"
-	"github.com/itsnotyoutoday/waypointmu/net/telnet"
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/lang/js"
+	"github.com/waypointmu/waypointmu/net/telnet"
 )
 
 // Developer Tools (waypointmu docs/design/17-devtools.md): every connection's telnet tap, the

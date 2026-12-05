@@ -6,8 +6,8 @@ package main
 // where script errors show, the installed libraries) and Preferences > Extensions.
 
 import (
-	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
 )
 
 // applyScriptingSettings pushes the language switches, each world's Lua dialect and where script

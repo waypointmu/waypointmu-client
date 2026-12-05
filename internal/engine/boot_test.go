@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/ledger"
+	"github.com/waypointmu/waypointmu/ledger"
 )
 
 // fakeCairn is a development copy of cairn-tf ($WPMU_SCRIPTLIBS/cairn-tf) whose GUI entry point

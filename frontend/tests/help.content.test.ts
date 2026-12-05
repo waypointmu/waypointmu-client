@@ -211,8 +211,8 @@ describe('help content', () => {
       'QuickJS',
       'gtfparser',
       'go-keyring',
-      'github.com/itsnotyoutoday/waypointmu-client',
-      'github.com/itsnotyoutoday/waypointmu',
+      'github.com/waypointmu/waypointmu-client',
+      'github.com/waypointmu/waypointmu',
     ]) {
       expect(about, s).toContain(s);
     }

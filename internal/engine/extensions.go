@@ -20,9 +20,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/itsnotyoutoday/waypointmu/pkg"
-	"github.com/itsnotyoutoday/waypointmu/perm"
-	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
+	"github.com/waypointmu/waypointmu/pkg"
+	"github.com/waypointmu/waypointmu/perm"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
 // extensionIDs are the client extensions this client knows how to run.

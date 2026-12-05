@@ -19,13 +19,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/itsnotyoutoday/cmcp/sdks/go/fetch"
-	"github.com/itsnotyoutoday/cmcp/sdks/go/msg"
-	session2 "github.com/itsnotyoutoday/cmcp/sdks/go/session"
-	"github.com/itsnotyoutoday/waypointmu/cmcp"
-	"github.com/itsnotyoutoday/waypointmu/core"
-	"github.com/itsnotyoutoday/waypointmu/lang/js"
-	"github.com/itsnotyoutoday/waypointmu/perm"
+	"github.com/waypointmu/cmcp/sdks/go/fetch"
+	"github.com/waypointmu/cmcp/sdks/go/msg"
+	session2 "github.com/waypointmu/cmcp/sdks/go/session"
+	"github.com/waypointmu/waypointmu/cmcp"
+	"github.com/waypointmu/waypointmu/core"
+	"github.com/waypointmu/waypointmu/lang/js"
+	"github.com/waypointmu/waypointmu/perm"
 )
 
 func onVar(v string) bool {

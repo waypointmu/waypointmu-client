@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/waypointmu/gtfparser"
 )
 
 // legacy files: worlds.json, settings.json, window.json, squatters.json, files.json (version 1).

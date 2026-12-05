@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	wline "github.com/itsnotyoutoday/waypointmu/line"
-	wsess "github.com/itsnotyoutoday/waypointmu/session"
+	wline "github.com/waypointmu/waypointmu/line"
+	wsess "github.com/waypointmu/waypointmu/session"
 )
 
 // thinkGame answers "think X" with X and "examine me" with two lines, like a MUSH.

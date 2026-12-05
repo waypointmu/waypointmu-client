@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/itsnotyoutoday/waypointmu/head"
-	"github.com/itsnotyoutoday/waypointmu/world"
+	"github.com/waypointmu/waypointmu/head"
+	"github.com/waypointmu/waypointmu/world"
 )
 
 // scriptinput.go gives scripts each world's input box and the world's settings (wpmu.input and

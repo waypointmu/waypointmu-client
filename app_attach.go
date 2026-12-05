@@ -5,9 +5,9 @@ package main
 import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/attach"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
 )
 
 // Remote attach (internal/attach): the window is also a head of the engines it is paired with (a

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
-	"github.com/itsnotyoutoday/waypointmu/devtools"
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/front/gui"
 )
 
 // dtGame is a game that offers GMCP, sends a GMCP message once the client agrees, then text.

@@ -3,11 +3,11 @@
 package main
 
 import (
-	"github.com/itsnotyoutoday/waypointmu/lang/tf"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/lang/tf"
+	"github.com/waypointmu/waypointmu/swp/proto"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/attach"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
 )
 
 // appRelays are the paired relays as /connect -r sees them (waypointmu lang/tf WrapConnect;

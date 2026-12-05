@@ -39,7 +39,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/front/gui"
 )
 
 type panelWire struct {

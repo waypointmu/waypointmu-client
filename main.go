@@ -18,7 +18,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu-client/internal/config"
 )
 
 // The front end is built into frontend/dist (make build); a committed placeholder keeps this
@@ -49,7 +49,7 @@ const (
 func engineVersion() string {
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, d := range bi.Deps {
-			if d.Path == "github.com/itsnotyoutoday/waypointmu" {
+			if d.Path == "github.com/waypointmu/waypointmu" {
 				if d.Replace != nil {
 					return d.Version + " (replaced)"
 				}

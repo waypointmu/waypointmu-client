@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
 func libItem(t *testing.T, l []LibItem, id string) LibItem {

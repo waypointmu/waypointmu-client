@@ -3,7 +3,7 @@
 package main
 
 import (
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
 )
 
 // The window's calls added in phase 2: history, reconnect, MXP links, CMCP screens, libraries,

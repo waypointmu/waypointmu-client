@@ -79,7 +79,7 @@ func TestFormatTimezone(t *testing.T) {
 func TestFromBuildInfo(t *testing.T) {
 	c, d, e := FromBuildInfo(&debug.BuildInfo{
 		Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "0123456789abcdef"}, {Key: "vcs.time", Value: "2026-01-02T03:04:05Z"}, {Key: "vcs.modified", Value: "true"}},
-		Deps:     []*debug.Module{{Path: "github.com/itsnotyoutoday/waypointmu", Version: "v0.3.0", Replace: &debug.Module{Path: "../waypointmu"}}},
+		Deps:     []*debug.Module{{Path: "github.com/waypointmu/waypointmu", Version: "v0.3.0", Replace: &debug.Module{Path: "../waypointmu"}}},
 	})
 	if c != "0123456789ab+dirty" || d != "2026-01-02T03:04:05Z" || e != "v0.3.0 (replaced by waypointmu)" {
 		t.Fatal(c, d, e)

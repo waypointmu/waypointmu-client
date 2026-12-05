@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/front/remote"
-	"github.com/itsnotyoutoday/waypointmu/head"
-	"github.com/itsnotyoutoday/waypointmu/media"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
-	"github.com/itsnotyoutoday/waypointmu/ui/wm"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/front/remote"
+	"github.com/waypointmu/waypointmu/head"
+	"github.com/waypointmu/waypointmu/media"
+	"github.com/waypointmu/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 // The window as a display of an attached engine (ext.head wm and media): its panel moves and

@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/head"
-	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
-	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/head"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
+	"github.com/waypointmu/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/ui"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu-client/internal/secrets"
 )
 
 // mudletLua is the mudlet-lua library waypointmu's own tests use (the module cache); the test is
@@ -30,7 +30,7 @@ func mudletLua(t *testing.T) string {
 	if d := os.Getenv("WPMU_MUDLET_LUA"); d != "" {
 		return d
 	}
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/itsnotyoutoday/waypointmu").Output()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/waypointmu/waypointmu").Output()
 	if err == nil {
 		d := filepath.Join(strings.TrimSpace(string(out)), "lang", "lua", "mudlet", "testdata", "mudlet-lua")
 		if _, err := os.Stat(filepath.Join(d, "lua", "LuaGlobal.lua")); err == nil {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/waypointmu/waypointmu/ui"
 )
 
 // TestLiveCmcpOps plays CMCP 0.2 against a real game with the engine's CMCP core and the cmcp-0.2

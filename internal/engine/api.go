@@ -8,9 +8,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/itsnotyoutoday/gtfparser"
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/ui"
 )
 
 // What the Wails bindings call. Each runs its work on the loop and waits for it; input from the

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/perm"
-	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
+	"github.com/waypointmu/waypointmu/perm"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
 // Doc 25 phase F and A in the client: principals from the activation, the port's exclusions and

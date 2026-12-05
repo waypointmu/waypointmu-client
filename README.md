@@ -1,6 +1,6 @@
 # WaypointMU Client
 
-The WaypointMU desktop client (Wails v2 + React), built on the [waypointmu](https://github.com/itsnotyoutoday/waypointmu) engine. It replaces squatClient, which is being retired together with squatClientDaemon; the terminal client is [wpmu](https://github.com/itsnotyoutoday/wpmu).
+The WaypointMU desktop client (Wails v2 + React), built on the [waypointmu](https://github.com/waypointmu/waypointmu) engine. It replaces squatClient, which is being retired together with squatClientDaemon; the terminal client is [wpmu](https://github.com/waypointmu/wpmu).
 
 What carries over from squatClient, and in what order, is waypointmu `docs/design/12-squatclient-reuse.md`. This is phase 2: the window runs on the real engine through `waypointmu/front/gui` (the mock engine stays for offline work: open the dev URL with `?mock=1`).
 

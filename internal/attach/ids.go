@@ -5,8 +5,8 @@ package attach
 import (
 	"strings"
 
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/ui"
 )
 
 // Names in the window. The window shows the local engine's sessions and the sessions of every

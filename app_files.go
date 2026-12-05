@@ -12,7 +12,7 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu-client/internal/config"
 )
 
 // The file manager and the folder picker, per OS (from squatClient's app_files.go).

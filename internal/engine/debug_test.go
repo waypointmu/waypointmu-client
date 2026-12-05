@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/debug"
+	"github.com/waypointmu/waypointmu/debug"
 )
 
 // The engine's debug server: the TF context and a world's Lua context are listed, a macro's body

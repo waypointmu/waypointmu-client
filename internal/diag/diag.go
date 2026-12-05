@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/swp/proto"
 )
 
 // Input is what the application tells the collector about itself.
@@ -115,7 +115,7 @@ func FromBuildInfo(bi *debug.BuildInfo) (commit, date, engine string) {
 		commit += "+dirty"
 	}
 	for _, d := range bi.Deps {
-		if d.Path == "github.com/itsnotyoutoday/waypointmu" {
+		if d.Path == "github.com/waypointmu/waypointmu" {
 			engine = d.Version
 			if d.Replace != nil {
 				engine += " (replaced by " + filepath.Base(d.Replace.Path) + ")"

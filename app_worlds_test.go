@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/attach"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu-client/internal/config"
 )
 
 // dialogEvents records the "dialog" events the engine emits.

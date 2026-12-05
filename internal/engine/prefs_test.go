@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
 // newPrefsEngine is an engine with its own data folder, connected to a fake game as the saved

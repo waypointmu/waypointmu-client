@@ -9,8 +9,8 @@ package engine
 import (
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser"
-	"github.com/itsnotyoutoday/waypointmu/ledger"
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/ledger"
 )
 
 // ConnectSettings are where new worlds open: Via is "" (this computer) or a relay's id; LastRelay

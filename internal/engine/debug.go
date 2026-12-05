@@ -3,9 +3,9 @@
 package engine
 
 import (
-	"github.com/itsnotyoutoday/waypointmu/debug"
-	"github.com/itsnotyoutoday/waypointmu/lang/js"
-	"github.com/itsnotyoutoday/waypointmu/lang/lua"
+	"github.com/waypointmu/waypointmu/debug"
+	"github.com/waypointmu/waypointmu/lang/js"
+	"github.com/waypointmu/waypointmu/lang/lua"
 )
 
 // The debug protocol (waypointmu docs/design/24-execution-contexts.md, section 3): the engine has

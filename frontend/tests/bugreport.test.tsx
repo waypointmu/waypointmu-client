@@ -20,7 +20,7 @@ import { resetStores, useUi } from '../src/state/stores';
 import { MENUS } from '../src/components/menu/MenuBar';
 
 const INFO: BugReportInfo = {
-  repo: 'itsnotyoutoday/waypointmu-client',
+  repo: 'waypointmu/waypointmu-client',
   version: '1.2.3',
   commit: 'abc1234',
   os: 'darwin',
@@ -86,7 +86,7 @@ describe('bug report logic', () => {
   it('the issue address is prefilled, encoded and capped; version and OS survive', () => {
     const d = { ...emptyDraft(), summary: 'crash 🎉 on connect', what: 'x '.repeat(3000), steps: '🎉'.repeat(500) };
     const url = bugIssueUrl(d, INFO);
-    expect(url.startsWith('https://github.com/itsnotyoutoday/waypointmu-client/issues/new?template=bug-report.yml&')).toBe(true);
+    expect(url.startsWith('https://github.com/waypointmu/waypointmu-client/issues/new?template=bug-report.yml&')).toBe(true);
     expect(url.length).toBeLessThanOrEqual(BUG_URL_MAX);
     const q = new URL(url).searchParams;
     expect(q.get('version')).toBe('1.2.3 (abc1234)');

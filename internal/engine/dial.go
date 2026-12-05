@@ -12,10 +12,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/itsnotyoutoday/gtfparser"
-	gnet "github.com/itsnotyoutoday/waypointmu/net"
-	"github.com/itsnotyoutoday/waypointmu/net/certpin"
-	"github.com/itsnotyoutoday/waypointmu/net/telnet"
+	"github.com/waypointmu/gtfparser"
+	gnet "github.com/waypointmu/waypointmu/net"
+	"github.com/waypointmu/waypointmu/net/certpin"
+	"github.com/waypointmu/waypointmu/net/telnet"
 )
 
 // Dialer opens a connection to a world (wpmu's dialer: every address of the host, raced as RFC 8305

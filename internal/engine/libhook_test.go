@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
+	"github.com/waypointmu/waypointmu/lang/tf/boot"
 )
 
 // Tests never reach the library registry or wait on a library question: every on-demand offer is

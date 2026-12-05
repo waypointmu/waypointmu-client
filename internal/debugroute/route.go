@@ -24,8 +24,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/debug"
-	"github.com/itsnotyoutoday/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/debug"
+	"github.com/waypointmu/waypointmu/devtools"
 )
 
 // NoRemoteDebug is what the window says when a host does not let this device debug.

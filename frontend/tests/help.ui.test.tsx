@@ -185,12 +185,12 @@ describe('help browser', () => {
     const body = dlg.querySelector('.helpbody') as HTMLElement;
     const links = within(body).getAllByRole('link');
     const ext = links.find((a) =>
-      a.getAttribute('href')?.startsWith('https://github.com/itsnotyoutoday/waypointmu-client'),
+      a.getAttribute('href')?.startsWith('https://github.com/waypointmu/waypointmu-client'),
     );
     expect(ext).toBeDefined();
     await userEvent.click(ext as HTMLElement);
     expect(open).toHaveBeenCalledWith(
-      'https://github.com/itsnotyoutoday/waypointmu-client',
+      'https://github.com/waypointmu/waypointmu-client',
       '_blank',
       'noopener,noreferrer',
     );

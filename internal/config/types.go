@@ -6,7 +6,7 @@
 // internal/secrets); only a HasPassword flag is.
 package config
 
-import "github.com/itsnotyoutoday/waypointmu/core"
+import "github.com/waypointmu/waypointmu/core"
 
 // Login mirrors the UI contract's WorldConfig.login.
 type Login struct {

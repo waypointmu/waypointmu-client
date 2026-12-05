@@ -1580,7 +1580,7 @@ export class MockEngine implements EngineAPI {
   }
   async bugReportInfo(): Promise<BugReportInfo> {
     return {
-      repo: 'itsnotyoutoday/waypointmu-client',
+      repo: 'waypointmu/waypointmu-client',
       version: '0.0.0-mock',
       commit: 'mock',
       os: 'mock',

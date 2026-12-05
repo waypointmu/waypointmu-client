@@ -3,10 +3,10 @@
 package engine
 
 import (
-	"github.com/itsnotyoutoday/waypointmu/lang/lua/mudlet"
-	"github.com/itsnotyoutoday/waypointmu/perm"
-	"github.com/itsnotyoutoday/waypointmu/speech"
-	"github.com/itsnotyoutoday/waypointmu/speech/native"
+	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
+	"github.com/waypointmu/waypointmu/perm"
+	"github.com/waypointmu/waypointmu/speech"
+	"github.com/waypointmu/waypointmu/speech/native"
 )
 
 // speech.go is speech to text in the WaypointMU Client (waypointmu docs/design/18, B7): one

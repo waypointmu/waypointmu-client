@@ -17,12 +17,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/front/remote"
-	"github.com/itsnotyoutoday/waypointmu/head"
-	"github.com/itsnotyoutoday/waypointmu/session"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/front/remote"
+	"github.com/waypointmu/waypointmu/head"
+	"github.com/waypointmu/waypointmu/session"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
 )
 
 // echoWait is how long a shown send waits for the relay's echo of it.

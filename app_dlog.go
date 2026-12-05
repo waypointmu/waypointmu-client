@@ -15,8 +15,8 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
-	"github.com/itsnotyoutoday/waypointmu/diaglog"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/diaglog"
 )
 
 // The diagnostics log (waypointmu docs/design/20-bug-reports.md, "The diagnostics log"):

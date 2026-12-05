@@ -11,9 +11,9 @@ package main
 import (
 	"sync"
 
-	"github.com/itsnotyoutoday/waypointmu/debug"
+	"github.com/waypointmu/waypointmu/debug"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/debugroute"
+	"github.com/waypointmu/waypointmu-client/internal/debugroute"
 )
 
 type debugState struct {

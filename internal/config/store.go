@@ -26,10 +26,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/itsnotyoutoday/gtfparser"
-	"github.com/itsnotyoutoday/waypointmu/core"
-	"github.com/itsnotyoutoday/waypointmu/paths"
-	wsess "github.com/itsnotyoutoday/waypointmu/session"
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/core"
+	"github.com/waypointmu/waypointmu/paths"
+	wsess "github.com/waypointmu/waypointmu/session"
 )
 
 // CurrentVersion is the on-disk schema version of client.json (and of the legacy files).

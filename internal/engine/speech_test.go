@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/speech"
+	"github.com/waypointmu/waypointmu/speech"
 )
 
 // A build without wpmu_speech has no microphone and says why; sessions carry their charset.

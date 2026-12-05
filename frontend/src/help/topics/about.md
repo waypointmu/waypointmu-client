@@ -39,9 +39,9 @@ Thanks to the authors and maintainers of all of them.
 
 ## Source code
 
-- The WaypointMU Client: <https://github.com/itsnotyoutoday/waypointmu-client>
-- The waypointmu engine: <https://github.com/itsnotyoutoday/waypointmu>
-- wpmu, the terminal client: <https://github.com/itsnotyoutoday/wpmu>
+- The WaypointMU Client: <https://github.com/waypointmu/waypointmu-client>
+- The waypointmu engine: <https://github.com/waypointmu/waypointmu>
+- wpmu, the terminal client: <https://github.com/waypointmu/wpmu>
 
 Bug reports and contributions are welcome in those repositories.
 

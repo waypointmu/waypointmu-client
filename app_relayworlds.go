@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/itsnotyoutoday/waypointmu/swp/wire"
+	"github.com/waypointmu/waypointmu/swp/wire"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/attach"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
 )
 
 // app_relayworlds.go: the World manager's relay groups (waypointmu docs/design/27). Each paired

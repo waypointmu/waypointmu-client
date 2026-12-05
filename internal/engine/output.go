@@ -6,12 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser"
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/head"
-	"github.com/itsnotyoutoday/waypointmu/lang/tf"
-	"github.com/itsnotyoutoday/waypointmu/line"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/head"
+	"github.com/waypointmu/waypointmu/lang/tf"
+	"github.com/waypointmu/waypointmu/line"
+	"github.com/waypointmu/waypointmu/swp/proto"
 )
 
 // ring keeps one screen's lines for the window's scrollback. Loop-owned.

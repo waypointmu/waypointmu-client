@@ -5,8 +5,8 @@ package engine
 import (
 	"errors"
 
-	"github.com/itsnotyoutoday/waypointmu/net/certpin"
-	wsess "github.com/itsnotyoutoday/waypointmu/session"
+	"github.com/waypointmu/waypointmu/net/certpin"
+	wsess "github.com/waypointmu/waypointmu/session"
 )
 
 // WorldPin is a world's pinned certificate, for the Worlds dialog (false: none pinned).

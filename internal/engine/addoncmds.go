@@ -13,9 +13,9 @@ package engine
 import (
 	"strings"
 
-	"github.com/itsnotyoutoday/waypointmu/core"
-	"github.com/itsnotyoutoday/waypointmu/perm"
-	"github.com/itsnotyoutoday/waypointmu/ui/wm"
+	"github.com/waypointmu/waypointmu/core"
+	"github.com/waypointmu/waypointmu/perm"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 // AddonCommand is one command as the window shows it.

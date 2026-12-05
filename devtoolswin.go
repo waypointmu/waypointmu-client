@@ -39,9 +39,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/debugroute"
-	"github.com/itsnotyoutoday/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu-client/internal/debugroute"
+	"github.com/waypointmu/waypointmu/devtools"
 )
 
 type dtWire struct {

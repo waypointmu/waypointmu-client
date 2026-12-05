@@ -10,7 +10,7 @@ package engine
 // world then declares CMCP at once (cmcpResume: Core.Supports.Add) or withdraws it (cmcpStop). A
 // world whose game looks like a CMCP game gets one hint, once (shared with wpmu).
 
-import "github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
+import "github.com/waypointmu/waypointmu/pkg/mpkg"
 
 // cmcpInstalled reports whether the cmcp-0.2 library can be loaded (not in safe mode).
 func (e *Engine) cmcpInstalled() bool {

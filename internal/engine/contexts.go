@@ -18,10 +18,10 @@ package engine
 //   - TF's sends reach main through the TF context's MainPort.
 
 import (
-	"github.com/itsnotyoutoday/gtfparser"
-	"github.com/itsnotyoutoday/waypointmu/core"
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/core"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
 // ctxState is the engine's contexts (loop-owned, except what core makes safe).

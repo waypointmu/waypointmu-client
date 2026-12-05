@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/itsnotyoutoday/gtfparser"
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	wsess "github.com/itsnotyoutoday/waypointmu/session"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/front/gui"
+	wsess "github.com/waypointmu/waypointmu/session"
+	"github.com/waypointmu/waypointmu/swp/proto"
 )
 
 // asyncEcho registers /asyncecho <word>: it echoes "now <word>" at once and "later <word>" when

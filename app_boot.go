@@ -10,8 +10,8 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
-	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/lang/tf/boot"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 

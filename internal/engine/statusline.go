@@ -5,7 +5,7 @@ package engine
 import (
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/waypointmu/gtfparser"
 )
 
 // TinyFugue's status area (/status_add, %status_fields, %status_height) in the window's status

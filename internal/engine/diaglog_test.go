@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/devtools"
-	"github.com/itsnotyoutoday/waypointmu/diaglog"
-	"github.com/itsnotyoutoday/waypointmu/ledger"
+	"github.com/waypointmu/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/diaglog"
+	"github.com/waypointmu/waypointmu/ledger"
 )
 
 func TestDiagLogFromTheEngine(t *testing.T) {

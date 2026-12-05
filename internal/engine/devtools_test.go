@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/devtools"
 )
 
 // The Developer Tools: the telnet tap records a real connection while a view is attached, the

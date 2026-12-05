@@ -5,8 +5,8 @@ package engine
 import (
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/ledger"
-	"github.com/itsnotyoutoday/waypointmu/ui/wm"
+	"github.com/waypointmu/waypointmu/ledger"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 func TestParseFrac(t *testing.T) {

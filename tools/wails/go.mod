@@ -1,4 +1,4 @@
-module github.com/itsnotyoutoday/waypointmu-client/tools/wails
+module github.com/waypointmu/waypointmu-client/tools/wails
 
 go 1.27
 

@@ -5,12 +5,12 @@ package attach
 import (
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/front/remote"
-	"github.com/itsnotyoutoday/waypointmu/head"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/front/remote"
+	"github.com/waypointmu/waypointmu/head"
+	"github.com/waypointmu/waypointmu/swp/proto"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu-client/internal/secrets"
 )
 
 // History replayed by an attached wpmu (restored from its buffer, or after /restart) reaches the

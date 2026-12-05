@@ -10,12 +10,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/debug"
-	"github.com/itsnotyoutoday/waypointmu/devtools"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/debug"
+	"github.com/waypointmu/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/swp/proto"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/debugroute"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu-client/internal/debugroute"
+	"github.com/waypointmu/waypointmu-client/internal/secrets"
 )
 
 // Remote DevTools end to end: the window's debug router, the attach service's link (feature

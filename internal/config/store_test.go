@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/core"
+	"github.com/waypointmu/waypointmu/core"
 )
 
 func TestDefaultsAndRoundTrip(t *testing.T) {

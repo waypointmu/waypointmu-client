@@ -23,14 +23,14 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/itsnotyoutoday/gtfparser"
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/front/remote"
-	"github.com/itsnotyoutoday/waypointmu/line"
-	wsess "github.com/itsnotyoutoday/waypointmu/session"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
-	"github.com/itsnotyoutoday/waypointmu/trigger"
-	"github.com/itsnotyoutoday/waypointmu/ui"
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/front/remote"
+	"github.com/waypointmu/waypointmu/line"
+	wsess "github.com/waypointmu/waypointmu/session"
+	"github.com/waypointmu/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/trigger"
+	"github.com/waypointmu/waypointmu/ui"
 )
 
 // AttachedLink is how an attached world's scripts reach its relay: front/remote's Local (wrapped

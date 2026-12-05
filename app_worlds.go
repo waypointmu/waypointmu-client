@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
 )
 
 // app_worlds.go: the world manager's bindings beyond list/save/delete (app.go): the game type of a

@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/layouts"
-	"github.com/itsnotyoutoday/waypointmu-client/internal/themes"
+	"github.com/waypointmu/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu-client/internal/layouts"
+	"github.com/waypointmu/waypointmu-client/internal/themes"
 )
 
 func (a *App) layoutMgr() (*layouts.Manager, error) {

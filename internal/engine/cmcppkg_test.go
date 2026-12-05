@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/gmcp"
+	"github.com/waypointmu/waypointmu/gmcp"
 )
 
 // newCmcpPkgEngine is newPrefsEngine whose data folder has had cmcp-0.2's migration already, so

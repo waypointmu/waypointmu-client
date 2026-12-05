@@ -13,12 +13,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/lang/js"
-	"github.com/itsnotyoutoday/waypointmu/lang/lua"
-	wline "github.com/itsnotyoutoday/waypointmu/line"
-	gnet "github.com/itsnotyoutoday/waypointmu/net"
-	"github.com/itsnotyoutoday/waypointmu/perm"
-	wsess "github.com/itsnotyoutoday/waypointmu/session"
+	"github.com/waypointmu/waypointmu/lang/js"
+	"github.com/waypointmu/waypointmu/lang/lua"
+	wline "github.com/waypointmu/waypointmu/line"
+	gnet "github.com/waypointmu/waypointmu/net"
+	"github.com/waypointmu/waypointmu/perm"
+	wsess "github.com/waypointmu/waypointmu/session"
 )
 
 // captureWhy is what the permission prompt says session:capture does.

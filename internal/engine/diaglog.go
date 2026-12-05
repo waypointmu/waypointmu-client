@@ -5,9 +5,9 @@ package engine
 import (
 	"strings"
 
-	"github.com/itsnotyoutoday/gtfparser"
-	"github.com/itsnotyoutoday/waypointmu/devtools"
-	"github.com/itsnotyoutoday/waypointmu/diaglog"
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/diaglog"
 )
 
 // The diagnostics log (waypointmu docs/design/20-bug-reports.md, "The diagnostics log"): the app

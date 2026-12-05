@@ -14,7 +14,7 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/itsnotyoutoday/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/devtools"
 )
 
 // devtoolsView is the main window's attachment to the hub: messages batched every 50 ms into one

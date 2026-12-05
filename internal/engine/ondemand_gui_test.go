@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/lang/tf/boot"
-	"github.com/itsnotyoutoday/waypointmu/pkg/mpkg"
+	"github.com/waypointmu/waypointmu/lang/tf/boot"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
 // JavaScript is never offered wpmu-ui (waypointmu 25 4.5: it comes as a dependency of a package

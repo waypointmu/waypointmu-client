@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/ui/wm"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 // A world renamed while connected keeps its connection; the window is told to move the tab before

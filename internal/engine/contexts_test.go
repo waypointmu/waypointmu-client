@@ -5,7 +5,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/core"
+	"github.com/waypointmu/waypointmu/core"
 )
 
 // Execution contexts P2 (contexts.go): the TF context is open from the start, a world's Lua state

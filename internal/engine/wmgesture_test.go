@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/ui/wm"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 // The native window model's host wiring (16 4.9): a float dragged and resized by the window

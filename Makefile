@@ -1,5 +1,5 @@
 # The WaypointMU Client (Wails v2 desktop app). Requires Go 1.27 and Node >= 20. The engine is the
-# tagged github.com/itsnotyoutoday/waypointmu module (no replace, no committed go.work).
+# tagged github.com/waypointmu/waypointmu module (no replace, no committed go.work).
 #
 # The Wails CLI (v2.10.2) is built into .tools/wails from tools/wails with this Go: a CLI built
 # with an older Go cannot load Go 1.27 packages. WAILS=... uses another one.

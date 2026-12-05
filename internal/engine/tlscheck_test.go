@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/net/certpin"
+	"github.com/waypointmu/waypointmu/net/certpin"
 )
 
 // tlsGame is a TLS game with a freshly made self-signed certificate.

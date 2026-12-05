@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/devtools"
-	"github.com/itsnotyoutoday/waypointmu/diaglog"
+	"github.com/waypointmu/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/diaglog"
 )
 
 // Tools > Report a Bug... (frontend BugReportDialog.tsx; waypointmu docs/design/20-bug-reports.md).
@@ -24,7 +24,7 @@ import (
 // prefilled issue form in the browser and the user attaches the zip there.
 
 // bugReportRepo is where this client's issues are filed (.github/ISSUE_TEMPLATE/bug-report.yml).
-const bugReportRepo = "itsnotyoutoday/waypointmu-client"
+const bugReportRepo = "waypointmu/waypointmu-client"
 
 // BugReportInfo is what the dialog needs to know about this build and system.
 type BugReportInfo struct {

@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/lang/tf"
-	"github.com/itsnotyoutoday/waypointmu/pkg"
+	"github.com/waypointmu/waypointmu/lang/tf"
+	"github.com/waypointmu/waypointmu/pkg"
 )
 
 var _ tf.Extensioner = (*Engine)(nil) // /extensions (extensions.go)

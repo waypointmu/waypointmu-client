@@ -5,8 +5,8 @@ package attach
 import (
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/front/gui"
-	"github.com/itsnotyoutoday/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/swp/proto"
 )
 
 // "While you were away" (squatClient's summary after /resume): when a link stops being attached

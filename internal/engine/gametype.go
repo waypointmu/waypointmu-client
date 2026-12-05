@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/itsnotyoutoday/waypointmu/lang/tf"
-	wsess "github.com/itsnotyoutoday/waypointmu/session"
+	"github.com/waypointmu/waypointmu/lang/tf"
+	wsess "github.com/waypointmu/waypointmu/session"
 )
 
 // gametype.go wires the engine's game-type detection (waypointmu session.Detector, waypointmu

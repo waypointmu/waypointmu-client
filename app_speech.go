@@ -3,8 +3,8 @@
 package main
 
 import (
-	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
-	"github.com/itsnotyoutoday/waypointmu/emoji"
+	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/emoji"
 )
 
 // app_speech.go: the window's calls for emoji and speech to text (waypointmu docs/design/18).

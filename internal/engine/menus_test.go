@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itsnotyoutoday/waypointmu/ui/wm"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 func findEntry(es []wm.MenuEntry, title string) *wm.MenuEntry {

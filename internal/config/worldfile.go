@@ -21,7 +21,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/itsnotyoutoday/gtfparser"
+	"github.com/waypointmu/gtfparser"
 )
 
 // WorldFileName is the shared world list in ~/.wpmu.
