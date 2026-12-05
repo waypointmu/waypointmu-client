@@ -270,7 +270,7 @@ describe('withCmcpBridge: the engine the renderer gets', () => {
     const got: CmcpUI[] = [];
     e.on('cmcp', (u) => got.push(u));
     e.on('line', lineCb);
-    expect((engine.on as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(['cmcp-js', 'sound', 'session-removed', 'line']);
+    expect((engine.on as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(['cmcp-js', 'sound', 'session-removed', 'session-renamed', 'line']);
     w.changed();
     expect(got[0].tree?.theme).toBe('klingon');
     expect((await e.cmcpState('w1'))?.tree?.screen).toBe('ship/sensors');
