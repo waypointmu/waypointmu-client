@@ -7,7 +7,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/itsnotyoutoday/cmcp/sdks/go v0.0.3
 	github.com/itsnotyoutoday/gtfparser v0.0.18
-	github.com/itsnotyoutoday/waypointmu v0.0.76
+	github.com/itsnotyoutoday/waypointmu v0.0.77
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/zalando/go-keyring v0.2.8

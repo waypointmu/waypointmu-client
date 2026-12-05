@@ -28,8 +28,8 @@ github.com/itsnotyoutoday/gopher-lua v1.1.3-0.20261204210208-c9fa65ea06f0 h1:XWa
 github.com/itsnotyoutoday/gopher-lua v1.1.3-0.20261204210208-c9fa65ea06f0/go.mod h1:X785DY2Djg+AFGSGr6aSi+ucPqkSj8lE6aPh+XJ7Ysc=
 github.com/itsnotyoutoday/gtfparser v0.0.18 h1:LA3vb73WrozRuC7b/AKgECEdpDABZKkxllFNFMBlKzQ=
 github.com/itsnotyoutoday/gtfparser v0.0.18/go.mod h1:hEgn5xkOFqtna4Vf2A/HS1XvcSUep/dFddjUH2slacM=
-github.com/itsnotyoutoday/waypointmu v0.0.76 h1:kxM84KTl+l2gndEbEkf/8DfpSQ37gGj+AGj8WrD0Ip0=
-github.com/itsnotyoutoday/waypointmu v0.0.76/go.mod h1:Gvi2rr6c4Wa/UjxIMhrrKXIIpdA/52QhObFmVTXhvKI=
+github.com/itsnotyoutoday/waypointmu v0.0.77 h1:12ljT7CQKG+6/EmIKime2bvatz4EHMJLoN3QPpvMiYA=
+github.com/itsnotyoutoday/waypointmu v0.0.77/go.mod h1:Gvi2rr6c4Wa/UjxIMhrrKXIIpdA/52QhObFmVTXhvKI=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e h1:Q3+PugElBCf4PFpxhErSzU3/PY5sFL5Z6rfv4AbGAck=
 github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e/go.mod h1:alcuEEnZsY1WQsagKhZDsoPCRoOijYqhZvPwLG0kzVs=
 github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=
