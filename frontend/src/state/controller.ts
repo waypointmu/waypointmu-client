@@ -271,6 +271,9 @@ export async function startController(
       });
       if (q.suspended !== undefined) useUi.getState().setSuspended(q.suspended);
     }),
+    // a relay's worlds, live (its group in the World manager); a rename there renames local shortcuts too,
+    // which the engine tells with the worlds event, and the tab follows its session's new name
+    engine.on('relay-worlds', (b) => useUi.getState().setRelayBook(b)),
     engine.on('worlds', () => {
       // the world list changed behind the UI's back (TinyFugue renamed a world): reload it
       void engine.listWorlds().then((w) => useUi.getState().setWorlds(w));
@@ -550,7 +553,10 @@ export function handleMenuAction(action: string, controller: Controller): void {
       break;
     case 'suspend':
       if (u.squatters.length === 0) {
-        u.toast('info', 'Nothing to suspend: this window is not attached to a wpmu (pair one in Relays).');
+        u.toast(
+          'info',
+          'Nothing to suspend: this window is not attached to a wpmu (pair one in the World manager: New group..., Relay).',
+        );
         break;
       }
       void engine
@@ -566,7 +572,8 @@ export function handleMenuAction(action: string, controller: Controller): void {
         .catch((e: unknown) => u.toast('error', String(e instanceof Error ? e.message : e)));
       break;
     case 'squatters':
-      u.openDialog('squatters');
+    case 'relays':
+      u.openRelays(); // relays are groups in the World manager (waypointmu docs/design/27)
       break;
     case 'resume':
       void engine

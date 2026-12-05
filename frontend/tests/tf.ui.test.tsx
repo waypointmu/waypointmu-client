@@ -63,17 +63,19 @@ describe('TinyFugue squatter UI', () => {
     await waitFor(() => expect(screen.getByLabelText('Command input')).toBeDisabled());
   });
 
-  it('squatters dialog: type choice swaps the default port and pairs a TinyFugue squatter', async () => {
+  it('pairing a relay: the type choice swaps the default port and pairs a TinyFugue squatter', async () => {
     const e = await boot();
-    act(() => useUi.getState().openDialog('squatters'));
-    const dlg = await screen.findByRole('dialog', { name: 'Relays' });
+    act(() => useUi.getState().openRelays('sq-tf'));
+    const dlg = await screen.findByRole('dialog', { name: 'Worlds' });
     expect(within(dlg).getByTestId('sqkind-sq-tf')).toHaveTextContent('TinyFugue · admin');
-    await userEvent.selectOptions(within(dlg).getByLabelText('Type'), 'tf-squatterd');
-    expect(within(dlg).getByLabelText(/^Port/)).toHaveValue(10328);
-    expect(within(dlg).getByText(/In TinyFugue run/)).toBeInTheDocument();
-    await userEvent.type(within(dlg).getByLabelText('Host'), 'tf2.example');
-    await userEvent.type(within(dlg).getByLabelText('Pair code'), 'AAAA-1111');
-    await userEvent.click(within(dlg).getByRole('button', { name: 'Pair' }));
+    act(() => useUi.getState().openRelays(''));
+    const form = await within(dlg).findByRole('group', { name: 'Pair a relay' });
+    await userEvent.selectOptions(within(form).getByLabelText('Type'), 'tf-squatterd');
+    expect(within(form).getByLabelText(/^Port/)).toHaveValue(10328);
+    expect(within(form).getByText(/In TinyFugue run/)).toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText('Host'), 'tf2.example');
+    await userEvent.type(within(form).getByLabelText('Pair code'), 'AAAA-1111');
+    await userEvent.click(within(form).getByRole('button', { name: 'Pair' }));
     await userEvent.click(await within(dlg).findByRole('button', { name: 'Trust and pair' }));
     await waitFor(async () =>
       expect(
@@ -81,20 +83,23 @@ describe('TinyFugue squatter UI', () => {
       ).toBe(true),
     );
     // a plain squatter keeps the plain default
-    await userEvent.selectOptions(within(dlg).getByLabelText('Type'), 'squatterd');
-    expect(within(dlg).getByLabelText(/^Port/)).toHaveValue(10327);
+    act(() => useUi.getState().openRelays(''));
+    const again = await within(dlg).findByRole('group', { name: 'Pair a relay' });
+    await userEvent.selectOptions(within(again).getByLabelText('Type'), 'squatterd');
+    expect(within(again).getByLabelText(/^Port/)).toHaveValue(10327);
   });
 
-  it('squatters dialog: gtf (GoTinyFugue) is a first-class choice with its own defaults and wording', async () => {
+  it('pairing a relay: gtf (GoTinyFugue) is a first-class choice with its own defaults and wording', async () => {
     const e = await boot();
-    act(() => useUi.getState().openDialog('squatters'));
-    const dlg = await screen.findByRole('dialog', { name: 'Relays' });
-    await userEvent.selectOptions(within(dlg).getByLabelText('Type'), 'gtf');
-    expect(within(dlg).getByLabelText(/^Port/)).toHaveValue(10328);
-    expect(within(dlg).getByLabelText('Host')).toHaveValue('localhost');
-    expect(within(dlg).getByText(/In gtf put \/set squatter=on/)).toBeInTheDocument();
-    await userEvent.type(within(dlg).getByLabelText('Pair code'), 'AAAA-1111');
-    await userEvent.click(within(dlg).getByRole('button', { name: 'Pair' }));
+    act(() => useUi.getState().openRelays(''));
+    const dlg = await screen.findByRole('dialog', { name: 'Worlds' });
+    const form = await within(dlg).findByRole('group', { name: 'Pair a relay' });
+    await userEvent.selectOptions(within(form).getByLabelText('Type'), 'gtf');
+    expect(within(form).getByLabelText(/^Port/)).toHaveValue(10328);
+    expect(within(form).getByLabelText('Host')).toHaveValue('localhost');
+    expect(within(form).getByText(/In gtf put \/set squatter=on/)).toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText('Pair code'), 'AAAA-1111');
+    await userEvent.click(within(form).getByRole('button', { name: 'Pair' }));
     expect(await within(dlg).findByText(/TLS fingerprint gtf printed/)).toBeInTheDocument();
     await userEvent.click(await within(dlg).findByRole('button', { name: 'Trust and pair' }));
     await waitFor(async () => {
@@ -104,11 +109,11 @@ describe('TinyFugue squatter UI', () => {
     });
   });
 
-  it('squatters dialog: stores the automation preference', async () => {
+  it("the TinyFugue relay's group stores the automation preference", async () => {
     const e = await boot();
-    act(() => useUi.getState().openDialog('squatters'));
-    const dlg = await screen.findByRole('dialog', { name: 'Relays' });
-    await userEvent.selectOptions(within(dlg).getByLabelText('Automation for Home TinyFugue'), 'client');
+    act(() => useUi.getState().openRelays('sq-tf'));
+    const dlg = await screen.findByRole('dialog', { name: 'Worlds' });
+    await userEvent.selectOptions(await within(dlg).findByLabelText('Automation for Home TinyFugue'), 'client');
     await waitFor(async () =>
       expect((await e.listSquatters()).find((s) => s.id === 'sq-tf')?.automation).toBe('client'),
     );

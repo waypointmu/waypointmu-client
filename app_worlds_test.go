@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/itsnotyoutoday/waypointmu-client/internal/attach"
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
 )
 
@@ -205,5 +206,26 @@ func TestSaveWorldRenamesConnectedWorld(t *testing.T) {
 	}
 	if tw, err := cfg.TFWorld(w.ID); err != nil || tw.Name != "New_Game" || tw.Type != "tiny.mush" {
 		t.Fatalf("worlds.tf record %+v %v", tw, err)
+	}
+}
+
+// A local shortcut to a relay world follows the world's rename on the relay; other worlds stay.
+func TestRelayShortcutFollowsRename(t *testing.T) {
+	a, _, _ := relayApp(t)
+	cfg, _ := a.config()
+	sc, err := cfg.SaveWorld(config.World{Name: "Trek shortcut", Host: "trek.example", Port: 1701, Via: "sq1", RelayWorld: "trek"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := cfg.SaveWorld(config.World{Name: "Trek elsewhere", Host: "trek.example", Port: 1701, Via: "sq2", RelayWorld: "trek"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.relayWorldRenamed(attach.RelayWorldRenamed{Relay: "sq1", From: "Trek", To: "voyager"})
+	if w, _ := cfg.World(sc.ID); w.RelayWorld != "voyager" || w.Name != "Trek shortcut" {
+		t.Fatalf("shortcut %+v", w)
+	}
+	if w, _ := cfg.World(other.ID); w.RelayWorld != "trek" {
+		t.Fatalf("another relay's shortcut changed: %+v", w)
 	}
 }

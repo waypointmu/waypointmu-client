@@ -69,6 +69,9 @@ type Options struct {
 	// (lost, closed), so commands still waiting on it can be answered.
 	OnDevtools func(squatter string, m debug.Message)
 	OnLinkDown func(squatter string)
+	// OnRelayWorldRenamed is told when a relay renamed one of its worlds (worlds.go), on the link's
+	// goroutine: local shortcuts to it follow.
+	OnRelayWorldRenamed func(RelayWorldRenamed)
 	// AwayQuiet is how long the replay after a resume must be quiet before the summary is made
 	// (default 1.5 s); AwayMax caps the wait (default 8 s).
 	AwayQuiet, AwayMax time.Duration
@@ -139,6 +142,9 @@ type pendingPair struct {
 	q    config.Squatter
 	code string
 	at   time.Time
+	// replaces: pairing again with a relay already paired (a new code, address or name) keeps its
+	// id, so the worlds, shortcuts and settings that name it stay its own
+	replaces *config.Squatter
 }
 
 // Service runs the links to the paired engines.
@@ -291,8 +297,10 @@ func Probe(ctx context.Context, host string, port int) (string, error) {
 }
 
 // Pair is step 1 of trust on first use: it reads the engine's certificate fingerprint. The
-// pairing code is not sent; it is kept in memory until Confirm(id, true).
-func (s *Service) Pair(host string, port int, name, code, kind string) (PairResult, error) {
+// pairing code is not sent; it is kept in memory until Confirm(id, true). replace names a relay
+// already paired that this pairing replaces (re-pairing: a new code, address or name); "" pairs a
+// new one.
+func (s *Service) Pair(host string, port int, name, code, kind, replace string) (PairResult, error) {
 	host, code, name = strings.TrimSpace(host), strings.TrimSpace(code), strings.TrimSpace(name)
 	if port == 0 {
 		port = DefaultPort
@@ -300,13 +308,26 @@ func (s *Service) Pair(host string, port int, name, code, kind string) (PairResu
 	if host == "" || port < 1 || port > 65535 {
 		return PairResult{}, errors.New("a host and a port between 1 and 65535 are required")
 	}
-	if code == "" {
+	if code == "" && replace == "" { // pairing again: a relay that knows this device's key needs no code
 		return PairResult{}, errors.New("the pairing code is required: run /pair in wpmu, or `wpmu --pair` on the machine running `wpmu --headless`")
 	}
 	if name == "" {
 		name = host
 	}
 	q := config.Squatter{ID: "sq" + config.NewID(), Name: name, Host: host, Port: port, Kind: kindOf(kind)}
+	var old *config.Squatter
+	if replace != "" {
+		for _, x := range s.o.Config.Squatters() {
+			if x.ID == replace {
+				o := x
+				old = &o
+			}
+		}
+		if old == nil {
+			return PairResult{}, fmt.Errorf("no paired relay %s to pair again", replace)
+		}
+		q.ID, q.Kind, q.Automation, q.Flavor = old.ID, old.Kind, old.Automation, old.Flavor
+	}
 	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
 	defer cancel()
 	fp, err := Probe(ctx, host, port)
@@ -321,7 +342,7 @@ func (s *Service) Pair(host string, port int, name, code, kind string) (PairResu
 			delete(s.pending, k)
 		}
 	}
-	s.pending[q.ID] = pendingPair{q: q, code: code, at: time.Now()}
+	s.pending[q.ID] = pendingPair{q: q, code: code, at: time.Now(), replaces: old}
 	return PairResult{ID: q.ID, Fingerprint: fp}, nil
 }
 
@@ -349,19 +370,35 @@ func (s *Service) Confirm(id string, accept bool) error {
 	if !accept {
 		return nil
 	}
+	if p.replaces != nil {
+		s.drop(p.replaces.ID) // its link goes; the new pairing takes its place under the same id
+	}
+	restore := func() {
+		if p.replaces == nil {
+			_ = s.o.Config.DeleteSquatter(p.q.ID)
+			return
+		}
+		// pairing again failed: the relay stays paired as it was
+		if q, err := s.o.Config.SaveSquatter(*p.replaces); err == nil {
+			if c, err := s.add(q, ""); err == nil {
+				go func() { _ = c.connect(s.ctx, 20*time.Second) }()
+			}
+		}
+	}
 	q, err := s.o.Config.SaveSquatter(p.q)
 	if err != nil {
+		restore()
 		return err
 	}
 	c, err := s.add(q, p.code)
 	if err != nil {
-		_ = s.o.Config.DeleteSquatter(q.ID)
+		restore()
 		return err
 	}
 	if err := c.connect(s.ctx, 20*time.Second); err != nil {
 		why := c.why(err)
 		s.drop(q.ID)
-		_ = s.o.Config.DeleteSquatter(q.ID)
+		restore()
 		return fmt.Errorf("pairing failed: %s", why)
 	}
 	q.Paired = true

@@ -355,7 +355,7 @@ func TestPairAttachSuspendResume(t *testing.T) {
 	s := newService(t, cfg, w)
 
 	// step 1: the fingerprint, nothing sent
-	pr, err := s.Pair(r.host, r.port, "home", r.code(t), "wpmu")
+	pr, err := s.Pair(r.host, r.port, "home", r.code(t), "wpmu", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +473,7 @@ func TestPairRejectAndWrongCode(t *testing.T) {
 	cfg := &memConfig{}
 	w := &window{}
 	s := newService(t, cfg, w)
-	pr, err := s.Pair(r.host, r.port, "", r.code(t), "")
+	pr, err := s.Pair(r.host, r.port, "", r.code(t), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,7 +483,7 @@ func TestPairRejectAndWrongCode(t *testing.T) {
 	if err := s.Confirm(pr.ID, true); err == nil {
 		t.Fatal("a rejected pairing confirmed later")
 	}
-	pr, err = s.Pair(r.host, r.port, "x", "not-a-code", "wpmu")
+	pr, err = s.Pair(r.host, r.port, "x", "not-a-code", "wpmu", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,7 +494,7 @@ func TestPairRejectAndWrongCode(t *testing.T) {
 	if len(cfg.Squatters()) != 0 {
 		t.Fatal("a failed pairing was stored")
 	}
-	if _, err := s.Pair(r.host, r.port, "x", "", "wpmu"); err == nil {
+	if _, err := s.Pair(r.host, r.port, "x", "", "wpmu", ""); err == nil {
 		t.Fatal("no code accepted")
 	}
 }
@@ -506,7 +506,7 @@ func TestStartReconnectsPairedAndLosesLink(t *testing.T) {
 	cfg := &memConfig{}
 	w := &window{}
 	s := newService(t, cfg, w)
-	pr, _ := s.Pair(r.host, r.port, "h", r.code(t), "wpmu")
+	pr, _ := s.Pair(r.host, r.port, "h", r.code(t), "wpmu", "")
 	if err := s.Confirm(pr.ID, true); err != nil {
 		t.Fatal(err)
 	}

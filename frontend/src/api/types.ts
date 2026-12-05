@@ -157,6 +157,11 @@ export interface WorldConfig {
   id: string;
   name: string;
   group?: string;
+  /**
+   * A shortcut to a world defined on a relay (the World manager's relay groups): `via` is the relay and this
+   * names its world there; connecting opens that world on the relay. A rename there renames it here.
+   */
+  relayWorld?: string;
   host: string;
   port: number;
   /** TinyFugue's world type (/addworld -T: tiny, tiny.mush, lp, diku, telnet...; '' or absent: none). */
@@ -283,7 +288,7 @@ export interface GrantInfo {
 
 export type PermAnswer = 'once' | 'always' | 'everyworld' | 'deny';
 
-/** Where new worlds open (Preferences > Connections; state.json, section gui). */
+/** Where new worlds open (a relay group's "Open new worlds on" in the World manager; state.json, section gui). */
 export interface ConnectSettings {
   /** "" for this computer, else a relay's id. */
   via: string;
@@ -316,6 +321,63 @@ export interface SquatterConfig {
   sessions?: number;
   /** Its sessions are detached by Suspend (they keep running there). */
   suspended?: boolean;
+}
+
+/**
+ * A world defined on a relay (waypointmu docs/design/27): TinyFugue's record without the password (`passSet`
+ * says whether one is stored there), its group and game type (world settings there), and the relay's session
+ * id while the relay holds it connected. `rev` is the record's revision: an edit names the one it is based on.
+ */
+export interface RelayWorld {
+  name: string;
+  host: string;
+  /** As TinyFugue keeps it: a number or a service name. */
+  port: string;
+  type?: string;
+  char?: string;
+  passSet: boolean;
+  tls?: boolean;
+  echo?: boolean;
+  charset?: string;
+  temp?: boolean;
+  rev?: number;
+  group?: string;
+  gameType?: string;
+  session?: string;
+}
+
+/** A relay's worlds as its group in the World manager shows them, live (the `relay-worlds` event). */
+export interface RelayBook {
+  relay: string;
+  worlds: RelayWorld[];
+  /** The relay's groups, empty ones included. */
+  groups: string[];
+  rev: number;
+  /** This device's link role there: only admin edits the relay's worlds. */
+  role?: 'viewer' | 'operator' | 'admin';
+  /** Why the worlds are not shown (the relay is not connected, or too old). */
+  error?: string;
+}
+
+/** An edit of a relay's world: add (baseRev 0) or change; the password is write-only. */
+export interface RelayWorldPut {
+  world: RelayWorld;
+  baseRev: number;
+  password?: string;
+  clearPassword?: boolean;
+  /** Also write the relay's world file (it does anyway when it saves world edits). */
+  save?: boolean;
+}
+
+/** One change to a relay's worlds (put, delete, rename). */
+export interface RelayWorldChange {
+  op: 'put' | 'delete' | 'rename';
+  name: string;
+  oldName?: string;
+  world?: RelayWorld;
+  created?: boolean;
+  rev: number;
+  author?: string;
 }
 
 /** "wpmu" is a wpmu engine (usually `wpmu --headless`) this window attaches to as a head. */
@@ -747,6 +809,10 @@ export interface EngineEvents extends MudletEvents {
   menu: { action: string };
   /** A squatter's connection state changed. */
   squatter: SquatterConfigState;
+  /** A relay's worlds changed (or became (un)available): its group in the World manager shows them. */
+  'relay-worlds': RelayBook;
+  /** A relay renamed one of its worlds (its tab follows by session; local shortcuts follow too). */
+  'relay-world-renamed': { relay: string; from: string; to: string };
   /** /suspend detached the squatter sessions (true) or Resume re-attached them (false). */
   suspend: { suspended: boolean };
   /** Sessions with unread output after (re)attaching to a squatter. */
@@ -1285,7 +1351,7 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   revokeGrant(g: GrantInfo): Promise<void>;
   /** Where new worlds open: via "" (this computer) or a relay's id; lastRelay is the relay used last. */
   connectSettings(): Promise<ConnectSettings>;
-  /** Chooses where new worlds open (Preferences > Connections). */
+  /** Chooses where new worlds open (a relay group's "Open new worlds on"). */
   setConnectVia(via: string): Promise<void>;
   listSquatters(): Promise<SquatterConfig[]>;
   pairSquatter(
@@ -1295,7 +1361,23 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
     pairCode: string,
     /** "squatterd" (default), "tf-squatterd", or "gtf" (stored as a tf-squatterd with flavor "gtf"). */
     kind?: SquatterKind | 'gtf',
+    /** A relay already paired that this pairs again (a new code, address or name): it keeps its id. */
+    replace?: string,
   ): Promise<{ id: string; fingerprint: string }>;
+  // ---- a relay's worlds (the World manager's relay groups, waypointmu docs/design/27)
+  /** The relay's worlds and groups, and this device's role there. */
+  relayWorlds(relay: string): Promise<RelayBook>;
+  /** Add (baseRev 0) or change a relay's world: admin devices only. */
+  putRelayWorld(relay: string, req: RelayWorldPut): Promise<RelayWorldChange>;
+  /** Rename a relay's world (a connected one stays connected): admin devices only. */
+  renameRelayWorld(
+    relay: string,
+    req: { name: string; newName: string; baseRev: number; save?: boolean },
+  ): Promise<RelayWorldChange>;
+  /** Delete a relay's world (not while it is connected there): admin devices only. */
+  deleteRelayWorld(relay: string, req: { name: string; baseRev: number; save?: boolean }): Promise<void>;
+  /** Open a relay's world: its session when the relay holds it connected, else the relay connects it. */
+  openRelayWorld(relay: string, name: string): Promise<SessionInfo>;
   confirmSquatter(id: string, accept: boolean): Promise<void>;
   removeSquatter(id: string): Promise<void>;
   /** Reconnect a squatter right now (the app also does this by itself unless turned off in Settings). */

@@ -25,7 +25,7 @@ func TestWindowLayoutFocusAndSoundOverTheLink(t *testing.T) {
 	cfg := &memConfig{}
 	w := &window{}
 	s := newService(t, cfg, w)
-	pr, err := s.Pair(r.host, r.port, "home", r.code(t), "wpmu")
+	pr, err := s.Pair(r.host, r.port, "home", r.code(t), "wpmu", "")
 	if err != nil {
 		t.Fatal(err)
 	}

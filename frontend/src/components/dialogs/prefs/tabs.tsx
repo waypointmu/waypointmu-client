@@ -30,7 +30,6 @@ import type { RowDef, SectionDef, TabDef } from './model';
 import type { MudletPush } from '../../../api/mudlet';
 import type { UIPlace } from '../../../api/types';
 import { keyName } from '../../../lib/keymap';
-import { ConnectVia } from './ConnectVia';
 
 export type Scope = 'global' | 'world';
 
@@ -927,13 +926,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
       id: 'defaults',
       title: 'Defaults for new worlds',
       rows: [
-        {
-          id: 'connect-via',
-          label: 'Open new worlds on',
-          hint: 'Where a plain /connect and Quick connect open a world: this computer, or a relay that keeps it running. /connect -r and -L choose for one connection.',
-          keys: ['relay', 'connect via', 'rconnect', 'lconnect'],
-          control: (id) => <ConnectVia id={id} />,
-        },
         pick(
           'defaultEncoding',
           'encoding',
@@ -971,30 +963,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
       rows: [
         proto('mxp', 'MXP', 'MUD eXtension Protocol: links, menus, colours and images the game marks up.'),
         proto('pueblo', 'Pueblo', 'Pueblo’s HTML markup, for games that send it.'),
-      ],
-    },
-    {
-      id: 'squatters',
-      title: 'Relays',
-      rows: [
-        check(
-          'autoReconnectSquatters',
-          'squatter-reconnect',
-          'Reconnect to relays automatically',
-          'After sleep or a network drop.',
-        ),
-        check(
-          'showGagged',
-          'show-gagged',
-          'Show lines TinyFugue gagged',
-          'Relays that run TinyFugue; the lines are marked, not removed.',
-        ),
-        check(
-          'tfHideQueries',
-          'tf-hide-queries',
-          "Keep the client's own queries off TinyFugue's screen",
-          'Sends TinyFugue a small script when an admin device connects (needs squat_scripts). Goes when tf-squatterd retires.',
-        ),
       ],
     },
   ];

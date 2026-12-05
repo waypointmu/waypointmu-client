@@ -30,7 +30,6 @@ import { BugReportDialog } from './components/dialogs/BugReportDialog';
 import { ScriptLogDialog } from './components/dialogs/ScriptLogDialog';
 import { LayoutsDialog } from './components/dialogs/LayoutsDialog';
 import { LibrariesDialog, checkLibrariesAtStart } from './components/dialogs/LibrariesDialog';
-import { SquattersDialog } from './components/dialogs/SquattersDialog';
 import { RenameDialog } from './components/dialogs/RenameDialog';
 import { AwayDialog } from './components/dialogs/AwayDialog';
 import HistoryBrowser from './components/history/HistoryBrowser';
@@ -80,8 +79,6 @@ function Dialogs() {
       return <QuickConnect />;
     case 'settings':
       return <SettingsDialog />;
-    case 'squatters':
-      return <SquattersDialog />;
     case 'rename':
       return <RenameDialog />;
     case 'help':
@@ -208,7 +205,6 @@ export function App({ engine }: { engine: EngineAPI }) {
         'worlds',
         'quick',
         'settings',
-        'squatters',
         'help',
         'history',
         'about',
@@ -225,6 +221,8 @@ export function App({ engine }: { engine: EngineAPI }) {
       if (link) return useUi.getState().openPrefs(link[1]);
       // /addworld with no arguments: the World manager on a new world
       if (p.name === 'worlds-add') return useUi.getState().openAddWorld();
+      // relays are groups in the World manager (waypointmu docs/design/27)
+      if (p.name === 'squatters' || p.name === 'relays') return useUi.getState().openRelays();
       const id = ids.find((x) => x === p.name);
       if (id) useUi.getState().openDialog(id);
     });

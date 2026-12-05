@@ -349,21 +349,28 @@ describe('dialogs', () => {
     expect((await e.listWorlds()).find((w) => w.id === before.worldId)?.name).toBe('Renamed Hall');
   });
 
-  it('squatters: pair shows fingerprint for TOFU confirmation, then confirms', async () => {
+  it('relays: New group... > Relay pairs one, with the fingerprint to confirm, and it becomes a group', async () => {
     const e = await boot();
     await userEvent.keyboard('{Escape}');
-    act(() => useUi.getState().openDialog('squatters'));
-    const dlg = await screen.findByRole('dialog', { name: 'Relays' });
-    await userEvent.type(within(dlg).getByLabelText('Name'), 'Office');
-    await userEvent.type(within(dlg).getByLabelText('Host'), 'office.example');
-    await userEvent.type(within(dlg).getByLabelText('Pair code'), 'AAAA-1111');
-    await userEvent.click(within(dlg).getByRole('button', { name: 'Pair' }));
+    act(() => useUi.getState().openDialog('worlds'));
+    const dlg = await screen.findByRole('dialog', { name: 'Worlds' });
+    await userEvent.click(within(dlg).getByRole('button', { name: '+ New group...' }));
+    await userEvent.click(within(dlg).getByRole('button', { name: 'Relay' }));
+    const form = within(dlg).getByRole('group', { name: 'Pair a relay' });
+    await userEvent.type(within(form).getByLabelText('Name'), 'Office');
+    await userEvent.type(within(form).getByLabelText('Host'), 'office.example');
+    await userEvent.type(within(form).getByLabelText('Pair code'), 'AAAA-1111');
+    await userEvent.click(within(form).getByRole('button', { name: 'Pair' }));
     expect(await within(dlg).findByTestId('fingerprint')).toHaveTextContent(/^SHA256:/);
     await userEvent.click(within(dlg).getByRole('button', { name: 'Trust and pair' }));
     await waitFor(async () =>
       expect((await e.listSquatters()).some((s) => s.name === 'Office' && s.paired)).toBe(true),
     );
-    await userEvent.click(within(dlg).getByRole('button', { name: 'Remove Office' }));
+    // the new relay's group is open on the right: forget it from there
+    expect(await within(dlg).findByRole('group', { name: 'Relay Office' })).toBeInTheDocument(); // in the tree
+    const grp = await within(dlg).findByRole('group', { name: 'Office settings' });
+    await userEvent.click(within(grp).getByRole('button', { name: 'Forget Office' }));
+    await userEvent.click(within(dlg).getByRole('button', { name: 'Forget' }));
     await waitFor(async () => expect((await e.listSquatters()).some((s) => s.name === 'Office')).toBe(false));
   });
 

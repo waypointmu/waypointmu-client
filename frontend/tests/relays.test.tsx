@@ -12,8 +12,8 @@ import { devtoolsCommand } from '../src/devtools/winnav';
 import { useDevTools } from '../src/devtools/store';
 import { stubLayout } from './helpers';
 
-// Relays (waypointmu docs/design/05-forwarding.md, "Relays"): Quick connect can open a world on a paired
-// relay, a relay's ended world reconnects there (or the strip says the relay is too old), the tab says where
+// Relays (waypointmu docs/design/05-forwarding.md, "Relays"): Quick connect opens a world where the relay groups
+// say new worlds open, a relay's ended world reconnects there (or the strip says the relay is too old), the tab says where
 // a world lives, and /devtools typed in a world opens and closes the docked panel.
 let engine: MockEngine;
 beforeEach(() => {
@@ -35,7 +35,7 @@ async function boot(): Promise<MockEngine> {
 }
 
 describe('Quick connect on a relay', () => {
-  it('offers the paired relays and opens the world there', async () => {
+  it('opens on this computer unless a relay group says new worlds open there', async () => {
     const e = await boot();
     const asked: ConnectTarget[] = [];
     const real = e.connect.bind(e);
@@ -44,13 +44,17 @@ describe('Quick connect on a relay', () => {
       return real(t);
     };
     act(() => useUi.getState().openDialog('quick'));
-    const dlg = await screen.findByRole('dialog', { name: 'Quick connect' });
-    const on = within(dlg).getByLabelText('Connect on') as HTMLSelectElement;
-    expect([...on.options].map((o) => o.text)).toEqual(['This computer', 'Home server (relay)']);
-    expect(on.value).toBe(''); // the default: this computer
-    await userEvent.type(within(dlg).getByLabelText('Host'), 'mud.example');
-    await userEvent.selectOptions(on, 'sq-home');
+    let dlg = await screen.findByRole('dialog', { name: 'Quick connect' });
+    expect(within(dlg).queryByLabelText('Connect on')).toBeNull(); // relays are not configured here any more
+    expect(within(dlg).getByTestId('quick-where')).toHaveTextContent('Opens on this computer.');
+    await userEvent.click(within(dlg).getByRole('button', { name: 'Cancel' }));
+
+    await e.setConnectVia('sq-home'); // the Home server group's "Open new worlds on Home server"
+    act(() => useUi.getState().openDialog('quick'));
+    dlg = await screen.findByRole('dialog', { name: 'Quick connect' });
+    await waitFor(() => expect(within(dlg).getByTestId('quick-where')).toHaveTextContent('Opens on Home server.'));
     expect(within(dlg).queryByLabelText('Character (optional)')).toBeNull(); // the relay logs in, if at all
+    await userEvent.type(within(dlg).getByLabelText('Host'), 'mud.example');
     await userEvent.click(within(dlg).getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(asked).toEqual([{ host: 'mud.example', port: 4201, tls: false, via: 'sq-home' }]);
@@ -60,23 +64,26 @@ describe('Quick connect on a relay', () => {
     expect(s?.via).toBe('sq-home');
   });
 
-  it('starts on the relay chosen in Preferences', async () => {
+  it('sends you to the relay group to change where it opens', async () => {
     const e = await boot();
     await e.setConnectVia('sq-home');
     act(() => useUi.getState().openDialog('quick'));
     const dlg = await screen.findByRole('dialog', { name: 'Quick connect' });
-    await waitFor(() =>
-      expect((within(dlg).getByLabelText('Connect on') as HTMLSelectElement).value).toBe('sq-home'),
-    );
+    await userEvent.click(within(dlg).getByRole('button', { name: 'Change in the World manager' }));
+    const wm = await screen.findByRole('dialog', { name: 'Worlds' });
+    const box = await within(wm).findByLabelText('Open new worlds on Home server');
+    await waitFor(() => expect(box).toBeChecked());
+    await userEvent.click(box);
+    await waitFor(async () => expect((await e.connectSettings()).via).toBe(''));
   });
 
-  it('has no choice when no relay is paired', async () => {
+  it('says nothing about relays when none is paired', async () => {
     const e = await boot();
     await e.removeSquatter('sq-home');
     act(() => useUi.getState().setSquatters([]));
     act(() => useUi.getState().openDialog('quick'));
     const dlg = await screen.findByRole('dialog', { name: 'Quick connect' });
-    expect(within(dlg).queryByLabelText('Connect on')).toBeNull();
+    expect(within(dlg).queryByTestId('quick-where')).toBeNull();
   });
 });
 

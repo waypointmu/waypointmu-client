@@ -36,7 +36,7 @@ func relayRig(t *testing.T, reconnects bool) (*rig, *Service, *window, string) {
 	cfg := &memConfig{}
 	w := &window{}
 	s := newService(t, cfg, w)
-	pr, err := s.Pair(r.host, r.port, "Nexus-tailscale", r.code(t), "wpmu")
+	pr, err := s.Pair(r.host, r.port, "Nexus-tailscale", r.code(t), "wpmu", "")
 	if err != nil {
 		t.Fatal(err)
 	}

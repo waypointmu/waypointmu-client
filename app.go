@@ -371,7 +371,7 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 	spec := engine.WorldSpec{Host: t.Host, Port: t.Port, TLS: t.TLS, Name: t.Name, Character: t.Character, Password: t.Password,
 		Background: t.Background}
 	if t.WorldID == "" && t.Via != "" && t.Via != "direct" {
-		// Quick connect's "Connect on": an address opened on a relay (it logs in there, if at all)
+		// Quick connect on a relay (its group's "Open new worlds on"): an address opened there (it logs in there, if at all)
 		s, err := a.attachSvc()
 		if err != nil {
 			return engine.SessionInfo{}, err
@@ -399,6 +399,9 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 			s, err := a.attachSvc()
 			if err != nil {
 				return engine.SessionInfo{}, err
+			}
+			if w.RelayWorld != "" && via == w.Via {
+				return s.OpenRelayWorld(via, w.RelayWorld) // a shortcut to the relay's own world
 			}
 			return s.OpenWorld(via, proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS})
 		}

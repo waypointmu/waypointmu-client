@@ -62,7 +62,7 @@ func newDtRig(t *testing.T, policy debug.Policy) *dtRig {
 	d.s = New(Options{Config: &memConfig{}, Secrets: secrets.NewMemory(), Emit: w.emit,
 		OnDevtools: d.router.FromRemote, OnLinkDown: d.router.LinkLost})
 	t.Cleanup(d.s.Close)
-	pr, err := d.s.Pair(d.r.host, d.r.port, "home", d.r.code(t), "wpmu")
+	pr, err := d.s.Pair(d.r.host, d.r.port, "home", d.r.code(t), "wpmu", "")
 	if err != nil {
 		t.Fatal(err)
 	}
