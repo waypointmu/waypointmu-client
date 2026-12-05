@@ -91,7 +91,7 @@ func localRig(t *testing.T) (*rig, *engine.Engine, *Service, *window, string) {
 		AwayMax: 2 * time.Second, Scripts: e})
 	t.Cleanup(s.Close)
 	e.SetAttachedShow(s.Show)
-	pr, err := s.Pair(r.host, r.port, "Nexus", r.code(t), "wpmu")
+	pr, err := s.Pair(r.host, r.port, "Nexus", r.code(t), "wpmu", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -83,7 +83,15 @@ import type {
   WorldPackages,
 } from './mudlet';
 import type { Activation, ModelState } from '../model/types';
-import type { ConnectSettings, HintSettings, PoppedPanel, WindowEntry } from './types';
+import type {
+  ConnectSettings,
+  HintSettings,
+  PoppedPanel,
+  RelayBook,
+  RelayWorldChange,
+  RelayWorldPut,
+  WindowEntry,
+} from './types';
 import type { ExtView, LibEntry, ScriptLogEntry } from './scripting';
 
 interface WailsApp {
@@ -430,8 +438,33 @@ export class WailsEngine implements EngineAPI {
   listSquatters = () =>
     list(call<SquatterConfig[] | null>('ListSquatters')).catch(() => [] as SquatterConfig[]);
   nudgeSquatters = () => call<number>('NudgeSquatters').catch(() => 0);
-  pairSquatter = (host: string, port: number, name: string, pairCode: string, kind?: SquatterKind | 'gtf') =>
-    call<{ id: string; fingerprint: string }>('PairSquatter', host, port, name, pairCode, kind ?? 'wpmu');
+  pairSquatter = (
+    host: string,
+    port: number,
+    name: string,
+    pairCode: string,
+    kind?: SquatterKind | 'gtf',
+    replace?: string,
+  ) =>
+    call<{ id: string; fingerprint: string }>(
+      'PairSquatter',
+      host,
+      port,
+      name,
+      pairCode,
+      kind ?? 'wpmu',
+      replace ?? '',
+    );
+  // a relay's worlds (app_relayworlds.go)
+  relayWorlds = (relay: string) => call<RelayBook>('RelayWorlds', relay);
+  putRelayWorld = (relay: string, req: RelayWorldPut) => call<RelayWorldChange>('PutRelayWorld', relay, req);
+  renameRelayWorld = (
+    relay: string,
+    req: { name: string; newName: string; baseRev: number; save?: boolean },
+  ) => call<RelayWorldChange>('RenameRelayWorld', relay, req);
+  deleteRelayWorld = (relay: string, req: { name: string; baseRev: number; save?: boolean }) =>
+    call<void>('DeleteRelayWorld', relay, req);
+  openRelayWorld = (relay: string, name: string) => call<SessionInfo>('OpenRelayWorld', relay, name);
   confirmSquatter = (id: string, accept: boolean) => call<void>('ConfirmSquatter', id, accept);
   removeSquatter = (id: string) => call<void>('RemoveSquatter', id);
   reconnectSquatter = (id: string) => call<void>('ReconnectSquatter', id);

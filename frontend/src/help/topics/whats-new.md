@@ -20,7 +20,7 @@ The WaypointMU Client is the desktop client of WaypointMU. This release puts the
 
 ## Relays
 
-- **Relays** (once called squatters) keep worlds running while this computer is away. `/connect -r` and Quick connect's **Connect on** open a world on one, Preferences > Connections > **Open new worlds on** makes that the default, and `/connect -L` opens one here. Commands about this computer (`/connect`, `/quit`, `/help`, `/devtools`...) typed in a relay's world run here. A relayed world's packages and scripts run on this computer too: GUIFlex installed for a world on a relay draws in its tab here, and only game text and what your scripts send go to the relay. Reconnect works on a relay's ended world. See [Relays](help:squatter).
+- **Relays** are groups in the World manager: each paired relay lists the worlds defined on it, live, edited there by an admin device; pairing and the relay's settings live on its group (**New group...** > **Relay**). `/connect -r` opens a world on one, a relay group's **Open new worlds on** makes it the default for `/connect` and Quick connect, and `/connect -L` opens one here. Commands about this computer (`/connect`, `/quit`, `/help`, `/devtools`...) typed in a relay's world run here. A relayed world's packages and scripts run on this computer too: GUIFlex installed for a world on a relay draws in its tab here, and only game text and what your scripts send go to the relay. Reconnect works on a relay's ended world. See [Relays](help:squatter).
 - **`/devtools`** opens, closes and switches the docked Developer Tools, as in wpmu.
 - **Packages, Mudlet Repository and Libraries** moved to the Tools menu.
 

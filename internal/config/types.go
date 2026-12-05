@@ -24,12 +24,15 @@ type World struct {
 	Host  string `json:"host"`
 	// Type is the TF world type (/addworld -T: tiny, tiny.mush, lp, diku, telnet...; "" none): tf-lib's
 	// login and prompt hooks follow it. Kept in worlds.tf.
-	Type        string `json:"type,omitempty"`
-	Port        int    `json:"port"`
-	TLS         bool   `json:"tls"`
-	TLSVerify   string `json:"tlsVerify"` // strict (verify) | pin (trust on first use) | insecure
-	Encoding    string `json:"encoding"`  // utf-8 | latin1
-	Via         string `json:"via"`       // direct | squatter id
+	Type      string `json:"type,omitempty"`
+	Port      int    `json:"port"`
+	TLS       bool   `json:"tls"`
+	TLSVerify string `json:"tlsVerify"` // strict (verify) | pin (trust on first use) | insecure
+	Encoding  string `json:"encoding"`  // utf-8 | latin1
+	Via       string `json:"via"`       // direct | squatter id
+	// RelayWorld makes the world a shortcut to a world defined on the relay Via names (the World
+	// manager's relay groups, waypointmu docs/design/27): connecting opens that world there.
+	RelayWorld  string `json:"relayWorld,omitempty"`
 	Notes       string `json:"notes,omitempty"`
 	Login       *Login `json:"login,omitempty"`
 	AutoConnect bool   `json:"autoConnect,omitempty"`

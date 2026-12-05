@@ -18,7 +18,8 @@ export function QuickConnect() {
   const [tls, setTls] = useState(false);
   const [character, setCharacter] = useState('');
   const [password, setPassword] = useState('');
-  // where the world opens: '' = this computer, else a relay's id (the default from Preferences > Connections)
+  // where the world opens: '' = this computer, else a relay's id: the default its relay group sets ("Open new
+  // worlds on" in the World manager); relays are not configured here (waypointmu docs/design/27)
   const [on, setOn] = useState('');
   const [err, setErr] = useState('');
   const portNum = Number(port);
@@ -76,21 +77,25 @@ export function QuickConnect() {
           <input type="checkbox" checked={tls} onChange={(e) => setTls(e.target.checked)} /> Use TLS
         </label>
         {relays.length > 0 && (
-          <Field label="Connect on">
-            <select value={on} onChange={(e) => setOn(e.target.value)}>
-              <option value="">This computer</option>
-              {relays.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.name} (relay)
-                </option>
-              ))}
-            </select>
-          </Field>
+          <p className="hint" data-testid="quick-where">
+            Opens on{' '}
+            {on ? <strong>{relays.find((q) => q.id === on)?.name ?? 'a relay'}</strong> : 'this computer'}.{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                useUi.setState({ quickPrefill: null });
+                useUi.getState().openRelays(on || undefined);
+              }}
+            >
+              Change in the World manager
+            </button>
+          </p>
         )}
         {on ? (
           <p className="hint">
             The relay holds the connection and keeps it while this computer sleeps. To log in there, define
-            the world on the relay.
+            the world on the relay (its group in the World manager).
           </p>
         ) : (
           <>

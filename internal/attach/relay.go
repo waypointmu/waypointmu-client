@@ -89,8 +89,8 @@ func RelayLabel(name, host string, port int, relay string) string {
 	return addr + " @" + relay
 }
 
-// OpenOn opens a world on the named relay (by id or name), as /connect -r and Quick connect's
-// "Connect on" do.
+// OpenOn opens a world on the named relay (by id or name), as /connect -r and Quick connect on a
+// relay do.
 func (s *Service) OpenOn(relay string, w proto.World) (engine.SessionInfo, error) {
 	for _, q := range s.List() {
 		if q.ID == relay || strings.EqualFold(q.Name, relay) {

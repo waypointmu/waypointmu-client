@@ -71,6 +71,8 @@ type conn struct {
 	echoes map[string][]sentEcho
 	// pkgLeft is what each uninstalled package still had running on the engine (packages.go)
 	closed bool
+	// worlds is the relay's world book as the World manager shows it (worlds.go)
+	worlds worldsBook
 }
 
 func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string, suspended bool) *conn {
@@ -276,6 +278,8 @@ func (c *conn) Deliver(batch []head.Message) error {
 			c.s.emit("packages", map[string]any{"world": c.pre.id(sid)})
 		case remote.PkgProgress:
 			c.s.emit("packages.progress", map[string]any{"world": c.pre.id(p.Session), "text": p.Text})
+		case remote.WorldsChanged:
+			c.worldsChanged(p.WorldsChange) // the relay's worlds, for the World manager (worlds.go)
 		}
 	}
 	if len(fwd) > 0 {
@@ -381,6 +385,14 @@ func (c *conn) linkState(in remote.Info) {
 	}
 	if in.State == remote.StateUnreachable || in.State == remote.StateClosed {
 		c.s.forgetConsents(c) // the engine declined them when the link went
+		c.mu.Lock()
+		lost := c.worlds.have
+		c.worlds = worldsBook{book: RelayBook{Error: c.q.Name + " is not connected"}}
+		book := c.bookLocked()
+		c.mu.Unlock()
+		if lost {
+			c.s.emit("relay-worlds", book) // its worlds are listed again when it is back
+		}
 	}
 	switch {
 	case was == remote.StateAttached && in.State != remote.StateAttached:

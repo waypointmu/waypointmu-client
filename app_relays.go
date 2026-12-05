@@ -11,9 +11,9 @@ import (
 )
 
 // appRelays are the paired relays as /connect -r sees them (waypointmu lang/tf WrapConnect;
-// docs/design/05-forwarding.md, "Relays"): named by their names in the Relays dialog; the default is
-// Preferences > Connections > "Open new worlds on"; the last relay used is kept in state.json
-// (internal/engine relays.go).
+// docs/design/05-forwarding.md, "Relays"): named as paired (their groups in the World manager); the default is
+// the relay group's "Open new worlds on" (waypointmu docs/design/27); the last relay used is kept in
+// state.json (internal/engine relays.go).
 type appRelays struct{ a *App }
 
 func (r appRelays) list() []attach.Squatter {
@@ -90,7 +90,7 @@ func (r appRelays) Open(relay string, w tf.RelayWorld) error {
 	return nil
 }
 
-// ConnectSettings is where new worlds open (Preferences > Connections).
+// ConnectSettings is where new worlds open (a relay group's "Open new worlds on" in the World manager).
 func (a *App) ConnectSettings() (engine.ConnectSettings, error) {
 	e, err := a.engine()
 	if err != nil {

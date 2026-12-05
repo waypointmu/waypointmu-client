@@ -7,6 +7,7 @@ import type {
   Settings,
   StatusField,
   WorldConfig,
+  RelayBook,
   SquatterConfig,
 } from '../api/types';
 import { LineBuffer } from './buffer';
@@ -144,7 +145,6 @@ export type DialogId =
   | 'worlds'
   | 'quick'
   | 'settings'
-  | 'squatters'
   | 'help'
   | 'away'
   | 'history'
@@ -191,6 +191,17 @@ export interface UiState {
   editWorldId: string | null;
   /** The Worlds dialog should open on a new world (/addworld with no arguments). */
   worldsAdd: boolean;
+  /**
+   * The World manager should open on a relay group (its id) or on pairing a new relay (''); null: as it was.
+   * Relays are groups in the World manager (waypointmu docs/design/27): the Relays menu item opens it here.
+   */
+  worldsRelay: string | null;
+  setWorldsRelay(v: string | null): void;
+  /** Opens the World manager on a relay's group: `id`, else the only (or first) paired relay, else pairing a new one. */
+  openRelays(id?: string): void;
+  /** Each paired relay's worlds as its group shows them (the relay-worlds event), by relay id. */
+  relayBooks: Record<string, RelayBook>;
+  setRelayBook(b: RelayBook): void;
   /** Opens the Worlds dialog on a new world. */
   openAddWorld(): void;
   setWorldsAdd(v: boolean): void;
@@ -242,6 +253,16 @@ export const useUi = create<UiState>((set) => ({
   sessionDialog: null,
   editWorldId: null,
   worldsAdd: false,
+  worldsRelay: null,
+  setWorldsRelay: (worldsRelay) => set({ worldsRelay }),
+  openRelays: (id) => {
+    const paired = useUi.getState().squatters.filter((q) => q.paired);
+    const target = id ?? paired[0]?.id ?? '';
+    diagLog('ui', `dialog worlds (relay ${target || 'new'})`);
+    set({ worldsRelay: target, dialog: 'worlds' });
+  },
+  relayBooks: {},
+  setRelayBook: (b) => set((s) => ({ relayBooks: { ...s.relayBooks, [b.relay]: b } })),
   openAddWorld: () => {
     diagLog('ui', 'dialog worlds (a new world)');
     set({ worldsAdd: true, dialog: 'worlds' });
@@ -313,6 +334,8 @@ export function resetStores(): void {
     squatters: [],
     suspended: false,
     worldsAdd: false,
+    worldsRelay: null,
+    relayBooks: {},
   });
   useSettings.setState({ settings: { ...DEFAULT_SETTINGS }, loaded: false });
 }

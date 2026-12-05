@@ -20,7 +20,7 @@ func (a *App) startAttach(cfg *config.Store) {
 	eng := a.eng
 	a.mu.RUnlock()
 	o := attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: version,
-		OnDevtools: a.debugFromRemote, OnLinkDown: a.debugLinkDown}
+		OnDevtools: a.debugFromRemote, OnLinkDown: a.debugLinkDown, OnRelayWorldRenamed: a.relayWorldRenamed}
 	if eng != nil {
 		o.Scripts = eng // attached worlds' packages and scripts run here (waypointmu 25 5.3)
 	}
@@ -77,13 +77,15 @@ func (a *App) ListSquatters() ([]attach.Squatter, error) {
 }
 
 // PairSquatter is step 1 of pairing: it reads the engine's certificate fingerprint for the person
-// to compare with what wpmu printed; the code is not sent yet.
-func (a *App) PairSquatter(host string, port int, name, code, kind string) (attach.PairResult, error) {
+// to compare with what wpmu printed; the code is not sent yet. replace is the id of a relay
+// already paired that this pairs again (the World manager's relay group: a new code, address or
+// name; it keeps its id), "" for a new relay.
+func (a *App) PairSquatter(host string, port int, name, code, kind, replace string) (attach.PairResult, error) {
 	s, err := a.attachSvc()
 	if err != nil {
 		return attach.PairResult{}, err
 	}
-	return s.Pair(host, port, name, code, kind)
+	return s.Pair(host, port, name, code, kind, replace)
 }
 
 // ConfirmSquatter is step 2: trust the fingerprint and pair (accept), or forget the pairing.

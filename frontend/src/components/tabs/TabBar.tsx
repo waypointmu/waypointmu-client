@@ -164,9 +164,9 @@ export function TabBar() {
       <button
         type="button"
         className="tabadd"
-        title="Relays"
+        title="Relays (World manager)"
         aria-label="Relays"
-        onClick={() => useUi.getState().openDialog('squatters')}
+        onClick={() => useUi.getState().openRelays()}
       >
         &#9729;
       </button>

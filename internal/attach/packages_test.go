@@ -99,7 +99,7 @@ func pairedRig(t *testing.T) (*rig, *mpkg.Manager, *hostTarget, *Service, *windo
 	cfg := &memConfig{}
 	w := &window{}
 	s := newService(t, cfg, w)
-	pr, err := s.Pair(r.host, r.port, "Nexus", r.code(t), "wpmu")
+	pr, err := s.Pair(r.host, r.port, "Nexus", r.code(t), "wpmu", "")
 	if err != nil {
 		t.Fatal(err)
 	}

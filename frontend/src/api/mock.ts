@@ -18,6 +18,10 @@ import type {
   ConnectSettings,
   HintSettings,
   PoppedPanel,
+  RelayBook,
+  RelayWorld,
+  RelayWorldChange,
+  RelayWorldPut,
   WindowEntry,
   WorldFileInfo,
   WorldPin,
@@ -198,6 +202,25 @@ export class MockEngine implements EngineAPI {
         paired: true,
       },
     ];
+    // the Home server relay's own worlds (its group in the World manager): this device is its admin
+    this.relayBooks.set('sq-home', {
+      relay: 'sq-home',
+      worlds: [
+        { name: 'dune', host: 'dune.example.org', port: '2000', passSet: false, rev: 3 },
+        {
+          name: 'startrekkin',
+          host: 'startrekkin.net',
+          port: '1791',
+          passSet: true,
+          rev: 2,
+          group: 'Star Trek',
+          gameType: 'pennmush',
+        },
+      ],
+      groups: ['Star Trek'],
+      rev: 4,
+      role: 'admin',
+    });
     if (this.opts.scenario === 'demo') this.seedDemo();
     if (this.opts.scenario === 'tf') this.seedTF();
   }
@@ -790,6 +813,109 @@ export class MockEngine implements EngineAPI {
     );
   }
 
+  // ---- a relay's worlds (the World manager's relay groups)
+  /** Each relay's book, by relay id: what the relay defines (a test may change it and call relayChanged). */
+  relayBooks = new Map<string, RelayBook>();
+  private book(relay: string): RelayBook {
+    const b = this.relayBooks.get(relay);
+    if (b) return b;
+    const q = this.squatters.find((x) => x.id === relay);
+    if (!q) throw new Error(`no paired relay ${relay}`);
+    return {
+      relay,
+      worlds: [],
+      groups: [],
+      rev: 0,
+      error:
+        q.kind === 'tf-squatterd'
+          ? `${q.name} does not share its world list with this window`
+          : `${q.name} is not connected`,
+    };
+  }
+  private relayAdmin(relay: string): RelayBook {
+    const b = this.book(relay);
+    if (b.error) throw new Error(b.error);
+    if (b.role !== 'admin')
+      throw new Error("only a device paired as admin can change a relay's worlds: they are read-only here");
+    return b;
+  }
+  /** Tells the window a relay's book changed (as the relay's change events do). */
+  relayChanged(relay: string): void {
+    const b = this.relayBooks.get(relay);
+    if (!b) return;
+    b.worlds.sort((x, y) => x.name.localeCompare(y.name));
+    for (const w of b.worlds) if (w.group && !b.groups.includes(w.group)) b.groups.push(w.group);
+    this.emit('relay-worlds', structuredClone(b));
+  }
+  async relayWorlds(relay: string): Promise<RelayBook> {
+    return structuredClone(this.book(relay));
+  }
+  async putRelayWorld(relay: string, req: RelayWorldPut): Promise<RelayWorldChange> {
+    const b = this.relayAdmin(relay);
+    const cur = b.worlds.find((w) => w.name.toLowerCase() === req.world.name.toLowerCase());
+    if ((cur ? cur.rev : 0) !== req.baseRev)
+      throw new Error(
+        `${req.world.name} was changed there meanwhile (the list shows it as it is now): make your change again`,
+      );
+    const w: RelayWorld = {
+      ...req.world,
+      passSet: req.clearPassword ? false : !!req.password || !!cur?.passSet,
+      rev: b.rev + 100,
+      session: cur?.session,
+    };
+    b.worlds = [...b.worlds.filter((x) => x !== cur), w];
+    b.rev++;
+    this.relayChanged(relay);
+    return { op: 'put', name: w.name, world: w, created: !cur, rev: b.rev };
+  }
+  async renameRelayWorld(
+    relay: string,
+    req: { name: string; newName: string; baseRev: number },
+  ): Promise<RelayWorldChange> {
+    const b = this.relayAdmin(relay);
+    const cur = b.worlds.find((w) => w.name === req.name);
+    if (!cur) throw new Error(`no world ${req.name}`);
+    if (b.worlds.some((w) => w.name.toLowerCase() === req.newName.toLowerCase()))
+      throw new Error('a world with that name exists');
+    cur.name = req.newName;
+    cur.rev = (cur.rev ?? 0) + 100;
+    b.rev++;
+    if (cur.session && this.sessions.has(cur.session)) {
+      const sd = this.must(cur.session);
+      sd.info.name = req.newName;
+      this.emit('session', this.snapshot(sd));
+    }
+    this.relayChanged(relay);
+    this.emit('relay-world-renamed', { relay, from: req.name, to: req.newName });
+    return { op: 'rename', name: req.newName, oldName: req.name, world: { ...cur }, rev: b.rev };
+  }
+  async deleteRelayWorld(relay: string, req: { name: string; baseRev: number }): Promise<void> {
+    const b = this.relayAdmin(relay);
+    const cur = b.worlds.find((w) => w.name === req.name);
+    if (!cur) throw new Error(`no world ${req.name}`);
+    if (cur.session && this.sessions.get(cur.session)?.info.state !== 'ended')
+      throw new Error('the world is connected there: disconnect it first');
+    b.worlds = b.worlds.filter((w) => w !== cur);
+    b.rev++;
+    this.relayChanged(relay);
+  }
+  async openRelayWorld(relay: string, name: string): Promise<SessionInfo> {
+    const b = this.book(relay);
+    const q = this.squatters.find((x) => x.id === relay);
+    const w = b.worlds.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (!w || !q) throw new Error(`${q?.name ?? relay}: no world ${name} there`);
+    const held = w.session ? this.sessions.get(w.session) : undefined;
+    if (held && held.info.state !== 'ended') return this.snapshot(held);
+    const sd = this.makeSession('', w.name, w.host, Number(w.port) || 0, !!w.tls, 'connected');
+    sd.info.via = relay;
+    sd.info.viaName = q.name;
+    sd.info.link = 'attached';
+    w.session = sd.info.id;
+    this.emit('session', this.snapshot(sd));
+    this.relayChanged(relay);
+    return this.snapshot(sd);
+  }
+
   // ---- squatters
   connectVia: ConnectSettings = { via: '' };
   async connectSettings(): Promise<ConnectSettings> {
@@ -807,9 +933,12 @@ export class MockEngine implements EngineAPI {
     name: string,
     pairCode: string,
     kind: SquatterKind | 'gtf' = 'squatterd',
+    replace = '',
   ): Promise<{ id: string; fingerprint: string }> {
-    if (!pairCode.trim()) throw new Error('pair code required');
-    const id = `sq-${++this.counter}`;
+    if (!pairCode.trim() && !replace) throw new Error('pair code required');
+    if (replace && !this.squatters.some((q) => q.id === replace))
+      throw new Error(`no paired relay ${replace}`);
+    const id = replace || `sq-${++this.counter}`;
     this.pending.set(id, {
       id,
       name,
@@ -826,7 +955,10 @@ export class MockEngine implements EngineAPI {
     const p = this.pending.get(id);
     if (!p) throw new Error(`no pending squatter: ${id}`);
     this.pending.delete(id);
-    if (accept) this.squatters.push({ ...p, paired: true });
+    if (!accept) return;
+    const i = this.squatters.findIndex((q) => q.id === id);
+    if (i >= 0) this.squatters[i] = { ...this.squatters[i], ...p, paired: true };
+    else this.squatters.push({ ...p, paired: true });
   }
   // ---- TinyFugue squatters
   private tfSession(id: string): SessionData {
@@ -1263,6 +1395,7 @@ export class MockEngine implements EngineAPI {
   }
   async removeSquatter(id: string): Promise<void> {
     this.squatters = this.squatters.filter((s) => s.id !== id);
+    this.relayBooks.delete(id);
   }
   async reconnectSquatter(id: string): Promise<void> {
     if (!this.squatters.some((s) => s.id === id)) throw new Error(`no such squatter: ${id}`);
@@ -1695,6 +1828,7 @@ export class MockEngine implements EngineAPI {
     if ('worldId' in target) {
       const w = this.worlds.find((x) => x.id === target.worldId);
       if (!w) throw new Error(`no such world: ${target.worldId}`);
+      if (w.relayWorld && w.via && w.via !== 'direct') return this.openRelayWorld(w.via, w.relayWorld);
       sd = this.makeSession(w.id, w.name, w.host, w.port, w.tls, 'connecting');
     } else {
       sd = this.makeSession(
@@ -1718,7 +1852,7 @@ export class MockEngine implements EngineAPI {
           { name: `(unnamed${n})`, host: target.host, port: String(target.port), passSet: false, temp: true },
         ]);
       } else if (via && via !== 'direct') {
-        // Quick connect's "Connect on <relay>": the relay holds it, unnamed, as host:port @relay
+        // Quick connect on a relay: the relay holds it, unnamed, as host:port @relay
         const q = this.squatters.find((x) => x.id === via);
         if (!q) throw new Error(`no relay ${via} is paired`);
         sd.info.via = via;

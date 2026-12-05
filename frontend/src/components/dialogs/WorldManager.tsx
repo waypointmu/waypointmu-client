@@ -1,5 +1,5 @@
 import { WorldPackagesSection } from './WorldPackagesSection';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { GAME_TYPES } from '../../lib/modules';
 import { BUILTIN_LAYOUTS } from '../../layout/builtin';
@@ -19,6 +19,25 @@ import { showConnected } from '../../state/controller';
 import { squatterLabel } from '../../lib/tfcontrol';
 import { Dialog, Field } from './Dialog';
 import { EmptyArt } from '../brand/Brand';
+import {
+  RELAY_NO_GROUP,
+  RelayGroupEditor,
+  RelayPairForm,
+  RelayWorldEditor,
+  canEdit,
+  groupRelayWorlds,
+  openRelayWorld,
+} from './RelayGroups';
+import type { RelayWorld } from '../../api/types';
+
+/** What the right side shows besides a local world: a relay group, one of its worlds (name null: a new one), or pairing a relay. */
+type RelaySel =
+  | { kind: 'group'; relay: string }
+  // seq: which opening of the editor this is (a save that renames the world keeps the editor open)
+  | { kind: 'world'; relay: string; name: string | null; group?: string; seq?: number }
+  | { kind: 'pair' };
+
+const DRAG_RELAY_WORLD = 'text/x-relay-world';
 
 const DEFAULT_TEMPLATE = 'connect {name} {password}';
 
@@ -289,9 +308,48 @@ export function WorldManager() {
   const close = (): void => useUi.getState().openDialog(null);
   const editWorldId = useUi((s) => s.editWorldId);
   const worldsAdd = useUi((s) => s.worldsAdd);
+  const worldsRelay = useUi((s) => s.worldsRelay);
+  const relayBooks = useUi((s) => s.relayBooks);
+  const relays = useMemo(() => squatters.filter((q) => q.paired), [squatters]);
+  const [relaySel, setRelaySel] = useState<RelaySel | null>(null);
+  const relayOpens = useRef(0);
+  // Local or Relay, after "New group..."
+  const [groupKind, setGroupKind] = useState(false);
+
+  // each paired relay's worlds (kept current by the relay-worlds event afterwards)
+  const relayIds = relays.map((q) => q.id).join(',');
+  useEffect(() => {
+    if (!engine) return;
+    for (const q of relays)
+      void engine
+        .relayWorlds(q.id)
+        .then((b) => useUi.getState().setRelayBook(b))
+        .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per set of relays
+  }, [engine, relayIds]);
+  // the Relays menu item, the cloud button: open on a relay group ('' pairs a new one)
+  useEffect(() => {
+    if (worldsRelay === null) return;
+    useUi.getState().setWorldsRelay(null);
+    setDraft(null);
+    setRelaySel(worldsRelay ? { kind: 'group', relay: worldsRelay } : { kind: 'pair' });
+  }, [worldsRelay]);
+  // a relay renamed the world being shown: follow it
+  useEffect(
+    () =>
+      engine?.on('relay-world-renamed', ({ relay, from, to }) =>
+        setRelaySel((r) =>
+          r?.kind === 'world' && r.relay === relay && r.name?.toLowerCase() === from.toLowerCase()
+            ? { ...r, name: to }
+            : r,
+        ),
+      ),
+    [engine],
+  );
 
   /** Puts w in the editor (orig is what Save compares with: null for a world not saved yet). */
   const open = (w: WorldConfig | null, from: WorldConfig | null = w): void => {
+    if (w) setRelaySel(null);
     setDraft(w);
     setTypeTouched(false);
     setOtherType(false);
@@ -317,6 +375,12 @@ export function WorldManager() {
       run: go,
     });
   };
+  /** Shows a relay item on the right (asking first when a local world has unsaved changes). */
+  const pickRelay = (sel: RelaySel, what: string): void =>
+    leave(what, () => {
+      open(null);
+      setRelaySel(sel.kind === 'world' ? { ...sel, seq: ++relayOpens.current } : sel);
+    });
 
   useEffect(() => {
     // "Edit world..." from a tab: select that world when the dialog opens
@@ -391,6 +455,41 @@ export function WorldManager() {
         return;
       }
       setNote(`Saved ${saved.name}.`);
+    } catch (x) {
+      fail(x);
+    }
+  };
+
+  // a relay world dropped on a local group: a shortcut to it there
+  const shortcutTo = async (relay: string, name: string, group: string): Promise<void> => {
+    const rw = relayBooks[relay]?.worlds.find((x) => x.name === name);
+    if (!engine || !rw) return;
+    const port = Number(rw.port);
+    try {
+      await engine.saveWorld({
+        ...blank(),
+        name: rw.name,
+        group,
+        host: rw.host,
+        port: Number.isInteger(port) && port > 0 ? port : 23,
+        tls: !!rw.tls,
+        via: relay,
+        relayWorld: rw.name,
+      });
+      await refresh();
+      setErr('');
+    } catch (x) {
+      fail(x);
+    }
+  };
+  // a relay world dropped on another of the relay's groups: the relay regroups it (admin)
+  const regroup = async (relay: string, name: string, group: string): Promise<void> => {
+    const rw = relayBooks[relay]?.worlds.find((x) => x.name === name);
+    const g = group === RELAY_NO_GROUP ? undefined : group;
+    if (!engine || !rw || (rw.group || undefined) === g) return;
+    try {
+      await engine.putRelayWorld(relay, { world: { ...rw, group: g }, baseRev: rw.rev ?? 0 });
+      setErr('');
     } catch (x) {
       fail(x);
     }
@@ -508,23 +607,30 @@ export function WorldManager() {
             onChange={(e) => setFilter(e.target.value)}
             data-autofocus
           />
+          <h2 className="wm-tree">Local</h2>
           {groups.map(([g, ws]) => (
             <section
               key={g}
               aria-label={g}
               className={dragOver === g ? 'dropping' : ''}
               onDragOver={(e) => {
-                if (!e.dataTransfer.types.includes('text/x-squat-world')) return;
+                const t = e.dataTransfer.types;
+                if (!t.includes('text/x-squat-world') && !t.includes(DRAG_RELAY_WORLD)) return;
                 e.preventDefault();
                 setDragOver(g);
               }}
               onDragLeave={() => setDragOver((d) => (d === g ? null : d))}
               onDrop={(e) => {
                 const id = e.dataTransfer.getData('text/x-squat-world');
+                const rw = e.dataTransfer.getData(DRAG_RELAY_WORLD);
                 setDragOver(null);
-                if (!id) return;
+                if (!id && !rw) return;
                 e.preventDefault();
-                void moveTo(id, g);
+                if (id) void moveTo(id, g);
+                else {
+                  const { relay, name } = JSON.parse(rw) as { relay: string; name: string };
+                  void shortcutTo(relay, name, g);
+                }
               }}
             >
               <h3>{g}</h3>
@@ -552,9 +658,18 @@ export function WorldManager() {
                         )}
                         {w.name}{' '}
                         <span className="dim">
-                          {w.host}:{w.port}
-                          {w.tls ? ' TLS' : ''}
-                          {w.via && w.via !== 'direct' ? ' relay' : ''}
+                          {w.relayWorld && w.via && w.via !== 'direct' ? (
+                            <span data-testid={`shortcut-${w.id}`}>
+                              {'\u2197 '}
+                              {w.relayWorld} @{squatters.find((q) => q.id === w.via)?.name ?? 'a relay'}
+                            </span>
+                          ) : (
+                            <>
+                              {w.host}:{w.port}
+                              {w.tls ? ' TLS' : ''}
+                              {w.via && w.via !== 'direct' ? ' relay' : ''}
+                            </>
+                          )}
                         </span>
                         {kind && <span className="wm-kind">{kind}</span>}
                       </button>
@@ -564,6 +679,94 @@ export function WorldManager() {
               </ul>
             </section>
           ))}
+          {relays.map((q) => {
+            const book = relayBooks[q.id];
+            const admin = canEdit(book);
+            const tree = groupRelayWorlds(book, filter);
+            return (
+              <div key={q.id} className="wm-relay" role="group" aria-label={`Relay ${q.name}`}>
+                <h2 className="wm-tree">
+                  <button
+                    type="button"
+                    className={relaySel?.kind === 'group' && relaySel.relay === q.id ? 'sel' : ''}
+                    onClick={() => pickRelay({ kind: 'group', relay: q.id }, `open ${q.name}`)}
+                  >
+                    {q.name}
+                  </button>{' '}
+                  {q.state && <span className={`badge sqstate ${q.state}`}>{q.state}</span>}
+                </h2>
+                {book?.error && <p className="hint">{book.error}</p>}
+                {tree.map(([g, ws]) => (
+                  <section
+                    key={g}
+                    aria-label={`${g} on ${q.name}`}
+                    className={dragOver === `${q.id}/${g}` ? 'dropping' : ''}
+                    onDragOver={(e) => {
+                      if (!admin || !e.dataTransfer.types.includes(DRAG_RELAY_WORLD)) return;
+                      e.preventDefault();
+                      setDragOver(`${q.id}/${g}`);
+                    }}
+                    onDragLeave={() => setDragOver(null)}
+                    onDrop={(e) => {
+                      const rw = e.dataTransfer.getData(DRAG_RELAY_WORLD);
+                      setDragOver(null);
+                      if (!rw) return;
+                      const { relay, name } = JSON.parse(rw) as { relay: string; name: string };
+                      if (relay !== q.id) return;
+                      e.preventDefault();
+                      void regroup(relay, name, g);
+                    }}
+                  >
+                    <h3>{g}</h3>
+                    <ul>
+                      {ws.length === 0 && <li className="hint dropHint">No worlds</li>}
+                      {ws.map((w: RelayWorld) => (
+                        <li key={w.name}>
+                          <button
+                            type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData(
+                                DRAG_RELAY_WORLD,
+                                JSON.stringify({ relay: q.id, name: w.name }),
+                              );
+                              e.dataTransfer.effectAllowed = 'copyMove';
+                            }}
+                            className={
+                              relaySel?.kind === 'world' &&
+                              relaySel.relay === q.id &&
+                              relaySel.name === w.name
+                                ? 'sel'
+                                : ''
+                            }
+                            onClick={() =>
+                              pickRelay({ kind: 'world', relay: q.id, name: w.name }, `open ${w.name}`)
+                            }
+                            onDoubleClick={() => void openRelayWorld(q.id, w.name).catch(fail)}
+                          >
+                            {w.session && (
+                              <span
+                                className="wm-live"
+                                role="img"
+                                aria-label="connected on the relay"
+                                title="Connected on the relay"
+                              />
+                            )}
+                            {w.name}{' '}
+                            <span className="dim">
+                              {w.host}:{w.port}
+                              {w.tls ? ' TLS' : ''}
+                            </span>
+                            {w.gameType && <span className="wm-kind">{gameTypeName(w.gameType)}</span>}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            );
+          })}
           {groups.length === 0 &&
             (filter ? (
               <p className="hint">No worlds match.</p>
@@ -572,9 +775,36 @@ export function WorldManager() {
                 <p className="hint">No worlds yet.</p>
               </EmptyArt>
             ))}
-          {newGroup === null ? (
-            <button type="button" onClick={() => setNewGroup('')}>
-              + New group
+          {groupKind ? (
+            <div className="newgroup" role="group" aria-label="New group">
+              <span className="hint">A new group: </span>
+              <button
+                type="button"
+                title="A group of this computer's worlds"
+                onClick={() => {
+                  setGroupKind(false);
+                  setNewGroup('');
+                }}
+              >
+                Local
+              </button>{' '}
+              <button
+                type="button"
+                title="Pair a relay: its worlds are a group here"
+                onClick={() => {
+                  setGroupKind(false);
+                  pickRelay({ kind: 'pair' }, 'pair a relay');
+                }}
+              >
+                Relay
+              </button>{' '}
+              <button type="button" onClick={() => setGroupKind(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : newGroup === null ? (
+            <button type="button" onClick={() => setGroupKind(true)}>
+              + New group...
             </button>
           ) : (
             <form
@@ -622,7 +852,35 @@ export function WorldManager() {
               </div>
             </div>
           )}
-          {draft ? (
+          {relaySel ? (
+            relaySel.kind === 'pair' ? (
+              <RelayPairForm
+                onCancel={() => setRelaySel(null)}
+                onDone={(id) => setRelaySel({ kind: 'group', relay: id })}
+              />
+            ) : !relays.some((q) => q.id === relaySel.relay) ? (
+              <p className="hint">That relay is no longer paired.</p>
+            ) : relaySel.kind === 'group' ? (
+              <RelayGroupEditor
+                key={relaySel.relay}
+                relay={relays.find((q) => q.id === relaySel.relay)!}
+                onForgotten={() => setRelaySel(null)}
+                onAddWorld={() =>
+                  setRelaySel({ kind: 'world', relay: relaySel.relay, name: null, seq: ++relayOpens.current })
+                }
+              />
+            ) : (
+              <RelayWorldEditor
+                key={`${relaySel.relay}/${relaySel.seq ?? 0}`}
+                relay={relays.find((q) => q.id === relaySel.relay)!}
+                name={relaySel.name}
+                group={relaySel.group}
+                localGroups={groupNames}
+                onSaved={(name) => setRelaySel({ ...relaySel, name })}
+                onDeleted={() => setRelaySel({ kind: 'group', relay: relaySel.relay })}
+              />
+            )
+          ) : draft ? (
             <form className="form grid" onSubmit={(e) => void save(e)} aria-label="Edit world" noValidate>
               <Section title="Connection">
                 <Field label="Name">
@@ -661,7 +919,7 @@ export function WorldManager() {
                 </Field>
                 <Field
                   label="Connect via"
-                  hint="Direct, or through a relay: a wpmu you paired with in Relays (the &#9729; button) keeps the world connected while this window is closed."
+                  hint="Direct, or through a relay (a relay group in this list, paired with New group... then Relay): the relay keeps the world connected while this window is closed."
                 >
                   <select
                     aria-label="Connect via"
