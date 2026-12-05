@@ -7,7 +7,7 @@ aliases: help, overview, index, contents, welcome
 
 Welcome to the **WaypointMU Client**, a graphical client for MUDs, MUSHes and other MU* games. It remembers your worlds, keeps full-colour scrollback, and lets you automate things with TinyFugue-compatible commands, Lua or JavaScript. It runs on the same engine as **wpmu**, the WaypointMU terminal client, and shares its worlds, libraries and scripts.
 
-This help is built into the app. It works offline and everything in it is searchable.
+This help is installed with the app as the help package, so it works offline, updates through the package system, and everything in it is searchable.
 
 ## Where to start
 

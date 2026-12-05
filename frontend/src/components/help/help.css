@@ -281,3 +281,15 @@ mark.hit {
     padding: 10px 12px 20px;
   }
 }
+
+/* The help window of its own (helpwin.go): the browser fills the whole window, not the dialog's height. */
+.helpwindow {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.helpwindow .helpbrowser {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
