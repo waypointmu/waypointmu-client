@@ -279,3 +279,39 @@ describe('world manager: /addworld and the world file', () => {
     );
   });
 });
+
+describe('world manager: the TinyFugue world type', () => {
+  beforeEach(() => useUi.setState({ editWorldId: null }));
+
+  it('is a choice of the types tf-lib knows, with what the chosen one does; Other… takes one of your own', async () => {
+    const { saved } = setup([w('a', 'Typhon', { type: 'tiny' })]);
+    render(<WorldManager />);
+    await userEvent.click(screen.getByRole('button', { name: /^Typhon/ }));
+    const f = form();
+    const type = await f.findByLabelText('Type');
+    expect((type as HTMLSelectElement).value).toBe('tiny');
+    expect(f.getByText(/connect <name> <password>/)).toBeInTheDocument();
+    await userEvent.selectOptions(type, 'lp');
+    expect(f.getByText(/separate lines/)).toBeInTheDocument();
+    await userEvent.selectOptions(type, 'Other…');
+    await userEvent.type(f.getByLabelText('Other type'), 'tiny.mine');
+    await userEvent.click(f.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].type).toBe('tiny.mine');
+  });
+
+  it("a new world's type follows its game type until one is chosen", async () => {
+    setup([]);
+    render(<WorldManager />);
+    await userEvent.click(screen.getByRole('button', { name: /Add world/ }));
+    const f = form();
+    const type = (await f.findByLabelText('Type')) as HTMLSelectElement;
+    await userEvent.selectOptions(f.getByLabelText('Game type'), 'pennmush');
+    expect(type.value).toBe('tiny.mush');
+    await userEvent.selectOptions(f.getByLabelText('Game type'), 'circlemud');
+    expect(type.value).toBe('diku');
+    await userEvent.selectOptions(type, 'telnet');
+    await userEvent.selectOptions(f.getByLabelText('Game type'), 'pennmush');
+    expect(type.value).toBe('telnet');
+  });
+});

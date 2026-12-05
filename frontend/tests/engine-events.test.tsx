@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../src/App';
 import { MockEngine } from '../src/api/mock';
 import type { EngineEventName, EngineEvents } from '../src/api/types';
-import { resetStores, useSessions, useSettings, useUi } from '../src/state/stores';
+import { getBuffer, resetStores, useSessions, useSettings, useUi } from '../src/state/stores';
 import { clearHistories } from '../src/state/history';
 import { stubLayout } from './helpers';
 
@@ -39,6 +39,23 @@ describe('events added by the Go app (UI-CONTRACT-NOTES 1, 3)', () => {
     const id = useSessions.getState().order[0];
     push(e, 'session-removed', { id });
     expect(useSessions.getState().sessions[id]).toBeUndefined();
+  });
+
+  it('session-renamed moves the tab, its lines and its place, and keeps it in front', async () => {
+    const e = await boot();
+    const [a, b] = useSessions.getState().order;
+    act(() => useSessions.getState().setFg(a));
+    const lines = getBuffer(a).lines.length;
+    push(e, 'session-renamed', { from: a, to: 'renamed' });
+    const st = useSessions.getState();
+    expect(st.sessions[a]).toBeUndefined();
+    expect(st.sessions.renamed?.id).toBe('renamed');
+    expect(st.order.slice(0, 2)).toEqual(['renamed', b]);
+    expect(st.fg).toBe('renamed');
+    expect(getBuffer('renamed').lines.length).toBe(lines);
+    // the session published under its new id afterwards is the same tab, not a new one
+    push(e, 'session', { ...st.sessions.renamed, name: 'renamed' });
+    expect(useSessions.getState().order.filter((x) => x === 'renamed')).toHaveLength(1);
   });
 
   it('foreground switches the visible session only for known ids', async () => {

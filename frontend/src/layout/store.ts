@@ -108,6 +108,8 @@ interface LayoutDataState {
   setVar(scope: string, name: string, value: unknown): void;
   setVars(scope: string, values: Record<string, unknown>): void;
   drop(session: string): void;
+  /** a session's world was renamed: its data goes by the new id */
+  rename(from: string, to: string): void;
 }
 
 export const useLayoutData = create<LayoutDataState>((set) => ({
@@ -167,6 +169,12 @@ export const useLayoutData = create<LayoutDataState>((set) => ({
       const sessions = { ...s.sessions };
       delete sessions[session];
       return { sessions };
+    }),
+  rename: (from, to) =>
+    set((s) => {
+      if (!(from in s.sessions)) return s;
+      const { [from]: data, ...sessions } = s.sessions;
+      return { sessions: { ...sessions, [to]: data } };
     }),
 }));
 

@@ -21,6 +21,7 @@ import type {
   WindowEntry,
   WorldFileInfo,
   WorldPin,
+  WorldTypes,
 } from './types';
 import { MockScripting } from './mock-scripting';
 import type { ScriptLogEntry } from './scripting';
@@ -701,6 +702,58 @@ export class MockEngine implements EngineAPI {
   readonly worldFileSaves: { worldId: string; oldName: string }[] = [];
   async worldFile(): Promise<WorldFileInfo> {
     return { ...this.worldFileInfo };
+  }
+  /** The engine's list (waypointmu world.TFTypes), shortened. */
+  async worldTypes(): Promise<WorldTypes> {
+    return {
+      types: [
+        {
+          type: '',
+          label: '(none)',
+          summary: 'No type: TinyMUD-style login (connect <name> <password>); flags unchanged.',
+        },
+        {
+          type: 'tiny',
+          label: 'tiny',
+          summary: 'TinyMUD family: logs in with connect <name> <password>; lp off.',
+        },
+        {
+          type: 'tiny.mush',
+          label: 'tiny.mush',
+          summary: "MUSH: tiny's login and flags; tf-lib's MUSH commands use MUSH syntax.",
+        },
+        { type: 'tiny.muck', label: 'tiny.muck', summary: "MUCK: tiny's login and flags." },
+        { type: 'lp', label: 'lp', summary: 'LPMud: name and password on separate lines; lp on.' },
+        {
+          type: 'lpp',
+          label: 'lpp',
+          summary: 'LPMud with end-of-prompt markers: name and password on separate lines; lp off.',
+        },
+        { type: 'diku', label: 'diku', summary: 'DikuMUD: name and password on separate lines; lp on.' },
+        { type: 'aber', label: 'aber', summary: 'AberMUD: name and password on separate lines; lp on.' },
+        {
+          type: 'prompt',
+          label: 'prompt',
+          summary: 'Unterminated prompts, no known login: lp on; no automatic login.',
+        },
+        {
+          type: 'telnet',
+          label: 'telnet',
+          summary: 'A telnet login: answers login: and password:; lp on; local echo.',
+        },
+      ],
+      byGameType: {
+        pennmush: 'tiny.mush',
+        mush: 'tiny.mush',
+        muck: 'tiny.muck',
+        lambdamoo: 'tiny',
+        moo: 'tiny',
+        lpmud: 'lp',
+        lp: 'lp',
+        circlemud: 'diku',
+        diku: 'diku',
+      },
+    };
   }
   async saveWorldToWorldFile(worldId: string, oldName: string): Promise<string> {
     if (this.worldFileInfo.restricted) throw new Error('file writes are restricted (/restrict)');

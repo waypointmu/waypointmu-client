@@ -225,7 +225,7 @@ func New(o Options) (*Engine, error) {
 		e.in.SetFeature(f, true)
 	}
 	e.in.Warn = func(s string) { e.echo("% " + s) }
-	e.in.EnableHookEvents("GMCP", "GMCP_LOGIN", "MSDP")
+	e.in.EnableHookEvents("GMCP", "GMCP_LOGIN", "MSDP", "WORLD_RENAMED")
 	e.install()
 	e.newBoot() // /lib, /wpask, /wpstate, %wpstate_*
 	// the loop is not running yet: New is still the only goroutine touching the interpreter

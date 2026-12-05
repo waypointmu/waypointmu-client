@@ -51,24 +51,26 @@ type scripts struct {
 	off    map[string]bool
 	trees  *ui.Trees
 	wms    map[string]*wm.WM
-	lua    *lua.Worlds
-	rs     *js.Runtimes
-	stores *js.Stores // each package's private storage per world (localStorage, wpmu.store, wpmu.fs)
-	pm     *perm.Manager
-	jsErr  error
+	// wmNames are the window managers' worlds as named now (worldrename.go)
+	wmNames map[string]*wmName
+	lua     *lua.Worlds
+	rs      *js.Runtimes
+	stores  *js.Stores // each package's private storage per world (localStorage, wpmu.store, wpmu.fs)
+	pm      *perm.Manager
+	jsErr   error
 
-	console   map[string]*js.Realm
-	pending   map[string][]func(*js.Realm)
-	files     map[string]map[string]*js.Realm
-	cmcp      map[string]*js.Realm
-	loading   map[string]*session      // the connection cmcp-0.2 is being loaded for, per world
-	cm        map[string]*cmcp.Session // the engine's CMCP core per world (cmcp.go)
-	cmDetach  map[string]func()        // releases a core's GMCP claims and gate
-	hub       *cmcp.Hub                // the cores for wpmu.cmcp.*
-	cmTick    bool                     // the cores' timer runs
-	auto      map[string][]perm.Capability
-	noted     map[string]bool
-	bus       *eventBus
+	console  map[string]*js.Realm
+	pending  map[string][]func(*js.Realm)
+	files    map[string]map[string]*js.Realm
+	cmcp     map[string]*js.Realm
+	loading  map[string]*session      // the connection cmcp-0.2 is being loaded for, per world
+	cm       map[string]*cmcp.Session // the engine's CMCP core per world (cmcp.go)
+	cmDetach map[string]func()        // releases a core's GMCP claims and gate
+	hub      *cmcp.Hub                // the cores for wpmu.cmcp.*
+	cmTick   bool                     // the cores' timer runs
+	auto     map[string][]perm.Capability
+	noted    map[string]bool
+	bus      *eventBus
 }
 
 // scr returns the shared state, creating it on first use.
@@ -76,7 +78,7 @@ func (e *Engine) scr() *scripts {
 	if e.sc != nil {
 		return e.sc
 	}
-	sc := &scripts{off: map[string]bool{}, wms: map[string]*wm.WM{}, console: map[string]*js.Realm{},
+	sc := &scripts{off: map[string]bool{}, wms: map[string]*wm.WM{}, wmNames: map[string]*wmName{}, console: map[string]*js.Realm{},
 		pending: map[string][]func(*js.Realm){}, files: map[string]map[string]*js.Realm{}, cmcp: map[string]*js.Realm{},
 		loading: map[string]*session{}, cm: map[string]*cmcp.Session{}, cmDetach: map[string]func(){}, hub: cmcp.NewHub(), auto: map[string][]perm.Capability{}, noted: map[string]bool{}}
 	sc.bus = newEventBus(e.forwardJSEvent)
@@ -761,7 +763,10 @@ func (e *Engine) wmFor(world string) *wm.WM {
 	if m, ok := sc.wms[world]; ok {
 		return m
 	}
+	// the window manager outlives a rename of its world: its callbacks ask for the name now
+	name := &wmName{s: world}
 	m, err := wm.New(wm.Options{Trees: sc.trees, Session: world, Events: func(ev wm.Event) {
+		world := name.s
 		if sc.rs != nil {
 			sc.rs.WMEvent(world, ev)
 		}
@@ -780,12 +785,12 @@ func (e *Engine) wmFor(world string) *wm.WM {
 		}
 		e.postLayout(world)
 	},
-		Policy: func(owner string) wm.Policy { return e.placePolicy(world, owner) }, // ui_place (panels.go)
-		Layouts: e.layoutStore(world), // owners' saved element layouts (panels.go)
+		Policy:  func(owner string) wm.Policy { return e.placePolicy(name.s, owner) }, // ui_place (panels.go)
+		Layouts: liveLayouts{e: e, name: name},                                        // owners' saved element layouts (panels.go)
 		// ui:focus (waypointmu 19 section 5.3): an extension needs it in its extension.json, then
 		// focus_installed decides (default ask, through the permission prompt); the player's own
 		// scripts follow focus_user (default allow); games never
-		FocusPolicy: wm.PermFocus(wm.FocusHost{Perm: sc.pm, World: world,
+		FocusPolicy: wm.PermFocus(wm.FocusHost{Perm: sc.pm, World: world, Name: func() string { return name.s },
 			Declared: func(id string) bool {
 				dir, ok := e.scriptLib(id)
 				if !ok {
@@ -803,6 +808,7 @@ func (e *Engine) wmFor(world string) *wm.WM {
 	m.AttachHead(e.wmHead())
 	e.loadPanelProfile(world, m) // the player's layout of this world's panels (panels.go)
 	sc.wms[world] = m
+	sc.wmNames[world] = name
 	if world != "" && e.att.worlds[world] != nil {
 		e.attPublish() // an attached tab's panels are this engine's now (attached.go)
 	}

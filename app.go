@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	wsession "github.com/itsnotyoutoday/waypointmu/session"
+	"github.com/itsnotyoutoday/waypointmu/world"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -189,7 +191,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 func tfWorlds(cfg *config.Store) []gtfparser.WorldInfo {
 	var out []gtfparser.WorldInfo
 	for _, w := range cfg.Worlds() {
-		t := gtfparser.WorldInfo{Name: config.TFWorldName(w.Name), Host: w.Host, Port: strconv.Itoa(w.Port), SSL: w.TLS, Password: cfg.FilePassword(w.ID), Charset: w.Encoding}
+		t := gtfparser.WorldInfo{Name: config.TFWorldName(w.Name), Type: w.Type, Host: w.Host, Port: strconv.Itoa(w.Port), SSL: w.TLS, Password: cfg.FilePassword(w.ID), Charset: w.Encoding}
 		if w.Login != nil {
 			t.Character = w.Login.CharName
 		}
@@ -400,7 +402,7 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 			}
 			return s.OpenWorld(via, proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS})
 		}
-		spec = engine.WorldSpec{ID: w.ID, Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS, DevHTTP: w.DevHTTP,
+		spec = engine.WorldSpec{ID: w.ID, Name: w.Name, Type: w.Type, Host: w.Host, Port: w.Port, TLS: w.TLS, DevHTTP: w.DevHTTP,
 			Mxp: w.Mxp, Pueblo: w.Pueblo, TLSVerify: w.TLSVerify, Background: t.Background, GameType: w.GameType}
 		if w.Login != nil {
 			spec.Character = w.Login.CharName
@@ -756,14 +758,80 @@ func (a *App) SaveWorld(w config.World) (config.World, error) {
 	if err != nil {
 		return config.World{}, err
 	}
-	saved, err := cfg.SaveWorld(w)
-	if err == nil {
-		if e, err := a.engine(); err == nil {
-			applyEngineSettings(e, cfg)
-			e.SetWorldGameType(saved.ID, saved.GameType) // a live connection follows the world's game type
+	// a rename of a saved world renames it in the engine first, also while it is connected (the
+	// connection, its tab and everything kept by its name follow): a name the engine refuses (another
+	// world has it) leaves the saved world as it was
+	oldTF, newTF := "", config.TFWorldName(w.Name)
+	if w.ID != "" {
+		for _, x := range cfg.Worlds() {
+			if x.ID == w.ID {
+				oldTF = config.TFWorldName(x.Name)
+			}
 		}
 	}
+	e, eerr := a.engine()
+	renamed := oldTF != "" && oldTF != newTF && eerr == nil
+	if renamed {
+		for _, x := range cfg.Worlds() {
+			if x.ID != w.ID && config.TFWorldName(x.Name) == newTF {
+				return config.World{}, fmt.Errorf("there is already a world named %s", newTF)
+			}
+		}
+		if err := e.RenameWorld(oldTF, newTF); err != nil {
+			return config.World{}, fmt.Errorf("renaming %s: %w", oldTF, err)
+		}
+	}
+	saved, err := cfg.SaveWorld(w)
+	if err != nil {
+		if renamed {
+			_ = e.RenameWorld(newTF, oldTF) // the saved world keeps its name: so does the engine's
+		}
+		return saved, err
+	}
+	if eerr == nil {
+		applyEngineSettings(e, cfg)
+		e.SetWorldGameType(saved.ID, saved.GameType) // a live connection follows the world's game type
+		e.SetWorldType(newTF, saved.Type)            // a defined world follows its TF type
+	}
 	return saved, err
+}
+
+// RenameSession renames a tab's world, also while it is connected: a saved world is renamed with
+// it (SaveWorld), a quick connect in the engine only. A world a relay holds is renamed on the relay
+// (not from here yet).
+func (a *App) RenameSession(id, newName string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	newName = strings.TrimSpace(newName)
+	if newName == "" {
+		return fmt.Errorf("give the world a name")
+	}
+	list, _ := e.Sessions()
+	for _, s := range list {
+		if s.ID != id {
+			continue
+		}
+		if s.Link != "" || s.Via != "" && s.Via != "direct" {
+			return fmt.Errorf("%s is held by a relay: rename it on the relay", s.Name)
+		}
+		if s.WorldID != "" {
+			cfg, err := a.config()
+			if err != nil {
+				return err
+			}
+			for _, w := range cfg.Worlds() {
+				if w.ID == s.WorldID {
+					w.Name = newName
+					_, err := a.SaveWorld(w)
+					return err
+				}
+			}
+		}
+		return e.RenameWorld(id, config.TFWorldName(newName))
+	}
+	return fmt.Errorf("no session %s", id)
 }
 
 // DeleteWorld removes a world and its password.
@@ -868,4 +936,31 @@ func nonNil[T any](s []T) []T {
 		return []T{}
 	}
 	return s
+}
+
+// WorldType is a TF world type the World manager offers (waypointmu world.TFTypes).
+type WorldType struct {
+	Type    string `json:"type"`
+	Label   string `json:"label"`
+	Summary string `json:"summary"`
+}
+
+// WorldTypes are the World manager's Type choices and, by game type (session.GameKinds types and
+// families), the type a new world starts with.
+type WorldTypes struct {
+	Types      []WorldType       `json:"types"`
+	ByGameType map[string]string `json:"byGameType"`
+}
+
+// WorldTypes lists the TF world types tf-lib knows, for the World manager's Type field.
+func (a *App) WorldTypes() WorldTypes {
+	out := WorldTypes{ByGameType: map[string]string{}}
+	for _, t := range world.TFTypes {
+		out.Types = append(out.Types, WorldType{Type: t.Type, Label: t.Label, Summary: t.Summary})
+	}
+	for _, k := range wsession.GameKinds {
+		out.ByGameType[k.Type] = world.DefaultTFType(k.Type)
+		out.ByGameType[k.Family] = world.DefaultTFType(k.Family)
+	}
+	return out
 }

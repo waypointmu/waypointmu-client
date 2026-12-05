@@ -3,12 +3,15 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/itsnotyoutoday/waypointmu-client/internal/config"
 )
@@ -129,5 +132,78 @@ func TestSaveWorldToWorldFile(t *testing.T) {
 	e.Exec("", "/restrict file")
 	if _, err := a.SaveWorldToWorldFile(w.ID, ""); err == nil || !strings.Contains(err.Error(), "restricted") {
 		t.Fatalf("restricted save: %v", err)
+	}
+}
+
+// Renaming a connected saved world in the World manager renames it live: the connection stays, the
+// tab's session goes by the new name, the TF type is kept in worlds.tf; a name another world has
+// is refused before anything changes.
+func TestSaveWorldRenamesConnectedWorld(t *testing.T) {
+	a, _, _ := relayApp(t)
+	cfg, _ := a.config()
+	e, _ := a.engine()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	got := make(chan string, 8)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		c.Write([]byte("hello\r\n"))
+		sc := bufio.NewScanner(c)
+		for sc.Scan() {
+			got <- strings.TrimRight(sc.Text(), "\r")
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	w, err := cfg.SaveWorld(config.World{Name: "Old Game", Type: "tiny.mush", Host: "127.0.0.1", Port: port, TLSVerify: "strict", Encoding: "utf-8", Via: "direct"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.SaveWorld(config.World{Name: "Taken", Host: "127.0.0.1", Port: 1, TLSVerify: "strict", Encoding: "utf-8", Via: "direct"}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := a.Connect(ConnectTarget{WorldID: w.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "connected", func() bool {
+		ss, _ := e.Sessions()
+		return len(ss) == 1 && ss[0].State == "connected"
+	})
+	w.Name = "Taken"
+	if _, err := a.SaveWorld(w); err == nil {
+		t.Fatal("a taken name was accepted")
+	}
+	w.Name = "New Game"
+	saved, err := a.SaveWorld(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Type != "tiny.mush" {
+		t.Fatalf("type %q", saved.Type)
+	}
+	ss, _ := e.Sessions()
+	if len(ss) != 1 || ss[0].ID != "New_Game" || ss[0].ID == info.ID || ss[0].State != "connected" || ss[0].WorldID != w.ID {
+		t.Fatalf("sessions after the rename %+v (was %s)", ss, info.ID)
+	}
+	if !e.Send("New_Game", "look") {
+		t.Fatal("send after the rename")
+	}
+	select {
+	case l := <-got:
+		if l != "look" {
+			t.Fatalf("game got %q", l)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the game got nothing after the rename")
+	}
+	if tw, err := cfg.TFWorld(w.ID); err != nil || tw.Name != "New_Game" || tw.Type != "tiny.mush" {
+		t.Fatalf("worlds.tf record %+v %v", tw, err)
 	}
 }

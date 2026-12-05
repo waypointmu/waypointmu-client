@@ -12,6 +12,7 @@ import type {
   WorldConfig,
   WorldFileInfo,
   WorldPin,
+  WorldTypes,
 } from '../../api/types';
 import { useSessions, useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
@@ -186,6 +187,58 @@ const limitTexts = (l: ScriptLimits | undefined): Partial<Record<LimitName, stri
 
 type Ask = { text: string; yes: string; run: () => void };
 
+const OTHER_TYPE = '\u0000other';
+
+/**
+ * The world's TinyFugue type (/addworld -T): a fixed list of the types tf-lib knows, with what the
+ * chosen one does, and Other... for a type of one's own (TinyFugue allows any).
+ */
+function TypeField({
+  types,
+  value,
+  other,
+  onChange,
+}: {
+  types: WorldTypes;
+  value: string;
+  other: boolean;
+  onChange: (type: string, other: boolean) => void;
+}) {
+  const listed = types.types.find((t) => t.type.toLowerCase() === value.toLowerCase());
+  const custom = other || !listed;
+  const summary = custom
+    ? "A type of your own (TinyFugue allows any): tf-lib's hooks match it as a pattern, so tiny.anything is a tiny world."
+    : listed.summary;
+  return (
+    <Field label="Type" hint={summary}>
+      <select
+        aria-label="Type"
+        value={custom ? OTHER_TYPE : listed.type}
+        onChange={(e) =>
+          e.target.value === OTHER_TYPE
+            ? onChange(listed ? '' : value, true)
+            : onChange(e.target.value, false)
+        }
+      >
+        {types.types.map((t) => (
+          <option key={t.type || '-'} value={t.type}>
+            {t.label}
+          </option>
+        ))}
+        <option value={OTHER_TYPE}>Other…</option>
+      </select>
+      {custom && (
+        <input
+          aria-label="Other type"
+          placeholder="e.g. tiny.mush.mine"
+          value={value}
+          onChange={(e) => onChange(e.target.value.replace(/\s/g, ''), true)}
+        />
+      )}
+    </Field>
+  );
+}
+
 export function WorldManager() {
   const engine = useUi((s) => s.engine);
   const worlds = useUi((s) => s.worlds);
@@ -217,6 +270,17 @@ export function WorldManager() {
       .catch(() => undefined);
   }, [engine]);
   const offerWorldFile = !!worldFile?.path && !worldFile.shared;
+  // TinyFugue's world types (the Type field): the engine's list, and a new world's type by game type
+  const [worldTypes, setWorldTypes] = useState<WorldTypes | null>(null);
+  useEffect(() => {
+    void engine
+      ?.worldTypes()
+      .then(setWorldTypes)
+      .catch(() => undefined);
+  }, [engine]);
+  // Other...: a type of one's own (TinyFugue allows any); typeTouched: a new world's type no longer follows its game type
+  const [otherType, setOtherType] = useState(false);
+  const [typeTouched, setTypeTouched] = useState(false);
   const [extraGroups, setExtraGroups] = useState<string[]>([]);
   const [newGroup, setNewGroup] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -229,6 +293,8 @@ export function WorldManager() {
   /** Puts w in the editor (orig is what Save compares with: null for a world not saved yet). */
   const open = (w: WorldConfig | null, from: WorldConfig | null = w): void => {
     setDraft(w);
+    setTypeTouched(false);
+    setOtherType(false);
     setOrig(from);
     setPassword('');
     setErr('');
@@ -747,7 +813,13 @@ export function WorldManager() {
                   <select
                     aria-label="Game type"
                     value={draft.gameType ?? ''}
-                    onChange={(e) => set('gameType', e.target.value || undefined)}
+                    onChange={(e) => {
+                      const gt = e.target.value || undefined;
+                      set('gameType', gt);
+                      // a new world's TinyFugue type follows its game type until one is chosen
+                      if (!draft.id && !typeTouched && worldTypes)
+                        set('type', worldTypes.byGameType[gt ?? ''] ?? '');
+                    }}
                   >
                     <option value="">{detectedLabel(live)}</option>
                     {GAME_TYPES.map((g) => (
@@ -758,6 +830,18 @@ export function WorldManager() {
                     <option value="other">Something else</option>
                   </select>
                 </Field>
+                {worldTypes && (
+                  <TypeField
+                    types={worldTypes}
+                    value={draft.type ?? ''}
+                    other={otherType}
+                    onChange={(t, other) => {
+                      setTypeTouched(true);
+                      setOtherType(other);
+                      set('type', t || undefined);
+                    }}
+                  />
+                )}
                 <Field label="Layout" hint="How this world's window is arranged (Layouts in the View menu)">
                   <select value={draft.layout ?? ''} onChange={(e) => set('layout', e.target.value)}>
                     <option value="">Default</option>

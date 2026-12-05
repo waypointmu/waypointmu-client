@@ -179,7 +179,7 @@ func (s *Store) reloadWorlds(force bool) error {
 		if TFWorldName(w.Name) != t.Name {
 			w.Name = t.Name
 		}
-		w.Host, w.TLS = t.Host, t.SSL
+		w.Host, w.TLS, w.Type = t.Host, t.SSL, t.Type
 		w.MacrosFile = t.MFile
 		w.Port, _ = strconv.Atoi(t.Port)
 		if t.Character != "" || w.Login != nil {
@@ -502,7 +502,11 @@ func (s *Store) SaveWorld(w World) (World, error) {
 		}
 		order = append(order, name)
 	}
-	t := tfWorld(w, prev.Type, prev.Password)
+	w.Type = strings.TrimSpace(w.Type)
+	if strings.ContainsAny(w.Type, " \t\"") {
+		return World{}, fmt.Errorf("the world type %q may not contain spaces or quotes", w.Type)
+	}
+	t := tfWorld(w, w.Type, prev.Password)
 	t.SrcHost, t.NoProxy, t.Echo, t.Charset = prev.SrcHost, prev.NoProxy, prev.Echo, prev.Charset
 	t.MFile = strings.TrimSpace(w.MacrosFile) // TF's macro file field: wpmu's /addworld file, the same world
 	s.tf[name] = t

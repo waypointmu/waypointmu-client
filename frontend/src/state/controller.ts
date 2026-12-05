@@ -10,7 +10,7 @@ import {
 import { handleSpeechEvent, loadSpeechInfo, resetSpeech } from './speech';
 import { muteOf } from './soundMute';
 import type { EngineAPI, Line, SessionInfo } from '../api/types';
-import { CONSOLE_ID, getBuffer, dropBuffer, setBufferCap, useSessions, useSettings, useUi } from './stores';
+import { CONSOLE_ID, getBuffer, dropBuffer, renameBuffer, setBufferCap, useSessions, useSettings, useUi } from './stores';
 import { recordProblem } from '../lib/problems';
 import { closeActiveEditorTab, toggleEditorView } from '../lib/editor/view';
 import { runUndoRedo } from '../lib/editcommands';
@@ -244,6 +244,18 @@ export async function startController(
     engine.on('gmcp', (g) => useLayoutData.getState().ingestGmcp(g.session, g.package, g.data)),
     engine.on('msdp', (m) => useLayoutData.getState().ingestMsdp(m.session, m.vars)),
     engine.on('data', (d) => useLayoutData.getState().ingestSnapshot(d.session, d.gmcp, d.msdp, d.asOf)),
+    engine.on('session-renamed', ({ from, to }) => {
+      // lines waiting for the batch keep their tab
+      const waiting = pending.get(from);
+      if (waiting) {
+        pending.delete(from);
+        const arr = pending.get(to);
+        pending.set(to, arr ? [...waiting, ...arr] : waiting);
+      }
+      renameBuffer(from, to);
+      useLayoutData.getState().rename(from, to);
+      useSessions.getState().rename(from, to);
+    }),
     engine.on('session-removed', ({ id }) => {
       useLayoutData.getState().drop(id);
       dropBuffer(id);

@@ -138,6 +138,19 @@ export interface WorldLogin {
   delayMs?: number;
 }
 
+/** A TinyFugue world type (/addworld -T) that tf-lib knows. */
+export interface WorldTypeInfo {
+  type: string;
+  label: string;
+  summary: string;
+}
+
+export interface WorldTypes {
+  types: WorldTypeInfo[];
+  /** game type or family -> the type a new world starts with ('' none) */
+  byGameType: Record<string, string>;
+}
+
 export interface WorldConfig {
   /** this world's sound is muted (the speaker button, the tab menu); the global soundMuted setting mutes every world */
   soundMuted?: boolean;
@@ -146,6 +159,8 @@ export interface WorldConfig {
   group?: string;
   host: string;
   port: number;
+  /** TinyFugue's world type (/addworld -T: tiny, tiny.mush, lp, diku, telnet...; '' or absent: none). */
+  type?: string;
   tls: boolean;
   tlsVerify: 'strict' | 'pin' | 'insecure';
   encoding: 'utf-8' | 'latin1';
@@ -718,6 +733,8 @@ export interface EngineEvents extends MudletEvents {
   tfkeys: { seqs: string[] };
   /** A session was dismissed (by this or another client). */
   'session-removed': { id: string };
+  /** A session's world was renamed while open: its id is the new name; the tab, scrollback and state move with it. */
+  'session-renamed': { from: string; to: string };
   /** A Lua or JavaScript error went to the Script log (Preferences > Scripting > Errors). */
   'script-log': ScriptLogEntry;
   /** An extension was switched, reloaded or moved to a development folder: reload the list. */
@@ -1255,6 +1272,8 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI {
   forgetWorldPin(worldId: string): Promise<void>;
   /** TinyFugue's world file (WORLDFILE), for the World manager's "Save to" box. */
   worldFile(): Promise<WorldFileInfo>;
+  /** The TinyFugue world types the World manager offers, and the one a new world starts with by game type. */
+  worldTypes(): Promise<WorldTypes>;
   /**
    * Writes a saved world's line into TinyFugue's world file in /saveworld's format, keeping the rest of the file
    * (oldName: its name before a rename, whose line goes too). No password is written. Resolves to the file's path.
