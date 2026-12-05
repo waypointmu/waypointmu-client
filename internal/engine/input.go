@@ -57,16 +57,19 @@ func (e *Engine) onInput(_ head.Info, in head.Input) {
 // typed runs a line the player typed in a session's input ("" is the console) exactly as tf runs
 // a line typed at its prompt (the input buffer's handle_input_line: history, %kecho, %sub): the
 // session is brought to the foreground first, since TF sends typed text to the foreground world.
+// What the line prints, then or when what it started finishes, shows in that session's tab.
 func (e *Engine) typed(session, text string) {
 	e.focus(session)
-	e.in.Input().Set(text, len(text))
-	e.in.SubmitInput()
+	e.typedIn(session, func() {
+		e.in.Input().Set(text, len(text))
+		e.in.SubmitInput()
+	})
 }
 
 // key runs a key the window did not handle through TF's key bindings (/bind, /dokey).
 func (e *Engine) key(session, seq string) {
 	e.focus(session)
-	e.in.KeyPressed(seq)
+	e.typedIn(session, func() { e.in.KeyPressed(seq) })
 }
 
 // focus brings the session the window shows to the foreground.

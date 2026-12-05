@@ -119,6 +119,7 @@ type Engine struct {
 	order       []*session
 	fg          *session
 	xworld      string // the world whose text or event is being processed
+	org         origin // the tab the running command was typed in (output.go)
 	console     *ring  // output with no world
 	caps        display.Caps
 	sc          *scripts                  // Lua, JS, the trigger registry, trees and window managers (scripts.go)

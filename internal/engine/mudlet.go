@@ -55,6 +55,9 @@ type mudletState struct {
 	consentNext  int
 	// attachedNote shows a package notice in an attached world's window (SetAttachedNote).
 	attachedNote func(world, text string)
+	// pkgOrigin is the tab the last /package or /mudletrepo was typed in: a notice of no world
+	// (its results arrive later, from the manager's workers) shows there (pkgOutput)
+	pkgOrigin origin
 	// pkgWorlds are the client's worlds by name for the package manager (SetPackageWorlds).
 	pkgWorlds func() []string
 	consents  map[int]*pkgConsent // consent questions the window has not answered yet

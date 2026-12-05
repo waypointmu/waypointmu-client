@@ -145,24 +145,135 @@ func (e *Engine) screenFor() *session {
 	return e.fg
 }
 
-// echo shows text (one line per newline) as the client's own output on the current screen.
-func (e *Engine) echo(text string) {
-	if aw := e.attached(""); aw != nil {
-		e.attShowText(aw, text) // an attached world's tab (attached.go)
-		return
-	}
-	e.echoTo(e.screenFor(), "", text)
+// ---- the tab a command was typed in ----
+
+// origin is the tab a command was typed in: its output, and the output of what it started that
+// finishes later (a download, an answered question), goes there, as tf shows a command's messages
+// on the screen it was typed at. tab is a direct world's session, an attached world's tab
+// ("@<relay>/<id>"), or "" for Home.
+type origin struct {
+	set bool
+	tab string
 }
 
-// attOut is the attached world a tf.Target names, if it names one.
-func (e *Engine) attOut(t tf.Target) *attWorld {
+// typedIn runs f as a command typed in tab (see origin).
+func (e *Engine) typedIn(tab string, f func()) {
+	old := e.org
+	e.org = origin{set: true, tab: tab}
+	defer func() { e.org = old }()
+	f()
+}
+
+// carry returns f to run later on the loop (a command's asynchronous continuation) as the command
+// that is running now: its output goes to the same tab.
+func (e *Engine) carry(f func()) func() {
+	o := e.org
+	return func() {
+		old := e.org
+		e.org = o
+		defer func() { e.org = old }()
+		f()
+	}
+}
+
+// carryBool is carry for an answer callback.
+func (e *Engine) carryBool(f func(bool)) func(bool) {
+	o := e.org
+	return func(b bool) {
+		old := e.org
+		e.org = o
+		defer func() { e.org = old }()
+		f(b)
+	}
+}
+
+// processing is the world whose text or event is being processed, "" when none is: the
+// interpreter's current world names the foreground world between events (TF types to it), which
+// is not a world being processed.
+func (e *Engine) processing() string {
+	if e.xworld != "" {
+		return e.xworld
+	}
+	if cw := e.in.CurrentWorld(); cw != "" && (e.fg == nil || cw != e.fg.id()) {
+		return cw
+	}
+	return ""
+}
+
+// outTab is a tab client output goes to: a direct world's session (nil: Home), an attached
+// world, or an attached tab whose scripts do not run here (win).
+type outTab struct {
+	s   *session
+	aw  *attWorld
+	win string
+}
+
+// out is where the client's own output goes: the world being processed (a trigger's, a script's,
+// a world event's), else the tab the running command was typed in, else the current screen (the
+// foreground world, or Home).
+func (e *Engine) out() outTab {
+	if w := e.processing(); w != "" {
+		if aw := e.attached(w); aw != nil {
+			return outTab{aw: aw}
+		}
+		if s := e.sessions[w]; s != nil {
+			return outTab{s: s}
+		}
+	}
+	if e.org.set {
+		t := e.org.tab
+		if t == "" {
+			return outTab{} // Home
+		}
+		if aw := e.attached(t); aw != nil && aw.window != "" {
+			return outTab{aw: aw}
+		}
+		if s := e.sessions[t]; s != nil {
+			return outTab{s: s}
+		}
+		if isWindowID(t) && e.att.show != nil {
+			return outTab{win: t}
+		}
+		// the tab is gone: the current screen
+	}
+	if aw := e.attached(""); aw != nil {
+		return outTab{aw: aw}
+	}
+	return outTab{s: e.screenFor()}
+}
+
+// outText shows client text (one line per newline, ANSI colours decoded, a TF attribute list
+// applied) on t.
+func (e *Engine) outText(t outTab, attrs, text string) {
+	switch {
+	case t.aw != nil:
+		e.attShowText(t.aw, text) // an attached world's tab (attached.go)
+	case t.win != "":
+		for ln := range strings.SplitSeq(strings.TrimRight(text, "\n"), "\n") {
+			e.att.show(t.win, ansiSpans(ln))
+		}
+	default:
+		e.echoTo(t.s, attrs, text)
+	}
+}
+
+// echo shows text (one line per newline) as the client's own output where it belongs (out).
+func (e *Engine) echo(text string) { e.outText(e.out(), "", text) }
+
+// printTab is the tab a tf.Target names: -w<world>, -wFOREGROUND, else where output goes (out).
+func (e *Engine) printTab(t tf.Target) outTab {
 	if t.World != "" {
-		return e.attached(t.World)
+		if aw := e.attached(t.World); aw != nil {
+			return outTab{aw: aw}
+		}
+		if s := e.sessions[t.World]; s != nil {
+			return outTab{s: s}
+		}
 	}
 	if t.Fg {
-		return nil
+		return outTab{s: e.fg}
 	}
-	return e.attached("")
+	return e.out()
 }
 
 // echoTo shows text carrying a TF attribute list (/echo -a) on s's screen.
@@ -331,28 +442,19 @@ func spansText(spans []gui.Span) string {
 
 // ---- tf.Output ----
 
-// target is the screen a tf.Target names.
-func (e *Engine) target(t tf.Target) *session {
-	if t.World != "" {
-		if s := e.sessions[t.World]; s != nil {
-			return s
-		}
-	}
-	if t.Fg {
-		return e.fg
-	}
-	return e.screenFor()
-}
-
 // PrintAttr implements tf.Output.
 func (e *Engine) PrintAttr(t tf.Target, s gtfparser.AttrString) bool {
-	if aw := e.attOut(t); aw != nil {
-		e.attShow(aw, protoSpans(e.attrSpans(s)))
+	o := e.printTab(t)
+	switch {
+	case o.aw != nil:
+		e.attShow(o.aw, protoSpans(e.attrSpans(s)))
+		return false
+	case o.win != "":
+		e.att.show(o.win, e.attrSpans(s))
 		return false
 	}
-	scr := e.target(t)
-	e.show(scr, gui.Line{Kind: gui.KindSystem, Spans: e.attrSpans(s)})
-	if scr == nil || scr == e.fg {
+	e.show(o.s, gui.Line{Kind: gui.KindSystem, Spans: e.attrSpans(s)})
+	if o.s == nil || o.s == e.fg {
 		e.in.RecordLocalLine(s.Text)
 	}
 	return false
@@ -360,11 +462,7 @@ func (e *Engine) PrintAttr(t tf.Target, s gtfparser.AttrString) bool {
 
 // PrintText implements tf.Output.
 func (e *Engine) PrintText(t tf.Target, attrs, text string) {
-	if aw := e.attOut(t); aw != nil {
-		e.attShowText(aw, text)
-		return
-	}
-	e.echoTo(e.target(t), attrs, text)
+	e.outText(e.printTab(t), attrs, text)
 }
 
 // WorldOutput implements tf.Output (tf's world_output: history, log, screen).

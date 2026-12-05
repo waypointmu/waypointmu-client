@@ -24,9 +24,14 @@ type bootHost struct{ e *Engine }
 
 func (h bootHost) Echo(l string) { h.e.echo(l) }
 
-func (h bootHost) Ask(q boot.Question, answer func(bool)) { h.e.askQuestion(q, answer) }
+// Ask and Background carry the running command's tab (output.go): /lib's results and what an
+// answer does show where /lib was typed.
+func (h bootHost) Ask(q boot.Question, answer func(bool)) {
+	h.e.askQuestion(q, h.e.carryBool(answer))
+}
 
 func (h bootHost) Background(work func(ctx context.Context), done func()) {
+	done = h.e.carry(done)
 	core.Async(h.e.loop, srcNet, func(ctx context.Context) (struct{}, error) {
 		work(ctx)
 		return struct{}{}, nil

@@ -434,11 +434,15 @@ func (e *Engine) cmdFetchLibs(args string) {
 		needs = e.missingOf(named)
 	}
 	e.echo("% Looking for missing libraries in the WaypointMU registry...")
+	o := e.org // the results show where /fetch_libs was typed
 	core.Async(e.loop, srcNet, func(ctx context.Context) ([]string, error) {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		return e.fetchNeeds(ctx, needs)
 	}, func(done []string, err error) {
+		old := e.org
+		e.org = o
+		defer func() { e.org = old }()
 		for _, d := range done {
 			e.echo("% " + d + ".")
 		}

@@ -235,6 +235,14 @@ func (e *Engine) Exec(world, code string) {
 	_ = e.Do(func() { _ = e.runTF(world, code) })
 }
 
+// ExecTyped runs a line the player typed in tab (a session, an attached world's tab "@<relay>/<id>",
+// or "" Home) as a command of this computer: its output, and what it reports when the work it
+// started finishes, shows in that tab. The WaypointMU Client runs an attached tab's client-level
+// commands (/lib, /connect, /help...) with it (remote.RouteTyped).
+func (e *Engine) ExecTyped(tab, code string) {
+	_ = e.Do(func() { e.typedIn(tab, func() { e.in.ExecFull(code) }) })
+}
+
 // Var reads a TinyFugue variable.
 func (e *Engine) Var(name string) string {
 	var v string

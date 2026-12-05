@@ -47,7 +47,7 @@ func (e *Engine) SetLastRelay(id string) error {
 
 // Note shows a line in the client's own output (the console, or the world being processed).
 func (e *Engine) Note(text string) {
-	e.post(func() { e.echoTo(e.screenFor(), "", text) })
+	e.post(func() { e.echo(text) })
 }
 
 // devtoolsPanels are /devtools' panel names, as the window's tabs name them.
@@ -84,28 +84,28 @@ func (e *Engine) cmdDevtools(_ *gtfparser.Interp, args string) gtfparser.Value {
 		switch strings.ToLower(rest) {
 		case "on":
 			e.dt.SetRecording(true)
-			e.echoTo(e.screenFor(), "", "% devtools: recording, also while the tools are closed.")
+			e.echo("% devtools: recording, also while the tools are closed.")
 		case "off":
 			e.dt.SetRecording(false)
-			e.echoTo(e.screenFor(), "", "% devtools: recording only while the tools are open.")
+			e.echo("% devtools: recording only while the tools are open.")
 		case "":
 			state := "off"
 			if e.dt.Recording() {
 				state = "on"
 			}
-			e.echoTo(e.screenFor(), "", "% devtools: record is "+state+".")
+			e.echo("% devtools: record is "+state+".")
 		default:
-			e.echoTo(e.screenFor(), "", "% usage: /devtools record on|off")
+			e.echo("% usage: /devtools record on|off")
 			return gtfparser.Int(0)
 		}
 		return gtfparser.Int(1)
 	case "eval":
-		e.echoTo(e.screenFor(), "", "% devtools: type it in the Developer Tools console, opened now.")
+		e.echo("% devtools: type it in the Developer Tools console, opened now.")
 		return open("console")
 	case "contexts", "scripts", "break", "breaks", "unbreak", "cont", "step", "next", "out", "pause", "stop", "trace", "log":
-		e.echoTo(e.screenFor(), "", "% devtools: the debugger is the Sources panel, opened now.")
+		e.echo("% devtools: the debugger is the Sources panel, opened now.")
 		return open("sources")
 	}
-	e.echoTo(e.screenFor(), "", "% usage: /devtools [-f] [console|net|events|elements|sources|storage|perf], /devtools close, /devtools record on|off")
+	e.echo("% usage: /devtools [-f] [console|net|events|elements|sources|storage|perf], /devtools close, /devtools record on|off")
 	return gtfparser.Int(0)
 }

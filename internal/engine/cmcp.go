@@ -365,8 +365,14 @@ func (e *Engine) askPerm(q perm.Question, answer func(perm.Answer)) {
 	if q.Cap == perm.SessionCapture {
 		pq.Wording = captureWhy // it sends commands, quietly: say so (capture.go)
 	}
-	pa.pending[pq.ID], pa.asked[pq.ID] = answer, pq
-	e.echoTo(e.sessions[pq.World], "", fmt.Sprintf("%% %s asks for %s (%s): answer in the window.", pq.Subject, pq.Cap, pq.Why))
+	o := e.org // what the answer does reports where the asking command was typed
+	pa.pending[pq.ID], pa.asked[pq.ID] = func(a perm.Answer) {
+		old := e.org
+		e.org = o
+		defer func() { e.org = old }()
+		answer(a)
+	}, pq
+	e.worldNote(pq.World, fmt.Sprintf("%% %s asks for %s (%s): answer in the window.", pq.Subject, pq.Cap, pq.Why))
 	e.emitOnce(pq.World, "perm-ask", pq)
 }
 

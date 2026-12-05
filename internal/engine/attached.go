@@ -404,18 +404,20 @@ func (e *Engine) AttachedTyped(window, text string) bool {
 		}
 		handled = true
 		aw.link.Typed(k, func() {
-			e.att.typing++
-			defer func() { e.att.typing-- }()
-			if strings.TrimSpace(text) == "" {
-				_ = aw.link.SendTyped(k, text) // tf sends a blank line as it is
-				return
-			}
-			e.withAttached(k, func() {
-				if e.in.Var("sub") == "off" {
-					e.in.Exec(text)
-				} else {
-					e.in.ExecFull(text)
+			e.typedIn(window, func() { // its output, now or later, shows in its tab
+				e.att.typing++
+				defer func() { e.att.typing-- }()
+				if strings.TrimSpace(text) == "" {
+					_ = aw.link.SendTyped(k, text) // tf sends a blank line as it is
+					return
 				}
+				e.withAttached(k, func() {
+					if e.in.Var("sub") == "off" {
+						e.in.Exec(text)
+					} else {
+						e.in.ExecFull(text)
+					}
+				})
 			})
 		})
 	})

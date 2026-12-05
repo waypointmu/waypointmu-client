@@ -485,7 +485,7 @@ func (a *App) Input(id, text string) error {
 					return err
 				}
 				_ = r.Note(id, "% on this computer: "+strings.TrimSpace(l))
-				e.Exec("", l)
+				e.ExecTyped(id, l) // its output, now and when its work finishes, shows in this tab
 				continue
 			}
 			if attach.IsPackageCommand(l) {

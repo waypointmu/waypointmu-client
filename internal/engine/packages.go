@@ -126,7 +126,7 @@ func (e *Engine) SetAttachedNote(f func(world, text string)) {
 func (e *Engine) PackageCommand(world, text string) {
 	cmd, args, _ := strings.Cut(strings.TrimSpace(text), " ")
 	_ = e.Do(func() {
-		c := e.pkgManager().Commands()
+		c := e.Packages()
 		if strings.EqualFold(cmd, "/mudletrepo") {
 			c.MudletRepo(world, strings.TrimSpace(args))
 			return
@@ -159,22 +159,32 @@ func DataURL(b []byte) string {
 }
 
 // Packages implements tf.Packager: /package and /mudletrepo.
-func (e *Engine) Packages() *mpkg.Commands { return e.pkgManager().Commands() }
+// The command runs now (on the loop): its tab is where its notices of no world go.
+func (e *Engine) Packages() *mpkg.Commands {
+	if e.org.set {
+		e.mud.pkgOrigin = e.org
+	}
+	return e.pkgManager().Commands()
+}
 
-// pkgOutput shows a package notice in the world's window ("" the current screen).
+// pkgOutput shows a package notice in the world's window; a notice of no world ("": /package -g,
+// /package list) shows in the tab the command was typed in.
 func (e *Engine) pkgOutput(world, text string) {
+	defer e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
 	if isAttachedID(world) && e.mud.attachedNote != nil {
 		// an attached world's window is the attach service's (internal/attach)
 		e.mud.attachedNote(world, text)
-		e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
 		return
 	}
-	s := e.screenFor()
 	if ws := e.sessions[world]; ws != nil && world != "" {
-		s = ws
+		e.echoTo(ws, "", text)
+		return
 	}
-	e.echoTo(s, "", text)
-	e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
+	if !e.org.set && e.mud.pkgOrigin.set {
+		e.typedIn(e.mud.pkgOrigin.tab, func() { e.echo(text) })
+		return
+	}
+	e.echo(text)
 }
 
 // mudletPush is a world's setting for packages a game offers: its own, else %mudlet_push, else never.
@@ -261,7 +271,7 @@ func (a pkgAsker) Confirm(c mpkg.Consent, answer func(bool)) {
 	q := PkgConsent{ID: e.mud.consentNext, World: c.World, Title: c.Title, Warn: c.Warn, Lines: append([]string{}, c.Lines...),
 		Kind: c.Kind, Name: c.Name, Source: c.Source, SHA256: c.SHA256, Size: c.Size, Offer: c.Offer,
 		Question: c.Question, Yes: c.Yes, No: c.No}
-	e.mud.consents[q.ID] = &pkgConsent{q: q, answer: answer}
+	e.mud.consents[q.ID] = &pkgConsent{q: q, answer: e.carryBool(answer)}
 	e.emitOnce(c.World, "package.consent", q)
 }
 
