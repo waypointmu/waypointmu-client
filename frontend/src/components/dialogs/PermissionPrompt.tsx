@@ -21,7 +21,11 @@ export function describeCap(cap: string): string {
     case 'clipboard':
       return 'put text on the clipboard';
     case 'session':
-      return arg === 'send' ? 'send commands to the game' : 'read the game session quietly';
+      return arg === 'send'
+        ? 'send commands to the game'
+        : arg === 'capture'
+          ? 'send commands to the game quietly and read their answers (neither is shown)'
+          : 'read the game session quietly';
     case 'gmcp':
       return arg === 'supports'
         ? 'add to the GMCP packages the client supports'

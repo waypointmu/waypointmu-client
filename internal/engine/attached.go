@@ -27,6 +27,7 @@ import (
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
 	"github.com/itsnotyoutoday/waypointmu/front/remote"
 	"github.com/itsnotyoutoday/waypointmu/line"
+	wsess "github.com/itsnotyoutoday/waypointmu/session"
 	"github.com/itsnotyoutoday/waypointmu/swp/proto"
 	"github.com/itsnotyoutoday/waypointmu/trigger"
 	"github.com/itsnotyoutoday/waypointmu/ui"
@@ -45,6 +46,9 @@ type AttachedLink interface {
 	Typed(world string, fn func())
 	// Auto reports whether automatic sends of world go out from this display now.
 	Auto(world string) bool
+	// Capture is a quiet read on the world's session in the relay's engine (remote.Link.Capture over
+	// SWP's capture.run): done gets the captured lines' text, on any goroutine.
+	Capture(world string, cmds []string, o wsess.CaptureOptions, done func([]string, error))
 	// Echoed says this display already showed text being sent (a Mudlet script's send, which
 	// Mudlet echoes into the output): the relay's echo of it is not shown again.
 	Echoed(world, text string)

@@ -13,11 +13,14 @@ package attach
 // engine says which sends it echoed (Echoed), and the relay's echo of each is dropped here once.
 
 import (
+	"context"
 	"strings"
 	"time"
 
 	"github.com/itsnotyoutoday/waypointmu/front/gui"
+	"github.com/itsnotyoutoday/waypointmu/front/remote"
 	"github.com/itsnotyoutoday/waypointmu/head"
+	"github.com/itsnotyoutoday/waypointmu/session"
 
 	"github.com/itsnotyoutoday/waypointmu-client/internal/engine"
 )
@@ -43,6 +46,27 @@ func (l localScripts) SendGMCP(world, pkg, data string) error {
 }
 func (l localScripts) Typed(world string, fn func()) { l.c.local.Typed(world, fn) }
 func (l localScripts) Auto(world string) bool        { return l.c.local.Auto(world) }
+
+// Capture runs a quiet read on world's session in the relay's engine (remote.Link.Capture over
+// SWP's capture.run, waypointmu 05): the relay diverts the lines; done gets their text, from the
+// link's goroutine.
+func (l localScripts) Capture(world string, cmds []string, o session.CaptureOptions, done func([]string, error)) {
+	rid, ok := l.c.local.Session(world)
+	if !ok {
+		done(nil, session.ErrCaptureEnded)
+		return
+	}
+	link := l.c.link
+	wait := o.Timeout
+	if wait <= 0 {
+		wait = session.DefaultCaptureTimeout
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), min(wait, remote.MaxRemoteCaptureTimeout)+10*time.Second)
+		defer cancel()
+		done(link.Capture(ctx, rid, cmds, o))
+	}()
+}
 
 // Echoed records that this window showed text being sent to world.
 func (l localScripts) Echoed(world, text string) {

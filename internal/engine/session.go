@@ -56,7 +56,8 @@ type session struct {
 	remoteEcho     bool
 	activeNotified bool
 	cols, rows     int
-	cmcpJS         bool // CMCP runs through the cmcp-0.2 extension for this connection
+	cmcpJS         bool            // CMCP runs through the cmcp-0.2 extension for this connection
+	cap            *wsess.Capturer // quiet reads (capture.go)
 
 	// what the window's world (or quick connect) asked for, kept across reconnects
 	mxpOwn, puebloOwn string // auto | on | off; "" = the TF variable
@@ -204,6 +205,7 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 		s.numquiet = 25
 	}
 	s.dec = e.newDecoder(s)
+	s.cap = e.newCapturer(s)
 	e.gameTypeStart(s)
 	e.sessions[w.Name] = s
 	// the window hears of the session before it is brought forward: a "foreground" event for a
@@ -515,6 +517,9 @@ func (s *session) flushPartial() {
 // here; a line fed while another is being handled waits for it.
 func (e *Engine) processLine(s *session, spans []gui.Span) {
 	plain := spansText(spans)
+	if e.captureOffer(s, plain) {
+		return // a quiet read's line, before anything else sees it (capture.go)
+	}
 	if e.gameTypeLine(s, plain) {
 		return // the game-type probe's answer (gametype.go)
 	}
@@ -648,6 +653,9 @@ func (e *Engine) zombie(s *session) {
 		s.endReason = "closed"
 	}
 	e.diagEnded(s)
+	if s.cap != nil {
+		s.cap.End() // running and queued quiet reads fail
+	}
 	s.close()
 	e.cmcpStop(s.id(), "disconnected")
 	e.gm.Drop(s.id())
