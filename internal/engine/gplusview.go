@@ -329,6 +329,9 @@ func gplusApply(w *gplus.World, o GplusOp) error {
 		return nil
 	case "show":
 		return w.ShowView(o.Value, o.Region, o.View)
+	case "raise": // the player lowers (or raises) the text a screen's script raised
+		w.RaiseTextport(o.On)
+		return nil
 	}
 	return fmt.Errorf("unknown layout operation %q", o.Op)
 }

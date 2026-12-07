@@ -144,7 +144,17 @@ export interface GpNotice {
   package: string;
 }
 
+export interface GpMotion {
+  ms: number;
+  ease?: string;
+}
+
 export interface GpTextport {
+  /** a screen's script raised the text: give the real text pane more of the window */
+  expanded?: boolean;
+  /** how the screen asks the text to move */
+  expand?: GpMotion;
+  shrink?: GpMotion;
   node?: string;
   supplied: boolean;
   anchor?: string;

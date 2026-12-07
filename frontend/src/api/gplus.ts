@@ -43,7 +43,8 @@ export interface GplusOp {
     | 'never'
     | 'dismiss'
     | 'editKind'
-    | 'show';
+    | 'show'
+    | 'raise';
   id?: string;
   zone?: string;
   x?: number;

@@ -4,7 +4,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
 import { GpNodeView, GpScreenView, type GpModel, type GpNode, type GpScreen, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
 import { useSessions, useSettings, useUi } from '../state/stores';
-import { activate, arrange, useGplus, type WorldScreens } from './store';
+import { activate, arrange, toggleLog, useGplus, type WorldScreens } from './store';
 import { dockSize, groups, indexAt, playerPlaces, snap, textMinimum, textPlacement, zoneAt, type Box } from './geometry';
 import { inputPixels } from '../lib/inputsize';
 import { worldKey } from '../lib/worldkey';
@@ -70,7 +70,7 @@ function useKeys(session: string, on: boolean, stage: HTMLElement | null): void 
     const keys = (e: KeyboardEvent): void => {
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
-      if (plain && e.key === logKey) useGplus.getState().toggleExpand(session);
+      if (plain && e.key === logKey) toggleLog(session);
       else if (plain && e.key === offKey) useGplus.getState().toggleOff(session);
       else {
         // a control's letter: Alt+Shift+letter from anywhere, the letter alone while in the layout
@@ -136,7 +136,7 @@ function Bar({ session, model }: { session: string; model: GpModel }) {
       <span className="gpf-space" />
       {drawn && (
         <>
-          <button type="button" aria-pressed={expanded} title={`Expand the game text (${logKey})`} onClick={() => useGplus.getState().toggleExpand(session)}>
+          <button type="button" aria-pressed={expanded || !!model.textport.expanded} title={`Expand the game text (${logKey})`} onClick={() => toggleLog(session)}>
             LOG {logKey}
           </button>
           <button type="button" aria-pressed={off} title={`Switch the screen off or on (${offKey})`} onClick={() => useGplus.getState().toggleOff(session)}>
@@ -216,7 +216,12 @@ function Stage({
   const cell = settings.fontSize * 0.6;
   const lineHeight = Math.round(settings.fontSize * 1.4);
   const room = { w: size.w, h: Math.max(0, size.h - BAR) };
-  const least = textMinimum(settings, room, inputPixels(settings, world), lineHeight, cell);
+  const chosen = textMinimum(settings, room, inputPixels(settings, world), lineHeight, cell);
+  // a screen's script may raise the text: it gets most of the window, the screen stays in reach
+  const raised = !!model.textport.expanded && !hidden;
+  const least = raised
+    ? { w: Math.max(chosen.w, Math.round(room.w * 0.7)), h: Math.max(chosen.h, Math.round(room.h * 0.72)) }
+    : chosen;
   const nTop = top.length ? 1 : 0;
   const nBottom = bottom.length ? 1 : 0;
   const spareH = (room.h - least.h) / Math.max(1, nTop + nBottom);
@@ -337,11 +342,15 @@ function Stage({
     center = <div className="gpf-screens">{screenViews}</div>;
   } else {
     const beside = place.side !== 'stacked';
-    const share = `${Math.round(place.share * 100)}%`;
+    const share = `${Math.round((raised ? 0.75 : place.share) * 100)}%`;
     const text = (
       <div
         className="gpf-share"
-        style={beside ? { width: share, maxWidth: place.maxCols * cell + 32, minWidth: least.w } : { height: share, minHeight: least.h }}
+        style={
+          beside
+            ? { width: share, maxWidth: raised ? undefined : place.maxCols * cell + 32, minWidth: least.w }
+            : { height: share, minHeight: least.h }
+        }
       >
         {textSlot}
       </div>
@@ -429,7 +438,11 @@ export function GplusFrame({ session, children }: { session: string; children: R
 
   // the text moves smoothly between states, and only then. Decided while rendering, so
   // that its first new place is already animated.
-  const state = `${session}:${expanded}:${off}`;
+  const raised = !!screens?.model.textport.expanded;
+  const state = `${session}:${expanded}:${off}:${raised}`;
+  // a screen may say how fast; the player's reduced-motion setting still wins (gplus.css)
+  const motion = expanded || raised ? screens?.model.textport.expand : screens?.model.textport.shrink;
+  const ms = motion ? Math.max(0, Math.min(1000, motion.ms)) : 300;
   const [seen, setSeen] = useState(state);
   const [moving, setMoving] = useState(false);
   if (seen !== state) {
@@ -438,9 +451,9 @@ export function GplusFrame({ session, children }: { session: string; children: R
   }
   useEffect(() => {
     if (!moving) return undefined;
-    const t = setTimeout(() => setMoving(false), 360);
+    const t = setTimeout(() => setMoving(false), ms + 60);
     return () => clearTimeout(t);
-  }, [moving, state]);
+  }, [moving, state, ms]);
 
   const placed = !!screens && !!rect && rect.w > 0 && rect.h > 0;
   return (
@@ -464,7 +477,7 @@ export function GplusFrame({ session, children }: { session: string; children: R
       {screens && <Stage session={session} screens={screens} size={size} port={port} setPort={setPort} setStage={setStage} />}
       <div
         className={`gpf-text${placed ? ' gpf-placed' : ''}${moving ? ' gpf-moving' : ''}`}
-        style={placed ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h } : undefined}
+        style={placed ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, transitionDuration: moving ? `${ms}ms` : undefined } : undefined}
       >
         {children}
       </div>

@@ -231,6 +231,21 @@ describe('the window around the text', () => {
     expect(mounts).toBe(1);
   });
 
+  it("honours a screen's raised text, and the player's expand wins", () => {
+    render(
+      <GplusFrame session="s1">
+        <Text />
+      </GplusFrame>,
+    );
+    show({ model: model({ textport: { supplied: true, expanded: true } }) });
+    expect(screen.getByRole('button', { name: /LOG/ })).toHaveAttribute('aria-pressed', 'true');
+    // the screen's controls stay in reach
+    expect(screen.getByRole('region', { name: 'Health' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'F3' });
+    expect(engine.gplusCalls.pop()).toEqual(['arrange', 's1', { op: 'raise', on: false }]);
+    expect(useGplus.getState().expanded.s1).toBeFalsy();
+  });
+
   it('asks for the whole view when a picture is missing', async () => {
     const asked = vi.spyOn(engine, 'gplusState');
     show({ model: model(), frames: { d: 'gone' } });

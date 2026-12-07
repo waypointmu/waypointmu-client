@@ -105,6 +105,16 @@ export function arrange(session: string, op: GplusOp): Promise<void> {
   return engine ? engine.gplusArrange(session, op).catch(say) : Promise.resolve();
 }
 
+/** The player's Log Expand. It wins over a screen's script: lowering also lowers what it raised. */
+export function toggleLog(session: string): void {
+  const st = useGplus.getState();
+  const raised = !!st.by[session]?.model.textport.expanded;
+  if (raised) {
+    if (st.expanded[session]) st.toggleExpand(session);
+    void arrange(session, { op: 'raise', on: false });
+  } else st.toggleExpand(session);
+}
+
 export const activate = (session: string, e: Parameters<EngineAPI['gplusActivate']>[1]): void => {
   void useUi.getState().engine?.gplusActivate(session, e).catch(say);
 };
