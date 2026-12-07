@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useUi } from '../../state/stores';
 import type { LibraryItem, LibraryOp, WorldPackages, WorldPkg } from '../../api/mudlet';
 import { stateLine, usePkgNav, WorldDataRow } from './PackageDialogs';
+import { UpdateAll, VersionControls } from './PackageVersion';
 
 const KIND: Record<string, string> = {
   mudlet: 'Mudlet',
@@ -23,6 +24,7 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
   const [lib, setLib] = useState<LibraryItem[]>([]);
   const [adding, setAdding] = useState(false);
   const [dataOf, setDataOf] = useState('');
+  const [versionOf, setVersionOf] = useState('');
   const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -86,6 +88,22 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
   };
   if (!worldId) return null;
   const list = wp?.packages ?? [];
+  const pinBadge = (p: WorldPkg) =>
+    p.ver?.pinned ? (
+      <span className="pkg-badge" title={`Pinned at ${p.ver.pinned}: updates leave it alone`}>
+        pinned
+      </span>
+    ) : null;
+  const versionButton = (p: WorldPkg) => (
+    <button
+      type="button"
+      aria-label={`Version of ${p.title}`}
+      aria-expanded={versionOf === p.id}
+      onClick={() => setVersionOf(versionOf === p.id ? '' : p.id)}
+    >
+      Version…
+    </button>
+  );
   const row = (p: WorldPkg, i: number) => {
     const active = p.state !== 'inactive';
     return [
@@ -98,7 +116,10 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
             <span className="dim small"> (from {p.adoptedFrom.join(', ')}’s game)</span>
           ) : null}
         </td>
-        <td>{p.version ?? ''}</td>
+        <td>
+          {p.version ?? ''}
+          {pinBadge(p)}
+        </td>
         <td>{KIND[p.kind] ?? p.kind}</td>
         <td>{stateLine(p.state, p.why)}</td>
         <td className="pkg-row-acts">
@@ -128,6 +149,7 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
           <button type="button" disabled={busy} onClick={() => void op({ op: 'remove', id: p.id })}>
             {p.rule ? 'Remove from this world' : 'Remove'}
           </button>
+          {p.ver && versionButton(p)}
           <button
             type="button"
             aria-expanded={dataOf === p.id}
@@ -140,6 +162,14 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
           </button>
         </td>
       </tr>,
+      versionOf === p.id && p.ver && (
+        <tr key={`${p.id}-version`}>
+          <td />
+          <td colSpan={5}>
+            <VersionControls id={p.id} title={p.title} world={world} ver={p.ver} />
+          </td>
+        </tr>
+      ),
       dataOf === p.id && (
         <tr key={`${p.id}-data`}>
           <td />
@@ -152,7 +182,8 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
   };
   const shared = (p: WorldPkg) => (
     <li key={p.id} data-testid={`wm-shared-${p.id}`}>
-      <strong>{p.title}</strong> {p.version ?? ''} <span className="dim">{stateLine(p.state, p.why)}</span>{' '}
+      <strong>{p.title}</strong> {p.version ?? ''}
+      {pinBadge(p)} <span className="dim">{stateLine(p.state, p.why)}</span>{' '}
       <button
         type="button"
         disabled={busy}
@@ -160,6 +191,8 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
       >
         {p.excluded ? 'Include this world again' : 'Exclude this world'}
       </button>
+      {p.ver && <> {versionButton(p)}</>}
+      {versionOf === p.id && p.ver && <VersionControls id={p.id} title={p.title} world={world} ver={p.ver} />}
     </li>
   );
   return (
@@ -200,6 +233,9 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
           <p className="wm-pkg-head">Client-wide extensions acting here:</p>
           <ul className="wm-pkg-shared">{wp!.extensions.map(shared)}</ul>
         </>
+      )}
+      {wp && list.length + wp.every.filter((p) => p.ver).length > 0 && (
+        <UpdateAll key={world} world={world} disabled={busy} />
       )}
       <div className="actions">
         <button type="button" disabled={busy || !world} onClick={() => setAdding((a) => !a)}>

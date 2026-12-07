@@ -73,6 +73,7 @@ import type {
 import type {
   LibraryItem,
   LibraryOp,
+  PackageUpdate,
   PackageAction,
   PackageConsent,
   PackageData,
@@ -261,6 +262,7 @@ export class WailsEngine implements EngineAPI {
     );
   packageWorlds = () => list(call<string[] | null>('PackageWorlds'));
   libraryOp = (op: LibraryOp) => call<string>('LibraryOp', op);
+  updateAllPackages = (w: string) => call<PackageUpdate[]>('UpdateAllPackages', w);
   worldPackages = (w: string) =>
     call<WorldPackages>('WorldPackages', sid(w)).then((p) => ({
       ...p,

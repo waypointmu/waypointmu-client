@@ -241,6 +241,16 @@ func (a *App) LibraryOp(o engine.LibOp) (string, error) {
 	return e.LibraryOp(o)
 }
 
+// UpdateAllPackages is /package update in a world: every package it has, each asking first
+// what its update asks.
+func (a *App) UpdateAllPackages(world string) ([]engine.PkgUpdate, error) {
+	e, err := a.engine()
+	if err != nil {
+		return nil, err
+	}
+	return e.UpdateWorldPackages(a.packageWorld(world))
+}
+
 // PackageSettings is a package's Settings section in a world ("" its client-wide values): the
 // declared settings with their values in force; secrets are never sent.
 func (a *App) PackageSettings(world, id string) (mpkg.SettingsView, error) {

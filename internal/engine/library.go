@@ -41,6 +41,8 @@ type LibWorld struct {
 	AdoptedFrom []string `json:"adoptedFrom,omitempty"`
 	Trust       string   `json:"trust,omitempty"`
 	Attached    bool     `json:"attached,omitempty"`
+	// Ver is the version the world runs and what may be done with it (pkgversions.go).
+	Ver *PkgVersion `json:"ver,omitempty"`
 }
 
 // LibGlobal is a client-wide activation (frontend contract: LibGlobal).
@@ -93,6 +95,8 @@ type LibItem struct {
 	Description    string      `json:"description,omitempty"`
 	Installed      int64       `json:"installed,omitempty"`
 	Versions       []string    `json:"versions"`
+	// Pinned is the version updates leave it at ("" none).
+	Pinned string `json:"pinned,omitempty"`
 	// ClientCaps are the Client-reach capabilities its manifest declares, worded (perm.ClientCaps,
 	// perm.Wording), for the client-level prompt (25 7.2).
 	ClientCaps []CapLine `json:"clientCaps,omitempty"`
@@ -163,7 +167,7 @@ func (e *Engine) knownWorlds(worlds []string) []string {
 func (e *Engine) libItem(m *mpkg.Manager, it mpkg.LibraryItem, worlds []string) LibItem {
 	li := LibItem{ID: it.ID, Title: it.ID, Kind: it.Kind, Scope: it.Scope, Scopes: append([]string{}, it.Scopes...), Trust: it.Trust,
 		Origin: it.Origin, State: it.State, SuspendedBy: it.SuspendedBy, ActiveIn: append([]string{}, it.ActiveIn...),
-		Worlds: []LibWorld{}, Versions: []string{}, Path: it.Path}
+		Worlds: []LibWorld{}, Versions: []string{}, Path: it.Path, Pinned: it.Pinned}
 	if len(li.Scopes) == 0 {
 		li.Scopes = []string{it.Scope}
 	}
@@ -201,7 +205,7 @@ func (e *Engine) libItem(m *mpkg.Manager, it mpkg.LibraryItem, worlds []string) 
 	}
 	if it.Kind != mpkg.KindLib {
 		for _, w := range worlds {
-			if lw, ok := e.libWorld(m, w, it.ID); ok {
+			if lw, ok := e.libWorld(m, w, it.LibEntry); ok {
 				li.Worlds = append(li.Worlds, lw)
 			}
 		}
@@ -226,15 +230,16 @@ func canScope(e mpkg.LibEntry, s string) bool {
 }
 
 // libWorld is a package's activation in one world (false when the world does not list it).
-func (e *Engine) libWorld(m *mpkg.Manager, world, id string) (LibWorld, bool) {
+func (e *Engine) libWorld(m *mpkg.Manager, world string, entry mpkg.LibEntry) (LibWorld, bool) {
 	list := m.List(world)
 	for i, r := range list {
-		if !strings.EqualFold(r.Name, id) {
+		if !strings.EqualFold(r.Name, entry.ID) {
 			continue
 		}
 		state, why := m.ActivationState(world, r.Name)
 		lw := LibWorld{World: nzs(r.World, world), State: state, Why: why, Position: i + 1, Of: len(list),
-			Rule: r.Origin == "rule", AdoptedFrom: append([]string{}, r.AdoptedFrom...), Trust: r.Trust, Attached: isAttachedID(world)}
+			Rule: r.Origin == "rule", AdoptedFrom: append([]string{}, r.AdoptedFrom...), Trust: r.Trust, Attached: isAttachedID(world),
+			Ver: pkgVersion(entry, r)}
 		return lw, true
 	}
 	return LibWorld{}, false
@@ -389,7 +394,8 @@ type LibOp struct {
 	// Op: activate, deactivate, remove (from World, "here only"), uninstall (everywhere),
 	// suspend, resume, autoadd (Arg off|all|<type>[,<type>...]), autoadd-exclude,
 	// autoadd-include, global-on, global-off, global-exclude, global-include, scope (Arg
-	// world|global), order (Pos), reenable, reload, update.
+	// world|global), order (Pos), reenable, reload, update, pin (Arg a version, "off", or "" for
+	// the version World runs), rollback.
 	Op       string `json:"op"`
 	ID       string `json:"id"`
 	World    string `json:"world,omitempty"`
@@ -451,7 +457,7 @@ func (e *Engine) LibraryOp(o LibOp) (string, error) {
 	_ = e.Do(func() {
 		m := e.pkgManager()
 		switch o.Op {
-		case "deactivate", "reload", "reenable", "order", "autoadd-exclude", "autoadd-include", "global-exclude", "global-include":
+		case "deactivate", "reload", "rollback", "reenable", "order", "autoadd-exclude", "autoadd-include", "global-exclude", "global-include":
 			if err = needWorld(); err != nil {
 				return
 			}
@@ -461,6 +467,10 @@ func (e *Engine) LibraryOp(o LibOp) (string, error) {
 			msg, err = m.Deactivate(o.World, o.ID)
 		case "reload":
 			msg, err = m.Reload(o.World, o.ID)
+		case "rollback":
+			msg, err = m.Rollback(o.World, o.ID)
+		case "pin":
+			msg, err = pinPackage(m, o.World, o.ID, o.Arg)
 		case "reenable":
 			msg, err = m.ReEnable(o.World, o.ID)
 		case "suspend":
@@ -617,6 +627,8 @@ type WorldPkg struct {
 	AdoptedFrom []string `json:"adoptedFrom,omitempty"`
 	Trust       string   `json:"trust,omitempty"`
 	Excluded    bool     `json:"excluded,omitempty"`
+	// Ver is set when the world lists the package itself (not for client-wide ones).
+	Ver *PkgVersion `json:"ver,omitempty"`
 }
 
 // WorldPackages is one world's Packages section.
@@ -637,6 +649,9 @@ func (e *Engine) WorldPackages(world string) WorldPkgs {
 		case lw != nil:
 			row.State, row.Why, row.Rule, row.AdoptedFrom, row.Trust = lw.State, lw.Why, lw.Rule, lw.AdoptedFrom, nzs(lw.Trust, it.Trust)
 			row.Excluded = lw.State == mpkg.ActInactive && lw.Rule
+			if row.Ver = lw.Ver; row.Ver != nil {
+				row.Version = row.Ver.Running // what this world runs, not the library's newest
+			}
 			if lw.Rule && it.AutoAdd != nil && it.AutoAdd.All {
 				out.Every = append(out.Every, row)
 			} else {

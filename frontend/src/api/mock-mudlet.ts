@@ -11,8 +11,10 @@ import type {
   PackageAction,
   PackageConsent,
   PackageInfo,
+  PackageUpdate,
   PkgSettingField,
   PkgSettingsView,
+  PkgVersion,
   RepoListing,
   WorldPackages,
   WorldPkg,
@@ -50,6 +52,8 @@ interface Act {
   enabled: boolean;
   rule?: boolean;
   adoptedFrom?: string[];
+  /** the version the world runs (default: the entry's newest) */
+  version?: string;
 }
 
 interface Entry {
@@ -71,6 +75,12 @@ interface Entry {
   builtin?: boolean;
   starts?: boolean;
   installed: number;
+  /** earlier versions still in the library, oldest first */
+  older?: string[];
+  pinned?: string;
+  linked?: boolean;
+  /** what an update would fetch */
+  next?: string;
 }
 
 const attached = (w: string): boolean => w.startsWith('@') && w.includes('/');
@@ -184,6 +194,117 @@ export class MockMudlet {
     this.changed(world);
   }
 
+  /** A package with version history (tests, demos): each world runs the version given. */
+  addVersionedPackage(
+    id: string,
+    o: {
+      version: string;
+      older?: string[];
+      next?: string;
+      linked?: boolean;
+      worlds?: Record<string, string>;
+    },
+  ): void {
+    this.lib.set(id, {
+      id,
+      kind: 'mudlet',
+      version: o.version,
+      scope: 'world',
+      scopes: ['world', 'global'],
+      trust: 'user',
+      origin: o.linked ? 'link' : 'mudlet-repo',
+      source: id,
+      originWorlds: [],
+      acts: Object.entries(o.worlds ?? {}).map(([world, version]) => ({ world, version, enabled: true })),
+      suspended: false,
+      installed: Date.now(),
+      older: o.older,
+      next: o.next,
+      linked: o.linked,
+    });
+    this.changed();
+  }
+
+  /** engine.PkgVersion, in short. */
+  private ver(e: Entry, a: Act): PkgVersion {
+    const running = a.version ?? e.version;
+    const all = [...(e.older ?? []), e.version];
+    const to = all[all.indexOf(running) - 1];
+    return {
+      running,
+      pinned: e.pinned,
+      linked: e.linked,
+      enabled: a.enabled,
+      updateNo: e.linked
+        ? 'A linked folder has nothing to download. Reload picks up your edits.'
+        : e.pinned
+          ? `Pinned to ${e.pinned}. Unpin it to update.`
+          : undefined,
+      reloadNo: !a.enabled
+        ? 'Not active in this world. Activate it first.'
+        : e.suspended
+          ? 'Suspended everywhere. Resume it first.'
+          : undefined,
+      pinNo: e.linked ? "A linked folder always runs the folder's files." : undefined,
+      rollbackTo: to,
+      rollbackNo: to
+        ? undefined
+        : 'No earlier version is in the library (a version goes when nothing uses it).',
+      resetsData: !!to && e.kind === 'mudlet',
+    };
+  }
+
+  private async update(e: Entry, a: Act): Promise<string> {
+    const running = a.version ?? e.version;
+    if (e.linked) return `% ${e.id} reloaded from ${e.source}.`;
+    if (e.pinned) return `% ${e.id} is pinned to ${e.pinned}; /package pin ${e.id} off lets it update.`;
+    if (!e.next || e.next === running) return `% ${e.id} ${running} is the repository's newest.`;
+    if (!(await this.ask(a.world, e.id, e.source, 2048)))
+      throw new Error(`not installed: ${e.id} was declined`);
+    if (e.version !== e.next) {
+      e.older = [...(e.older ?? []), e.version];
+      e.version = e.next;
+    }
+    a.version = e.next;
+    a.enabled = true;
+    this.changed(a.world);
+    return `% Installed the Mudlet package ${e.id} ${e.next} in ${a.world}.`;
+  }
+
+  async updateAll(world: string): Promise<PackageUpdate[]> {
+    const out: PackageUpdate[] = [];
+    for (const { e, a } of this.worldActs(world)) {
+      try {
+        out.push({ id: e.id, message: await this.update(e, a) });
+      } catch (x) {
+        out.push({ id: e.id, error: (x as Error).message });
+      }
+    }
+    return out;
+  }
+
+  /** The version operations of libraryOp; update waits for the install question. */
+  async versionOp(o: LibraryOp): Promise<string> {
+    const e = this.entry(o.id);
+    const a = e.acts.find((x) => x.world === o.world);
+    if (o.op === 'pin') {
+      e.pinned = o.arg === 'off' ? undefined : o.arg || (a?.version ?? e.version);
+      this.changed(o.world);
+      return e.pinned
+        ? `% ${e.id} is pinned to ${e.pinned}: updates leave it alone.`
+        : `% ${e.id} is no longer pinned; /package update ${e.id} brings it up to date.`;
+    }
+    if (!a) throw new Error(`no package "${e.id}" in ${o.world} (/package list)`);
+    if (o.op === 'update') return this.update(e, a);
+    if (o.op === 'reload') return `% ${e.id} reloaded from ${e.source}.`;
+    const to = this.ver(e, a).rollbackTo;
+    if (!to) throw new Error(`no earlier version of ${e.id} is in the library`);
+    a.version = to;
+    e.pinned = to;
+    this.changed(o.world);
+    return `% ${e.id} runs version ${to} in ${a.world}. It is pinned there (/package pin ${e.id} off).`;
+  }
+
   answer(id: number, yes: boolean): void {
     const w = this.waiting.get(id);
     if (!w) throw new Error('that question was already answered');
@@ -263,6 +384,7 @@ export class MockMudlet {
           adoptedFrom: a.adoptedFrom,
           trust: a.adoptedFrom ? 'user' : e.trust,
           attached: attached(a.world),
+          ver: e.kind === 'extension' ? undefined : this.ver(e, a),
         };
       });
       const activeIn = e.acts.filter((a) => a.enabled).map((a) => a.world);
@@ -309,7 +431,9 @@ export class MockMudlet {
         autoAdd: e.autoAdd ? { ...e.autoAdd } : undefined,
         originWorlds: [...e.originWorlds],
         globalApproved: e.globalApproved,
-        versions: [e.version],
+        versions: [...(e.older ?? []), e.version],
+        pinned: e.pinned,
+        linked: e.linked,
         canWorld: e.scopes.includes('world'),
         canGlobal: e.trust !== 'game' && e.scopes.includes('global'),
         starts: e.starts,
@@ -430,7 +554,8 @@ export class MockMudlet {
         title: it.title,
         kind: it.kind,
         lang: it.lang,
-        version: it.version,
+        version: lw?.ver?.running ?? it.version,
+        ver: lw?.ver,
         state: lw?.state ?? 'running',
         why: lw?.why,
         rule: lw?.rule,

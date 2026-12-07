@@ -184,3 +184,35 @@
   padding: 0;
   margin: 0;
 }
+
+/* Version controls (PackageVersion.tsx). */
+.pkg-version {
+  margin: 4px 0;
+}
+.pkg-version-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.pkg-version-line > span {
+  margin-right: 6px;
+}
+.pkg-version-why {
+  list-style: none;
+  padding: 0;
+  margin: 2px 0 0;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.pkg-update-all ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+/* the World manager's column is narrow: a row's buttons wrap instead of running off its side */
+.wm-packages .pkg-row-acts {
+  white-space: normal;
+}
+.wm-packages .pkg-row-acts button {
+  margin: 1px 2px 1px 0;
+}

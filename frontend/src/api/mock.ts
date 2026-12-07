@@ -8,6 +8,7 @@ import type {
   PackageConsent,
   PackageData,
   PackageInfo,
+  PackageUpdate,
   PkgSettingsView,
   PackageWhere,
   RepoListing,
@@ -1717,7 +1718,11 @@ export class MockEngine implements EngineAPI {
     return this.mudlet.library(await this.packageWorlds());
   }
   async libraryOp(op: LibraryOp): Promise<string> {
+    if (['update', 'reload', 'pin', 'rollback'].includes(op.op)) return this.mudlet.versionOp(op);
     return this.mudlet.libraryOp(op);
+  }
+  async updateAllPackages(world: string): Promise<PackageUpdate[]> {
+    return this.mudlet.updateAll(world);
   }
   async worldPackages(worldOrSession: string): Promise<WorldPackages> {
     return this.mudlet.worldPackages(this.pkgWorld(worldOrSession));

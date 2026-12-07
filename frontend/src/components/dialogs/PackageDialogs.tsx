@@ -22,6 +22,7 @@ import type {
 import { isAttachedWorld, PACKAGE_FILE } from '../../api/mudlet';
 import './packages.css';
 import { PackageSettingsSection } from './PackageSettings';
+import { Ask, UpdateAll, VersionControls, type Question } from './PackageVersion';
 
 // ---------------------------------------------------------------- the install question
 
@@ -523,7 +524,16 @@ export function PackageManager() {
                     </button>{' '}
                     <Badges p={p} />
                   </td>
-                  <td>{p.version ?? ''}</td>
+                  <td>
+                    {/* a world's list shows what that world runs */}
+                    {(show === 'world' && p.worlds.find((w) => w.world === world)?.ver?.running) ||
+                      (p.version ?? '')}
+                    {p.pinned && (
+                      <span className="pkg-badge" title={`Pinned at ${p.pinned}: updates leave it alone`}>
+                        pinned
+                      </span>
+                    )}
+                  </td>
                   <td>{kindText(p.kind, p.lang)}</td>
                   <td>{p.kind === 'lib' ? '-' : p.scope === 'global' ? 'CLIENT' : 'world'}</td>
                   <td>{p.where}</td>
@@ -548,6 +558,13 @@ export function PackageManager() {
           <p role="alert" className="err">
             {loadErr}
           </p>
+        )}
+        {show === 'world' && world && (
+          <UpdateAll
+            key={world}
+            world={world}
+            disabled={!(items ?? []).some((p) => p.worlds.some((w) => w.world === world))}
+          />
         )}
         <InstallBar worlds={worlds} initial={show === 'world' && world ? world : fg} after={reload} />
         <RelayPackages worlds={worlds} after={reload} />
@@ -911,36 +928,6 @@ export function WorldDataRow({ world, id, title }: { world: string; id: string; 
   );
 }
 
-/** A yes/no question inside a page (adoption notice, uninstall here or everywhere). */
-interface Question {
-  text: string;
-  yes: string;
-  run(): void;
-}
-
-function Ask({ q, onNo }: { q: Question; onNo(): void }) {
-  return (
-    <div className="pkg-ask" role="alertdialog" aria-label={q.text} data-testid="pkg-ask">
-      <p>{q.text}</p>
-      <div className="actions">
-        <button type="button" onClick={onNo} autoFocus>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="primary"
-          onClick={() => {
-            onNo();
-            q.run();
-          }}
-        >
-          {q.yes}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 const STATE_TEXT: Record<string, string> = {
   running: 'running',
   waiting: 'waiting',
@@ -1085,6 +1072,8 @@ function PackageDetails({
         </dl>
         {p.note && <p className="hint">{p.note}</p>}
       </section>
+
+      {!ext && !lib && <VersionSection p={p} run={run} busy={!!busy} />}
 
       {lib && (
         <section aria-label="Activation" className="pkg-sec">
@@ -1397,6 +1386,61 @@ function PackageDetails({
       )}
       <Status busy={busy} msg={msg} err={err} />
     </div>
+  );
+}
+
+/** A package's page, Version: the pin, and Update, Reload, Pin and Roll back in each world that has it. */
+function VersionSection({
+  p,
+  run,
+  busy,
+}: {
+  p: LibraryItem;
+  run(what: string, f: () => Promise<string>): Promise<boolean>;
+  busy: boolean;
+}) {
+  const engine = useUi((s) => s.engine)!;
+  const rows = p.worlds.filter((w) => w.ver);
+  return (
+    <section aria-label="Version" className="pkg-sec">
+      <h3>Version</h3>
+      <p>
+        Newest in your library: <strong>{p.version || 'unnumbered'}</strong>.{' '}
+        {p.pinned ? `Pinned at ${p.pinned}: updates leave it alone in every world.` : 'Not pinned.'}
+      </p>
+      {rows.map((w) => (
+        <VersionControls key={w.world} id={p.id} title={p.title} world={w.world} ver={w.ver!} />
+      ))}
+      {rows.length === 0 && (
+        <>
+          <p className="hint">
+            {p.scope === 'global'
+              ? 'Update, Reload and Roll back act on a world’s copy, and this one runs client-wide.'
+              : 'It is in no world. Update, Reload and Roll back act on a world’s copy: add it to one first.'}
+          </p>
+          <div className="actions">
+            {p.pinned ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run('unpin', () => engine.libraryOp({ op: 'pin', id: p.id, arg: 'off' }))}
+              >
+                Unpin
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy || p.linked}
+                title={p.linked ? 'A linked folder always runs the folder’s files.' : undefined}
+                onClick={() => void run('pin', () => engine.libraryOp({ op: 'pin', id: p.id }))}
+              >
+                Pin at {p.version || 'this version'}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

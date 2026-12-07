@@ -78,6 +78,30 @@ export interface PackageWhere {
   text: string;
 }
 
+/** What one world runs of a package and which version controls apply (engine.PkgVersion). A "...No" field is why that control is off. */
+export interface PkgVersion {
+  running: string;
+  /** the library's pin: it holds for every world */
+  pinned?: string;
+  linked?: boolean;
+  enabled: boolean;
+  updateNo?: string;
+  reloadNo?: string;
+  pinNo?: string;
+  rollbackNo?: string;
+  /** the version Roll back switches the world to */
+  rollbackTo?: string;
+  /** a rollback starts the world's data for it afresh (Mudlet) */
+  resetsData?: boolean;
+}
+
+/** One package's outcome of "Update all" (engine.PkgUpdate). */
+export interface PackageUpdate {
+  id: string;
+  message?: string;
+  error?: string;
+}
+
 /** One world's activation of a library package (engine.LibWorld). */
 export interface LibWorld {
   world: string;
@@ -93,6 +117,7 @@ export interface LibWorld {
   trust?: string;
   /** an attached (relay's) world */
   attached?: boolean;
+  ver?: PkgVersion;
 }
 
 /** A client-wide activation (engine.LibGlobal). */
@@ -145,6 +170,8 @@ export interface LibraryItem {
   description?: string;
   installed?: number;
   versions: string[];
+  /** the version updates leave it at */
+  pinned?: string;
   canWorld: boolean;
   canGlobal: boolean;
   /** a client extension this client starts (false: listed only) */
@@ -214,7 +241,9 @@ export interface LibraryOp {
     | 'order'
     | 'reenable'
     | 'reload'
-    | 'update';
+    | 'update'
+    | 'pin'
+    | 'rollback';
   id: string;
   world?: string;
   arg?: string;
@@ -237,6 +266,8 @@ export interface WorldPkg {
   adoptedFrom?: string[];
   trust?: string;
   excluded?: boolean;
+  /** set when the world lists the package itself */
+  ver?: PkgVersion;
 }
 
 /** A world's Packages section (engine.WorldPkgs, 25 5.2). */
@@ -321,6 +352,8 @@ export interface MudletAPI {
   /** The worlds packages can be activated in (saved worlds' package names, attached sessions). */
   packageWorlds(): Promise<string[]>;
   libraryOp(op: LibraryOp): Promise<string>;
+  /** "/package update" in a world: every package, each asking what its update asks. */
+  updateAllPackages(world: string): Promise<PackageUpdate[]>;
   /** A world's Packages section; worldOrSession is a saved world's id or a session id. */
   worldPackages(worldOrSession: string): Promise<WorldPackages>;
   /** A package's data folder in a world and what it holds. */
