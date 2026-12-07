@@ -7,7 +7,7 @@ import { MockEngine } from '../src/api/mock';
 import type { GplusView } from '../src/api/gplus';
 import type { Settings } from '../src/api/types';
 import { GplusFrame } from '../src/gplus/GplusFrame';
-import { dockSize, groups, indexAt, playerPlaces, snap, textMinimum, textPlacement, zoneAt } from '../src/gplus/geometry';
+import { dockSize, groups, inTextport, indexAt, tooSmall, playerPlaces, snap, textMinimum, textPlacement, zoneAt } from '../src/gplus/geometry';
 import { MIN_LINES, inputPixels, storedHeight, withHeight } from '../src/lib/inputsize';
 import { followGplus, useGplus } from '../src/gplus/store';
 import { useUi } from '../src/state/stores';
@@ -73,6 +73,15 @@ describe('where things go', () => {
     const w = (extra = {}) => [[{ id: 'a', zone: 'bottom', ...extra } as never]];
     expect(dockSize(w({ h: 600 }), 'bottom', 800, 800 - 440)).toBeLessThanOrEqual(360);
     expect(dockSize(w({ h: 600 }), 'bottom', 800, 90)).toBe(90);
+  });
+  it("puts the text in the screen's textport, growing only as the player asks", () => {
+    const port = { x: 200, y: 600, w: 1100, h: 160 };
+    expect(inTextport(port, s, 800, 60, 20, false, 31)).toEqual(port);
+    expect(inTextport(port, s, 800, 200, 20, false, 31)).toEqual({ x: 200, y: 480, w: 1100, h: 280 });
+    expect(inTextport(port, { ...s, gplusTextSize: 'large' }, 800, 60, 20, false, 31).h).toBe(440);
+    expect(inTextport(port, s, 800, 60, 20, true, 31).h).toBe(576);
+    expect(tooSmall(1100, 120)).toBe(false);
+    expect(tooSmall(250, 400)).toBe(true);
   });
   it('keeps the input size of each world', () => {
     let st = { inputHeight: 0, editorHeight: 240, fontSize: 14 } as Settings;

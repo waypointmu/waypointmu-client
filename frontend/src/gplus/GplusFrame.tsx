@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { GpNodeView, GpScreenView, type GpModel, type GpNode, type GpScreen, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
 import { useSessions, useSettings, useUi } from '../state/stores';
 import { activate, arrange, toggleLog, useGplus, type WorldScreens } from './store';
-import { dockSize, groups, indexAt, playerPlaces, snap, textMinimum, textPlacement, zoneAt, type Box } from './geometry';
+import { dockSize, groups, inTextport, indexAt, playerPlaces, snap, textMinimum, textPlacement, tooSmall, zoneAt, type Box } from './geometry';
 import { inputPixels } from '../lib/inputsize';
 import { worldKey } from '../lib/worldkey';
 import { WidgetBox } from './WidgetBox';
@@ -27,6 +27,24 @@ function useSize(el: HTMLElement | null): { w: number; h: number } {
     return () => o.disconnect();
   }, [el]);
   return size;
+}
+
+/** How high the input area of the text is now (it grows as the player types or drags it). */
+function useInputHeight(text: HTMLElement | null): number {
+  const [height, setHeight] = useState(0);
+  const measure = useCallback(() => {
+    const h = text?.querySelector<HTMLElement>('.inputdock')?.offsetHeight ?? 0;
+    setHeight((x) => (x === h ? x : h));
+  }, [text]);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const dock = text?.querySelector<HTMLElement>('.inputdock');
+    if (!dock || typeof ResizeObserver === 'undefined') return undefined;
+    const o = new ResizeObserver(measure);
+    o.observe(dock);
+    return () => o.disconnect();
+  });
+  return height;
 }
 
 /** Where the textport element lies within the frame. While one textport gives way to another the
@@ -229,14 +247,15 @@ function Stage({
 
   const screenList = hidden || model.presentation !== 'immersive' ? [] : (model.screens ?? []);
   const screenKey = screenList.map((s) => `${s.package}/${s.view}`).join(',');
-  // the package's textport is used when it has one the player has not overruled and that is big enough
+  // the text goes where the screen places its textport, unless the player says otherwise or the
+  // textport is too small to hold it (SPEC.3 3.2.13 rule 3)
   const ownPort = screenList.length > 0 && !model.textport.supplied && !playerPlaces(settings) && small !== screenKey;
   useLayoutEffect(() => {
     if (!ownPort || !port?.hasAttribute('data-gp-textport') || size.w < 700 || size.h < 400) return;
     const r = port.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && (r.width < least.w - 2 || r.height < least.h - 2)) setSmall(screenKey);
-  }, [ownPort, port, size.w, size.h, screenKey, screens, least.w, least.h]);
-  useEffect(() => setSmall(''), [size.w, size.h, least.w, least.h]);
+    if (r.width > 0 && r.height > 0 && tooSmall(r.width, r.height)) setSmall(screenKey);
+  }, [ownPort, port, size.w, size.h, screenKey, screens]);
+  useEffect(() => setSmall(''), [size.w, size.h]);
 
   const startDrag = (w: GpWidget, e: ReactPointer): void => {
     if (e.button !== 0 || (e.target as Element).closest('button')) return;
@@ -433,7 +452,10 @@ export function GplusFrame({ session, children }: { session: string; children: R
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [port, setPort] = useState<HTMLElement | null>(null);
   const size = useSize(frame);
-  const rect = useRect(frame, port, !!screens);
+  const found = useRect(frame, port, !!screens);
+  const settings = useSettings((s) => s.settings);
+  const [textEl, setText] = useState<HTMLDivElement | null>(null);
+  const input = useInputHeight(textEl);
   useKeys(session, !!screens, stage);
 
   // the text moves smoothly between states, and only then. Decided while rendering, so
@@ -455,6 +477,11 @@ export function GplusFrame({ session, children }: { session: string; children: R
     return () => clearTimeout(t);
   }, [moving, state, ms]);
 
+  // in a screen's own textport the text is that rectangle, grown only as the player asks
+  const rect =
+    found && port?.classList.contains('gp-textport')
+      ? inTextport(found, settings, size.h - BAR, input, Math.round(settings.fontSize * 1.4), raised, BAR)
+      : found;
   const placed = !!screens && !!rect && rect.w > 0 && rect.h > 0;
   return (
     <div
@@ -476,6 +503,7 @@ export function GplusFrame({ session, children }: { session: string; children: R
     >
       {screens && <Stage session={session} screens={screens} size={size} port={port} setPort={setPort} setStage={setStage} />}
       <div
+        ref={setText}
         className={`gpf-text${placed ? ' gpf-placed' : ''}${moving ? ' gpf-moving' : ''}`}
         style={placed ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, transitionDuration: moving ? `${ms}ms` : undefined } : undefined}
       >

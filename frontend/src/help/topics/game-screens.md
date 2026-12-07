@@ -5,11 +5,11 @@ keywords: gmcp+, gmcp plus, screens, widgets, immersive, layout button, packages
 aliases: /widget, widget, widgets, game screens, gmcp+, layout settings
 ---
 
-A game that speaks **GMCP+** can offer a package with screens and widgets. You are asked before one is installed. Your game text and input line stay where they are or move beside the screen; they are never hidden.
+A game that speaks **GMCP+** can offer a package with screens and widgets. You are asked before one is installed. Your game text and input line are drawn where the screen places them; they are never hidden. A screen with no place for them gets them beside or under it. **Tools > Layout Settings** can put them left, right or below instead.
 
 ## Your text and input line
 
-A screen or widget never makes the game text and input line smaller than the size you chose (**Tools > Layout Settings > Game text size**, large unless you change it), never covers them unless you float a widget there yourself, and never takes the keyboard from the input line.
+A screen or widget never makes the game text and input line smaller than a size you pick (**Tools > Layout Settings > Game text size**), never covers them unless you float a widget there yourself, and never takes the keyboard from the input line.
 
 Raise or lower the input line by dragging the grip on its top edge, or with `Alt+Shift+Up` and `Alt+Shift+Down`; each world remembers its own size. Double-click the grip to go back to automatic. **Multi-line** opens the editor, as in every world.
 

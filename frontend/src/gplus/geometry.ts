@@ -56,6 +56,26 @@ export interface Box {
   h: number;
 }
 
+/** A screen's textport smaller than this cannot hold a text game: the client places the text. */
+export const tooSmall = (w: number, h: number): boolean => w < 300 || h < 80;
+
+/**
+ * The game text where the screen put its textport (SPEC.3 3.2.13 rule 3). It is that rectangle,
+ * and grows upwards from it only for what the player (or the screen's own raise) asks: an input line
+ * needing the room, a text size the player chose, or the raised state. top is as high as it may go.
+ */
+export function inTextport(port: Box, s: Settings, room: number, input: number, lineHeight: number, raised: boolean, top: number): Box {
+  const need = Math.max(
+    input + 4 * lineHeight,
+    s.gplusTextSize ? Math.round(STACKED[s.gplusTextSize] * room) : 0,
+    raised ? Math.round(0.72 * room) : 0,
+  );
+  if (need <= port.h) return port;
+  const bottom = port.y + port.h;
+  const y = Math.max(top, bottom - need);
+  return { x: port.x, y, w: port.w, h: bottom - y };
+}
+
 /** The zone a pointer over the area means: an edge when near it, else floating. */
 export function zoneAt(area: Box, x: number, y: number, edge = 90): GpZone {
   const ex = Math.min(edge, area.w / 5);

@@ -34,6 +34,15 @@
   .inputline .ibtns {
     flex-direction: row;
   }
+  /* the automatic input line: two lines, one when very low; typing more still grows it */
+  .inputline textarea[rows='3']:not([style*='height']) {
+    height: calc(2 * 1.4em + 10px);
+  }
+}
+@container (max-height: 160px) {
+  .inputline textarea[rows='3']:not([style*='height']) {
+    height: calc(1.4em + 10px);
+  }
 }
 .gpf-text.gpf-moving {
   transition:

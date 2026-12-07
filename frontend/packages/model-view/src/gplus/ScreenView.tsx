@@ -52,12 +52,12 @@ function Provide({ ix, activate, children }: { ix: Index; activate: GpViewProps[
             </div>
           );
         }
-        // a squarish drawing given a share of the space keeps its shape inside it
+        // a drawing given a share of the space keeps its shape inside it, never outgrowing it
         const box = node.props?.viewBox as number[] | undefined;
         const aspect = box?.[2] && box[3] ? box[2] / box[3] : 0;
         // a wide one (a heading) with a height of its own keeps that height
         const high = aspect >= 2 && !node.layout?.weight ? node.layout?.h : undefined;
-        if (node.widget === 'canvas' && !node.children?.length && aspect > 0 && (high || (node.layout?.weight && aspect < 2))) {
+        if (node.widget === 'canvas' && !node.children?.length && aspect > 0 && (high || node.layout?.weight)) {
           const fire = (event: string, value?: unknown): void =>
             props.activate(props.session, { tree: props.tree, node: node.id, event, value });
           return (

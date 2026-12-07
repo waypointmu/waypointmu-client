@@ -52,7 +52,7 @@
   max-height: 110px;
 }
 .gp-node-root .gp-fit {
-  min-height: 140px;
+  min-height: 34px;
 }
 .gp-slot > .gp-screen-root {
   flex: 1 1 0;
