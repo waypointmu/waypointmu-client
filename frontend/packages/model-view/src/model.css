@@ -486,6 +486,40 @@ ul.mw-w-bar-list,
   border-radius: 4px;
   padding: 0.15rem 0.7rem;
 }
+/* a toned button is filled with its tone; "dim" stays outlined */
+.mw-root .mw-button.mw-tone-ok,
+.mw-root .mw-button.mw-tone-warn,
+.mw-root .mw-button.mw-tone-alert,
+.mw-root .mw-button.mw-tone-accent {
+  background: var(--mw-fill, var(--mw-tone));
+  border-color: var(--mw-tone);
+  color: var(--mw-background, var(--mwd-background));
+  font-weight: 600;
+}
+/* widgets placed on a drawing stay inside their box: CanvasView shrinks the text, then it is cut */
+.mw-anchor > * {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+.mw-anchor .mw-button,
+.mw-anchor .mw-w-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-height: 100%;
+  line-height: 1.05;
+}
+.mw-anchor .mw-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  min-width: 0;
+}
+.mw-root .mw-anchor .mw-button {
+  padding: 0 0.35em;
+}
 .mw-root[data-button='pill'] .mw-button {
   border: 0;
   border-radius: 999px;

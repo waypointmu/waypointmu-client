@@ -92,6 +92,50 @@ const SvgLayer = memo(
     a.style.height === b.style.height,
 );
 
+/** The smallest a placed widget's text is made before it is cut. */
+const FLOOR_PX = 9;
+
+/** Makes the text of the buttons and labels in a box small enough to stay in it. */
+export function fitText(box: HTMLElement): void {
+  for (const el of box.querySelectorAll<HTMLElement>('.mw-button, .mw-w-label')) {
+    el.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    if (!(size > FLOOR_PX)) continue;
+    const spills = (): boolean =>
+      el.scrollWidth > el.clientWidth + 0.5 ||
+      (box.clientHeight > 0 && parseFloat(el.style.fontSize || String(size)) * 1.2 > box.clientHeight);
+    while (size > FLOOR_PX && spills()) {
+      size = Math.max(FLOOR_PX, size - 0.5);
+      el.style.fontSize = `${size}px`;
+    }
+  }
+}
+
+/** A widget placed on a part of a drawing: fitted again when the box or its content changes. */
+function Anchored({ style, children }: { style: CSSProperties; children: ReactNode }): ReactNode {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const fit = (): void => fitText(box);
+    fit();
+    const resized = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fit);
+    resized?.observe(box);
+    // text and children only: the sizes fitText sets are attributes, which are not watched
+    const changed = new MutationObserver(fit);
+    changed.observe(box, { subtree: true, childList: true, characterData: true });
+    return () => {
+      resized?.disconnect();
+      changed.disconnect();
+    };
+  }, []);
+  return (
+    <div ref={ref} className="mw-anchor" style={style}>
+      {children}
+    </div>
+  );
+}
+
 export function CanvasView({
   node,
   base,
@@ -201,9 +245,9 @@ export function CanvasView({
       {(node.children ?? []).map((c, i) => {
         const b = c.layout?.anchor ? boxes[c.layout.anchor] : undefined;
         return b ? (
-          <div key={c.id} style={at({ x: b[0] ?? 0, y: b[1] ?? 0, w: b[2] ?? 0, h: b[3] ?? 0 })}>
+          <Anchored key={c.id} style={at({ x: b[0] ?? 0, y: b[1] ?? 0, w: b[2] ?? 0, h: b[3] ?? 0 })}>
             {kids[i]}
-          </div>
+          </Anchored>
         ) : (
           kids[i]
         );

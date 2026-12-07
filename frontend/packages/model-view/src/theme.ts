@@ -49,6 +49,8 @@ export function themeProps(theme: WMTheme | undefined, state = 'normal') {
 export function paint(v: unknown): string | undefined {
   if (typeof v !== 'string' || !v) return undefined;
   if (ROLES.includes(v)) return `var(--mw-${v}, var(--mwd-${v}))`;
+  // a layout may fill with a tone's name (style="warn")
+  if (Object.hasOwn(TONES, v)) return TONES[v];
   if (v.startsWith('@')) {
     const role = TOKEN_VARS[v.slice(1)];
     return role ? `var(${role})` : undefined;
@@ -123,7 +125,8 @@ export function nodeStyle(node: Node, resolve?: (path: string) => string | undef
   const tone = TONES[String(p.tone)];
   if (tone) {
     out['--mw-tone'] = tone;
-    out.color = tone;
+    // a toned button is filled with it (model.css): its text must not be the same colour
+    if (node.widget !== 'button' || p.tone === 'dim') out.color = tone;
   }
   return out as CSSProperties;
 }
