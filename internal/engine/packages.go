@@ -23,6 +23,7 @@ import (
 	"github.com/waypointmu/waypointmu/fetch"
 	"github.com/waypointmu/waypointmu/lang/lua"
 	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
+	"github.com/waypointmu/waypointmu/lang/tf"
 	"github.com/waypointmu/waypointmu/perm"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
@@ -52,6 +53,18 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 			}
 			return mudlet.TargetFor(rt)
 		},
+		// client-wide Lua packages run in the client's own state
+		Global: func() mpkg.Target {
+			rt := e.luaRuntime("")
+			if rt == nil {
+				return nil
+			}
+			return mudlet.TargetFor(rt)
+		},
+		JS:         e.jsPackageTarget,
+		TF:         engineTF{e},
+		Forget:     e.forgetPackageGrant,
+		Std:        mpkg.StdOptions{Platform: "waypointmu-client", Version: e.o.Version},
 		Asker:      pkgAsker{e},
 		Output:     e.pkgOutput,
 		PushPolicy: e.mudletPush,
@@ -200,17 +213,83 @@ func (e *Engine) mudletPush(world string) perm.PushPolicy {
 	return perm.PushNever
 }
 
-// packagesConnect starts a connecting world's Lua state when it has packages to run.
+// packagesConnect starts what a connecting world's packages run in: its Lua state, and its
+// JavaScript realms for the JavaScript ones.
 func (e *Engine) packagesConnect(world string) {
 	if e.scriptsDisabled(world) {
 		return
 	}
-	for _, r := range e.pkgManager().List(world) {
+	m := e.pkgManager()
+	lua, js := false, false
+	for _, r := range m.List(world) {
 		if r.Enabled {
-			e.luaRuntime(world)
+			js = js || r.Lang == "js"
+			lua = lua || r.Lang != "js"
+		}
+	}
+	if lua {
+		e.luaRuntime(world)
+	}
+	if js {
+		if t := e.jsPackageTarget(world); t != nil {
+			m.Attach(world, t)
+		}
+	}
+	e.startClientWide()
+}
+
+// startClientWide runs the client-wide packages, unless the start is safe or without
+// extensions. On the loop.
+func (e *Engine) startClientWide() {
+	if e.boot != nil {
+		if mode := e.boot.Mode(); mode.Safe || mode.NoExt {
 			return
 		}
 	}
+	e.pkgManager().StartClientWide()
+}
+
+// jsPackageTarget is a world's JavaScript runtime as the package manager loads into it (""
+// the client-wide one); nil in a build without JavaScript.
+func (e *Engine) jsPackageTarget(world string) mpkg.Target {
+	rs, err := e.jsRuntimes()
+	if err != nil || rs == nil {
+		return nil
+	}
+	return rs.PackageTarget(world)
+}
+
+// engineTF runs the TF of packages in the engine's interpreter.
+type engineTF struct{ e *Engine }
+
+func (t engineTF) LoadTF(owner, file string) error {
+	return tf.PackageRunner(t.e.in).LoadTF(owner, file)
+}
+func (t engineTF) UnloadTF(owner string) { tf.PackageRunner(t.e.in).UnloadTF(owner) }
+
+// forgetPackageGrant is mpkg's Options.Forget: /package revoke of a remembered permission.
+func (e *Engine) forgetPackageGrant(world, id, capability string) bool {
+	pm := e.scr().pm
+	for _, g := range pm.Remembered() {
+		if g.Subject == id && string(g.Cap) == capability && (g.World == world || g.World == perm.EveryWorld || g.World == "") {
+			if pm.Revoke(perm.Principal{Kind: perm.WorldPkg, ID: id, World: g.World, Hash: g.Key}, g.Cap) == nil {
+				e.saveGrants()
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// pkgRecords is the package manager as the keeper of its packages' permissions.
+type pkgRecords struct{ e *Engine }
+
+func (r pkgRecords) Decide(p perm.Principal, c perm.Capability) (perm.Decision, bool) {
+	return r.e.pkgManager().Decide(p, c)
+}
+
+func (r pkgRecords) Remember(p perm.Principal, c perm.Capability, world string) (bool, error) {
+	return r.e.pkgManager().Remember(p, c, world)
 }
 
 // packagesNative loads a world's Lua .wpk packages into a native (not Mudlet mode) Lua state; a
@@ -220,7 +299,7 @@ func (e *Engine) packagesNative(world string, rt *lua.Runtime) {
 		return
 	}
 	for _, r := range e.pkgManager().List(world) {
-		if r.Enabled && r.Kind == mpkg.KindWPK {
+		if r.Enabled && r.Lang == "lua" {
 			e.pkgManager().Attach(world, mudlet.TargetFor(rt))
 			return
 		}
@@ -456,8 +535,8 @@ func (e *Engine) PackageInstall(world, arg, origin string) (string, error) {
 func (e *Engine) PackageInstallData(world, name, b64 string) (string, error) {
 	base := filepath.Base(filepath.Clean(strings.ReplaceAll(name, "\\", "/")))
 	l := strings.ToLower(base)
-	if base == "." || base == "/" || (!mpkg.IsArchiveName(l) && !strings.HasSuffix(l, ".wpk")) {
-		return "", errors.New(name + " is not a package file (.mpackage, .zip, .xml or .wpk)")
+	if base == "." || base == "/" || (!mpkg.IsArchiveName(l) && !mpkg.IsStdFile(l)) {
+		return "", errors.New(name + " is not a package file (.mudcpk, .mpackage, .zip or .xml)")
 	}
 	b, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil {
@@ -475,7 +554,10 @@ func (e *Engine) PackageInstallData(world, name, b64 string) (string, error) {
 			return "", err
 		}
 	}
-	defer os.RemoveAll(dir)
+	// a .mudcpk keeps the dropped file's path as where it came from, so it stays
+	if !mpkg.IsStdFile(l) {
+		defer os.RemoveAll(dir)
+	}
 	p := filepath.Join(dir, base)
 	if err := os.WriteFile(p, b, 0o600); err != nil {
 		return "", err

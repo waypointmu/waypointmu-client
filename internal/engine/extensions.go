@@ -20,8 +20,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/waypointmu/waypointmu/pkg"
 	"github.com/waypointmu/waypointmu/perm"
+	"github.com/waypointmu/waypointmu/pkg"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
@@ -131,10 +131,12 @@ func (e *Engine) extensionList(lock pkg.LockFile) []string {
 	for id, le := range lock.Libs {
 		add(id, le.Dir)
 	}
-	for id, d := range e.extSwitches().DevDir {
-		add(id, d)
+	for id := range e.extSwitches().DevDir {
+		if d := e.extSwitches().Dev(id); d != "" {
+			add(id, d)
+		}
 	}
-	if d := os.Getenv("WPMU_SCRIPTLIBS"); d != "" {
+	if d := pkg.Override(e.data, "WPMU_SCRIPTLIBS"); d != "" {
 		if ents, err := os.ReadDir(d); err == nil {
 			for _, en := range ents {
 				if en.IsDir() {
@@ -171,11 +173,11 @@ func (e *Engine) extensionViews(world string) []ExtView {
 			v.Dir, v.Source, v.Dev = dev, "development folder", true
 		} else if d, ok := e.extDir(id, lock); ok {
 			v.Dir, v.Source = d, "library folder"
-			if os.Getenv("WPMU_SCRIPTLIBS") != "" && strings.HasPrefix(d, os.Getenv("WPMU_SCRIPTLIBS")) {
-				v.Source = "library folder ($WPMU_SCRIPTLIBS)"
+			if o := pkg.Override(e.data, "WPMU_SCRIPTLIBS"); o != "" && strings.HasPrefix(d, o) {
+				v.Source = "DEVELOPER folder, unchecked ($WPMU_SCRIPTLIBS)"
 			}
 			if le, ok := lock.Libs[id]; ok && sameDir(le.Dir, d) {
-				v.Version, v.Signed, v.Signer, v.Source = le.Version, true, "WaypointMU registry", "~/.wpmu/libs"
+				v.Version, v.Signed, v.Signer, v.Source = le.Version, true, "library repository", "~/.wpmu/libs"
 			}
 		} else {
 			v.Source = "not installed (Help > Libraries)"

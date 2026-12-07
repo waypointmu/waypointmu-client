@@ -8,7 +8,7 @@ require (
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/waypointmu/cmcp/sdks/go v0.0.4
-	github.com/waypointmu/gtfparser v0.0.21
+	github.com/waypointmu/gtfparser v0.0.22
 	github.com/waypointmu/waypointmu v0.0.82
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.50.0
@@ -42,6 +42,8 @@ require (
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasttemplate v1.2.2 // indirect
 	github.com/wailsapp/mimetype v1.4.1 // indirect
+	github.com/waypointmu/gmcpkg v0.0.0 // indirect
+	github.com/waypointmu/go-pcre v0.1.0 // indirect
 	github.com/waypointmu/gopher-lua v1.1.3-0.20261205141719-200c4347cf5c // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
@@ -52,4 +54,11 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/quickjs v0.27.0 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
+)
+
+// This branch builds against the checkouts beside it: gmcpkg is private and not published, and
+// the engine's change to it is not released. Do not push the branch while these lines are here.
+replace (
+	github.com/waypointmu/gmcpkg => ../gmcpkg
+	github.com/waypointmu/waypointmu => ../waypointmu
 )

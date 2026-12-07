@@ -89,7 +89,7 @@ func pkgVersion(entry mpkg.LibEntry, r mpkg.Record) *PkgVersion {
 // hasUpdateSource reports whether /package update has somewhere to look for this record.
 func hasUpdateSource(r mpkg.Record) bool {
 	switch {
-	case r.Kind == mpkg.KindWPK, r.Origin == mpkg.OriginRepo:
+	case r.Kind == mpkg.KindStd, r.Kind == mpkg.KindWPK, r.Origin == mpkg.OriginRepo:
 		return true
 	case r.Origin == mpkg.OriginFile:
 		st, err := os.Stat(r.Source)
@@ -111,7 +111,7 @@ func pinPackage(m *mpkg.Manager, world, id, arg string) (string, error) {
 	case v == "":
 		if r, ok := m.Get(world, id); world != "" && ok && !r.Linked {
 			v = versionName(r.Version, r.LibKey)
-		} else if e, ok := m.Library().Entry(id); ok {
+		} else if e, ok := m.Entry(id); ok {
 			if n := e.Newest(); n != nil && !n.Linked {
 				v = versionName(n.Version, n.Key)
 			}

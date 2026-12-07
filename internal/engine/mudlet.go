@@ -34,6 +34,7 @@ import (
 	"github.com/waypointmu/waypointmu/lang/lua"
 	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
 	"github.com/waypointmu/waypointmu/lang/tf/boot"
+	"github.com/waypointmu/waypointmu/pkg"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 	"github.com/waypointmu/waypointmu/swp/proto"
 	"github.com/waypointmu/waypointmu/ui"
@@ -115,7 +116,7 @@ func (e *Engine) worldLuaMode(world string) string {
 // mudletLuaDir finds the mudlet-lua library: $WPMU_MUDLET_LUA, then the libraries the client
 // finds (libs.go: $WPMU_SCRIPTLIBS/mudlet-lua or its files/ subfolder, then <data>/libs).
 func (e *Engine) mudletLuaDir() (string, bool) {
-	if d := os.Getenv("WPMU_MUDLET_LUA"); d != "" && mudlet.CheckDir(d) == nil {
+	if d := pkg.Override(e.data, "WPMU_MUDLET_LUA"); d != "" && mudlet.CheckDir(d) == nil {
 		return d, true
 	}
 	if d, ok := findLib(e.data, mudletLuaID); ok && mudlet.CheckDir(d) == nil {

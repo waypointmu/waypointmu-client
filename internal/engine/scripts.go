@@ -100,7 +100,7 @@ func (e *Engine) scr() *scripts {
 		e.hub.Post(head.Message{Class: head.Entry, Payload: e.attOutUpdate(u), Size: 256}) // an attached world's trees name its tab (attached.go)
 		e.postLayouts()
 	})
-	sc.pm = perm.NewManager(perm.Options{Asker: jsAsker{e},
+	sc.pm = perm.NewManager(perm.Options{Asker: jsAsker{e}, Records: pkgRecords{e},
 		// refused Client-reach requests of packages and grants dropped at load (25 phase A)
 		Logf: func(format string, args ...any) {
 			if l := e.o.Diag; l.Keeps(diaglog.Warn) {
@@ -741,14 +741,23 @@ func (e *Engine) cmdScripts(args string) {
 		for _, w := range worlds {
 			e.jsClose(w)
 		}
+		if e.pkgs != nil {
+			e.pkgs.ScriptsStopped(world)
+		}
 	case "on":
 		if world == "" {
 			sc.allOff = false
 			clear(sc.off)
 			e.echo("% Scripts on.")
+			for _, s := range e.order {
+				e.packagesConnect(s.id())
+			}
 		} else {
 			delete(sc.off, world)
 			e.echo("% Scripts on for " + world + ".")
+			if e.sessions[world] != nil {
+				e.packagesConnect(world)
+			}
 		}
 	default:
 		e.echo("% usage: /scripts [on|off] [-w world]")

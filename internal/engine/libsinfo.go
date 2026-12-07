@@ -41,7 +41,7 @@ type LibEntry struct {
 // libEntries lists libNeeds as installed (no network).
 func (e *Engine) libEntries() []LibEntry {
 	lock, _ := newLibs(e.data, "").Lock()
-	scl := os.Getenv("WPMU_SCRIPTLIBS")
+	scl := pkg.Override(e.data, "WPMU_SCRIPTLIBS")
 	var out []LibEntry
 	for _, n := range libNeeds {
 		le := LibEntry{ID: n.ID, Range: n.Range}
@@ -61,7 +61,7 @@ func (e *Engine) libEntries() []LibEntry {
 			case e.extSwitches().Dev(n.ID) != "" && sameDir(dir, e.extSwitches().Dev(n.ID)):
 				le.Source = "development folder"
 			case scl != "" && strings.HasPrefix(dir, scl):
-				le.Source = "$WPMU_SCRIPTLIBS"
+				le.Source = "DEVELOPER folder, unchecked ($WPMU_SCRIPTLIBS)"
 			default:
 				le.Source = "library folder"
 			}

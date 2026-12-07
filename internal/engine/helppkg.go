@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/waypointmu/waypointmu/pkg"
 )
 
 // The help package: the "help" library of waypointmu-libs, the topics both clients show. It is installed like the other
@@ -30,10 +32,11 @@ type HelpPackage struct {
 // FindHelp locates the help package of a data folder: $WPMU_HELP, the development folder ($WPMU_SCRIPTLIBS/help), the
 // installer's folder beside the program, else the libraries folder.
 func FindHelp(data string) (string, bool) {
-	if d := os.Getenv("WPMU_HELP"); d != "" && fileExists(filepath.Join(d, helpProbe)) {
+	if d := pkg.Override(data, "WPMU_HELP"); d != "" && fileExists(filepath.Join(d, helpProbe)) {
 		return d, true
 	}
-	if exe, err := os.Executable(); err == nil {
+	// a copy beside the program is not checked: developer mode only
+	if exe, err := os.Executable(); err == nil && pkg.Developer(data) {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
 		}

@@ -485,7 +485,7 @@ func (a *App) InstallOldPackageHere(world, name string) (string, error) {
 	return msg, nil
 }
 
-// PickPackageFile asks for a package file (.mpackage, .zip, .xml, .wpk); "" when cancelled.
+// PickPackageFile asks for a package file (.mudcpk, .mpackage, .zip, .xml); "" when cancelled.
 func (a *App) PickPackageFile() (string, error) {
 	a.mu.RLock()
 	ctx := a.ctx
@@ -496,7 +496,7 @@ func (a *App) PickPackageFile() (string, error) {
 	return wailsruntime.OpenFileDialog(ctx, wailsruntime.OpenDialogOptions{
 		Title: "Install a package",
 		Filters: []wailsruntime.FileFilter{
-			{DisplayName: "Packages (*.mpackage, *.zip, *.xml, *.wpk)", Pattern: "*.mpackage;*.zip;*.xml;*.wpk"},
+			{DisplayName: "Packages (*.mudcpk, *.mpackage, *.zip, *.xml)", Pattern: "*.mudcpk;*.mpackage;*.zip;*.xml"},
 			{DisplayName: "All files", Pattern: "*"},
 		},
 	})

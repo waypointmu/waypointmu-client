@@ -26,6 +26,7 @@ import (
 	"github.com/waypointmu/waypointmu/core"
 	"github.com/waypointmu/waypointmu/lang/js"
 	"github.com/waypointmu/waypointmu/perm"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
 func onVar(v string) bool {
@@ -449,7 +450,7 @@ type GrantInfo struct {
 func (e *Engine) Grants() []GrantInfo {
 	out := []GrantInfo{}
 	_ = e.Do(func() {
-		for _, g := range e.scr().pm.Remembered() {
+		for _, g := range append(e.scr().pm.Remembered(), e.pkgManager().StdGrants()...) {
 			out = append(out, GrantInfo{World: g.World, Subject: g.Subject, Signer: g.Key, Cap: string(g.Cap), Since: g.Since.Format("2006-01-02")})
 		}
 	})
@@ -460,6 +461,10 @@ func (e *Engine) Grants() []GrantInfo {
 func (e *Engine) RevokeGrant(g GrantInfo) error {
 	var err error
 	_ = e.Do(func() {
+		if mpkg.IsStdID(g.Subject) {
+			err = e.pkgManager().ForgetGrant(g.World, g.Subject, perm.Capability(g.Cap))
+			return
+		}
 		p := perm.Principal{Kind: perm.WorldPkg, ID: g.Subject, World: g.World, Hash: g.Signer}
 		if err = e.scr().pm.Revoke(p, perm.Capability(g.Cap)); err == nil {
 			e.saveGrants()

@@ -211,6 +211,14 @@ func (e *Engine) libItem(m *mpkg.Manager, it mpkg.LibraryItem, worlds []string) 
 		}
 	}
 	li.StateText = libStateText(li)
+	if it.Kind == mpkg.KindStd && li.Global != nil && li.Global.On && it.State == mpkg.LibActive {
+		// a client-wide package of the standard runs once, for the client
+		if st, why := m.ActivationState("", it.ID); st == mpkg.ActRunning {
+			li.StateText = "Running"
+		} else {
+			li.StateText = "Waiting: " + why
+		}
+	}
 	li.Where = libWhere(li)
 	return li
 }
@@ -487,7 +495,7 @@ func (e *Engine) LibraryOp(o LibOp) (string, error) {
 				err = perr
 				return
 			}
-			if err = m.Library().SetAutoAdd(o.ID, rule); err != nil {
+			if err = m.SetAutoAdd(o.ID, rule); err != nil {
 				return
 			}
 			msg = "% " + o.ID + ": auto-add " + nzs(o.Arg, "off") + "."
@@ -503,7 +511,7 @@ func (e *Engine) LibraryOp(o LibOp) (string, error) {
 				}
 			}
 		case "autoadd-exclude", "autoadd-include":
-			err = m.Library().SetAutoAddExcluded(o.ID, o.World, o.Op == "autoadd-exclude")
+			err = m.SetAutoAddExcluded(o.ID, o.World, o.Op == "autoadd-exclude")
 		case "global-on":
 			err = m.ActivateGlobal(o.ID)
 			msg = "% " + o.ID + " is active client-wide."
@@ -663,6 +671,8 @@ func (e *Engine) WorldPackages(world string) WorldPkgs {
 			row.State = "running"
 			if excl {
 				row.State = mpkg.ActExcluded
+			} else if it.Kind == mpkg.KindStd {
+				_ = e.Do(func() { row.State, row.Why = e.pkgManager().ActivationState(world, it.ID) })
 			} else if it.Kind != mpkg.KindExtension {
 				row.State, row.Why = mpkg.ActWaiting, "client-wide packages run in the client-level context, not built yet"
 			} else if !it.Starts {

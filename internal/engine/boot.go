@@ -141,7 +141,11 @@ func (e *Engine) bootStep(name string) {
 			e.loadRC()
 		}
 	case boot.StepActivate:
-		// no global extension layer yet: cmcp-0.2 and Lua start per world (docs/design/08)
+		// cmcp-0.2 and Lua start per world (docs/design/08); client-wide packages start here
+		for _, n := range pkg.OverrideNotes(e.data) {
+			e.echo(n)
+		}
+		e.startClientWide()
 	case boot.StepRestore:
 		e.restoreReady = true
 		e.emitOnce("", "boot-restore", map[string]any{})

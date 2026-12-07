@@ -28,7 +28,6 @@ import (
 	"time"
 
 	"github.com/waypointmu/waypointmu/core"
-	"github.com/waypointmu/waypointmu/fetch"
 	"github.com/waypointmu/waypointmu/pkg"
 )
 
@@ -133,16 +132,13 @@ func libProbe(id string) string {
 
 // newLibs is the library store in the data folder.
 func newLibs(data, version string) *pkg.Libs {
-	h := data
-	return &pkg.Libs{
-		Home:  h,
-		Fetch: fetch.New(fetch.Config{CacheDir: filepath.Join(h, "cache", "fetch"), UserAgent: WireName + "/" + version}),
-	}
+	return &pkg.Libs{Home: data}
 }
 
 // devLib is a library in $WPMU_SCRIPTLIBS: <dir>/<id> or a waypointmu-libs checkout's <dir>/<id>/files.
-func devLib(id, probe string) (string, bool) {
-	d := os.Getenv("WPMU_SCRIPTLIBS")
+// Developer mode only (waypointmu pkg/developer.go).
+func devLib(data, id, probe string) (string, bool) {
+	d := pkg.Override(data, "WPMU_SCRIPTLIBS")
 	if d == "" {
 		return "", false
 	}
@@ -187,11 +183,11 @@ func findLib(data, id string) (string, bool) {
 func findLibIn(data, id string, need pkg.Need) (string, bool) {
 	probe := libProbe(id)
 	if id == "tf-lib" {
-		if d := os.Getenv("TFLIBDIR"); d != "" {
+		if d := pkg.Override(data, "TFLIBDIR"); d != "" {
 			return d, true
 		}
 	}
-	if d, ok := devLib(id, probe); ok {
+	if d, ok := devLib(data, id, probe); ok {
 		return d, true
 	}
 	if f, ok := newLibs(data, "").Find(need); ok && fileExists(filepath.Join(f.Dir, probe)) {

@@ -231,7 +231,7 @@ func TestLibraryEntries(t *testing.T) {
 	for _, l := range ls {
 		by[l.ID] = l
 	}
-	if c := by[cmcpExtID]; !c.Installed || c.Version != "0.4.1" || c.Source != "$WPMU_SCRIPTLIBS" || c.Signed || c.Range == "" {
+	if c := by[cmcpExtID]; !c.Installed || c.Version != "0.4.1" || c.Source != "DEVELOPER folder, unchecked ($WPMU_SCRIPTLIBS)" || c.Signed || c.Range == "" {
 		t.Fatalf("cmcp-0.2 %+v", c)
 	}
 	if m := by[mudletLuaID]; m.Installed {
