@@ -3,7 +3,8 @@
 // sends its clicks back. Closing the window puts the panel back in the main window.
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { NodeView } from './ModelWindows';
+import { NodeView, themeProps } from '../../packages/model-view/src';
+import { AppHost } from './appHost';
 import { followModel, treeById, useModel } from './store';
 import type { Activation, ModelState } from './types';
 import { applyTheme, dark } from '../themes';
@@ -47,13 +48,17 @@ function PoppedPanel({ app, session, window: win, title }: { app: PanelAppAPI; s
         </button>
       </header>
       {t?.root ? (
-        <NodeView
-          node={t.root}
-          tree={tid}
-          window={win}
-          session={session}
-          activate={(sid, a) => void app.Activate(sid, a).catch(() => undefined)}
-        />
+        <div {...themeProps(layout?.theme, layout?.state)} className="mw-root">
+          <AppHost>
+            <NodeView
+              node={t.root}
+              tree={tid}
+              window={win}
+              session={session}
+              activate={(sid, a) => void app.Activate(sid, a).catch(() => undefined)}
+            />
+          </AppHost>
+        </div>
       ) : (
         <p className="mw-unknown">This panel is closed.</p>
       )}

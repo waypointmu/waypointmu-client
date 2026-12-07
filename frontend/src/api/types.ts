@@ -656,6 +656,7 @@ export interface StatusField {
   attrs?: string;
 }
 
+import type { PanelsMsg, PoppedPanel } from '../../packages/model-view/src/types';
 import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { MudletAPI, MudletEvents, MudletPush } from './mudlet';
 import type { SoundMsg } from '../cmcp/audio';
@@ -1751,37 +1752,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speechConsent: false,
 };
 
-/** One of a world's panels as the window lists it besides its layout (internal/engine panels.go PanelView). */
-export interface PanelView {
-  window: string;
-  key: string;
-  owner: string;
-  title: string;
-  state: 'shown' | 'hidden' | 'pending' | 'minimised' | string;
-  hiddenByUser?: boolean;
-  pinned?: boolean;
-  attention?: 'activity' | 'request' | 'urgent' | string;
-  attentionText?: string;
-  count?: number;
-  since?: number;
-  /** what is drawn around it (wm WindowSpec.Chrome): '' title and edges, 'border' edges, 'title' the title, 'none' nothing */
-  chrome?: '' | 'border' | 'title' | 'none' | string;
-  /** not movable (a locked adjustable) */
-  fixed?: boolean;
-  /** not resizable */
-  noResize?: boolean;
-}
-
-export interface PanelsMsg {
-  session: string;
-  panels: PanelView[];
-}
-
-export interface PoppedPanel {
-  session: string;
-  window: string;
-  title: string;
-}
+export type { PanelView, PanelsMsg, PoppedPanel } from '../../packages/model-view/src/types';
 
 /** One of the app's windows (winlist.go WindowEntry). */
 export interface WindowEntry {

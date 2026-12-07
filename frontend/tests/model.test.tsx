@@ -139,6 +139,18 @@ describe('ModelWindows', () => {
     expect(activate).toHaveBeenCalledWith('w', { tree: 't1', node: 'heal', event: 'click', window: 'stats' });
   });
 
+  it('leaves the keyboard on a control the player clicks in a panel', async () => {
+    const root: Node = { id: 'root', widget: 'col', children: [{ id: 'name', widget: 'input', props: { value: '' } }] };
+    act(() => {
+      useModel.getState().setSnapshot({ trees: applyUpdate([], mount('t1', root)) });
+      useModel.getState().setLayout(layout('w', { form: 't1' }));
+    });
+    render(<ModelWindows session="w" activate={() => undefined} />);
+    await userEvent.click(screen.getByRole('textbox'));
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
   it('draws nothing when the world has only its console window', () => {
     act(() => useModel.getState().setLayout(layout('w', {})));
     const { container } = render(<ModelWindows session="w" activate={() => undefined} />);

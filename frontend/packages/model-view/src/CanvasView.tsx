@@ -3,6 +3,7 @@
 // ids and styles are its own; a layer is rebuilt only when what it shows changes.
 import { memo, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import type { Node } from './types';
+import type { BaseProps } from './host';
 import { animate, loadFonts, movingSvg, safeSvg, type Anim, type Families, type Track } from './artsvg';
 
 interface Area {
@@ -93,10 +94,12 @@ const SvgLayer = memo(
 
 export function CanvasView({
   node,
+  base,
   kids,
   fire,
 }: {
   node: Node;
+  base?: BaseProps;
   kids: ReactNode[];
   fire: (event: string, value?: unknown) => void;
 }): ReactNode {
@@ -137,11 +140,12 @@ export function CanvasView({
   const full: CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%' };
   return (
     <div
-      className="mw-canvas"
+      {...base}
+      className={`mw-canvas ${base?.className ?? ''}`.trim()}
       data-node={node.id}
       role="group"
-      aria-label={String(p.alt ?? '') || undefined}
-      style={{ position: 'relative', width: '100%', aspectRatio: `${vw} / ${vh}` }}
+      aria-label={base?.['aria-label'] ?? (String(p.alt ?? '') || undefined)}
+      style={{ ...base?.style, position: base?.style.position ?? 'relative', width: base?.style.width ?? '100%', aspectRatio: `${vw} / ${vh}` }}
     >
       {/* paint containment: whatever a drawing styles, it stays inside the canvas and under the areas */}
       <div style={{ ...full, contain: 'paint', overflow: 'hidden', pointerEvents: 'none' }}>

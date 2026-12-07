@@ -12,7 +12,7 @@ import { oldestFlag } from '../model/dock';
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Gives the focus to a place: the world's input line, or the panel's own input or body. */
-export function focusPlace(p: Place): boolean {
+export function focusPlace(p: Place, keepFocus = false): boolean {
   const s = useDevTools.getState();
   if (!focusRing().includes(p)) return false;
   s.setFocus(p);
@@ -25,6 +25,7 @@ export function focusPlace(p: Place): boolean {
         .activate(fg, { tree: '', node: '', event: 'focus', window: p.slice(4) })
         .catch(() => undefined);
   }
+  if (keepFocus) return true;
   requestAnimationFrame(() => {
     if (p.startsWith('win:')) {
       document.querySelector<HTMLElement>(`.model-window[data-window="${CSS.escape(p.slice(4))}"]`)?.focus();

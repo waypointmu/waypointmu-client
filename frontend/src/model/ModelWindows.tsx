@@ -1,12 +1,11 @@
-// A generic drawing of the widget standard's trees (docs/design/04 and 13 in waypointmu): every
-// window a world's window manager arranges for this head, except the console (the output pane
-// already is that), as a panel docked around the output or floating over it (DockFrame). It is deliberately plain: containers are flex
-// boxes, text widgets text, gauges bars, buttons buttons, and anything else its widget name with
-// its label. The full renderer (LCARS frames, the graphics widgets) is phase 2.
+// A world's windows (waypointmu docs/design/19): every window its window manager arranges for this
+// head, except the console (the output pane already is that), as a panel docked around the output or
+// floating over it (DockFrame). What is inside a panel is drawn by the shared renderer
+// (packages/model-view); this file is the app's frame around it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { poppedKey, useModel, treeById } from './store';
 import './model.css';
-import type { Activation, Layout, Node, Placement, Rect } from './types';
+import type { Layout, Placement, Rect } from './types';
 import { CONSOLE_WINDOW } from './types';
 import type { PanelView } from '../api/types';
 import { isCmcpWindow } from '../cmcp/adapter';
@@ -16,7 +15,8 @@ import { focusPlace, placePanel, popOutPanel } from '../devtools/winnav';
 import { useHints } from '../devtools/hints';
 import { useUi } from '../state/stores';
 import { PanelMenu } from './PanelMenu';
-import { CanvasView } from './CanvasView';
+import { NodeView, themeProps, type Activate } from '../../packages/model-view/src';
+import { AppHost } from './appHost';
 import {
   EDGES,
   HANDLES,
@@ -36,38 +36,7 @@ import {
 } from './dock';
 import '../devtools/hints.css';
 
-export type Activate = (session: string, a: Activation) => void;
-
-const text = (v: unknown): string => {
-  if (v === undefined || v === null) return '';
-  if (typeof v === 'string') return v;
-  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  if (typeof v === 'object' && 'text' in (v as Record<string, unknown>))
-    return text((v as { text: unknown }).text);
-  return JSON.stringify(v);
-};
-
-const num = (v: unknown, def: number): number => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
-  return Number.isFinite(n) ? n : def;
-};
-
-const ROW = new Set(['row']);
-const CONTAINERS = new Set([
-  'col',
-  'row',
-  'stack',
-  'grid',
-  'split',
-  'box',
-  'scroll',
-  'tabs',
-  'workspace',
-  'dialog',
-  'panel',
-  'frame',
-]);
-const TEXTISH = new Set(['label', 'text', 'textport', 'rich', 'code', 'badge', 'notice', 'link']);
+export { NodeView, type Activate };
 
 /** The windows of a layout that this renderer draws: visible, not the console, not cmcp-0.2's (squatClient's LCARS renderer draws
  * those: cmcp/bridge.ts), not popped out into a window of their own, in drawing order. */
@@ -85,128 +54,6 @@ export function modelWindows(l: Layout | undefined): Placement[] {
         !isMudletWindow(p.window), // Mudlet's layer, user windows and toolbars: mudlet/MudletLayer.tsx
     )
     .sort((a, b) => a.layer - b.layer || a.z - b.z);
-}
-
-interface NodeProps {
-  node: Node;
-  tree: string;
-  window: string;
-  session: string;
-  activate: Activate;
-}
-
-export function NodeView({ node, tree, window, session, activate }: NodeProps): ReactNode {
-  const p = node.props ?? {};
-  if (node.layout?.hidden) return null;
-  if (node.layout?.only && node.layout.only.length > 0 && !node.layout.only.includes('gui')) return null;
-  const kids = (node.children ?? []).map((c) => (
-    <NodeView key={c.id} node={c} tree={tree} window={window} session={session} activate={activate} />
-  ));
-  const fire = (event: string, value?: unknown): void =>
-    activate(session, { tree, node: node.id, event, window, ...(value === undefined ? {} : { value }) });
-  const w = node.widget;
-  if (w === 'canvas' && Array.isArray(p.layers)) {
-    return <CanvasView node={node} kids={kids} fire={fire} />;
-  }
-  if (CONTAINERS.has(w) || (kids.length > 0 && !TEXTISH.has(w))) {
-    const dir = node.layout?.dir ?? (w === 'split' ? text(p.dir) || 'row' : w);
-    const title = text(p.title);
-    return (
-      <div
-        className={`mw-box mw-${w}`}
-        data-node={node.id}
-        style={{ display: 'flex', flexDirection: ROW.has(dir) ? 'row' : 'column', gap: 4 }}
-      >
-        {title && <div className="mw-title">{title}</div>}
-        {kids}
-      </div>
-    );
-  }
-  switch (w) {
-    case 'heading':
-      return (
-        <h3 className="mw-heading" data-node={node.id}>
-          {text(p.value)}
-        </h3>
-      );
-    case 'separator':
-      return <hr className="mw-sep" />;
-    case 'spacer':
-      return <div className="mw-spacer" style={{ flex: 1 }} />;
-    case 'gauge':
-    case 'meter': {
-      const max = num(p.max, 100);
-      const v = num(p.value, 0);
-      const pct = Math.max(0, Math.min(100, max > 0 ? (v / max) * 100 : 0));
-      const label = text(p.text);
-      return (
-        <div
-          className="mw-gauge"
-          data-node={node.id}
-          role="meter"
-          aria-valuenow={v}
-          aria-valuemin={0}
-          aria-valuemax={max}
-          aria-label={label || node.id}
-        >
-          <div className="mw-gauge-fill" style={{ width: `${pct}%` }} />
-          <span className="mw-gauge-text">{label ? `${label} ${v}` : `${v}/${max}`}</span>
-        </div>
-      );
-    }
-    case 'button':
-      return (
-        <button
-          type="button"
-          className="mw-button"
-          data-node={node.id}
-          disabled={p.enabled === false}
-          onClick={() => fire('click')}
-        >
-          {text(p.text)}
-        </button>
-      );
-    case 'toggle':
-      return (
-        <label className="mw-toggle" data-node={node.id}>
-          <input type="checkbox" checked={!!p.value} onChange={(e) => fire('change', e.target.checked)} />
-          {text(p.text)}
-        </label>
-      );
-    case 'kv': {
-      const rows =
-        p.rows && typeof p.rows === 'object' ? Object.entries(p.rows as Record<string, unknown>) : [];
-      return (
-        <dl className="mw-kv" data-node={node.id}>
-          {rows.map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{text(v)}</dd>
-            </div>
-          ))}
-        </dl>
-      );
-    }
-    default: {
-      const t = text(p.text ?? p.value ?? p.label ?? p.alt);
-      if (TEXTISH.has(w)) {
-        return (
-          <div
-            className={`mw-text mw-${w}`}
-            data-node={node.id}
-            onClick={node.on?.click || p.click ? () => fire('click') : undefined}
-          >
-            {t}
-          </div>
-        );
-      }
-      return (
-        <div className="mw-unknown" data-node={node.id} title={w}>
-          <span className="mw-widget">[{w}]</span> {t}
-        </div>
-      );
-    }
-  }
 }
 
 /** The world's attention flag and state for a window (model.panels). */
@@ -369,6 +216,7 @@ export function DockFrame({
     const t = treeById(trees, tid);
     if (!t?.root) return null;
     const title = titleOf(p.window);
+    const themed = themeProps(layout.theme, layout.state);
     const place = `win:${p.window}` as const;
     const n = ring.indexOf(place);
     const fl = edgeOf(p) === 'float';
@@ -412,7 +260,10 @@ export function DockFrame({
         data-window={p.window}
         tabIndex={-1}
         style={box}
-        onMouseDown={() => focusPlace(place)}
+        // a click on a control in the panel leaves the keyboard on the control
+        onMouseDown={(e) =>
+          focusPlace(place, !!(e.target as Element).closest('.mw-body :is(input, textarea, select, button, a, [tabindex])'))
+        }
       >
         {p.tabs && p.tabs.length > 1 && (
           <div className="mw-tabs" role="tablist">
@@ -470,7 +321,11 @@ export function DockFrame({
         )}
         {menu && focus === place && <PanelMenu session={session} window={p.window} title={title} />}
         <div className="mw-body">
-          <NodeView node={t.root} tree={tid} window={p.window} session={session} activate={activate} />
+          <div {...themed} className="mw-root">
+            <AppHost>
+              <NodeView node={t.root} tree={tid} window={p.window} session={session} activate={activate} />
+            </AppHost>
+          </div>
         </div>
         {fl &&
           edged &&

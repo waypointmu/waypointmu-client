@@ -134,6 +134,24 @@ describe('animation', () => {
     expect(rect.getAttribute('fill')).toBe('rgba(128, 0, 0, 1)'); // repeats
   });
 
+  it('places with one-way scale and skew, as the engine does', () => {
+    const m = movingSvg(
+      {
+        ...anim,
+        chain: [level, { ...level, scale: 2, scaleX: 1, scaleY: 1, skewX: 0, skewY: 5 }],
+        tracks: [
+          { id: 'f', run: 'on', at: 1, slot: 'skewX', keys: [[0, 0], [100, 20]] },
+          { id: 'g', run: 'on', at: 1, slot: 'scaleY', keys: [[0, 1], [100, 3]] },
+        ],
+      },
+      new Map(),
+    )!;
+    m.draw(() => 50);
+    expect(m.svg.querySelector('g[data-mudart="pos"]')!.getAttribute('transform')).toBe(
+      'translate(5 5) skewX(10) skewY(5) scale(2 4) translate(-5 -5)',
+    );
+  });
+
   it('never writes an unsafe value', () => {
     const m = movingSvg(
       { ...anim, tracks: [{ id: 'e', run: 'on', at: 1, slot: 'tone', keys: [[0, '#000'], [100, 'url(//evil)']] }] },
