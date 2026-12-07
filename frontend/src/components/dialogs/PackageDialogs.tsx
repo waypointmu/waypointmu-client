@@ -140,7 +140,12 @@ export function PackageConsentHost() {
         <p className="pkg-consent-title">
           <strong>{q.title}</strong>
         </p>
-        {unsigned && (
+        {unsigned && q.kind === 'mudcpk' && (
+          <p className="pkg-warn" role="alert">
+            {q.warn}
+          </p>
+        )}
+        {unsigned && q.kind !== 'mudcpk' && (
           <p className="pkg-warn" role="alert">
             {q.warn || 'This package is not signed: nobody vouches for what it does.'} It runs in{' '}
             {(q.host && q.hostWorld ? `${q.hostWorld} on ${q.host}` : q.world) || 'this world'} with every
@@ -191,12 +196,14 @@ const KIND: Record<string, string> = {
   wpk: 'WaypointMU',
   extension: 'Extension',
   lib: 'Library',
+  mudcpk: 'Package',
 };
 const ORIGIN: Record<string, string> = {
   file: 'file',
   url: 'URL',
   'mudlet-repo': 'Mudlet repository',
   registry: 'WaypointMU registry',
+  repository: 'a package repository',
   game: 'the game',
   script: 'a script',
   link: 'linked folder',
@@ -646,11 +653,11 @@ function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: str
             );
         }}
       >
-        <label htmlFor="pkg-url">Install from URL</label>
+        <label htmlFor="pkg-url">Install from URL or name</label>
         <input
           id="pkg-url"
-          type="url"
-          placeholder="https://…/package.mpackage"
+          type="text"
+          placeholder="https://…/package.mudcpk, or namespace/name"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />

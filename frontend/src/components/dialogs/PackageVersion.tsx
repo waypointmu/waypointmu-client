@@ -84,10 +84,12 @@ export function VersionControls({
     reasons.some(([k]) => k === key) ? `${base}-${key}` : undefined;
   const rollback = (): void =>
     setAsk({
-      text: `Roll ${title} back in ${world} from ${ver.running || 'its version'} to ${ver.rollbackTo}? It is then pinned at ${ver.rollbackTo} for every world, so updates leave it alone.${
+      text: `Roll ${title} back in ${ver.everyWorld ? 'every world that has it,' : world} from ${ver.running || 'its version'} to ${ver.rollbackTo}? It is then pinned at ${ver.rollbackTo} for every world, so updates leave it alone.${
         ver.resetsData
           ? ` It starts with that version’s own files: what it saved in ${world} is set aside in a “.previous” folder beside its data folder.`
-          : ''
+          : ver.everyWorld
+            ? ' What it saved since the update goes back to what it was then.'
+            : ''
       }`,
       yes: `Roll back to ${ver.rollbackTo}`,
       run: () => void op('rollback', { op: 'rollback' }),

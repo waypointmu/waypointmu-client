@@ -35,6 +35,8 @@ type PkgVersion struct {
 	RollbackTo string `json:"rollbackTo,omitempty"`
 	// ResetsData: a rollback starts the world's data for it afresh (a Mudlet package).
 	ResetsData bool `json:"resetsData,omitempty"`
+	// EveryWorld: a .mudcpk has one version, so a rollback changes every world that has it.
+	EveryWorld bool `json:"everyWorld,omitempty"`
 }
 
 func versionName(version, key string) string { return nzs(version, key) }
@@ -82,6 +84,7 @@ func pkgVersion(entry mpkg.LibEntry, r mpkg.Record) *PkgVersion {
 	} else {
 		v.RollbackTo = versionName(prev.Version, prev.Key)
 		v.ResetsData = entry.Kind == mpkg.KindMudlet
+		v.EveryWorld = entry.Kind == mpkg.KindStd
 	}
 	return v
 }

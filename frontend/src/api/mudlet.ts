@@ -93,6 +93,8 @@ export interface PkgVersion {
   rollbackTo?: string;
   /** a rollback starts the world's data for it afresh (Mudlet) */
   resetsData?: boolean;
+  /** a .mudcpk: one version for every world, so a rollback changes them all */
+  everyWorld?: boolean;
 }
 
 /** One package's outcome of "Update all" (engine.PkgUpdate). */
@@ -387,4 +389,5 @@ export const isAttachedWorld = (w: string): boolean =>
   (w.startsWith('@') && w.includes('/')) || /:\d+ @\S+$/.test(w);
 
 /** Package files the window installs when dropped on it. */
-export const PACKAGE_FILE = /\.(mpackage|zip|xml|wpk)$/i;
+// (.wpk and .gnpk are taken so that the answer can say they are retired)
+export const PACKAGE_FILE = /\.(mudcpk|wpkz|mpackage|zip|xml|wpk|gnpk)$/i;

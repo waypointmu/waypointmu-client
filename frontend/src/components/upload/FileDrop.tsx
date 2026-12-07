@@ -39,7 +39,7 @@ export function FileDrop() {
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
       if (PACKAGE_FILE.test(file.name)) {
-        void installDroppedPackage(file); // a Mudlet or WaypointMU package: into the foreground world, after the player agrees
+        void installDroppedPackage(file); // a .mudcpk or Mudlet package: into the foreground world, after the player agrees
         return;
       }
       if (uploadDialogOpen() || ui.dialog) {

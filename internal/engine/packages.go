@@ -535,6 +535,9 @@ func (e *Engine) PackageInstall(world, arg, origin string) (string, error) {
 func (e *Engine) PackageInstallData(world, name, b64 string) (string, error) {
 	base := filepath.Base(filepath.Clean(strings.ReplaceAll(name, "\\", "/")))
 	l := strings.ToLower(base)
+	if strings.HasSuffix(l, ".wpk") || strings.HasSuffix(l, ".gnpk") {
+		return "", errors.New(name + ": the .wpk and .gnpk formats are retired; get the package as a .mudcpk")
+	}
 	if base == "." || base == "/" || (!mpkg.IsArchiveName(l) && !mpkg.IsStdFile(l)) {
 		return "", errors.New(name + " is not a package file (.mudcpk, .mpackage, .zip or .xml)")
 	}
