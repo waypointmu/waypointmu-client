@@ -401,6 +401,8 @@ export interface Settings {
   theme: string;
   /** GMCP+ screens (Tools > Layout Settings): the default view of a place not chosen for. */
   gplusView?: '' | 'immersive' | 'widgets';
+  /** The input line's (and editor's) height of each world, in pixels. */
+  inputHeights?: Record<string, number>;
   gplusNoOffers?: boolean;
   gplusTextSize?: '' | 'compact' | 'balanced' | 'large';
   gplusTextSide?: '' | 'auto' | 'left' | 'right' | 'stacked';

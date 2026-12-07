@@ -60,13 +60,14 @@ export function LayoutSettings() {
       )}
       {select(
         'Game text size',
-        settings.gplusTextSize || 'balanced',
+        settings.gplusTextSize || 'large',
         [
           ['compact', 'Compact'],
           ['balanced', 'Balanced'],
           ['large', 'Large'],
         ],
         'gplusTextSize',
+        'No screen or widget makes the text and input line smaller than this.',
       )}
       <Field label="Game text, most columns beside a screen">
         <input

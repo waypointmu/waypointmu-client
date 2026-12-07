@@ -43,6 +43,22 @@ const enterEditor = async (): Promise<HTMLElement> => {
 };
 
 describe('resizable command window', () => {
+  it('is three lines to start with, raised and lowered from the input itself, per world', async () => {
+    await boot();
+    const input = screen.getByLabelText('Command input') as HTMLTextAreaElement;
+    expect(input.rows).toBe(3);
+    input.focus();
+    fireEvent.keyDown(input, { key: 'ArrowUp', altKey: true, shiftKey: true });
+    const raised = useSettings.getState().settings.inputHeight;
+    expect(raised).toBeGreaterThan(0);
+    fireEvent.keyDown(input, { key: 'ArrowUp', altKey: true, shiftKey: true });
+    const higher = useSettings.getState().settings.inputHeight;
+    expect(higher).toBeGreaterThan(raised);
+    expect(Object.values(useSettings.getState().settings.inputHeights ?? {})).toEqual([higher]);
+    fireEvent.keyDown(input, { key: 'ArrowDown', altKey: true, shiftKey: true });
+    expect(useSettings.getState().settings.inputHeight).toBeLessThan(higher);
+    expect(document.activeElement).toBe(input);
+  });
   it('is a keyboard-operable separator: Up grows, Down shrinks, clamped, persisted, double-click resets', async () => {
     const e = await boot();
     const h = screen.getByRole('separator', { name: 'Resize command window' });

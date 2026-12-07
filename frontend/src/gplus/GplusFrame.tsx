@@ -2,20 +2,18 @@
 // that is never remounted, hidden or covered by a package: it is placed over the screen's textport,
 // or where the player's settings put it. Only a widget the player floats may lie over it.
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
-import { GpNodeView, GpScreenView, type GpModel, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
-import { useSettings, useUi } from '../state/stores';
+import { GpNodeView, GpScreenView, type GpModel, type GpNode, type GpScreen, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
+import { useSessions, useSettings, useUi } from '../state/stores';
 import { activate, arrange, useGplus, type WorldScreens } from './store';
-import { dockSize, groups, indexAt, playerPlaces, snap, textPlacement, zoneAt, type Box } from './geometry';
+import { dockSize, groups, indexAt, playerPlaces, snap, textMinimum, textPlacement, zoneAt, type Box } from './geometry';
+import { inputPixels } from '../lib/inputsize';
+import { worldKey } from '../lib/worldkey';
 import { WidgetBox } from './WidgetBox';
 import { LayoutButton } from './LayoutPanel';
 import '../../packages/model-view/src/model.css';
 import '../../packages/model-view/src/gplus/gplus.css';
 import './gplus.css';
 
-/** A textport narrower than this, or lower than six lines over the input line, is not one: the
- * client places the text itself. */
-const MIN_W = 300;
-const minHeight = (fontSize: number): number => Math.ceil(6 * fontSize * 1.25) + 44;
 
 function useSize(el: HTMLElement | null): { w: number; h: number } {
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -210,6 +208,20 @@ function Stage({
   const [left, right, top, bottom] = [dock('left'), dock('right'), dock('top'), dock('bottom')];
   const floats = dock('float');
 
+  // what the game text may not be made smaller than: no screen, dock or package takes from it
+  const world = useSessions((s) => {
+    const info = s.sessions[session];
+    return info ? worldKey(info) : session;
+  });
+  const cell = settings.fontSize * 0.6;
+  const lineHeight = Math.round(settings.fontSize * 1.4);
+  const room = { w: size.w, h: Math.max(0, size.h - BAR) };
+  const least = textMinimum(settings, room, inputPixels(settings, world), lineHeight, cell);
+  const nTop = top.length ? 1 : 0;
+  const nBottom = bottom.length ? 1 : 0;
+  const spareH = (room.h - least.h) / Math.max(1, nTop + nBottom);
+  const spareW = (room.w - least.w) / Math.max(1, (left.length ? 1 : 0) + (right.length ? 1 : 0));
+
   const screenList = hidden || model.presentation !== 'immersive' ? [] : (model.screens ?? []);
   const screenKey = screenList.map((s) => `${s.package}/${s.view}`).join(',');
   // the package's textport is used when it has one the player has not overruled and that is big enough
@@ -217,9 +229,9 @@ function Stage({
   useLayoutEffect(() => {
     if (!ownPort || !port?.hasAttribute('data-gp-textport') || size.w < 700 || size.h < 400) return;
     const r = port.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && (r.width < MIN_W || r.height < minHeight(settings.fontSize))) setSmall(screenKey);
-  }, [ownPort, port, size.w, size.h, screenKey, screens, settings.fontSize]);
-  useEffect(() => setSmall(''), [size.w, size.h]);
+    if (r.width > 0 && r.height > 0 && (r.width < least.w - 2 || r.height < least.h - 2)) setSmall(screenKey);
+  }, [ownPort, port, size.w, size.h, screenKey, screens, least.w, least.h]);
+  useEffect(() => setSmall(''), [size.w, size.h, least.w, least.h]);
 
   const startDrag = (w: GpWidget, e: ReactPointer): void => {
     if (e.button !== 0 || (e.target as Element).closest('button')) return;
@@ -269,7 +281,6 @@ function Stage({
     document.addEventListener('pointerup', up);
   };
 
-  const cell = settings.fontSize * 0.6;
   const place = textPlacement(settings, size.w, cell, model.textport.side);
   const box = (g: GpWidget[], style?: CSSProperties): ReactNode => (
     <WidgetBox key={g.map((w) => w.id).join('+')} session={session} group={g} others={widgets} drag={startDrag} style={style} />
@@ -277,7 +288,7 @@ function Stage({
   const zone = (z: 'left' | 'right' | 'top' | 'bottom', list: ReturnType<typeof dock>): ReactNode => {
     if (list.length === 0) return null;
     const side = z === 'left' || z === 'right';
-    const thick = dockSize(list, z, side ? size.w : size.h);
+    const thick = dockSize(list, z, side ? size.w : size.h, side ? spareW : spareH);
     return (
       <div className={`gpf-zone gpf-${z}`} style={side ? { width: thick } : { height: thick }}>
         {list.map((g) => box(g))}
@@ -306,7 +317,7 @@ function Stage({
   // what stands where the screen was while the text is expanded
   const summary = expanded && !off && (
     <p className="gpf-summary">
-      {[...(model.screens ?? []).map((s) => s.title || s.view), ...(model.widgets ?? []).map((w) => w.name)].join('  ·  ')}
+      {[...titles(model.screens ?? []), ...(model.widgets ?? []).map((w) => w.name)].join('  ·  ')}
     </p>
   );
 
@@ -330,7 +341,7 @@ function Stage({
     const text = (
       <div
         className="gpf-share"
-        style={beside ? { width: share, maxWidth: place.maxCols * cell + 32, minWidth: 60 * cell * 0.6 } : { height: share, minHeight: 170 }}
+        style={beside ? { width: share, maxWidth: place.maxCols * cell + 32, minWidth: least.w } : { height: share, minHeight: least.h }}
       >
         {textSlot}
       </div>
@@ -358,9 +369,11 @@ function Stage({
       <Bar session={session} model={model} />
       <div className="gpf-area" ref={area}>
         {zone('top', top)}
-        <div className="gpf-middle">
+        <div className="gpf-middle" style={{ minHeight: least.h }}>
           {zone('left', left)}
-          <div className="gpf-center">{center}</div>
+          <div className="gpf-center" style={{ minWidth: least.w }}>
+            {center}
+          </div>
           {zone('right', right)}
         </div>
         {zone('bottom', bottom)}
@@ -385,6 +398,24 @@ function Stage({
 
 const noPort = (): void => undefined;
 
+/** The screens' titles, those drawn in their slots too. */
+function titles(screens: GpScreen[]): string[] {
+  const out: string[] = [];
+  const nodes = (list: GpNode[] | null | undefined): void => {
+    for (const n of list ?? []) {
+      if (n.slot) out.push(...titles([n.slot]));
+      nodes(n.children);
+    }
+  };
+  for (const s of screens) {
+    out.push(s.title || s.view);
+    nodes(s.nodes);
+  }
+  return out;
+}
+/** the control bar's height */
+const BAR = 31;
+
 export function GplusFrame({ session, children }: { session: string; children: ReactNode }) {
   const screens = useGplus((s) => s.by[session]);
   const expanded = useGplus((s) => !!s.expanded[session]);
@@ -394,31 +425,40 @@ export function GplusFrame({ session, children }: { session: string; children: R
   const [port, setPort] = useState<HTMLElement | null>(null);
   const size = useSize(frame);
   const rect = useRect(frame, port, !!screens);
-  const [moving, setMoving] = useState(false);
   useKeys(session, !!screens, stage);
 
-  // the text moves smoothly between states (250-400 ms), and only then
-  const first = useRef(true);
+  // the text moves smoothly between states, and only then. Decided while rendering, so
+  // that its first new place is already animated.
+  const state = `${session}:${expanded}:${off}`;
+  const [seen, setSeen] = useState(state);
+  const [moving, setMoving] = useState(false);
+  if (seen !== state) {
+    setSeen(state);
+    setMoving(seen.startsWith(`${session}:`));
+  }
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return undefined;
-    }
-    setMoving(true);
-    const t = setTimeout(() => setMoving(false), 350);
+    if (!moving) return undefined;
+    const t = setTimeout(() => setMoving(false), 360);
     return () => clearTimeout(t);
-  }, [expanded, off]);
+  }, [moving, state]);
 
   const placed = !!screens && !!rect && rect.w > 0 && rect.h > 0;
   return (
     <div
       ref={setFrame}
       className={`gpf${screens ? ' gpf-on' : ''}`}
-      // a click in a screen or widget leaves the keyboard where the player types
+      // a click anywhere in a screen or widget leaves the keyboard where the player types
       onMouseDown={(e) => {
         const t = e.target as Element;
-        if (!screens || t.closest('.gpf-text') || t.closest('input,select,textarea,[role="application"],[role="menu"],[role="dialog"]')) return;
-        if (t.closest('button,[role="button"],.mw-hit,.gpf-title')) e.preventDefault();
+        if (!screens || t.closest('.gpf-text')) return;
+        if (t.closest('input:not([type="checkbox"]),select,textarea,[role="application"],[role="menu"],[role="dialog"]')) return;
+        e.preventDefault();
+      }}
+      // a slider needs the focus while it is dragged; it goes back when it is let go
+      onPointerUp={(e) => {
+        if ((e.target as Element).closest('.gpf-stage input[type="range"]')) {
+          document.querySelector<HTMLElement>('.inputline textarea, .editor-pane .cm-content')?.focus();
+        }
       }}
     >
       {screens && <Stage session={session} screens={screens} size={size} port={port} setPort={setPort} setStage={setStage} />}

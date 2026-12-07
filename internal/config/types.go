@@ -155,12 +155,14 @@ type Settings struct {
 	Truecolor       bool    `json:"truecolor"`
 
 	// Command window / editor / history (see docs/APP.md "Command window").
-	InputHeight     int  `json:"inputHeight"`     // px of the single-line input area; 0 = automatic (1 line, grows to 8)
-	EditorHeight    int  `json:"editorHeight"`    // px of the editor-mode area
-	SoftcodeJoin    bool `json:"softcodeJoin"`    // editor mode: indented lines continue the previous line
-	StripBlankLines bool `json:"stripBlankLines"` // editor mode: drop blank and @@-comment-only lines
-	SendLineDelayMs int  `json:"sendLineDelayMs"` // editor mode: pause between lines of a block (0 = none)
-	HistoryMax      int  `json:"historyMax"`      // entries kept per world
+	InputHeight  int `json:"inputHeight"`  // px of the single-line input area; 0 = automatic (1 line, grows to 8)
+	EditorHeight int `json:"editorHeight"` // px of the editor-mode area
+	// InputHeights is each world's input line and editor height (px; the window's keys).
+	InputHeights    map[string]int `json:"inputHeights,omitempty"`
+	SoftcodeJoin    bool           `json:"softcodeJoin"`    // editor mode: indented lines continue the previous line
+	StripBlankLines bool           `json:"stripBlankLines"` // editor mode: drop blank and @@-comment-only lines
+	SendLineDelayMs int            `json:"sendLineDelayMs"` // editor mode: pause between lines of a block (0 = none)
+	HistoryMax      int            `json:"historyMax"`      // entries kept per world
 
 	// Where TinyFugue scripts live (docs/LIB.md "Where files go"). Both take effect at the next start.
 	ThemesDir      string   `json:"themesDir,omitempty"`  // the folder user themes live in; "" = <app-data>/themes
@@ -322,6 +324,11 @@ func (s *Settings) clampDialogSizes() {
 func (s *Settings) clampCommandWindow() {
 	s.InputHeight = clampInt(s.InputHeight, 0, MaxInputHeight)
 	s.EditorHeight = clampInt(s.EditorHeight, 0, MaxInputHeight)
+	for k, v := range s.InputHeights {
+		if v < 0 || v > MaxInputHeight || len(k) > 300 {
+			delete(s.InputHeights, k)
+		}
+	}
 	s.SendLineDelayMs = clampInt(s.SendLineDelayMs, 0, MaxSendLineDelayMs)
 	s.HistoryMax = clampInt(s.HistoryMax, MinHistoryMax, MaxHistoryMax) // 0 is not allowed: it clamps to the minimum
 	s.SoundVolume = clampInt(s.SoundVolume, 0, 100)

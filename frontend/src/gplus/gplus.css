@@ -178,7 +178,7 @@
   min-height: 0;
 }
 .gpf-middle {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   display: flex;
   min-width: 0;
   min-height: 160px;
@@ -207,6 +207,7 @@
 .gpf-top,
 .gpf-bottom {
   flex-direction: row;
+  flex: 0 0 auto;
 }
 .gpf-zone > .gpf-widget {
   flex: 1 1 0;

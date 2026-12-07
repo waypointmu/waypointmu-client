@@ -16,20 +16,37 @@ export interface TextPlacement {
   maxCols: number;
 }
 
-/** Whether the player said where or how big the text is: then it wins over a package's screen. */
-export const playerPlaces = (s: Settings): boolean =>
-  (!!s.gplusTextSide && s.gplusTextSide !== 'auto') || (!!s.gplusTextSize && s.gplusTextSize !== 'balanced');
+/** The text's size the player chose. Large unless they say otherwise: this is a text game. */
+export const textSize = (s: Settings): 'compact' | 'balanced' | 'large' => s.gplusTextSize || 'large';
 
-/** SPEC.3 3.2.13 rule 3. width is the area's in pixels, cell one character's. */
+const STACKED = { compact: 0.35, balanced: 0.45, large: 0.55 };
+const BESIDE = { compact: 0.4, balanced: 0.5, large: 0.62 };
+
+/** Whether the player said where the text goes: then no package places it. */
+export const playerPlaces = (s: Settings): boolean => !!s.gplusTextSide && s.gplusTextSide !== 'auto';
+
+const columns = (s: Settings): number => Math.max(60, Math.min(120, s.gplusTextCols || 80));
+
+/** Beside a screen when the window is 120 cells wide, else under it. width is the area's in pixels, cell one character's. */
 export function textPlacement(s: Settings, width: number, cell: number, hint?: string): TextPlacement {
   const asked = s.gplusTextSide && s.gplusTextSide !== 'auto' ? s.gplusTextSide : hint;
   const side: Side =
     asked === 'left' || asked === 'right' || asked === 'stacked' ? asked : width >= 120 * cell ? 'left' : 'stacked';
-  const size = s.gplusTextSize || 'balanced';
-  const stacked = { compact: 0.25, balanced: 0.35, large: 0.5 }[size];
-  const beside = { compact: 0.38, balanced: 0.5, large: 0.62 }[size];
-  const cols = s.gplusTextCols || 80;
-  return { side, share: side === 'stacked' ? stacked : beside, maxCols: Math.max(60, Math.min(120, cols)) };
+  const size = textSize(s);
+  return { side, share: side === 'stacked' ? STACKED[size] : BESIDE[size], maxCols: columns(s) };
+}
+
+/**
+ * The least the game text (output with its input line) may be, whatever a screen or a dock wants:
+ * the player's share of the height, and never less than eight lines over the input line they sized;
+ * across, sixty columns or the player's share. input is the input area's height in pixels.
+ */
+export function textMinimum(s: Settings, area: { w: number; h: number }, input: number, lineHeight: number, cell: number): { w: number; h: number } {
+  const size = textSize(s);
+  const h = Math.max(Math.round(STACKED[size] * area.h), input + 8 * lineHeight + 16);
+  const w = Math.min(60 * cell + 24, Math.round(BESIDE[size] * area.w));
+  // a window too small for that gives the text all it can
+  return { w: Math.min(w, area.w), h: Math.min(h, Math.max(0, area.h - 40)) };
 }
 
 export interface Box {
@@ -81,11 +98,12 @@ export function groups(widgets: GpWidget[], zone: GpZone): GpWidget[][] {
 }
 
 /** A dock's thickness: the widest (tallest) of its widgets, within a share of the area. */
-export function dockSize(list: GpWidget[][], zone: GpZone, room: number): number {
+export function dockSize(list: GpWidget[][], zone: GpZone, room: number, spare = Infinity): number {
   if (list.length === 0) return 0;
   const side = zone === 'left' || zone === 'right';
   const all = list.flat();
-  if (!side && all.every((w) => w.collapsed)) return 30;
+  if (!side && all.every((w) => w.collapsed)) return Math.min(30, spare);
   const want = Math.max(0, ...all.map((w) => (side ? w.w : w.h) ?? 0)) || (side ? 264 : 176);
-  return Math.min(want, Math.max(120, Math.floor(room * (side ? 0.32 : 0.34))));
+  // spare is what the game text leaves: a dock never takes more
+  return Math.max(0, Math.min(want, Math.max(120, Math.floor(room * (side ? 0.32 : 0.34))), Math.floor(spare)));
 }

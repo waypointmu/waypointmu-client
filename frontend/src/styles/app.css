@@ -830,6 +830,18 @@ html.mac-titlebar .titlestrip {
   position: relative;
   z-index: 2;
 }
+/* the grip says the input line can be raised */
+.inputdock > .resize-handle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 36px;
+  height: 2px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--ui-border);
+}
 .resize-handle:hover,
 .resize-handle:focus-visible,
 body.resizing .resize-handle {

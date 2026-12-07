@@ -1,5 +1,5 @@
 // What the window holds of each world's GMCP+ screens, and what the player did with the text
-// (expanded, screen off: kept for the session, SPEC.3 3.2.13 rule 8).
+// (expanded, screen off), kept for the session across screen changes.
 import { create } from 'zustand';
 import type { EngineAPI } from '../api/types';
 import type { GpFrame, GpModel, GplusOp, GplusView } from '../api/gplus';

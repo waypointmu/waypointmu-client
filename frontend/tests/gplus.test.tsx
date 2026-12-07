@@ -7,7 +7,8 @@ import { MockEngine } from '../src/api/mock';
 import type { GplusView } from '../src/api/gplus';
 import type { Settings } from '../src/api/types';
 import { GplusFrame } from '../src/gplus/GplusFrame';
-import { dockSize, groups, indexAt, playerPlaces, snap, textPlacement, zoneAt } from '../src/gplus/geometry';
+import { dockSize, groups, indexAt, playerPlaces, snap, textMinimum, textPlacement, zoneAt } from '../src/gplus/geometry';
+import { MIN_LINES, inputPixels, storedHeight, withHeight } from '../src/lib/inputsize';
 import { followGplus, useGplus } from '../src/gplus/store';
 import { useUi } from '../src/state/stores';
 
@@ -57,12 +58,30 @@ describe('GMCP+ nodes for the renderer', () => {
 
 describe('where things go', () => {
   const s = {} as Settings;
-  it('places the text as SPEC.3 3.2.13 says', () => {
-    expect(textPlacement(s, 1200, 8)).toMatchObject({ side: 'left', share: 0.5, maxCols: 80 });
-    expect(textPlacement(s, 800, 8)).toMatchObject({ side: 'stacked', share: 0.35 });
-    expect(textPlacement({ ...s, gplusTextSide: 'right', gplusTextSize: 'large' }, 800, 8, 'left')).toMatchObject({ side: 'right', share: 0.62 });
+  it('places the text large unless the player says otherwise', () => {
+    expect(textPlacement(s, 1200, 8)).toMatchObject({ side: 'left', share: 0.62, maxCols: 80 });
+    expect(textPlacement(s, 800, 8)).toMatchObject({ side: 'stacked', share: 0.55 });
+    expect(textPlacement({ ...s, gplusTextSide: 'right', gplusTextSize: 'compact' }, 800, 8, 'left')).toMatchObject({ side: 'right', share: 0.4 });
     expect(playerPlaces(s)).toBe(false);
-    expect(playerPlaces({ ...s, gplusTextSize: 'compact' })).toBe(true);
+    expect(playerPlaces({ ...s, gplusTextSide: 'stacked' })).toBe(true);
+  });
+  it('never lets a screen or dock make the text smaller than the chosen size', () => {
+    const area = { w: 1400, h: 800 };
+    expect(textMinimum(s, area, 80, 20, 8)).toEqual({ w: 504, h: 440 });
+    // a raised input line raises the least the text may be, with eight lines of output over it
+    expect(textMinimum({ ...s, gplusTextSize: 'compact' }, area, 400, 20, 8).h).toBe(576);
+    const w = (extra = {}) => [[{ id: 'a', zone: 'bottom', ...extra } as never]];
+    expect(dockSize(w({ h: 600 }), 'bottom', 800, 800 - 440)).toBeLessThanOrEqual(360);
+    expect(dockSize(w({ h: 600 }), 'bottom', 800, 90)).toBe(90);
+  });
+  it('keeps the input size of each world', () => {
+    let st = { inputHeight: 0, editorHeight: 240, fontSize: 14 } as Settings;
+    expect(inputPixels(st, 'w-a')).toBeGreaterThanOrEqual(MIN_LINES * 20);
+    st = withHeight(st, 'w-a', false, 200);
+    st = withHeight(st, 'w-b', false, 60);
+    st = withHeight(st, 'w-a', true, 300);
+    expect([storedHeight(st, 'w-a', false), storedHeight(st, 'w-b', false), storedHeight(st, 'w-a', true)]).toEqual([200, 60, 300]);
+    expect(storedHeight(st, 'w-new', false)).toBe(60);
   });
   it('snaps to 8 pixels, docks near an edge and groups tabs', () => {
     expect(snap(41)).toBe(40);
@@ -185,6 +204,31 @@ describe('the window around the text', () => {
     expect(engine.gplusCalls).toContainEqual(['arrange', 's1', { op: 'choose', id: 'log' }]);
     fireEvent.click(within(panel).getByRole('radio', { name: 'Text only' }));
     expect(engine.gplusCalls).toContainEqual(['arrange', 's1', { op: 'view', value: 'text' }]);
+  });
+
+  it('expands the text with LOG, keeps the input usable and takes no focus', () => {
+    render(
+      <GplusFrame session="s1">
+        <Text />
+      </GplusFrame>,
+    );
+    const input = screen.getByLabelText('input line');
+    input.focus();
+    show({ model: model() });
+    expect(document.activeElement).toBe(input);
+    // a press anywhere in a widget does not move the keyboard
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Heal' }))).toBe(false);
+    expect(fireEvent.mouseDown(screen.getByRole('region', { name: 'Health' }))).toBe(false);
+    expect(fireEvent.mouseDown(input)).toBe(true);
+    fireEvent.keyDown(window, { key: 'F3' });
+    expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
+    expect(document.querySelector('.gpf-summary')).toHaveTextContent('Health');
+    expect(document.querySelector('.gpf-text')).toHaveClass('gpf-text');
+    expect(screen.getByLabelText('input line')).toBe(input);
+    show({ model: model({ rev: 3, presentation: 'text' }) });
+    show({ model: model({ rev: 4 }) });
+    expect(useGplus.getState().expanded.s1).toBe(true);
+    expect(mounts).toBe(1);
   });
 
   it('asks for the whole view when a picture is missing', async () => {

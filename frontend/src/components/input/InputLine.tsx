@@ -13,7 +13,15 @@ import { DEFAULT_KEYMAP } from '../../lib/keymap';
 import { currentChunk, lineCol, prepareBlock } from '../../lib/softcode';
 import { sendBlock } from '../../lib/blocksender';
 import type { BlockProgress, BlockSend } from '../../lib/blocksender';
-import { clampInputHeight, heightBounds, lineHeightPx } from '../../lib/inputsize';
+import {
+  MAX_LINES,
+  MIN_LINES,
+  clampInputHeight,
+  heightBounds,
+  lineHeightPx,
+  storedHeight,
+  withHeight,
+} from '../../lib/inputsize';
 import { loadDraft, loadEditorPrefs, saveDraft, saveEditorPrefs } from '../../lib/drafts';
 import type { EditorPrefs, InputDraft } from '../../lib/drafts';
 import { HISTORY_USE_EVENT, TOGGLE_EDITOR_EVENT } from '../../lib/inputevents';
@@ -656,18 +664,18 @@ export function InputLine({
   const fontSize = settings.fontSize;
   const lh = lineHeightPx(fontSize);
   const { min, max } = heightBounds(winH, fontSize);
-  const field = editor ? 'editorHeight' : 'inputHeight';
-  const stored = settings[field];
+  // each world keeps the size the player gave its input
+  const stored = storedHeight(settings, key, editor);
   const fixed = editor
     ? clampInputHeight(stored || DEFAULT_EDITOR_H, winH, fontSize)
     : stored > 0
       ? clampInputHeight(stored, winH, fontSize)
       : 0;
-  const rows = Math.min(8, st.text.split('\n').length);
+  const rows = Math.max(MIN_LINES, Math.min(MAX_LINES, st.text.split('\n').length));
   const shown = fixed || min + (rows - 1) * lh;
 
   const setHeight = (px: number, commit: boolean): void => {
-    const next = { ...useSettings.getState().settings, [field]: px };
+    const next = withHeight(useSettings.getState().settings, key, editor, px);
     useSettings.getState().set(next);
     if (commit)
       void engine?.saveSettings(next).catch((e: unknown) => useUi.getState().toast('error', String(e)));
@@ -805,6 +813,13 @@ export function InputLine({
             setSt((s) => ({ ...s, text: r.text, cursor: indexOfByte(r.text, r.cursor), nav: NO_NAV }));
         })
         .catch((err: unknown) => useUi.getState().toast('error', String(err)));
+      return;
+    }
+    // Alt+Shift+Up and Down raise and lower the input line a line at a time
+    if (name === 'M-S-Up' || name === 'M-S-Down') {
+      e.preventDefault();
+      const from = fixed || el.offsetHeight || shown;
+      setHeight(clampInputHeight(from + (name === 'M-S-Up' ? lh : -lh), winH, fontSize), true);
       return;
     }
     if (emojiKey(e, name, el)) return;
