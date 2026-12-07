@@ -22,6 +22,7 @@ export interface NodeLayout {
   collapse?: boolean;
   hidden?: boolean;
   order?: number;
+  anchor?: string;
   only?: string[];
   gui?: NodeLayout;
   tui?: NodeLayout;

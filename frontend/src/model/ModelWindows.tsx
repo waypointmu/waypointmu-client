@@ -94,6 +94,87 @@ interface NodeProps {
   activate: Activate;
 }
 
+interface Area {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Pictures at places with click areas (a canvas with layers: compiled art, waypointmu ui/mudart).
+ * An SVG is shown as an image, so it runs no script and fetches nothing; kept in proportion. */
+function CanvasView({
+  node,
+  kids,
+  fire,
+}: {
+  node: Node;
+  kids: ReactNode[];
+  fire: (event: string, value?: unknown) => void;
+}): ReactNode {
+  const p = node.props ?? {};
+  const vb = Array.isArray(p.viewBox) ? p.viewBox.map((v) => num(v, 0)) : [];
+  const [vx = 0, vy = 0, vw = 0, vh = 0] = vb;
+  if (vw <= 0 || vh <= 0) return null;
+  const at = (a: Area) => ({
+    position: 'absolute' as const,
+    left: `${((a.x - vx) / vw) * 100}%`,
+    top: `${((a.y - vy) / vh) * 100}%`,
+    width: `${(a.w / vw) * 100}%`,
+    height: `${(a.h / vh) * 100}%`,
+  });
+  const layers = p.layers as (Area & { key: string; svg?: string; png?: string })[];
+  const hits = (Array.isArray(p.hits) ? p.hits : []) as (Area & Record<string, unknown>)[];
+  const boxes = (p.boxes ?? {}) as Record<string, number[]>;
+  return (
+    <div
+      className="mw-canvas"
+      data-node={node.id}
+      role="group"
+      aria-label={text(p.alt) || undefined}
+      style={{ position: 'relative', width: '100%', aspectRatio: `${vw} / ${vh}` }}
+    >
+      {layers.map((l) => {
+        const src = l.svg
+          ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(l.svg)}`
+          : l.png?.startsWith('data:image/png;')
+            ? l.png
+            : '';
+        return src ? (
+          <img key={l.key} src={src} alt="" draggable={false} style={{ ...at(l), objectFit: 'fill' }} />
+        ) : null;
+      })}
+      {hits.map((h, i) => (
+        <button
+          key={i}
+          type="button"
+          className="mw-hit"
+          aria-label={text(h.name) || text(h.key) || text(h.ref)}
+          style={{ ...at(h), background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+          onClick={(e) => {
+            // where in the drawing's units the click was (the area's corner for a keyboard press)
+            const r = e.currentTarget.getBoundingClientRect();
+            const fx = r.width > 0 && e.detail > 0 ? (e.clientX - r.left) / r.width : 0;
+            const fy = r.height > 0 && e.detail > 0 ? (e.clientY - r.top) / r.height : 0;
+            const value = { ref: h.ref, key: h.key, value: h.value, repeat: h.rows };
+            fire('hit', { ...value, x: h.x + fx * h.w, y: h.y + fy * h.h });
+          }}
+        />
+      ))}
+      {(node.children ?? []).map((c, i) => {
+        const b = c.layout?.anchor ? boxes[c.layout.anchor] : undefined;
+        return b ? (
+          <div key={c.id} style={at({ x: b[0] ?? 0, y: b[1] ?? 0, w: b[2] ?? 0, h: b[3] ?? 0 })}>
+            {kids[i]}
+          </div>
+        ) : (
+          kids[i]
+        );
+      })}
+    </div>
+  );
+}
+
 export function NodeView({ node, tree, window, session, activate }: NodeProps): ReactNode {
   const p = node.props ?? {};
   if (node.layout?.hidden) return null;
@@ -104,6 +185,9 @@ export function NodeView({ node, tree, window, session, activate }: NodeProps): 
   const fire = (event: string, value?: unknown): void =>
     activate(session, { tree, node: node.id, event, window, ...(value === undefined ? {} : { value }) });
   const w = node.widget;
+  if (w === 'canvas' && Array.isArray(p.layers)) {
+    return <CanvasView node={node} kids={kids} fire={fire} />;
+  }
   if (CONTAINERS.has(w) || (kids.length > 0 && !TEXTISH.has(w))) {
     const dir = node.layout?.dir ?? (w === 'split' ? text(p.dir) || 'row' : w);
     const title = text(p.title);
