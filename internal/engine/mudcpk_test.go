@@ -101,7 +101,7 @@ func TestDroppedMudcpkThroughTheScreens(t *testing.T) {
 	}
 	// the permission granted at install shows in the table and can be revoked
 	grants := e.Grants()
-	if len(grants) != 1 || grants[0].Subject != "me/vitals" || grants[0].Cap != string(perm.SessionCapture) {
+	if len(grants) != 1 || grants[0].Subject != "me/vitals" || grants[0].Cap != string(perm.SessionLines) {
 		t.Fatalf("grants: %+v", grants)
 	}
 	if err := e.RevokeGrant(grants[0]); err != nil || len(e.Grants()) != 0 {
@@ -154,4 +154,56 @@ func TestDroppedMudcpkThroughTheScreens(t *testing.T) {
 		})
 		return ok
 	})
+}
+
+// A package's first use of "input" is the window's own permission question, in either language;
+// nothing is given until it is answered.
+func TestStdInputAsksInTheWindow(t *testing.T) {
+	for _, lang := range []string{"lua", "js"} {
+		t.Run(lang, func(t *testing.T) {
+			e, r, _ := newPrefsEngine(t)
+			author, err := gmcpkg.NewKey()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var world string
+			_ = e.Do(func() { world = e.order[0].id() })
+			src := map[string]string{"lua": `function start(api) api.on("input", function() end) api.log("info", "ear started") end`,
+				"js": `export function start(api) { api.on("input", () => {}); }`}[lang]
+			p := stdtest.File(t, author, "p.mudcpk", `{"format":1,"id":"me/ear","kind":"world","version":"1.0.0","title":"Ear","scope":"world",
+				"targets":[{"platform":"waypointmu-client","versions":">=0.0.0","sandbox":"enforced"}],
+				"permissions":[{"name":"input","reason":"expand your aliases"}],
+				"entries":[{"lang":"`+lang+`","file":"main.`+lang+`","priority":1}]}`, map[string]string{"main." + lang: src})
+			b, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := e.PackageInstallData(world, "ear.mudcpk", base64.StdEncoding.EncodeToString(b))
+				done <- err
+			}()
+			eventually(t, r, "the install question", func() bool { return len(e.PendingPackageConsents()) > 0 })
+			if err := e.AnswerPackageConsent(e.PendingPackageConsents()[0].ID, true); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, r, "the permission question", func() bool { return len(e.PendingPermissions()) > 0 })
+			q := e.PendingPermissions()
+			if len(q) != 1 || q[0].Subject != "me/ear" || q[0].Cap != "input" || q[0].Why != "expand your aliases" || !strings.Contains(q[0].Wording, "passwords included") {
+				t.Fatalf("question: %+v", q)
+			}
+			if len(e.Grants()) != 0 {
+				t.Fatalf("granted unasked: %+v", e.Grants())
+			}
+			if err := e.AnswerPermission(q[0].ID, "always"); err != nil {
+				t.Fatal(err)
+			}
+			if g := e.Grants(); len(g) != 1 || g[0].Cap != "input" {
+				t.Fatalf("grants: %+v", g)
+			}
+		})
+	}
 }
