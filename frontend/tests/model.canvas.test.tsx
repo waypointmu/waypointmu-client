@@ -20,16 +20,14 @@ describe('canvas', () => {
           props: {
             alt: 'bridge',
             viewBox: [0, 0, 100, 50],
-            layers: [{ key: 'a', x: 0, y: 0, w: 100, h: 50, svg: '<svg/>' }],
+            layers: [{ key: 'a', x: 0, y: 0, w: 100, h: 50, svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' }],
             hits: [{ ref: 'dot', key: 'd', name: 'The dot', x: 10, y: 5, w: 20, h: 10 }],
             boxes: { dot: [10, 5, 20, 10] },
           },
         }}
       />,
     );
-    expect(container.querySelector('img')?.getAttribute('src')).toBe(
-      'data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E',
-    );
+    expect(container.querySelector('[data-layer="a"]')?.shadowRoot?.querySelector('svg')).not.toBeNull();
     fireEvent.click(getByRole('button', { name: 'The dot' }));
     expect(activate).toHaveBeenCalledWith('s', {
       tree: 't',

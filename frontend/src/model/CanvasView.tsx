@@ -1,0 +1,209 @@
+// Pictures at places with click areas: a canvas with layers (compiled art, waypointmu ui/mudart).
+// SVG layers are drawn inline, sanitised (artsvg.ts), each in a shadow tree of its own, so that its
+// ids and styles are its own; a layer is rebuilt only when what it shows changes.
+import { memo, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import type { Node } from './types';
+import { animate, loadFonts, movingSvg, safeSvg, type Anim, type Families, type Track } from './artsvg';
+
+interface Area {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface Layer extends Area {
+  key: string;
+  svg?: string;
+  png?: string;
+  hidden?: boolean;
+  anim?: Anim;
+}
+
+interface Hit extends Area {
+  ref?: unknown;
+  key?: unknown;
+  name?: unknown;
+  value?: unknown;
+  rows?: unknown;
+  path?: unknown;
+  transform?: unknown;
+}
+
+/** When each running animation of a canvas started, by id and run. */
+type Clock = Map<string, number>;
+
+const trackKey = (tr: Track): string => `${tr.id}|${tr.run}`;
+
+const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+const BASE = ':host{display:block}svg{display:block;overflow:hidden}';
+
+function SvgLayerView({
+  svg,
+  moving,
+  clock,
+  families,
+  style,
+  id,
+}: {
+  svg: string;
+  moving: string; // the Anim as JSON, '' for a still layer: equal text is the same layer
+  clock: Clock;
+  families: Families;
+  style: CSSProperties;
+  id: string;
+}): ReactNode {
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = host.current;
+    if (!el) return undefined;
+    const shadow = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
+    const base = document.createElement('style');
+    base.textContent = BASE;
+    const anim = moving ? (JSON.parse(moving) as Anim) : null;
+    const m = anim && Array.isArray(anim.tracks) && Array.isArray(anim.chain) ? movingSvg(anim, families) : null;
+    const tree = m ? m.svg : safeSvg(svg, {}, families);
+    shadow.replaceChildren(base, ...(tree ? [tree] : []));
+    if (!m || !anim) return undefined;
+    if (reducedMotion()) {
+      m.draw(() => Infinity);
+      return undefined;
+    }
+    const now = performance.now();
+    for (const tr of anim.tracks) if (!clock.has(trackKey(tr))) clock.set(trackKey(tr), now);
+    const step = (t: number): boolean => m.draw((tr) => t - (clock.get(trackKey(tr)) ?? t));
+    return step(now) ? animate(step) : undefined;
+  }, [svg, moving, clock, families]);
+  return <div ref={host} data-layer={id} style={style} />;
+}
+
+/** Rendered again only for a change: its place is compared by value. */
+const SvgLayer = memo(
+  SvgLayerView,
+  (a, b) =>
+    a.svg === b.svg &&
+    a.moving === b.moving &&
+    a.families === b.families &&
+    a.style.left === b.style.left &&
+    a.style.top === b.style.top &&
+    a.style.width === b.style.width &&
+    a.style.height === b.style.height,
+);
+
+export function CanvasView({
+  node,
+  kids,
+  fire,
+}: {
+  node: Node;
+  kids: ReactNode[];
+  fire: (event: string, value?: unknown) => void;
+}): ReactNode {
+  const p = node.props ?? {};
+  const clock = useRef<Clock>(new Map()).current;
+  const fontsKey = JSON.stringify(p.fonts ?? []);
+  const families = useMemo(() => loadFonts(JSON.parse(fontsKey)), [fontsKey]);
+  const layers = (Array.isArray(p.layers) ? p.layers : []) as Layer[];
+  // an animation that no longer runs starts from the beginning when it does again
+  const running = new Set(layers.flatMap((l) => (l.anim?.tracks ?? []).map(trackKey)));
+  for (const key of clock.keys()) if (!running.has(key)) clock.delete(key);
+
+  const vb = Array.isArray(p.viewBox) ? p.viewBox.map((v) => Number(v)) : [];
+  const [vx = 0, vy = 0, vw = 0, vh = 0] = vb;
+  if (!(vw > 0 && vh > 0)) return null;
+  const at = (a: Area): CSSProperties => ({
+    position: 'absolute',
+    left: `${((a.x - vx) / vw) * 100}%`,
+    top: `${((a.y - vy) / vh) * 100}%`,
+    width: `${(a.w / vw) * 100}%`,
+    height: `${(a.h / vh) * 100}%`,
+  });
+  const hits = (Array.isArray(p.hits) ? p.hits : []) as Hit[];
+  const boxes = (p.boxes ?? {}) as Record<string, number[]>;
+  const label = (h: Hit): string => String(h.name || h.key || h.ref || '');
+  // within: the area of the clicked box (the whole drawing for a shaped area), in drawing units
+  const press = (h: Hit, within: Area, e?: MouseEvent<Element>): void => {
+    const r = e?.currentTarget.closest('[data-hits]')?.getBoundingClientRect();
+    let x = h.x;
+    let y = h.y;
+    if (e && e.detail > 0 && r && r.width > 0 && r.height > 0) {
+      const box = within === h ? e.currentTarget.getBoundingClientRect() : r;
+      x = within.x + ((e.clientX - box.left) / box.width) * within.w;
+      y = within.y + ((e.clientY - box.top) / box.height) * within.h;
+    }
+    fire('hit', { ref: h.ref, key: h.key, value: h.value, repeat: h.rows, x, y });
+  };
+  const full: CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%' };
+  return (
+    <div
+      className="mw-canvas"
+      data-node={node.id}
+      role="group"
+      aria-label={String(p.alt ?? '') || undefined}
+      style={{ position: 'relative', width: '100%', aspectRatio: `${vw} / ${vh}` }}
+    >
+      {/* paint containment: whatever a drawing styles, it stays inside the canvas and under the areas */}
+      <div style={{ ...full, contain: 'paint', overflow: 'hidden', pointerEvents: 'none' }}>
+        {layers.map((l) => {
+          if (l.svg) {
+            const moving = l.anim ? JSON.stringify(l.anim) : '';
+            // a layer hidden at rest is there only for an animation to show it
+            if (l.hidden && !moving) return null;
+            return (
+              <SvgLayer key={l.key} id={l.key} svg={l.svg} moving={moving} clock={clock} families={families} style={at(l)} />
+            );
+          }
+          return l.png?.startsWith('data:image/png;') ? (
+            <img key={l.key} src={l.png} alt="" draggable={false} style={{ ...at(l), objectFit: 'fill' }} />
+          ) : null;
+        })}
+      </div>
+      <div data-hits="" style={{ ...full, pointerEvents: 'none' }}>
+        {hits.map((h, i) =>
+          typeof h.path === 'string' ? (
+            <svg key={i} viewBox={`${vx} ${vy} ${vw} ${vh}`} preserveAspectRatio="none" style={full}>
+              <path
+                className="mw-hit"
+                d={h.path}
+                transform={typeof h.transform === 'string' ? h.transform : undefined}
+                role="button"
+                tabIndex={0}
+                aria-label={label(h)}
+                fill="transparent"
+                style={{ pointerEvents: 'all', cursor: 'pointer' }}
+                onClick={(e) => press(h, { x: vx, y: vy, w: vw, h: vh }, e)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  press(h, h);
+                }}
+              >
+                {h.name ? <title>{String(h.name)}</title> : null}
+              </path>
+            </svg>
+          ) : (
+            <button
+              key={i}
+              type="button"
+              className="mw-hit"
+              aria-label={label(h)}
+              style={{ ...at(h), background: 'transparent', border: 0, padding: 0, cursor: 'pointer', pointerEvents: 'auto' }}
+              onClick={(e) => press(h, h, e)}
+            />
+          ),
+        )}
+      </div>
+      {(node.children ?? []).map((c, i) => {
+        const b = c.layout?.anchor ? boxes[c.layout.anchor] : undefined;
+        return b ? (
+          <div key={c.id} style={at({ x: b[0] ?? 0, y: b[1] ?? 0, w: b[2] ?? 0, h: b[3] ?? 0 })}>
+            {kids[i]}
+          </div>
+        ) : (
+          kids[i]
+        );
+      })}
+    </div>
+  );
+}
