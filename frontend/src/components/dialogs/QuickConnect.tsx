@@ -4,6 +4,12 @@ import { useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
 import { Dialog, Field } from './Dialog';
 
+/** An address of this computer itself: on a relay it would mean the relay's own machine. */
+export function isLoopback(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  return h === 'localhost' || h.endsWith('.localhost') || h === '::1' || /^127(\.\d{1,3}){3}$/.test(h);
+}
+
 export function QuickConnect() {
   const engine = useUi((s) => s.engine);
   const squatters = useUi((s) => s.squatters);
@@ -20,7 +26,10 @@ export function QuickConnect() {
   const [password, setPassword] = useState('');
   // where the world opens: '' = this computer, else a relay's id: the default its relay group sets ("Open new
   // worlds on" in the World manager); relays are not configured here (waypointmu docs/design/27)
-  const [on, setOn] = useState('');
+  const [relayDefault, setOn] = useState('');
+  // localhost and 127.x always open here, whatever the default relay is
+  const here = isLoopback(host);
+  const on = here ? '' : relayDefault;
   const [err, setErr] = useState('');
   const portNum = Number(port);
   const valid = host.trim() !== '' && Number.isInteger(portNum) && portNum > 0 && portNum < 65536;
@@ -78,7 +87,8 @@ export function QuickConnect() {
         </label>
         {relays.length > 0 && (
           <p className="hint" data-testid="quick-where">
-            Opens on{' '}
+            {here && relayDefault ? 'This address is this computer, so it ' : ''}
+            {here && relayDefault ? 'opens on' : 'Opens on'}{' '}
             {on ? <strong>{relays.find((q) => q.id === on)?.name ?? 'a relay'}</strong> : 'this computer'}.{' '}
             <button
               type="button"
