@@ -92,7 +92,14 @@ func (e *Engine) scr() *scripts {
 				sc.rs.HandleUIEvent(ev.Session, o, ev)
 			}
 		}),
-		Commands: uiCommands(func(session string, _ ui.Owner, command string, _ map[string]ui.Value) {
+		Commands: uiCommands(func(session string, o ui.Owner, command string, _ map[string]ui.Value) {
+			// a package's button sends only with the "send" permission
+			if !e.pkgManager().MaySend(session, string(o)) {
+				if l := e.o.Diag; l.Keeps(diaglog.Warn) {
+					l.Warnf("perm", session, "%s may not send commands (%s)", o, command)
+				}
+				return
+			}
 			e.runWidgetCommand(session, command)
 		}),
 	})
@@ -817,6 +824,7 @@ func (e *Engine) wmFor(world string) *wm.WM {
 	m.AttachHead(e.wmHead())
 	e.loadPanelProfile(world, m) // the player's layout of this world's panels (panels.go)
 	sc.wms[world] = m
+	e.publishGMCP(world)
 	sc.wmNames[world] = name
 	if world != "" && e.att.worlds[world] != nil {
 		e.attPublish() // an attached tab's panels are this engine's now (attached.go)
@@ -979,12 +987,23 @@ func (e *Engine) gmcpOption(s *session, on bool) {
 	}
 }
 
+// publishGMCP gives the widget trees a world's GMCP tree, which "gmcp:" bindings read.
+func (e *Engine) publishGMCP(world string) {
+	if e.sc == nil || e.sc.wms[world] == nil {
+		return
+	}
+	if t := e.gm.Tree(world); len(t) > 0 {
+		_ = e.sc.trees.SetData("engine", world, "gmcp", t)
+	}
+}
+
 func (e *Engine) gmcpFeed(s *session, name, raw string) {
 	p := name
 	if raw != "" {
 		p += " " + raw
 	}
 	_, _ = e.gm.Feed(s.id(), []byte(p)) // the CMCP core receives its namespaces through its claims
+	e.publishGMCP(s.id())
 	if e.luaActive(s.id()) {
 		data := json.RawMessage(raw)
 		if !json.Valid(data) {

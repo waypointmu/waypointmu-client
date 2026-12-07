@@ -368,6 +368,7 @@ func (r *AttachedRunner) Data(world string, msg any, live bool) {
 				p += " " + raw
 			}
 			_, _ = e.gm.Feed(world, []byte(p))
+			e.publishGMCP(world)
 			e.withAttached(world, func() { e.in.FireHook("GMCP", p) })
 		}
 		if e.luaActive(world) {
