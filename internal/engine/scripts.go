@@ -251,6 +251,7 @@ func (e *Engine) luaWorlds() *lua.Worlds {
 			Script:   e.limits(""),
 			Watchdog: e.loop.Watchdog(),
 			Front:    tf.FrontGUI,
+			GNext:    e.gnextBinding(),
 		})
 		sc.lua.SetContexts(e.ctx.cs, e.confinedAt) // each world's state in its context (contexts.go)
 		_ = sc.reg.RegisterMatcher(lua.Matcher{Worlds: sc.lua})
@@ -518,6 +519,7 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Cache:     js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
 		Triggers:  sc.reg,
 		GMCP:      e.gm,
+		GNext:     e.gnextBinding().Client,
 		CMCP:      sc.hub,
 		UI:        sc.trees,
 		Perm:      sc.pm,
@@ -980,12 +982,14 @@ func (e *Engine) gmcpOption(s *session, on bool) {
 		if run {
 			e.cmcpCore(s)
 		}
+		e.gplusOpen(s) // before Enable: Core.Supports.Set carries the GNext features
 		_ = e.gm.Enable(s.id())
 		if run {
 			e.sc.cm[s.id()].Option(true)
 			e.cmcpStart(s)
 		}
 	} else {
+		e.gplusClose(s.id())
 		e.gm.Disable(s.id())
 		e.cmcpStop(s.id(), "gmcp off")
 	}

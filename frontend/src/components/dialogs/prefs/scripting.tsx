@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { LibEntry, ScriptErrorsWhere } from '../../../api/scripting';
 import type { AddonCommandDecision } from '../../../api/types';
-import { useUi } from '../../../state/stores';
+import { useSessions, useUi } from '../../../state/stores';
 import { LIMITS, limitText } from '../../../lib/scriptLimits';
 import type { LimitDef } from '../../../lib/scriptLimits';
 import type { RowDef, SectionDef } from './model';
@@ -534,6 +534,19 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
       ],
     },
     {
+      id: 'package-developer',
+      title: 'Package development',
+      rows: [
+        {
+          id: 'developer-mode',
+          label: 'Developer mode',
+          hint: 'Unsigned package files and folders may run code. For people writing packages.',
+          keys: ['developer', 'unsigned', 'mudcpk', 'gmcp', 'studio'],
+          control: (cid) => <DeveloperSwitch id={cid} />,
+        },
+      ],
+    },
+    {
       id: 'libraries',
       title: 'Built-in libraries',
       rows: [
@@ -549,4 +562,30 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
       ],
     },
   ];
+}
+
+/** Developer mode: the package manager asks before it goes on, so the box follows what it says. */
+function DeveloperSwitch({ id }: { id: string }) {
+  const engine = useUi((s) => s.engine);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!engine) return undefined;
+    void engine
+      .developerMode()
+      .then((d) => setOn(d.on))
+      .catch(() => undefined);
+    return engine.on('gplus.developer', (d) => setOn(d.on));
+  }, [engine]);
+  return (
+    <input
+      id={id}
+      type="checkbox"
+      role="switch"
+      checked={on}
+      onChange={(e) => {
+        const world = useSessions.getState().fg ?? '';
+        void engine?.setDeveloperMode(world, e.target.checked).catch((x: unknown) => useUi.getState().toast('error', String(x)));
+      }}
+    />
+  );
 }

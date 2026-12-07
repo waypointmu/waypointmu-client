@@ -221,6 +221,7 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 	e.Exec("", "/set mxp="+mxp)
 	e.Exec("", "/set pueblo="+pueblo)
 	applyScriptingSettings(e, cfg)
+	e.SetGplusLayoutMode(st.GplusView)
 	e.SetWorldModes(worldModes(cfg))
 	tlsModes := map[string]string{}
 	for _, w := range cfg.Worlds() {

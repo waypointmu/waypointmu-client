@@ -3,6 +3,7 @@
 // written against; what the Go side does not provide yet is a rejected promise ("not available in
 // the WaypointMU Client yet") or, where the UI asks for it at start-up, a harmless empty answer.
 import type { CmcpEventResult, CmcpUI } from '../cmcp/types';
+import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
 import type {
   AddonCommand,
   WorldPin,
@@ -332,6 +333,17 @@ export class WailsEngine implements EngineAPI {
   panelPopOut = (session: string, window: string, title: string) =>
     call<void>('PanelPopOut', session, window, title);
   panelsPopped = () => call<PoppedPanel[] | null>('PanelsPopped').then((r) => r ?? []);
+  panelClose = (session: string, window: string) => call<void>('PanelClose', session, window);
+  // GMCP+ (app_gplus.go)
+  gplusState = (session: string) => call<GplusView>('GplusState', session);
+  gplusActivate = (session: string, e: GpEvent) => call<void>('GplusActivate', session, e);
+  gplusKey = (session: string, letter: string) => call<boolean>('GplusKey', session, letter);
+  gplusCatalogue = (session: string) =>
+    call<GplusWidgetInfo[] | null>('GplusCatalogue', session).then((r) => r ?? []);
+  gplusArrange = (session: string, op: GplusOp) => call<void>('GplusArrange', session, op);
+  gplusWindow = (reducedMotion: boolean) => call<void>('GplusWindow', reducedMotion);
+  developerMode = () => call<DeveloperInfo>('DeveloperMode');
+  setDeveloperMode = (world: string, on: boolean) => call<void>('SetDeveloperMode', world, on);
   windowList = () => call<WindowEntry[] | null>('WindowList').then((r) => r ?? []);
   raiseWindow = (id: string) => call<void>('RaiseWindow', id);
   cycleWindow = (dir: number) => call<void>('CycleWindow', dir);

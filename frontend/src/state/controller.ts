@@ -526,6 +526,9 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'libraries':
       u.openDialog('libraries');
       break;
+    case 'layout-settings': // Tools > Layout Settings (GMCP+ screens)
+      u.openDialog('gplus');
+      break;
     case 'safe-restart': // no libraries, startup files or extensions: for repairs
       void u.engine?.restartSafe();
       break;

@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./artsvg": "./src/artsvg.ts",
-    "./styles.css": "./src/model.css"
+    "./styles.css": "./src/model.css",
+    "./gplus": "./src/gplus/index.ts",
+    "./gplus.css": "./src/gplus/gplus.css"
   },
   "types": "./src/index.ts",
   "peerDependencies": {

@@ -241,6 +241,17 @@ type Settings struct {
 	UIPlace string `json:"uiPlace,omitempty"`
 	// LibsDeclined: the player said no to the first-run library download (asked again from Help).
 	LibsDeclined bool `json:"libsDeclined,omitempty"`
+
+	// GMCP+ screens (Tools > Layout Settings; gmcp-plus SPEC.3 3.2.13). GplusView is the view of a
+	// place the player has not chosen for: immersive (default) or widgets. The rest is where and how
+	// big the game text is beside a screen, and the keys that expand it and switch the screen off.
+	GplusView     string `json:"gplusView,omitempty"`
+	GplusNoOffers bool   `json:"gplusNoOffers,omitempty"` // no notices of new widgets
+	GplusTextSize string `json:"gplusTextSize,omitempty"` // compact | balanced (default) | large
+	GplusTextSide string `json:"gplusTextSide,omitempty"` // auto (default) | left | right | stacked
+	GplusTextCols int    `json:"gplusTextCols,omitempty"` // beside a screen, at most this many columns (60..120; 0 = 80)
+	GplusLogKey   string `json:"gplusLogKey,omitempty"`   // "" = F3
+	GplusOffKey   string `json:"gplusOffKey,omitempty"`   // "" = F4
 }
 
 // CmcpThemes are the console themes of the WebGL consoles.

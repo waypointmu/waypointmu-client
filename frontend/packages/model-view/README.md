@@ -51,6 +51,14 @@ const off = followModel(source);
 - `@waypointmu/model-view/artsvg` is the SVG sanitiser and animator for compiled art; `CanvasView` is
   exported from the main entry.
 
+## GMCP+ screens (`@waypointmu/model-view/gplus`)
+
+`GpScreenView` draws a `gplus.Model` screen and `GpNodeView` one node (a widget's content). Give them
+`frames` (composed `.mudart` drawings by their target), `activate(event)` (send to `World.Activate`)
+and, for a screen, `textport(el)`: the application puts the player's own text there. Import
+`@waypointmu/model-view/gplus.css`. It draws the optional widgets joystick, radar, lights and
+viewscreen, and runs declared effects, transitions and states. `hover-fill` of a hit is not applied.
+
 ## What the application may provide (`ModelHostProvider host={...}`)
 
 | Member | For |

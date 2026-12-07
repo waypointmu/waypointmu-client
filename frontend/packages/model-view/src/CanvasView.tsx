@@ -212,6 +212,7 @@ export function CanvasView({
           typeof h.path === 'string' ? (
             <svg key={i} viewBox={`${vx} ${vy} ${vw} ${vh}`} preserveAspectRatio="none" style={full}>
               <path
+                data-hit={typeof h.ref === 'string' ? h.ref : undefined}
                 className="mw-hit"
                 d={h.path}
                 transform={typeof h.transform === 'string' ? h.transform : undefined}
@@ -234,6 +235,7 @@ export function CanvasView({
             <button
               key={i}
               type="button"
+              data-hit={typeof h.ref === 'string' ? h.ref : undefined}
               className="mw-hit"
               aria-label={label(h)}
               style={{ ...at(h), background: 'transparent', border: 0, padding: 0, cursor: 'pointer', pointerEvents: 'auto' }}

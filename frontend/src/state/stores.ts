@@ -159,6 +159,7 @@ export type DialogId =
   | 'scriptlog'
   | 'packages'
   | 'mudletrepo'
+  | 'gplus'
   | null;
 
 export interface Toast {

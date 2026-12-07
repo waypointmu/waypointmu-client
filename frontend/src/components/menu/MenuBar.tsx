@@ -116,6 +116,7 @@ export const MENUS: readonly Menu[] = [
       { label: 'Package Manager...', key: 'P', action: 'packages' },
       { label: 'Mudlet Repository...', key: 'M', action: 'mudletrepo' },
       { label: 'Libraries...', key: 'L', action: 'libraries' },
+      { label: 'Layout Settings...', key: 'y', action: 'layout-settings' },
       'sep',
       { label: 'Report a Bug...', key: 'R', action: 'bugreport' },
     ],

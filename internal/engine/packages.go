@@ -82,8 +82,11 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 			}
 			return out
 		},
-		LibraryChanged: func() { e.emitEvent("", "packages:", "packages", map[string]any{"world": ""}) },
-		Extensions:     extHost{e},
+		LibraryChanged: func() {
+			e.emitEvent("", "packages:", "packages", map[string]any{"world": ""})
+			e.gplusLibraryChanged()
+		},
+		Extensions: extHost{e},
 		// which Lua library a Mudlet package runs on, and Mudlet's fetched with consent (libs.go)
 		Libraries: libsHost{e},
 		// lua_force_mudlet: modules that resolve to Mudlet's own in the world (16 P3; langs.go)
@@ -185,6 +188,7 @@ func (e *Engine) Packages() *mpkg.Commands {
 // /package list) shows in the tab the command was typed in.
 func (e *Engine) pkgOutput(world, text string) {
 	defer e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
+	e.gplusLibraryChanged()
 	if isAttachedID(world) && e.mud.attachedNote != nil {
 		// an attached world's window is the attach service's (internal/attach)
 		e.mud.attachedNote(world, text)

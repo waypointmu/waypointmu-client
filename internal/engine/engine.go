@@ -147,6 +147,7 @@ type Engine struct {
 	histOnce                     sync.Once
 	mud                          mudletState   // Mudlet mode (mudlet.go)
 	pkgs                         *mpkg.Manager // packages (packages.go), created on first use
+	plus                         gplusState    // GMCP+ screens (gplus.go)
 	att                          attState      // attached (relayed) worlds whose scripts run here (attached.go)
 	menu                         menuState     // world menus (menus.go)
 	ctx                          ctxState      // execution contexts and the line pipeline (contexts.go)

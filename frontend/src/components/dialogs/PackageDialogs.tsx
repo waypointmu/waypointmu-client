@@ -81,19 +81,48 @@ export function PackageConsentHost() {
     usePackageConsents.getState().remove(q.id);
     void engine?.answerPackageConsent(q.id, yes).catch(() => undefined);
   };
+  if (!q.question && q.name === 'developer' && q.kind === 'mudcpk')
+    // developer mode's one question (the package manager asks it; there is no second one)
+    return (
+      <Dialog
+        title="Developer mode"
+        onClose={() => answer(false)}
+        footer={
+          <>
+            <button type="button" onClick={() => answer(false)} autoFocus>
+              Cancel
+            </button>
+            <button type="button" className="primary" onClick={() => answer(true)}>
+              Turn it on
+            </button>
+          </>
+        }
+      >
+        <div className="pkg-consent" data-testid="developer-question">
+          <p className="pkg-consent-title">
+            <strong>{q.title}</strong>
+          </p>
+          <p className="pkg-warn" role="alert">
+            {q.warn}
+          </p>
+        </div>
+      </Dialog>
+    );
   if (q.question)
     // not an install: a choice whose answers say what they do ('lua-library': which Lua library a
     // Mudlet package runs on; waypointmu 25 4.5), so the buttons carry them
     return (
       <Dialog
-        title={q.question === 'lua-library' ? 'Which Lua library?' : 'A package asks'}
+        title={
+          q.question === 'lua-library' ? 'Which Lua library?' : q.question === 'trust-game' ? "Trust this game's packages?" : 'A package asks'
+        }
         onClose={() => answer(false)}
         footer={
           <>
-            <button type="button" onClick={() => answer(false)} title={q.no}>
+            <button type="button" onClick={() => answer(false)} title={q.no} autoFocus={q.question === 'trust-game'}>
               {buttonLabel(q.no, 'No')}
             </button>
-            <button type="button" className="primary" onClick={() => answer(true)} title={q.yes} autoFocus>
+            <button type="button" className="primary" onClick={() => answer(true)} title={q.yes} autoFocus={q.question !== 'trust-game'}>
               {buttonLabel(q.yes, 'Yes')}
             </button>
           </>

@@ -75,6 +75,7 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 	tools.AddText("Packages...", nil, act("packages"))            // the foreground world's Package Manager
 	tools.AddText("Mudlet Repository...", nil, act("mudletrepo")) // Mudlet's package repository
 	tools.AddText("Libraries...", nil, act("libraries"))          // the script libraries dialog (download, status)
+	tools.AddText("Layout Settings...", nil, act("layout-settings")) // GMCP+ screens
 	tools.AddSeparator()
 	tools.AddText("Report a Bug...", nil, act("bugreport")) // BugReportDialog.tsx; bugreport.go
 	if tips == nil {

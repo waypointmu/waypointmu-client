@@ -114,6 +114,7 @@ func (e *Engine) worldRenamed(old, newName string) {
 	moveKey(e.mud.worldModes, old, newName)
 	moveKey(e.mud.keysSent, old, newName)
 
+	note("GMCP+ screens", e.gplusRename(old, newName))
 	if e.gm != nil {
 		e.gm.Rename(old, newName)
 	}

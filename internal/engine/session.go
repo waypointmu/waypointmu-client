@@ -658,6 +658,7 @@ func (e *Engine) zombie(s *session) {
 	}
 	s.close()
 	e.cmcpStop(s.id(), "disconnected")
+	e.gplusClose(s.id())
 	e.gm.Drop(s.id())
 	e.publish(s)
 	e.in.WorldClosed(s.id())

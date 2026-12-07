@@ -16,7 +16,7 @@ func (e *Engine) install() {
 	cmds := map[string]func(string){
 		"lua": e.cmdLua, "loadlua": e.cmdLoadLua, "lua_reload": e.cmdLuaReload,
 		"js": e.cmdJS, "loadjs": e.cmdLoadJS, "scripts": e.cmdScripts,
-		"fetch_libs": e.cmdFetchLibs, "winnav": e.cmdWinnav, "copy": e.cmdCopy,
+		"fetch_libs": e.cmdFetchLibs, "winnav": e.cmdWinnav, "copy": e.cmdCopy, "widget": e.cmdWidget,
 	}
 	e.in.RegisterCommand("devtools", e.cmdDevtools) // relays.go
 	e.installWorldCommands()                        // worldcmds.go: /addworld, wpmu_dialog() and wpmu_typed() (cairn-worlds.tf)

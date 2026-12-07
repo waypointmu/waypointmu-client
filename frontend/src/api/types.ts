@@ -399,6 +399,14 @@ export interface AwayItem {
 
 export interface Settings {
   theme: string;
+  /** GMCP+ screens (Tools > Layout Settings): the default view of a place not chosen for. */
+  gplusView?: '' | 'immersive' | 'widgets';
+  gplusNoOffers?: boolean;
+  gplusTextSize?: '' | 'compact' | 'balanced' | 'large';
+  gplusTextSide?: '' | 'auto' | 'left' | 'right' | 'stacked';
+  gplusTextCols?: number;
+  gplusLogKey?: string;
+  gplusOffKey?: string;
   /** The default layout (id); a world may choose its own. Empty = classic. */
   layout?: string;
   fontFamily: string;
@@ -656,6 +664,7 @@ export interface StatusField {
   attrs?: string;
 }
 
+import type { GplusAPI, GplusEvents } from './gplus';
 import type { PanelsMsg, PoppedPanel } from '../../packages/model-view/src/types';
 import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { MudletAPI, MudletEvents, MudletPush } from './mudlet';
@@ -740,7 +749,7 @@ export interface MenuModel {
   toolbar?: MenuCommand[];
 }
 
-export interface EngineEvents extends MudletEvents {
+export interface EngineEvents extends MudletEvents, GplusEvents {
   /** A world's addon commands changed: read them again (addonCommands). */
   'addon-commands': { session: string };
   /** The world menus changed, or another world came to the front: the new model. */
@@ -1217,7 +1226,7 @@ export interface EditExamineResult extends EditResult {
 /** One operation of the graphics scene protocol. */
 export type GfxOp = { op: string; scene?: string } & Record<string, unknown>;
 
-export interface EngineAPI extends ScriptingAPI, MudletAPI {
+export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   // ---- CMCP (docs/CMCP.md): the game's consoles, drawn from protocol data evaluated by the shared Go core
   /** The CMCP model of a session with its bound screen, or null when the game does not speak CMCP. */
   cmcpState(session: string): Promise<CmcpUI | null>;

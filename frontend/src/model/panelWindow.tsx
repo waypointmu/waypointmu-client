@@ -71,6 +71,11 @@ export async function startPanelWindow(app: PanelAppAPI): Promise<void> {
   const info = await app.Info();
   document.title = info.title || info.window;
   if (app.CycleWindow) installWindowCycleKeys((d) => app.CycleWindow?.(d));
+  if (info.window.startsWith('gplus:')) {
+    const m = await import('../gplus/PoppedWidget');
+    m.startPoppedWidget(app as unknown as import('../gplus/PoppedWidget').PoppedApp, info);
+    return;
+  }
   const rt = (window as unknown as { runtime: Runtime }).runtime;
   followModel({
     model: async () => {

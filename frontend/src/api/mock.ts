@@ -1,3 +1,4 @@
+import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
 import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { Activation, ModelState } from '../model/types';
 import { MockMudlet } from './mock-mudlet';
@@ -2360,6 +2361,44 @@ export class MockEngine implements EngineAPI {
   }
   async panelsPopped(): Promise<PoppedPanel[]> {
     return this.popped;
+  }
+  async panelClose(session: string, window: string): Promise<void> {
+    this.popped = this.popped.filter((p) => p.session !== session || p.window !== window);
+    this.emit('panel-docked', { session, window, title: '' });
+  }
+  /** GMCP+: a test sets the view and reads what the window asked for. */
+  gplusViews: Record<string, GplusView> = {};
+  gplusCalls: unknown[][] = [];
+  gplusWidgets: GplusWidgetInfo[] = [];
+  developer: DeveloperInfo = { on: false, warning: 'Unsigned package files and folders will be able to run code.' };
+  gplusShow(view: GplusView): void {
+    this.gplusViews[view.session] = view;
+    this.emit('gplus.model', view);
+  }
+  async gplusState(session: string): Promise<GplusView> {
+    return this.gplusViews[session] ?? { session };
+  }
+  async gplusActivate(session: string, e: GpEvent): Promise<void> {
+    this.gplusCalls.push(['activate', session, e]);
+  }
+  async gplusKey(session: string, letter: string): Promise<boolean> {
+    this.gplusCalls.push(['key', session, letter]);
+    return true;
+  }
+  async gplusCatalogue(): Promise<GplusWidgetInfo[]> {
+    return this.gplusWidgets;
+  }
+  async gplusArrange(session: string, op: GplusOp): Promise<void> {
+    this.gplusCalls.push(['arrange', session, op]);
+  }
+  async gplusWindow(): Promise<void> {}
+  async developerMode(): Promise<DeveloperInfo> {
+    return this.developer;
+  }
+  async setDeveloperMode(world: string, on: boolean): Promise<void> {
+    this.gplusCalls.push(['developer', world, on]);
+    this.developer = { ...this.developer, on };
+    this.emit('gplus.developer', { on });
   }
   /** The app's windows (the main one only, unless a test adds some) and what was asked of them. */
   windows: WindowEntry[] = [{ id: 'main', kind: 'main', title: 'WaypointMU', pid: 1 }];

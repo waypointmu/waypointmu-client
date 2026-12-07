@@ -40,6 +40,7 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/gplus"
 )
 
 type panelWire struct {
@@ -164,6 +165,16 @@ func (p *PanelApp) Model() (json.RawMessage, error) {
 func (p *PanelApp) Activate(id string, act gui.Activation) error {
 	return p.call("Activate", nil, id, act)
 }
+
+// GplusState and GplusActivate serve a popped-out GMCP+ widget (window "gplus:<widget>").
+func (p *PanelApp) GplusState() (json.RawMessage, error) {
+	var m json.RawMessage
+	err := p.call("GplusState", &m)
+	return m, err
+}
+
+// GplusActivate is a click in a popped-out widget.
+func (p *PanelApp) GplusActivate(ev map[string]any) error { return p.call("GplusActivate", nil, ev) }
 
 // Dock closes the window: the panel goes back into the main window.
 func (p *PanelApp) Dock() { wailsruntime.Quit(p.ctx) }
@@ -320,7 +331,7 @@ func popKey(session, window string) string { return session + "\x00" + window }
 
 // tee forwards one model-stream event to every popped-out panel (the engine's Emit).
 func (pp *panelPops) tee(name string, data any) {
-	if !strings.HasPrefix(name, "model.") {
+	if !strings.HasPrefix(name, "model.") && !strings.HasPrefix(name, "gplus.model") {
 		return
 	}
 	pp.mu.Lock()
@@ -388,6 +399,16 @@ func (a *App) PanelPopOut(session, window, title string) error {
 	return nil
 }
 
+// PanelClose ends a popped-out panel's window (a GMCP+ widget that is gone, or put back).
+func (a *App) PanelClose(session, window string) {
+	a.pops.mu.Lock()
+	p := a.pops.pops[popKey(session, window)]
+	a.pops.mu.Unlock()
+	if p != nil {
+		_ = p.conn.Close()
+	}
+}
+
 // PanelsPopped lists the panels out in their own windows (the main window's start).
 func (a *App) PanelsPopped() []PanelInfo {
 	a.pops.mu.Lock()
@@ -434,6 +455,17 @@ func (a *App) servePanelPop(p *panelPop) {
 						act.Window = p.info.Window
 					}
 					err = a.Activate(id, act)
+				}
+			case "GplusState":
+				res, err = a.GplusState(p.info.Session)
+			case "GplusActivate":
+				var ev gplus.Event
+				if len(m.Args) > 0 {
+					b, _ := json.Marshal(m.Args[0])
+					err = json.Unmarshal(b, &ev)
+				}
+				if err == nil {
+					err = a.GplusActivate(p.info.Session, ev)
 				}
 			default:
 				err = errors.New("unknown method " + m.Method)

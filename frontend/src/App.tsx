@@ -1,5 +1,9 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { DevToolsRow } from './devtools/DevToolsRow';
+import { GplusFrame } from './gplus/GplusFrame';
+import { LayoutSettings } from './gplus/LayoutSettings';
+import { followGplus } from './gplus/store';
+import { followPopouts } from './gplus/popouts';
 import type { EngineAPI } from './api/types';
 import { autoConnect, startController } from './state/controller';
 import type { Controller } from './state/controller';
@@ -105,6 +109,8 @@ function Dialogs() {
       return <LayoutsDialog />;
     case 'libraries':
       return <LibrariesDialog />;
+    case 'gplus':
+      return <LayoutSettings />;
     case 'scriptlog':
       return <ScriptLogDialog />;
     case 'packages':
@@ -152,11 +158,14 @@ function Workspace({ engine }: { engine: EngineAPI }) {
   // the Console is the screen while no world is open, and whenever its tab is picked
   if (consoleOpen || !fg || !session) return <ConsoleView />;
   const main = (
-    <MudletFrame session={fg}>
-      <PaneHosts>
-        <LayoutHost session={session} />
-      </PaneHosts>
-    </MudletFrame>
+    // GMCP+ screens around the output and input line; without any it is just those
+    <GplusFrame session={fg}>
+      <MudletFrame session={fg}>
+        <PaneHosts>
+          <LayoutHost session={session} />
+        </PaneHosts>
+      </MudletFrame>
+    </GplusFrame>
   );
   if (!hasWindows) return main;
   // the world's panels docked around its output and floating over it (waypointmu docs/design/19)
@@ -210,6 +219,7 @@ export function App({ engine }: { engine: EngineAPI }) {
         'about',
         'layouts',
         'libraries',
+        'gplus',
         'packages',
         'mudletrepo',
         'diagnostics',
@@ -234,6 +244,8 @@ export function App({ engine }: { engine: EngineAPI }) {
       .then(setTfBindings)
       .catch(() => undefined);
     const offModel = followModel(engine);
+    const offGplus = followGplus(engine);
+    const offPopouts = followPopouts(engine);
     // the hint strip's settings (state.json) and the panels out in windows of their own
     void loadHintSettings(engine).catch(() => undefined);
     void engine
@@ -253,6 +265,8 @@ export function App({ engine }: { engine: EngineAPI }) {
       offKeys();
       offMudletKeys();
       offModel();
+      offGplus();
+      offPopouts();
       offPopped();
       offDocked();
       clearInterval(tick);

@@ -1,0 +1,284 @@
+// A GMCP+ screen, or one widget's content, drawn with the renderer. The application says where the
+// player's own text goes (textport) and takes what the player does (activate); nothing else leaves.
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { HostContext, ModelHostProvider, type ModelHost } from '../host';
+import { NodeView } from '../NodeView';
+import type { Node } from '../types';
+import { paint } from '../theme';
+import { canvasProps, convert, drawingNode, newIndex, toEvent, type ConvertContext, type Index } from './convert';
+import { applyEffects, holdState, oneShot, run, targets, triggers } from './animate';
+import type { GpEvent, GpFrame, GpNode, GpScreen } from './types';
+import { OPTIONAL_WIDGETS } from './widgets';
+
+export interface GpViewProps {
+  frames: Record<string, GpFrame | undefined>;
+  activate: (e: GpEvent) => void;
+  /** the textport's element, so that the application can put the player's text there */
+  textport?: (el: HTMLElement | null) => void;
+  /** the last game event of a type a transition waits for: {type, n} with a new n each time */
+  gameEvent?: { type: string; n: number };
+  reducedMotion?: boolean;
+  /** pixels per layout unit; default: from the width, 1200 units wide */
+  scale?: number;
+}
+
+const TextportContext = createContext<GpViewProps['textport']>(undefined);
+
+function useReduced(given?: boolean): boolean {
+  return given ?? (typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+/** The renderer with GMCP+'s textport and optional widgets. */
+function Provide({ ix, activate, children }: { ix: Index; activate: GpViewProps['activate']; children: ReactNode }) {
+  const outer = useContext(HostContext);
+  const textport = useContext(TextportContext);
+  const host = useMemo<ModelHost>(
+    () => ({
+      renderWidget(props, base) {
+        const { node } = props;
+        if (node.widget === 'textport') {
+          return (
+            <div {...base} ref={textport} className={`${base.className} gp-textport`} data-gp-textport="">
+              {textport ? null : <span className="mw-placeholder">(game text)</span>}
+            </div>
+          );
+        }
+        if (node.widget === 'slot') {
+          const slot = ix.nodes.get(node.id)?.slot;
+          return (
+            <div {...base} className={`${base.className} gp-slot`}>
+              {slot && <SlotContext.Consumer>{(draw) => draw(slot)}</SlotContext.Consumer>}
+            </div>
+          );
+        }
+        const Optional = OPTIONAL_WIDGETS[node.widget];
+        if (Optional) {
+          const fire = (event: string, value?: unknown): void => {
+            const ev = toEvent(node.id, event, value, ix);
+            if (ev) activate(ev);
+          };
+          return <Optional node={node} base={base} fire={fire} />;
+        }
+        return outer.renderWidget?.(props, base);
+      },
+    }),
+    [outer, textport, ix, activate],
+  );
+  return <ModelHostProvider host={host}>{children}</ModelHostProvider>;
+}
+
+const SlotContext = createContext<(s: GpScreen) => ReactNode>(() => null);
+
+/** The values a node shows, to tell when it changed. */
+const shown = (n: GpNode): string => JSON.stringify([n.props?.value, n.props?.text, n.props?.rows]);
+
+function allNodes(nodes: GpNode[] | null | undefined, out: GpNode[] = []): GpNode[] {
+  for (const n of nodes ?? []) {
+    out.push(n);
+    allNodes(n.children, out);
+  }
+  return out;
+}
+
+function useAnimations(ref: React.RefObject<HTMLDivElement>, screen: GpScreen, props: GpViewProps, reduced: boolean): void {
+  const seen = useRef(new WeakSet<Element>());
+  const values = useRef(new Map<string, string>());
+  const prefix = `${screen.region}/`;
+
+  const fire = (trigger: string, only?: string): void => {
+    const root = ref.current;
+    if (!root) return;
+    const all = screen.transitions ?? [];
+    for (const t of all) {
+      if (!triggers(t.on).includes(trigger) || (only !== undefined && t.ref !== only)) continue;
+      for (const el of targets(root, prefix, t.ref)) run(el, t, all, reduced);
+    }
+    for (const e of screen.effects ?? []) {
+      if (!e.on || !triggers(e.on).includes(trigger) || (only !== undefined && e.ref !== only)) continue;
+      if (!reduced) for (const el of targets(root, prefix, e.ref)) oneShot(el, e.effect, e.period ?? 1000, e.for ?? 0);
+    }
+  };
+
+  // after every model: effects that hold, "show" for what is new, "change" for what changed
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return undefined;
+    applyEffects(root, prefix, screen.effects);
+    const all = screen.transitions ?? [];
+    for (const t of all) {
+      if (!triggers(t.on).includes('show')) continue;
+      for (const el of targets(root, prefix, t.ref)) {
+        if (seen.current.has(el)) continue;
+        seen.current.add(el);
+        run(el, t, all, reduced);
+      }
+    }
+    for (const n of allNodes(screen.nodes)) {
+      if (!n.local) continue;
+      const now = shown(n);
+      const before = values.current.get(n.local);
+      values.current.set(n.local, now);
+      if (before !== undefined && before !== now) fire('change', n.local);
+    }
+    const offs: (() => void)[] = [];
+    for (const d of screen.states ?? []) for (const el of targets(root, prefix, d.ref)) offs.push(holdState(el, d, reduced));
+    return () => offs.forEach((f) => f());
+  });
+
+  const n = props.gameEvent?.n;
+  const type = props.gameEvent?.type;
+  useEffect(() => {
+    if (type) fire(`event:${type}`);
+    // only a new event starts them
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [n]);
+}
+
+function anchored(nodes: GpNode[], boxes: Record<string, number[]>, at: GpNode[], flow: GpNode[]): void {
+  for (const n of nodes) {
+    if (n.anchor && boxes[n.anchor]) at.push(n);
+    else if (n.children?.some((c) => allNodes([c]).some((x) => x.anchor && boxes[x.anchor]))) anchored(n.children, boxes, at, flow);
+    else flow.push(n);
+  }
+}
+
+/** The screen's palette: only the tokens the renderer knows, only values it accepts. */
+function tokenStyle(tokens: Record<string, string> | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(tokens ?? {})) {
+    if (k.startsWith('color.') ? paint(v) : k === 'font.body' || k === 'font.mono') out[k] = v;
+  }
+  return out;
+}
+
+export function GpScreenView(props: GpViewProps & { screen: GpScreen }): ReactNode {
+  const { screen, frames, activate, textport } = props;
+  const reduced = useReduced(props.reducedMotion);
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = (): void => setWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const o = new ResizeObserver(measure);
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  useAnimations(ref, screen, props, reduced);
+
+  const scale = props.scale ?? (width > 0 ? Math.max(0.5, Math.min(1.5, width / 1200)) : 1);
+  const ctx: ConvertContext = { frames, scale };
+  const ix = newIndex();
+  const nodes = screen.nodes ?? [];
+  const frame = screen.art ? frames[screen.art.target] : undefined;
+  const id = `gp:${screen.region}`;
+  let root: Node;
+  let art: Node | undefined;
+  if (screen.art && frame) {
+    const at: GpNode[] = [];
+    const flow: GpNode[] = [];
+    anchored(nodes, frame.boxes ?? {}, at, flow);
+    art = drawingNode(screen.art, `${id}/art`, screen.title ?? screen.view, ctx, ix);
+    art.props = { ...art.props, ...canvasProps(frame, screen.title ?? screen.view), hits: art.props?.hits ?? frame.hits };
+    art.children = at.map((n) => convert(n, ctx, ix, 'col'));
+    root = { id, widget: 'col', children: flow.map((n) => convert(n, ctx, ix, 'col')) };
+  } else {
+    root = { id, widget: 'col', children: nodes.map((n) => convert(n, ctx, ix, 'col')) };
+  }
+  const fired = (_s: string, a: { node: string; event: string; value?: unknown }): void => {
+    const ev = toEvent(a.node, a.event, a.value, ix);
+    if (ev) activate(ev);
+  };
+  const aspect = frame && frame.viewBox[2] && frame.viewBox[3] ? frame.viewBox[2] / frame.viewBox[3] : 1;
+  const node = (n: Node): ReactNode => <NodeView node={n} tree={id} window="" session="" activate={fired} />;
+
+  // the palette goes on the screen's own element, which the renderer's variables read
+  const style = nodeVars(tokenStyle(screen.tokens));
+  const body = (
+    <Provide ix={ix} activate={activate}>
+      <div
+        ref={ref}
+        className={`mw-root gp-screen-root${art ? ' gp-has-art' : ''}${screen.unavailable ? ' gp-unavailable' : ''}`}
+        data-gp-screen={screen.region}
+        data-gp-package={screen.package}
+        style={style}
+        role="group"
+        aria-label={screen.title || screen.view}
+      >
+        {screen.unavailable && (
+          <p className="gp-why" role="status">
+            {screen.unavailable}
+          </p>
+        )}
+        {art && (
+          <div className="gp-art" style={{ '--gp-aspect': aspect } as CSSProperties}>
+            {node(art)}
+          </div>
+        )}
+        {(root.children?.length ?? 0) > 0 && <div className="gp-flow">{node(root)}</div>}
+      </div>
+    </Provide>
+  );
+  return (
+    <TextportContext.Provider value={textport}>
+      <SlotContext.Provider value={(s) => <GpScreenView {...props} screen={s} />}>{body}</SlotContext.Provider>
+    </TextportContext.Provider>
+  );
+}
+
+const VARS: Record<string, string> = {
+  'color.bg': '--mw-background',
+  'color.panel': '--mw-panel',
+  'color.text': '--mw-text',
+  'color.dim': '--mw-dim',
+  'color.accent': '--mw-accent',
+  'color.accent2': '--mw-secondary',
+  'color.ok': '--mw-ok',
+  'color.warn': '--mw-warn',
+  'color.alert': '--mw-alert',
+  'color.border': '--mw-border',
+};
+
+function nodeVars(tokens: Record<string, unknown>): CSSProperties {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(tokens)) {
+    const c = paint(v);
+    if (VARS[k] && c) out[VARS[k]] = c;
+    if (k === 'font.body' && typeof v === 'string' && /^[\w -]+$/.test(v)) out.fontFamily = `"${v}", inherit`;
+  }
+  if (out['--mw-text']) out.color = out['--mw-text'];
+  return out as CSSProperties;
+}
+
+/** One node on its own: a widget's content, a fixed node of a widget set. */
+export function GpNodeView(props: GpViewProps & { node: GpNode }): ReactNode {
+  const { node, frames, activate } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.clientWidth !== width) setWidth(el.clientWidth);
+  }, [node, width]);
+  const ix = newIndex();
+  // a widget is read at its own size: units are pixels, shrunk in a narrow box
+  const scale = props.scale ?? (width > 0 && width < 280 ? 0.85 : 1);
+  const drawn = convert(node, { frames, scale }, ix);
+  const fired = (_s: string, a: { node: string; event: string; value?: unknown }): void => {
+    const ev = toEvent(a.node, a.event, a.value, ix);
+    if (ev) activate(ev);
+  };
+  return (
+    <TextportContext.Provider value={props.textport}>
+      <SlotContext.Provider value={(s) => <GpScreenView {...props} screen={s} />}>
+        <Provide ix={ix} activate={activate}>
+          <div ref={ref} className="mw-root gp-node-root">
+            <NodeView node={drawn} tree="gp" window="" session="" activate={fired} />
+          </div>
+        </Provide>
+      </SlotContext.Provider>
+    </TextportContext.Provider>
+  );
+}
