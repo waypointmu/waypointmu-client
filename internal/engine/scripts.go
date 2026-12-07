@@ -158,7 +158,8 @@ func (e *Engine) jsActive(world string) bool {
 		return false
 	}
 	sc := e.sc
-	return sc.console[world] != nil || len(sc.files[world]) > 0 || sc.cmcp[world] != nil
+	return sc.console[world] != nil || len(sc.files[world]) > 0 || sc.cmcp[world] != nil ||
+		sc.rs.Listening(world) // an installed package's line and input listeners
 }
 
 func (e *Engine) scriptsActive(world string) bool { return e.luaActive(world) || e.jsActive(world) }
@@ -284,8 +285,13 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 	return rt
 }
 
+// luaEvent delivers an event to world's Lua handlers; JavaScript packages get the connection
+// events here too.
 func (e *Engine) luaEvent(world, name string, payload any) {
 	e.devtoolsEvent(world, name, "lua", payload)
+	if e.sc != nil && e.sc.rs != nil && !e.jsDisabled(world) {
+		e.sc.rs.ConnectionEvent(world, name) // it ignores every other event
+	}
 	if !e.luaActive(world) {
 		return
 	}
@@ -523,9 +529,10 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 			return fetch.New(fetch.Config{CacheDir: filepath.Join(e.data, "cache", "fetch"),
 				AllowHTTP: e.allowHTTP(p), UserAgent: WireName + "/" + e.o.Version})
 		},
-		Log: e.jsLog,
-		TF:  e.runTF,
-		WM:  e.wmFor,
+		Log:  e.jsLog,
+		Send: luaHost{e: e}.Send, // a package's api.send goes where a Lua package's does
+		TF:   e.runTF,
+		WM:   e.wmFor,
 		// wpmu.ui.menu: the world's set under the commands_* policy, the app's for extensions (menus.go)
 		MenuTarget: e.jsMenuTarget,
 		// wpmu.pkg.settings: a package's own settings over the package manager (pkgsettings.go)
