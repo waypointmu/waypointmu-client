@@ -31,6 +31,7 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
   const [pause, setPause] = useState<PauseState>(INITIAL_PAUSE);
   const pauseRef = useRef<PauseState>(INITIAL_PAUSE);
   const lastTop = useRef(0);
+  const lastHeight = useRef(0);
   const prevCount = useRef(lines.length);
   const prevDropped = useRef(buffer.droppedFront);
   const loadingOlder = useRef(false);
@@ -76,6 +77,7 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
     if (lines.length) virtualizer.scrollToIndex(lines.length - 1, { align: 'end' });
     el.scrollTop = el.scrollHeight;
     lastTop.current = el.scrollTop;
+    lastHeight.current = el.clientHeight;
   }, [lines.length, virtualizer]);
 
   // Follow output unless paused; count unread while paused.
@@ -116,7 +118,10 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
   const onScroll = useCallback(() => {
     const el = parentRef.current;
     if (!el) return;
-    const movedUp = el.scrollTop < lastTop.current - 1;
+    // a pane that changed height moved the text itself: that is not the player scrolling up
+    const resized = el.clientHeight !== lastHeight.current;
+    lastHeight.current = el.clientHeight;
+    const movedUp = !resized && el.scrollTop < lastTop.current - 1;
     lastTop.current = el.scrollTop;
     dispatch({ type: 'scroll', atBottom: isAtBottom(el, 6), movedUp, enabled: pauseEnabled });
     if (el.scrollTop < lineHeight * 30) void loadOlder();
@@ -144,6 +149,19 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
     });
     return () => registerOutput(null);
   }, [dispatch, scrollToBottom, loadOlder, sessionId, virtualizer]);
+
+  // a pane made lower (a game screen taking the room, a smaller window) stays at the live end
+  const followRef = useRef(scrollToBottom);
+  followRef.current = scrollToBottom;
+  useEffect(() => {
+    const el = parentRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (!pauseRef.current.paused) followRef.current();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Tell the engine our size (NAWS), debounced.
   const engine = useUi((s) => s.engine);

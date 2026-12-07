@@ -12,9 +12,10 @@ import '../../packages/model-view/src/model.css';
 import '../../packages/model-view/src/gplus/gplus.css';
 import './gplus.css';
 
-/** A textport smaller than this is not one: the client places the text itself. */
+/** A textport narrower than this, or lower than six lines over the input line, is not one: the
+ * client places the text itself. */
 const MIN_W = 300;
-const MIN_H = 130;
+const minHeight = (fontSize: number): number => Math.ceil(6 * fontSize * 1.25) + 44;
 
 function useSize(el: HTMLElement | null): { w: number; h: number } {
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -30,19 +31,22 @@ function useSize(el: HTMLElement | null): { w: number; h: number } {
   return size;
 }
 
-/** Where the textport element lies within the frame; null without one. */
-function useRect(frame: HTMLElement | null, port: HTMLElement | null): Box | null {
+/** Where the textport element lies within the frame. While one textport gives way to another the
+ * last place is kept, so the text does not jump to full size and back; null with no screens. */
+function useRect(frame: HTMLElement | null, port: HTMLElement | null, on: boolean): Box | null {
   const [rect, setRect] = useState<Box | null>(null);
   const measure = useCallback(() => {
-    if (!frame || !port || !port.isConnected) {
+    if (!on) {
       setRect((r) => (r ? null : r));
       return;
     }
+    if (!frame || !port || !port.isConnected) return;
     const f = frame.getBoundingClientRect();
     const p = port.getBoundingClientRect();
     const next = { x: Math.round(p.left - f.left), y: Math.round(p.top - f.top), w: Math.round(p.width), h: Math.round(p.height) };
+    if (next.w <= 0 || next.h <= 0) return;
     setRect((r) => (r && r.x === next.x && r.y === next.y && r.w === next.w && r.h === next.h ? r : next));
-  }, [frame, port]);
+  }, [frame, port, on]);
   // after every render (a model may move it), and when it or the frame changes size
   useLayoutEffect(measure);
   useEffect(() => {
@@ -213,8 +217,8 @@ function Stage({
   useLayoutEffect(() => {
     if (!ownPort || !port?.hasAttribute('data-gp-textport') || size.w < 700 || size.h < 400) return;
     const r = port.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && (r.width < MIN_W || r.height < MIN_H)) setSmall(screenKey);
-  }, [ownPort, port, size.w, size.h, screenKey, screens]);
+    if (r.width > 0 && r.height > 0 && (r.width < MIN_W || r.height < minHeight(settings.fontSize))) setSmall(screenKey);
+  }, [ownPort, port, size.w, size.h, screenKey, screens, settings.fontSize]);
   useEffect(() => setSmall(''), [size.w, size.h]);
 
   const startDrag = (w: GpWidget, e: ReactPointer): void => {
@@ -389,7 +393,7 @@ export function GplusFrame({ session, children }: { session: string; children: R
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [port, setPort] = useState<HTMLElement | null>(null);
   const size = useSize(frame);
-  const rect = useRect(frame, screens ? port : null);
+  const rect = useRect(frame, port, !!screens);
   const [moving, setMoving] = useState(false);
   useKeys(session, !!screens, stage);
 

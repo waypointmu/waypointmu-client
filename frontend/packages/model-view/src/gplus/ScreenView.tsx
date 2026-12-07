@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { HostContext, ModelHostProvider, type ModelHost } from '../host';
 import { NodeView } from '../NodeView';
+import { CanvasView } from '../CanvasView';
 import type { Node } from '../types';
 import { paint } from '../theme';
 import { canvasProps, convert, drawingNode, newIndex, toEvent, type ConvertContext, type Index } from './convert';
@@ -48,6 +49,23 @@ function Provide({ ix, activate, children }: { ix: Index; activate: GpViewProps[
           return (
             <div {...base} className={`${base.className} gp-slot`}>
               {slot && <SlotContext.Consumer>{(draw) => draw(slot)}</SlotContext.Consumer>}
+            </div>
+          );
+        }
+        // a squarish drawing given a share of the space keeps its shape inside it
+        const box = node.props?.viewBox as number[] | undefined;
+        const aspect = box?.[2] && box[3] ? box[2] / box[3] : 0;
+        // a wide one (a heading) with a height of its own keeps that height
+        const high = aspect >= 2 && !node.layout?.weight ? node.layout?.h : undefined;
+        if (node.widget === 'canvas' && !node.children?.length && aspect > 0 && (high || (node.layout?.weight && aspect < 2))) {
+          const fire = (event: string, value?: unknown): void =>
+            props.activate(props.session, { tree: props.tree, node: node.id, event, value });
+          return (
+            <div
+              className={`gp-art ${high ? 'gp-high' : 'gp-fit'}`}
+              style={{ ...base.style, ...(high ? { height: high, flex: '0 0 auto' } : {}), '--gp-aspect': aspect } as CSSProperties}
+            >
+              <CanvasView node={node} kids={[]} fire={fire} />
             </div>
           );
         }
@@ -265,7 +283,7 @@ export function GpNodeView(props: GpViewProps & { node: GpNode }): ReactNode {
   const ix = newIndex();
   // a widget is read at its own size: units are pixels, shrunk in a narrow box
   const scale = props.scale ?? (width > 0 && width < 280 ? 0.85 : 1);
-  const drawn = convert(node, { frames, scale }, ix);
+  const drawn = convert(node, { frames, scale, natural: true }, ix);
   const fired = (_s: string, a: { node: string; event: string; value?: unknown }): void => {
     const ev = toEvent(a.node, a.event, a.value, ix);
     if (ev) activate(ev);

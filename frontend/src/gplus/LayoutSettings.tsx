@@ -43,7 +43,7 @@ export function LayoutSettings() {
         'gplusView',
         'For a place you have not chosen a view for.',
       )}
-      <label className="field check">
+      <label className="gpf-checkline">
         <input type="checkbox" checked={!settings.gplusNoOffers} onChange={(e) => save({ gplusNoOffers: !e.target.checked })} />
         <span>Tell me about new widgets</span>
       </label>

@@ -381,9 +381,9 @@ func (e *Engine) SetDeveloperMode(world string, on bool) error {
 		e.pkgManager().SetDeveloper(world, on, pkgAsker{e}, func(msg string, err error) {
 			switch {
 			case err != nil:
-				e.pkgOutput(world, "% "+err.Error())
+				e.pkgOutput(world, "% "+strings.TrimPrefix(err.Error(), "% "))
 			case msg != "":
-				e.pkgOutput(world, "% "+msg)
+				e.pkgOutput(world, "% "+strings.TrimPrefix(msg, "% "))
 			}
 			e.emitEvent("", "developer", "gplus.developer", map[string]any{"on": e.pkgManager().Developer()})
 		})

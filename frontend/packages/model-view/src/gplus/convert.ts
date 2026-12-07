@@ -10,6 +10,8 @@ export interface ConvertContext {
   frames: Record<string, GpFrame | undefined>;
   /** pixels per layout unit (SPEC.3 3.2.2 "Units") */
   scale: number;
+  /** a box that grows with its content (a widget): nodes in a column take their own height */
+  natural?: boolean;
 }
 
 /** Collected while converting, to turn the renderer's activations back into gplus events. */
@@ -78,11 +80,17 @@ export function drawingNode(d: GpDrawing, id: string, name: string, ctx: Convert
   return { id, widget: 'canvas', props };
 }
 
+// (a row's own weights share its width, not its height)
+const stretches = (n: GpNode): boolean =>
+  n.widget === 'textport' ||
+  n.widget === 'slot' ||
+  !!n.children?.some((c) => (n.widget !== 'hbox' && num(c.props?.weight, 0) > 0) || stretches(c));
+
 export function convert(n: GpNode, ctx: ConvertContext, ix: Index, parentDir = 'col'): Node {
   const src = n.props ?? {};
   const layout: NodeLayout = {};
   const weight = num(src.weight, 0);
-  if (weight > 0) layout.weight = Math.min(weight, 1000);
+  if (weight > 0 && !(ctx.natural && parentDir !== 'row')) layout.weight = Math.min(weight, 1000);
   const size = unit(src.size, ctx.scale);
   if (size) {
     if (parentDir === 'row') layout.w = size;
@@ -108,6 +116,8 @@ export function convert(n: GpNode, ctx: ConvertContext, ix: Index, parentDir = '
   const out: Node = { id: n.id, widget: n.widget, props, layout, on };
   const dir = CONTAINERS[n.widget];
   if (dir) {
+    // a box with no size that holds shares of space takes a share itself, or they have none
+    if (!ctx.natural && !size && !layout.weight && stretches(n)) layout.weight = 1;
     out.widget = dir;
     if (n.widget === 'grid') layout.cols = Math.max(1, Math.min(24, Math.round(num(src.cols ?? src.columns, 2))));
     out.children = (n.children ?? []).map((c) => convert(c, ctx, ix, dir));

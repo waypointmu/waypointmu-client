@@ -15,7 +15,7 @@
   min-height: 0;
 }
 .gp-flow > .mw-w {
-  flex: 1 1 auto;
+  flex: 1 1 auto !important;
   min-height: 0;
 }
 .gp-has-art > .gp-flow {
@@ -42,8 +42,20 @@
   overflow: auto;
 }
 .gp-art .mw-anchor > * {
-  flex: 1 1 auto;
+  flex: 1 1 auto !important;
   min-height: 0;
+}
+.gp-art.gp-high {
+  justify-content: flex-start;
+}
+.gp-node-root .mw-w-meter svg {
+  max-height: 110px;
+}
+.gp-node-root .gp-fit {
+  min-height: 140px;
+}
+.gp-slot > .gp-screen-root {
+  flex: 1 1 0;
 }
 .gp-slot {
   display: flex;
