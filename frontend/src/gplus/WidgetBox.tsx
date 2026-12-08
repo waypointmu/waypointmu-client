@@ -1,7 +1,8 @@
 // One widget (or a tab group of them) as the player has it: title bar, menu, drag, resize. Only the
 // player's own gestures arrange; the engine keeps them.
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointer, type ReactNode } from 'react';
-import { GpNodeView, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
+import { GpNodeView, drawingAspect, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
+import { chromeOf, keepAspect } from './aspect';
 import { activate, arrange, removeWidget, useGplus } from './store';
 import { RemoveButton } from './RemoveButton';
 import { GRID, snap } from './geometry';
@@ -124,6 +125,7 @@ export function WidgetBox({
   others,
   drag,
   style,
+  room,
 }: {
   session: string;
   group: GpWidget[];
@@ -131,6 +133,8 @@ export function WidgetBox({
   others: GpWidget[];
   drag: DragStart;
   style?: CSSProperties;
+  /** the height a floating widget has to be in */
+  room?: number;
 }) {
   const [active, setActive] = useState('');
   const [menu, setMenu] = useState(false);
@@ -138,6 +142,12 @@ export function WidgetBox({
   const ref = useRef<HTMLElement>(null);
   const w = group.find((x) => x.id === active) ?? group[0]!;
   const float = w.zone === 'float';
+  const frames = useGplus((s) => s.by[session]?.frames);
+  // floating and only a drawing: the frame has the drawing's shape, so its height follows its width
+  const aspect =
+    float && group.length === 1 && !w.collapsed && !w.unavailable && w.content ? drawingAspect(w.content, frames ?? {}) : undefined;
+  // no wider than lets it be wholly in view (34 and 14: about the title bar and the padding)
+  const widest = aspect && room ? Math.max(10 * GRID, Math.round((room * 0.9 - 34) * aspect + 14)) : undefined;
 
   // docked left or right a widget has the dock's width; top or bottom the dock's height
   const own: CSSProperties = {
@@ -146,6 +156,7 @@ export function WidgetBox({
     ...(!float && !w.collapsed && (w.zone === 'left' || w.zone === 'right') && w.h ? { flex: `0 1 ${w.h}px` } : {}),
     ...(!float && (w.zone === 'top' || w.zone === 'bottom') && w.w ? { flex: `0 1 ${w.w}px` } : {}),
     ...(sizing ? { width: sizing.w, height: sizing.h, flex: '0 0 auto' } : {}),
+    ...(aspect ? { height: undefined, maxWidth: widest } : {}),
   };
 
   const resize = (e: ReactPointer<HTMLElement>): void => {
@@ -157,11 +168,15 @@ export function WidgetBox({
     const dirX = w.zone === 'right' ? -1 : 1;
     const dirY = w.zone === 'bottom' ? -1 : 1;
     let last = { w: box.width, h: box.height };
+    const chrome = aspect && ref.current ? chromeOf(ref.current, last) : undefined;
     const move = (m: PointerEvent): void => {
       last = {
         w: Math.max(10 * GRID, snap(box.width + dirX * (m.clientX - from.x))),
         h: Math.max(5 * GRID, snap(box.height + dirY * (m.clientY - from.y))),
       };
+      if (aspect && chrome) {
+        last = keepAspect(aspect, chrome, last, { w: box.width, h: box.height }, { w: 10 * GRID, h: 5 * GRID });
+      }
       setSizing(last);
     };
     const up = (): void => {
@@ -180,7 +195,13 @@ export function WidgetBox({
     const dy = e.key === 'ArrowUp' ? -GRID : e.key === 'ArrowDown' ? GRID : 0;
     const box = ref.current?.getBoundingClientRect();
     if (e.shiftKey) {
-      void arrange(session, { op: 'resize', id: w.id, w: snap((w.w || box?.width || 264) + dx), h: snap((w.h || box?.height || 176) + dy) });
+      let size = { w: snap((w.w || box?.width || 264) + dx), h: snap((w.h || box?.height || 176) + dy) };
+      const chrome = aspect && box && ref.current ? chromeOf(ref.current, { w: box.width, h: box.height }) : undefined;
+      if (aspect && chrome && box) {
+        const to = { w: box.width + dx, h: box.height + dy };
+        size = keepAspect(aspect, chrome, to, { w: box.width, h: box.height }, { w: 10 * GRID, h: 5 * GRID });
+      }
+      void arrange(session, { op: 'resize', id: w.id, w: size.w, h: size.h });
     } else if (float) {
       void arrange(session, { op: 'move', id: w.id, zone: 'float', x: snap((w.x ?? 0) + dx), y: snap((w.y ?? 0) + dy) });
     } else return;

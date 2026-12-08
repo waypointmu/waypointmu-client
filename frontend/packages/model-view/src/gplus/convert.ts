@@ -86,6 +86,18 @@ const stretches = (n: GpNode): boolean =>
   n.widget === 'slot' ||
   !!n.children?.some((c) => (n.widget !== 'hbox' && num(c.props?.weight, 0) > 0) || stretches(c));
 
+/** The width/height of a node that shows one drawing and nothing else (blank labels aside);
+ * undefined for anything mixed. A window or frame around such a node can keep that shape. */
+export function drawingAspect(n: GpNode, frames: ConvertContext['frames']): number | undefined {
+  if (n.widget === 'drawing') {
+    const box = n.drawing ? frames[n.drawing.target]?.viewBox : undefined;
+    return box?.[2] && box[3] ? box[2] / box[3] : undefined;
+  }
+  if (!CONTAINERS[n.widget] || text(n.props?.title)) return undefined;
+  const shown = (n.children ?? []).filter((c) => !(c.widget === 'label' && !text(c.props?.text).trim()));
+  return shown.length === 1 ? drawingAspect(shown[0]!, frames) : undefined;
+}
+
 export function convert(n: GpNode, ctx: ConvertContext, ix: Index, parentDir = 'col'): Node {
   const src = n.props ?? {};
   const layout: NodeLayout = {};

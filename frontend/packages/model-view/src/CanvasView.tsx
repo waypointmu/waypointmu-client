@@ -189,7 +189,7 @@ export function CanvasView({
       data-node={node.id}
       role="group"
       aria-label={base?.['aria-label'] ?? (String(p.alt ?? '') || undefined)}
-      style={{ ...base?.style, position: base?.style.position ?? 'relative', width: base?.style.width ?? '100%', aspectRatio: `${vw} / ${vh}` }}
+      style={{ ...base?.style, position: base?.style.position ?? 'relative', width: base?.style.width ?? '100%', aspectRatio: `${vw} / ${vh}`, '--mw-aspect': vw / vh } as CSSProperties}
     >
       {/* paint containment: whatever a drawing styles, it stays inside the canvas and under the areas */}
       <div style={{ ...full, contain: 'paint', overflow: 'hidden', pointerEvents: 'none' }}>

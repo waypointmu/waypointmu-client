@@ -224,6 +224,8 @@
 .gpf-left > .gpf-widget,
 .gpf-right > .gpf-widget {
   flex: 1 0 auto;
+  /* one widget is never higher than its dock: what is in it fits or scrolls */
+  max-height: 100%;
 }
 .gpf-zone > .gpf-widget.gpf-collapsed {
   flex: 0 0 auto;
@@ -395,10 +397,15 @@
   opacity: 1;
 }
 .gpf-content {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding: 4px 6px;
+}
+.gpf-content > .gp-why {
+  flex: 0 0 auto;
 }
 .gpf-grip {
   position: absolute;
@@ -506,9 +513,18 @@
 }
 .gpf-popped {
   height: 100vh;
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
 .gpf-popped > .gpf-title {
+  flex: 0 0 auto;
+}
+.gpf-popped > .gpf-title {
   cursor: default;
+}
+/* a widget's own window may be far narrower than the main window (app.css gives body a least width) */
+body:has(.gpf-popped) {
+  min-width: 0;
 }

@@ -240,25 +240,27 @@ export function GpJoystick({ node, base, fire }: OptionalProps): ReactNode {
   const label = text(p.label) || 'Joystick';
   return (
     <div {...base} className={`${base.className} gp-joystick`} role="group" aria-label={label}>
-      <div
-        className="gp-pad"
-        role="application"
-        aria-label={`${label}: arrow keys steer, plus and minus throttle. Yaw ${stick.yaw}, pitch ${stick.pitch}`}
-        tabIndex={off ? -1 : 0}
-        aria-disabled={off || undefined}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture?.(e.pointerId);
-          point(e);
-        }}
-        onPointerMove={(e) => {
-          if (held.current && e.buttons) point(e);
-        }}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onKeyDown={keys}
-        onBlur={release}
-      >
-        <span className="gp-knob" style={{ left: `${50 + stick.yaw * 40}%`, top: `${50 - stick.pitch * 40}%` }} />
+      <div className="gp-padbox">
+        <div
+          className="gp-pad"
+          role="application"
+          aria-label={`${label}: arrow keys steer, plus and minus throttle. Yaw ${stick.yaw}, pitch ${stick.pitch}`}
+          tabIndex={off ? -1 : 0}
+          aria-disabled={off || undefined}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            point(e);
+          }}
+          onPointerMove={(e) => {
+            if (held.current && e.buttons) point(e);
+          }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onKeyDown={keys}
+          onBlur={release}
+        >
+          <span className="gp-knob" style={{ left: `${50 + stick.yaw * 40}%`, top: `${50 - stick.pitch * 40}%` }} />
+        </div>
       </div>
       <input
         type="range"

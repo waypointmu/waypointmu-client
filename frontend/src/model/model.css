@@ -30,3 +30,17 @@
   font-family: var(--font);
   font-size: var(--font-size);
 }
+
+/* a popped-out panel: its drawings fit the window's height as well as its width, keeping their shape */
+.mw-popped .mw-canvas {
+  max-width: min(100%, calc((100vh - 4rem) * var(--mw-aspect, 1)));
+  align-self: center;
+  flex: 0 0 auto !important;
+}
+.mw-popped .mw-w-radar {
+  max-height: min(20rem, calc(100vh - 4rem));
+  max-width: min(20rem, calc(100vh - 4rem));
+}
+body:has(.mw-popped) {
+  min-width: 0;
+}

@@ -30,7 +30,7 @@ function useReduced(given?: boolean): boolean {
 }
 
 /** The renderer with GMCP+'s textport and optional widgets. */
-function Provide({ ix, activate, children }: { ix: Index; activate: GpViewProps['activate']; children: ReactNode }) {
+function Provide({ ix, activate, natural, children }: { ix: Index; activate: GpViewProps['activate']; natural?: boolean; children: ReactNode }) {
   const outer = useContext(HostContext);
   const textport = useContext(TextportContext);
   const host = useMemo<ModelHost>(
@@ -57,12 +57,13 @@ function Provide({ ix, activate, children }: { ix: Index; activate: GpViewProps[
         const aspect = box?.[2] && box[3] ? box[2] / box[3] : 0;
         // a wide one (a heading) with a height of its own keeps that height
         const high = aspect >= 2 && !node.layout?.weight ? node.layout?.h : undefined;
-        if (node.widget === 'canvas' && !node.children?.length && aspect > 0 && (high || node.layout?.weight)) {
+        // in a widget every drawing is fitted to the width and the height of its box
+        if (node.widget === 'canvas' && !node.children?.length && aspect > 0 && (natural || high || node.layout?.weight)) {
           const fire = (event: string, value?: unknown): void =>
             props.activate(props.session, { tree: props.tree, node: node.id, event, value });
           return (
             <div
-              className={`gp-art ${high ? 'gp-high' : 'gp-fit'}`}
+              className={`gp-art ${high ? 'gp-high' : natural ? `gp-in${aspect >= 2 ? ' gp-strip' : ''}` : 'gp-fit'}`}
               style={{ ...base.style, ...(high ? { height: high, flex: '0 0 auto' } : {}), '--gp-aspect': aspect } as CSSProperties}
             >
               <CanvasView node={node} kids={[]} fire={fire} />
@@ -80,7 +81,7 @@ function Provide({ ix, activate, children }: { ix: Index; activate: GpViewProps[
         return outer.renderWidget?.(props, base);
       },
     }),
-    [outer, textport, ix, activate],
+    [outer, textport, ix, activate, natural],
   );
   return <ModelHostProvider host={host}>{children}</ModelHostProvider>;
 }
@@ -277,9 +278,14 @@ export function GpNodeView(props: GpViewProps & { node: GpNode }): ReactNode {
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    if (el.clientWidth !== width) setWidth(el.clientWidth);
-  }, [node, width]);
+    if (!el) return undefined;
+    const measure = (): void => setWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const o = new ResizeObserver(measure);
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
   const ix = newIndex();
   // a widget is read at its own size: units are pixels, shrunk in a narrow box
   const scale = props.scale ?? (width > 0 && width < 280 ? 0.85 : 1);
@@ -291,7 +297,7 @@ export function GpNodeView(props: GpViewProps & { node: GpNode }): ReactNode {
   return (
     <TextportContext.Provider value={props.textport}>
       <SlotContext.Provider value={(s) => <GpScreenView {...props} screen={s} />}>
-        <Provide ix={ix} activate={activate}>
+        <Provide ix={ix} activate={activate} natural>
           <div ref={ref} className="mw-root gp-node-root">
             <NodeView node={drawn} tree="gp" window="" session="" activate={fired} />
           </div>

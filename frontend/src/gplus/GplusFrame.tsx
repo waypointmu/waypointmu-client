@@ -338,8 +338,8 @@ function Stage({
   };
 
   const place = textPlacement(settings, size.w, cell, model.textport.side);
-  const box = (g: GpWidget[], style?: CSSProperties): ReactNode => (
-    <WidgetBox key={g.map((w) => w.id).join('+')} session={session} group={g} others={widgets} drag={startDrag} style={style} />
+  const box = (g: GpWidget[], style?: CSSProperties, within?: number): ReactNode => (
+    <WidgetBox key={g.map((w) => w.id).join('+')} session={session} group={g} others={widgets} drag={startDrag} style={style} room={within} />
   );
   const zone = (z: 'left' | 'right' | 'top' | 'bottom', list: ReturnType<typeof dock>): ReactNode => {
     if (list.length === 0) return null;
@@ -442,7 +442,7 @@ function Stage({
           // shown inside the area however small the window is; the choice is not rewritten
           const x = Math.min(w.x ?? 0, Math.max(0, size.w - 120));
           const y = Math.min(w.y ?? 0, Math.max(0, size.h - 80));
-          return box(g, { left: x, top: y });
+          return box(g, { left: x, top: y }, room.h);
         })}
         {dragging && (
           <div

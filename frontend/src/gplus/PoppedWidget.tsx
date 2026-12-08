@@ -1,7 +1,8 @@
 // The page of a widget's own window: the one widget, from the main window's stream.
-import { StrictMode, useEffect } from 'react';
+import { StrictMode, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GpNodeView } from '../../packages/model-view/src/gplus';
+import { GpNodeView, drawingAspect } from '../../packages/model-view/src/gplus';
+import { lockWindow } from './aspect';
 import type { GplusView, GpEvent } from '../api/gplus';
 import { useGplus } from './store';
 import { RemoveButton } from './RemoveButton';
@@ -24,12 +25,15 @@ export function PoppedWidget({ app, session, widget, title }: { app: PoppedApp; 
   const screens = useGplus((s) => s.by[session]);
   const w = screens?.model.widgets?.find((x) => x.id === widget);
   const name = w?.name || title;
+  const ref = useRef<HTMLElement>(null);
+  const aspect = w?.content && !w.unavailable ? drawingAspect(w.content, screens?.frames ?? {}) : undefined;
+  useEffect(() => (aspect && ref.current ? lockWindow(ref.current, aspect) : undefined), [aspect]);
   useEffect(() => {
     document.title = name;
     void app.SetWindowTitle?.(name)?.catch(() => undefined);
   }, [app, name]);
   return (
-    <section className="gpf-popped" aria-label={name}>
+    <section ref={ref} className="gpf-popped" aria-label={name}>
       {w && (
         <header className="gpf-title">
           <span className="gpf-name">{name}</span>

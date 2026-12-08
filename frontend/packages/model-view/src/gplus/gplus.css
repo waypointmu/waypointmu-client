@@ -48,11 +48,84 @@
 .gp-art.gp-high {
   justify-content: flex-start;
 }
+/* A widget fits the box it is given, and grows and shrinks with it. In a box that takes its height
+   from its content (a side dock, a new floating widget) everything is at its own height. In a lower
+   box the drawings shrink (keeping their shape) and tables, lists and logs scroll; only below their
+   smallest sizes does the widget as a whole scroll. */
+.gp-node-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.gp-node-root > .mw-w {
+  flex: 1 1 auto !important;
+  min-height: 0;
+}
 .gp-node-root .mw-w-meter svg {
   max-height: 110px;
 }
 .gp-node-root .gp-fit {
   min-height: 34px;
+}
+.gp-node-root .gp-art.gp-in {
+  align-self: stretch;
+  aspect-ratio: var(--gp-aspect, 1);
+  flex: 1 1 auto !important;
+  min-width: 0;
+  min-height: 80px;
+}
+.gp-node-root .gp-art.gp-in.gp-strip {
+  min-height: 24px;
+}
+/* a heading keeps the height the package gave it */
+.gp-node-root .gp-art.gp-high {
+  width: 100%;
+}
+/* a drawing in a row (an art button) is a button's height, not as high as a wide window makes it */
+.gp-node-root .mw-w-row .gp-art.gp-strip {
+  flex: 0 1 auto !important;
+  max-height: 44px;
+}
+/* rows of buttons, drawn or plain, wrap before their words become too small to read */
+.gp-node-root .mw-w-row:has(> .mw-button, > * > .gp-strip) {
+  flex: 0 0 auto !important;
+  flex-wrap: wrap !important;
+}
+.gp-node-root .mw-w-row > .mw-button {
+  flex: 1 1 auto !important;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gp-node-root .mw-w-row > :has(> .gp-strip) {
+  flex-basis: 64px !important;
+  min-width: min(64px, 100%);
+}
+.gp-node-root :is(.mw-w-table, .mw-w-list, .mw-w-log) {
+  flex: 1 1 auto !important;
+  min-height: 4.5em;
+  overflow: auto;
+}
+.gp-node-root .mw-w-graph {
+  flex: 1 1 auto !important;
+  min-height: 3rem;
+}
+/* the stick's pad shrinks with its box, down to a size that can still be steered */
+.gp-node-root .gp-joystick {
+  flex: 1 1 auto !important;
+  min-height: 84px;
+}
+/* click areas of what lies at a drawing's edge do not make the widget scroll sideways */
+.gp-node-root .gp-art > .mw-canvas {
+  overflow: clip;
+}
+.gp-node-root :is(.mw-w-col, .mw-w-row, .mw-w-grid):has(.mw-w-table, .mw-w-list, .mw-w-log, .mw-w-graph, .gp-in:not(.gp-strip), .gp-radar, .gp-viewscreen, .gp-joystick) {
+  flex-shrink: 1 !important;
+  min-height: 4.5em;
+}
+.gp-node-root > :is(.mw-w-col, .mw-w-row, .mw-w-grid) {
+  min-height: 0 !important;
 }
 .gp-slot > .gp-screen-root {
   flex: 1 1 0;
@@ -99,6 +172,21 @@
   height: 100%;
   max-height: 320px;
   min-height: 110px;
+}
+.gp-node-root :is(.gp-radar, .gp-viewscreen) {
+  position: relative;
+  flex: 1 1 auto !important;
+  aspect-ratio: 1;
+  min-height: 60px;
+}
+.gp-node-root .gp-viewscreen {
+  aspect-ratio: 200 / 112;
+}
+.gp-node-root :is(.gp-radar, .gp-viewscreen) svg {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  max-height: none;
 }
 .gp-ring {
   fill: none;
@@ -151,9 +239,17 @@
   align-items: center;
   gap: 6px;
 }
+.gp-padbox {
+  flex: 1 1 160px;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  container-type: size;
+}
 .gp-pad {
   position: relative;
-  width: min(160px, 100%);
+  width: min(160px, 100cqw, 100cqh);
   aspect-ratio: 1;
   border-radius: 50%;
   border: 1px solid var(--mw-dim, #6b7280);
