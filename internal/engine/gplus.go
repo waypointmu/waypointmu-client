@@ -174,7 +174,9 @@ func (e *Engine) gplusClose(id string) {
 	}
 	ss.forget()
 	e.plus.c.Detach(id)
-	e.plus.gn.Detach(id)
+	// Suspend, not Detach: a running package's script is started once, so its data listeners
+	// have to last until the world's next connection
+	e.plus.gn.Suspend(id)
 	delete(e.plus.open, id)
 	e.emitEvent(id, "gplus:"+id, "gplus.model", GplusView{Session: id})
 	e.emitOnce(id, "gplus.sound", gplusSound{Session: id, Op: "stopall"})
