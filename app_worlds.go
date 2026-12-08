@@ -49,7 +49,7 @@ func (a *App) SetSessionWorld(id, worldID string) error {
 	if err != nil {
 		return err
 	}
-	return e.SetSessionWorld(id, w.ID, w.GameType)
+	return e.SetSessionWorld(id, w.ID, w.GameType, w.Name)
 }
 
 // WorldPinInfo is a world's pinned TLS certificate (frontend: WorldPin).

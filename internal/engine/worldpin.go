@@ -22,8 +22,9 @@ func (e *Engine) WorldPin(world string) (certpin.Pin, bool) {
 }
 
 // SetSessionWorld ties a quick connect to the saved world it was just saved as (Connection
-// settings > Save as world): a reconnect then uses the world, and the world's game type applies.
-func (e *Engine) SetSessionWorld(id, worldID, gameType string) error {
+// settings > Save as world): a reconnect then uses the world, the world's game type applies, and
+// the GMCP+ arrangement made so far is the world's (name is the saved world's).
+func (e *Engine) SetSessionWorld(id, worldID, gameType, name string) error {
 	var err error
 	_ = e.Do(func() {
 		s := e.sessions[id]
@@ -32,6 +33,11 @@ func (e *Engine) SetSessionWorld(id, worldID, gameType string) error {
 			return
 		}
 		s.worldID = worldID
+		if e.plus.c != nil && name != "" {
+			if kerr := e.plus.c.KeepAs(id, WorldName(WorldSpec{Name: name})); kerr != nil {
+				e.echoTo(s, "", "% "+gplusPlain(kerr.Error()))
+			}
+		}
 		if gameType != s.gameTypeOwn && s.gt != nil {
 			s.gameTypeOwn = gameType
 			if _, e2 := s.gt.SetOverride(gameType, wsess.GameSourceWorld); e2 == nil {
