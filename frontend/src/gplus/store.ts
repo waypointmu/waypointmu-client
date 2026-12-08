@@ -1,5 +1,5 @@
-// What the window holds of each world's GMCP+ screens, and what the player did with the text
-// (expanded, screen off), kept for the session across screen changes.
+// What the window holds of each world's GMCP+ screens, and whether the player hid them (or the
+// widgets), kept for the session across screen changes.
 import { create } from 'zustand';
 import type { EngineAPI } from '../api/types';
 import type { GpFrame, GpModel, GplusOp, GplusView } from '../api/gplus';
@@ -29,23 +29,20 @@ export const placeKey = (m: GpModel): string => `${m.place.kind ?? ''}\n${m.plac
 
 interface Store {
   by: Record<string, WorldScreens | undefined>;
-  expanded: Record<string, boolean>;
-  off: Record<string, boolean>;
+  hidden: Record<string, boolean>;
   gameEvent: Record<string, { type: string; n: number } | undefined>;
   removed: Record<string, Removed | undefined>;
   setRemoved(session: string, r?: Removed): void;
   /** false when a picture is missing: ask for the whole view */
   apply(v: GplusView): boolean;
-  toggleExpand(session: string): void;
-  toggleOff(session: string): void;
+  toggleHidden(session: string): void;
   event(session: string, type: string): void;
   reset(): void;
 }
 
 export const useGplus = create<Store>((set, get) => ({
   by: {},
-  expanded: {},
-  off: {},
+  hidden: {},
   gameEvent: {},
   removed: {},
   setRemoved: (s, r) => set((x) => ({ removed: { ...x.removed, [s]: r } })),
@@ -69,10 +66,9 @@ export const useGplus = create<Store>((set, get) => ({
     set({ by: { ...rest, [v.session]: { model: v.model, frames, art, packages: v.packages } } });
     return whole;
   },
-  toggleExpand: (s) => set((x) => ({ expanded: { ...x.expanded, [s]: !x.expanded[s] }, off: { ...x.off, [s]: false } })),
-  toggleOff: (s) => set((x) => ({ off: { ...x.off, [s]: !x.off[s] } })),
+  toggleHidden: (s) => set((x) => ({ hidden: { ...x.hidden, [s]: !x.hidden[s] } })),
   event: (s, type) => set((x) => ({ gameEvent: { ...x.gameEvent, [s]: { type, n: (x.gameEvent[s]?.n ?? 0) + 1 } } })),
-  reset: () => set({ by: {}, expanded: {}, off: {}, gameEvent: {}, removed: {} }),
+  reset: () => set({ by: {}, hidden: {}, gameEvent: {}, removed: {} }),
 }));
 
 /** Keeps the store and the sound engine following the engine. Returns the end of it. */
@@ -161,15 +157,9 @@ export async function undoRemove(session: string): Promise<void> {
   if (w.pinned) await arrange(session, { op: 'pin', id, on: true });
 }
 
-/** The player's Log Expand. It wins over a screen's script: lowering also lowers what it raised. */
-export function toggleLog(session: string): void {
-  const st = useGplus.getState();
-  const raised = !!st.by[session]?.model.textport.expanded;
-  if (raised) {
-    if (st.expanded[session]) st.toggleExpand(session);
-    void arrange(session, { op: 'raise', on: false });
-  } else st.toggleExpand(session);
-}
+/** Whether a world's screen or widgets are hidden now. The text view has nothing to hide. */
+export const isHidden = (s: Pick<Store, 'by' | 'hidden'>, session: string): boolean =>
+  !!s.hidden[session] && s.by[session]?.model.presentation !== 'text';
 
 export const activate = (session: string, e: Parameters<EngineAPI['gplusActivate']>[1]): void => {
   void useUi.getState().engine?.gplusActivate(session, e).catch(say);

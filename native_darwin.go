@@ -11,6 +11,7 @@ package main
 import "C"
 
 import (
+	"context"
 	"os/exec"
 	"unsafe"
 )
@@ -22,6 +23,10 @@ func helpProcessAccessory() { C.wpmuHelpAccessory() }
 
 // activateProcess brings this process's window to the front.
 func activateProcess() { C.wpmuActivate() }
+
+// showQuietly puts this process's hidden window back without taking the keyboard from the app
+// the player is in.
+func showQuietly(context.Context) { C.wpmuShowQuietly() }
 
 //export goNotifyClicked
 func goNotifyClicked(session *C.char) { clickedNotification(C.GoString(session)) }

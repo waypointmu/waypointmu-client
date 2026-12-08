@@ -1,13 +1,22 @@
 // Widgets the player put in windows of their own (panelwin.go): opened for what the model says,
-// closed when it goes; a window the player closes puts the widget back.
+// closed when it goes; a window the player closes puts the widget back. While the player hides the
+// widgets or the screen, their windows are off the screen too, and none is opened.
 import type { EngineAPI } from '../api/types';
-import { arrange, removeWidget, useGplus } from './store';
+import { arrange, isHidden, removeWidget, useGplus } from './store';
 
 const PREFIX = 'gplus:';
 
 export function followPopouts(engine: EngineAPI): () => void {
-  const open = new Map<string, { session: string; widget: string }>();
+  const open = new Map<string, { session: string; widget: string; ready?: boolean; hidden?: boolean }>();
   const closing = new Set<string>();
+  const hide = (k: string): void => {
+    const w = open.get(k);
+    if (!w?.ready) return;
+    const hidden = isHidden(useGplus.getState(), w.session);
+    if (hidden === !!w.hidden) return;
+    w.hidden = hidden;
+    void engine.panelHide(w.session, PREFIX + w.widget, hidden).catch(() => undefined);
+  };
   const sync = (): void => {
     const want = new Map<string, { session: string; widget: string; name: string }>();
     for (const [session, s] of Object.entries(useGplus.getState().by)) {
@@ -16,12 +25,20 @@ export function followPopouts(engine: EngineAPI): () => void {
       }
     }
     for (const [k, w] of want) {
-      if (open.has(k) || closing.has(k)) continue;
-      open.set(k, w);
-      void engine.panelPopOut(w.session, PREFIX + w.widget, w.name).catch(() => {
-        open.delete(k);
-        void arrange(w.session, { op: 'options', id: w.widget, window: false });
-      });
+      hide(k);
+      if (open.has(k) || closing.has(k) || isHidden(useGplus.getState(), w.session)) continue;
+      const entry = { session: w.session, widget: w.widget, ready: false };
+      open.set(k, entry);
+      void engine
+        .panelPopOut(w.session, PREFIX + w.widget, w.name)
+        .then(() => {
+          entry.ready = true;
+          hide(k); // hidden while it was opening
+        })
+        .catch(() => {
+          open.delete(k);
+          void arrange(w.session, { op: 'options', id: w.widget, window: false });
+        });
     }
     for (const [k, w] of open) {
       if (want.has(k)) continue;

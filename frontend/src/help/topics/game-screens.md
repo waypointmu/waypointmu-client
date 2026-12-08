@@ -17,8 +17,8 @@ Raise or lower the input line by dragging the grip on its top edge, or with `Alt
 
 The bar above a game's screen has:
 
-- **LOG** (`F3`): expand the game text; press again to go back.
-- **Screen off** (`F4`): hide the screen so the text fills the window.
+- **Views**: where you are offers more than one view (a console with several functions, the deck of your ship), a button for each. Only the views of where you are now are there; to see another, go to its console.
+- **Hide widgets** / **Hide screen** (`F4`): show the desktop. All widgets (also those in windows of their own), or the whole screen, go away so the text fills the window; press again and everything is back as it was. Data keeps arriving meanwhile.
 - **Layout**: choose the view of this place (immersive screen, widgets, text only), tick the widgets you want, pin one to keep it everywhere, pick styles, reset. A dot means there are new widgets here.
 
 Control letters of a screen work with `Alt+Shift+letter`, or the letter alone while the keyboard is in the screen.
@@ -27,7 +27,7 @@ Control letters of a screen work with `Alt+Shift+letter`, or the letter alone wh
 
 Drag a widget by its title to an edge to dock it, or into the middle to float it. Its menu (the three dots, or a right click) has the same moves for the keyboard, tabs, a window of its own, title bar, lock, text size and see-through. Drag the corner to size it; `Alt+arrows` move a floating widget and `Alt+Shift+arrows` size it. A package cannot move, size or reopen what you arranged.
 
-**Tools > Layout Settings** has the default view, new-widget notices, where the text goes, the two keys and reset.
+**Tools > Layout Settings** has the default view, new-widget notices, where the text goes, the hide key and reset.
 
 ## The /widget command
 

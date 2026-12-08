@@ -90,6 +90,18 @@ static NSWindow *wpmuMainWindow(void) {
     return w;
 }
 
+void wpmuShowQuietly(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        // a window that is hidden is neither main nor key: find it by its class
+        for (NSWindow *w in [NSApp windows]) {
+            if ([w isKindOfClass:NSClassFromString(@"WailsWindow")]) {
+                [w orderFrontRegardless];
+                break;
+            }
+        }
+    });
+}
+
 int wpmuTitleBarInset(void) {
     __block int inset = 0;
     void (^measure)(void) = ^{

@@ -175,7 +175,7 @@ describe('the window around the text', () => {
     expect(mounts).toBe(1);
   });
 
-  it('reports clicks, offers and the keys, and never arranges by itself', () => {
+  it('reports clicks and offers, and never arranges by itself', () => {
     render(
       <GplusFrame session="s1">
         <Text />
@@ -189,12 +189,6 @@ describe('the window around the text', () => {
     expect(screen.getByRole('img', { name: '1 new widget' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Never' }));
     expect(engine.gplusCalls.pop()).toEqual(['arrange', 's1', { op: 'never', id: 'log', on: true }]);
-    fireEvent.keyDown(window, { key: 'F4' });
-    expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
-    expect(screen.getByLabelText('input line')).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'F4' });
-    fireEvent.keyDown(window, { key: 'F3' });
-    expect(screen.getByRole('button', { name: /LOG/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it("changes a widget from its menu and the Layout button's list", async () => {
@@ -217,7 +211,7 @@ describe('the window around the text', () => {
     expect(engine.gplusCalls).toContainEqual(['arrange', 's1', { op: 'view', value: 'text' }]);
   });
 
-  it('expands the text with LOG, keeps the input usable and takes no focus', () => {
+  it('hides the widgets and shows them again, keeps the input usable and takes no focus', () => {
     render(
       <GplusFrame session="s1">
         <Text />
@@ -231,30 +225,53 @@ describe('the window around the text', () => {
     expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Heal' }))).toBe(false);
     expect(fireEvent.mouseDown(screen.getByRole('region', { name: 'Health' }))).toBe(false);
     expect(fireEvent.mouseDown(input)).toBe(true);
-    fireEvent.keyDown(window, { key: 'F3' });
-    expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
-    expect(document.querySelector('.gpf-summary')).toHaveTextContent('Health');
-    expect(document.querySelector('.gpf-text')).toHaveClass('gpf-text');
+    // there is no LOG control, and F3 is not the client's
+    expect(screen.queryByRole('button', { name: /LOG/ })).toBeNull();
+    expect(fireEvent.keyDown(window, { key: 'F3' })).toBe(true);
+    // F4 hides the widgets: still mounted, so they come back as they were
+    const health = screen.getByRole('region', { name: 'Health' });
+    fireEvent.keyDown(window, { key: 'F4' });
+    expect(document.querySelector('.gpf-area')).toHaveClass('gpf-away');
+    expect(document.querySelector('.gpf-awayslot')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Show widgets F4' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('input line')).toBe(input);
+    // the text view has nothing to hide; the choice is kept across views and screens
     show({ model: model({ rev: 3, presentation: 'text' }) });
-    show({ model: model({ rev: 4 }) });
-    expect(useGplus.getState().expanded.s1).toBe(true);
+    expect(screen.queryByRole('button', { name: /widgets F4|screen F4/ })).toBeNull();
+    expect(document.querySelector('.gpf-away')).toBeNull();
+    show({ model: model({ rev: 4, presentation: 'immersive' }) });
+    expect(screen.getByRole('button', { name: 'Show screen F4' })).toBeInTheDocument();
+    show({ model: model({ rev: 5 }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Show widgets F4' }));
+    expect(document.querySelector('.gpf-away')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Hide widgets F4' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Health' })).toBeInTheDocument();
+    expect(health).toBeDefined();
     expect(mounts).toBe(1);
   });
 
-  it("honours a screen's raised text, and the player's expand wins", () => {
+  it('offers only the views the engine lists, and no tabs for one', () => {
     render(
       <GplusFrame session="s1">
         <Text />
       </GplusFrame>,
     );
-    show({ model: model({ textport: { supplied: true, expanded: true } }) });
-    expect(screen.getByRole('button', { name: /LOG/ })).toHaveAttribute('aria-pressed', 'true');
+    const view = (name: string) => ({ package: 'g/p', name, title: name, active: false });
+    show({ model: model({ nav: [view('helm')] }) });
+    expect(screen.queryByRole('navigation', { name: 'Views' })).toBeNull();
+    show({ model: model({ rev: 2, nav: [view('helm'), view('tactical')] }) });
+    expect(screen.getByRole('navigation', { name: 'Views' }).querySelectorAll('button')).toHaveLength(2);
+  });
+
+  it("honours a screen's raised text", () => {
+    render(
+      <GplusFrame session="s1">
+        <Text />
+      </GplusFrame>,
+    );
+    show({ model: model({ presentation: 'immersive', textport: { supplied: true, expanded: true } }) });
     // the screen's controls stay in reach
     expect(screen.getByRole('region', { name: 'Health' })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'F3' });
-    expect(engine.gplusCalls.pop()).toEqual(['arrange', 's1', { op: 'raise', on: false }]);
-    expect(useGplus.getState().expanded.s1).toBeFalsy();
   });
 
   it('removes a widget with its ×, and Undo puts it back as it was', async () => {
@@ -301,6 +318,20 @@ describe('the window around the text', () => {
     expect(engine.gplusCalls).toEqual([]);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Remove Health' })));
     expect(engine.gplusCalls.pop()).toEqual(['arrange', 's1', { op: 'remove', id: 'health' }]);
+  });
+
+  it('hides and shows the windows of popped-out widgets, without closing them', async () => {
+    const stop = followPopouts(engine);
+    const w = { ...model().widgets![0]!, window: true };
+    await act(async () => void show({ model: model({ widgets: [w] }) }));
+    expect(engine.popped.map((p) => p.window)).toEqual(['gplus:health']);
+    await act(async () => useGplus.getState().toggleHidden('s1'));
+    // data keeps coming while hidden
+    await act(async () => void show({ model: model({ rev: 2, widgets: [w] }) }));
+    await act(async () => useGplus.getState().toggleHidden('s1'));
+    expect(engine.hides.map((h) => h.hidden)).toEqual([true, false]);
+    expect(engine.popped).toHaveLength(1);
+    stop();
   });
 
   it("removes a popped-out widget from the × of its window", async () => {

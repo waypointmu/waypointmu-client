@@ -51,7 +51,8 @@ type panelWire struct {
 	Error  string          `json:"error,omitempty"`
 	Event  string          `json:"event,omitempty"`
 	Data   any             `json:"data,omitempty"`
-	Win    *winMsg         `json:"win,omitempty"` // the window list (winlist.go)
+	Win    *winMsg         `json:"win,omitempty"`    // the window list (winlist.go)
+	Hidden *bool           `json:"hidden,omitempty"` // main -> panel: off the screen, or back
 }
 
 // PanelInfo is which panel a pop-out window shows.
@@ -282,6 +283,15 @@ func (p *PanelApp) serve(ctx context.Context, ln net.Listener) {
 			p.win.handle(*m.Win)
 			continue
 		}
+		if m.Hidden != nil {
+			// the same window, so its place and size are as they were
+			if *m.Hidden {
+				wailsruntime.WindowHide(ctx)
+			} else {
+				showQuietly(ctx)
+			}
+			continue
+		}
 		if m.Event != "" {
 			wailsruntime.EventsEmit(ctx, m.Event, m.Data)
 			continue
@@ -409,6 +419,17 @@ func (a *App) PanelClose(session, window string) {
 	a.pops.mu.Unlock()
 	if p != nil {
 		_ = p.conn.Close()
+	}
+}
+
+// PanelHide takes a popped-out panel's window off the screen, or puts it back (the player's hide
+// toggle of GMCP+ widgets). The window lives on and goes on being given the model.
+func (a *App) PanelHide(session, window string, hidden bool) {
+	a.pops.mu.Lock()
+	p := a.pops.pops[popKey(session, window)]
+	a.pops.mu.Unlock()
+	if p != nil {
+		p.send(panelWire{Hidden: &hidden})
 	}
 }
 

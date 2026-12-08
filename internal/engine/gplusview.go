@@ -128,9 +128,6 @@ func drawings(m *gplus.Model, fn func(d *gplus.Drawing)) {
 	for _, s := range m.Screens {
 		screen(s)
 	}
-	for _, n := range m.Extra {
-		node(n)
-	}
 	for _, p := range m.Widgets {
 		node(p.Content)
 	}
@@ -330,9 +327,6 @@ func gplusApply(w *gplus.World, o GplusOp) error {
 		return nil
 	case "show":
 		return w.ShowView(o.Value, o.Region, o.View)
-	case "raise": // the player lowers (or raises) the text a screen's script raised
-		w.RaiseTextport(o.On)
-		return nil
 	}
 	return fmt.Errorf("unknown layout operation %q", o.Op)
 }

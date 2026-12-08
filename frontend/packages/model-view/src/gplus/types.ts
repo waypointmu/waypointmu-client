@@ -172,7 +172,6 @@ export interface GpModel {
   available: GpPresentation[] | null;
   screens?: GpScreen[];
   widgets?: GpWidget[];
-  extra?: GpNode[];
   panels?: GpPanel[];
   textport: GpTextport;
   nav?: GpNav[];

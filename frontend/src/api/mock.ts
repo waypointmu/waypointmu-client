@@ -2372,6 +2372,10 @@ export class MockEngine implements EngineAPI {
     this.popped = this.popped.filter((p) => p.session !== session || p.window !== window);
     this.emit('panel-docked', { session, window, title: '' });
   }
+  hides: { session: string; window: string; hidden: boolean }[] = [];
+  async panelHide(session: string, window: string, hidden: boolean): Promise<void> {
+    this.hides.push({ session, window, hidden });
+  }
   /** GMCP+: a test sets the view and reads what the window asked for. */
   gplusViews: Record<string, GplusView> = {};
   gplusCalls: unknown[][] = [];

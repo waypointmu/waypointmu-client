@@ -407,7 +407,6 @@ export interface Settings {
   gplusTextSize?: '' | 'compact' | 'balanced' | 'large';
   gplusTextSide?: '' | 'auto' | 'left' | 'right' | 'stacked';
   gplusTextCols?: number;
-  gplusLogKey?: string;
   gplusOffKey?: string;
   /** The default layout (id); a world may choose its own. Empty = classic. */
   layout?: string;

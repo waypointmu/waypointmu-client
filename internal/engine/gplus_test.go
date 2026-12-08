@@ -207,16 +207,6 @@ func TestGplusConnectInstallDrawAndArrange(t *testing.T) {
 	n := len(r.named("gplus.sound"))
 	eventually(t, r, "game sound", func() bool { return len(r.named("gplus.sound")) > n })
 
-	// a screen may raise the text; the player lowers it
-	for _, on := range []bool{true, false} {
-		if err := e.GplusArrange("hud", GplusOp{Op: "raise", On: on}); err != nil {
-			t.Fatal(err)
-		}
-		if m := view().Model; m.Textport.Expanded != on {
-			t.Fatal("raised:", m.Textport)
-		}
-	}
-
 	// the arrangement is the player's: the widgets view, /widget, the choices file
 	list, err := e.GplusCatalogue("hud")
 	if err != nil || len(list) != 1 || list[0].ID != "health" || list[0].Chosen {

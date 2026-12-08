@@ -252,8 +252,7 @@ type Settings struct {
 	GplusTextSize string `json:"gplusTextSize,omitempty"` // compact | balanced (default) | large
 	GplusTextSide string `json:"gplusTextSide,omitempty"` // auto (default) | left | right | stacked
 	GplusTextCols int    `json:"gplusTextCols,omitempty"` // beside a screen, at most this many columns (60..120; 0 = 80)
-	GplusLogKey   string `json:"gplusLogKey,omitempty"`   // "" = F3
-	GplusOffKey   string `json:"gplusOffKey,omitempty"`   // "" = F4
+	GplusOffKey   string `json:"gplusOffKey,omitempty"`   // hide or show the screen or widgets; "" = F4
 }
 
 // CmcpThemes are the console themes of the WebGL consoles.

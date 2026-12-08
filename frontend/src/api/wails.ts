@@ -335,6 +335,7 @@ export class WailsEngine implements EngineAPI {
     call<void>('PanelPopOut', session, window, title);
   panelsPopped = () => call<PoppedPanel[] | null>('PanelsPopped').then((r) => r ?? []);
   panelClose = (session: string, window: string) => call<void>('PanelClose', session, window);
+  panelHide = (session: string, window: string, hidden: boolean) => call<void>('PanelHide', session, window, hidden);
   // GMCP+ (app_gplus.go)
   gplusState = (session: string) => call<GplusView>('GplusState', session);
   gplusActivate = (session: string, e: GpEvent) => call<void>('GplusActivate', session, e);

@@ -15,6 +15,9 @@ void wpmuHelpAccessory(void);
 // when its window is shown).
 void wpmuActivate(void);
 
+// wpmuShowQuietly orders the main window front without activating this app.
+void wpmuShowQuietly(void);
+
 // wpmuTitleBarInset is the room in points the traffic lights need at the left of a page that runs
 // under the title bar (the zoom button's right edge plus a margin); 0 without a window.
 int wpmuTitleBarInset(void);

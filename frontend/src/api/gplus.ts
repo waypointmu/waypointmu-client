@@ -81,6 +81,8 @@ export interface GplusAPI {
   setDeveloperMode(world: string, on: boolean): Promise<void>;
   /** Ends a popped-out panel's window. */
   panelClose(session: string, window: string): Promise<void>;
+  /** Takes a popped-out panel's window off the screen, or puts it back where it was. */
+  panelHide(session: string, window: string, hidden: boolean): Promise<void>;
 }
 
 export interface GplusEvents {

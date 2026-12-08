@@ -1,5 +1,5 @@
 // Tools > Layout Settings: the default view, offer notices, where the game text goes beside a
-// screen, its keys, and putting a world's layouts back.
+// screen, its hide key, and putting a world's layouts back.
 import { useState } from 'react';
 import type { Settings } from '../api/types';
 import { Dialog, Field } from '../components/dialogs/Dialog';
@@ -79,8 +79,7 @@ export function LayoutSettings() {
           onChange={(e) => save({ gplusTextCols: Math.max(60, Math.min(120, Number(e.target.value) || 80)) })}
         />
       </Field>
-      {select('Expand the text (LOG)', settings.gplusLogKey || 'F3', KEYS.map((k) => [k, k]), 'gplusLogKey')}
-      {select('Screen off and on', settings.gplusOffKey || 'F4', KEYS.map((k) => [k, k]), 'gplusOffKey')}
+      {select('Hide or show the screen or widgets', settings.gplusOffKey || 'F4', KEYS.map((k) => [k, k]), 'gplusOffKey')}
       <fieldset className="gpf-reset">
         <legend>Reset</legend>
         {!screens && <p className="hint">Connect a world with screens to reset its layouts.</p>}
