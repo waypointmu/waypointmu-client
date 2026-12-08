@@ -6,6 +6,7 @@ import { NodeView } from '../NodeView';
 import { CanvasView } from '../CanvasView';
 import type { Node } from '../types';
 import { paint } from '../theme';
+import { loadFonts, type Families } from '../artsvg';
 import { canvasProps, convert, drawingNode, newIndex, toEvent, type ConvertContext, type Index } from './convert';
 import { applyEffects, holdState, oneShot, run, targets, triggers } from './animate';
 import type { GpEvent, GpFrame, GpNode, GpScreen } from './types';
@@ -214,7 +215,7 @@ export function GpScreenView(props: GpViewProps & { screen: GpScreen }): ReactNo
   const node = (n: Node): ReactNode => <NodeView node={n} tree={id} window="" session="" activate={fired} />;
 
   // the palette goes on the screen's own element, which the renderer's variables read
-  const style = nodeVars(tokenStyle(screen.tokens));
+  const style = nodeVars(tokenStyle(screen.tokens), useScreenFonts(screen, frames));
   const body = (
     <Provide ix={ix} activate={activate}>
       <div
@@ -247,6 +248,13 @@ export function GpScreenView(props: GpViewProps & { screen: GpScreen }): ReactNo
   );
 }
 
+/** Registers the screen's packaged typefaces, as a drawing's are, and says what they are called. */
+function useScreenFonts(screen: GpScreen, frames: Record<string, GpFrame | undefined>): Families {
+  // at most one for font.body and one for font.mono
+  const [a, b] = (screen.fonts ?? []).map((f) => frames[`font:${f.package}/${f.file}`]);
+  return useMemo(() => loadFonts([...(a?.fonts ?? []), ...(b?.fonts ?? [])]), [a, b]);
+}
+
 const VARS: Record<string, string> = {
   'color.bg': '--mw-background',
   'color.panel': '--mw-panel',
@@ -260,12 +268,17 @@ const VARS: Record<string, string> = {
   'color.border': '--mw-border',
 };
 
-function nodeVars(tokens: Record<string, unknown>): CSSProperties {
+function nodeVars(tokens: Record<string, unknown>, own: Families): CSSProperties {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(tokens)) {
     const c = paint(v);
     if (VARS[k] && c) out[VARS[k]] = c;
-    if (k === 'font.body' && typeof v === 'string' && /^[\w -]+$/.test(v)) out.fontFamily = `"${v}", inherit`;
+    if ((k === 'font.body' || k === 'font.mono') && typeof v === 'string' && /^[\w -]+$/.test(v)) {
+      const packaged = own.get(v.trim().toLowerCase());
+      const list = `${packaged ? `"${packaged}", ` : ''}"${v}", ${k === 'font.mono' ? 'monospace' : 'system-ui, sans-serif'}`;
+      if (k === 'font.mono') out['--mw-font-mono'] = list;
+      else out.fontFamily = out['--mw-font-text'] = out['--mw-font-display'] = list;
+    }
   }
   if (out['--mw-text']) out.color = out['--mw-text'];
   return out as CSSProperties;

@@ -86,6 +86,8 @@ export interface GpScreen {
   art?: GpDrawing;
   tokens?: Record<string, string>;
   edge?: string[];
+  /** Packaged files behind font.body and font.mono; each has a frame `font:<package>/<file>`. */
+  fonts?: { token: string; family: string; package: string; file: string }[];
   effects?: GpEffect[];
   transitions?: GpTransition[];
   states?: GpStateDecl[];

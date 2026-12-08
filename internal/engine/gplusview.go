@@ -87,15 +87,54 @@ func (e *Engine) gplusCompose(w *gplus.World, d *gplus.Drawing) (*GplusFrame, er
 		}
 	}
 	for _, font := range doc.Fonts() {
-		typ := strings.TrimPrefix(strings.ToLower(path.Ext(font.File)), ".")
-		if !slices.Contains([]string{"woff2", "woff", "otf", "ttf"}, typ) {
-			continue
-		}
-		if b, err := w.File(d.Package, font.File); err == nil && len(b) <= maxFont {
-			out.Fonts = append(out.Fonts, GplusFont{Family: font.Family, Src: dataURL("font/"+typ, b)})
+		if f, ok := fontFile(w, d.Package, font.File, font.Family); ok {
+			out.Fonts = append(out.Fonts, f)
 		}
 	}
 	return out, nil
+}
+
+// fontFile is a packaged typeface as a data URL; ok is false for what is not a font or too large.
+func fontFile(w *gplus.World, pkg, file, family string) (GplusFont, bool) {
+	typ := strings.TrimPrefix(strings.ToLower(path.Ext(file)), ".")
+	if !slices.Contains([]string{"woff2", "woff", "otf", "ttf"}, typ) {
+		return GplusFont{}, false
+	}
+	b, err := w.File(pkg, file)
+	if err != nil || len(b) > maxFont {
+		return GplusFont{}, false
+	}
+	return GplusFont{Family: family, Src: dataURL("font/"+typ, b)}, true
+}
+
+// screenFonts are the typefaces the screens' widgets use, each once.
+func screenFonts(m *gplus.Model, fn func(f gplus.Font)) {
+	seen := map[string]bool{}
+	var screen func(s *gplus.Screen)
+	var node func(n *gplus.Node)
+	node = func(n *gplus.Node) {
+		screen(n.Slot)
+		for _, c := range n.Children {
+			node(c)
+		}
+	}
+	screen = func(s *gplus.Screen) {
+		if s == nil {
+			return
+		}
+		for _, f := range s.Fonts {
+			if k := f.Package + "/" + f.File; !seen[k] {
+				seen[k] = true
+				fn(f)
+			}
+		}
+		for _, n := range s.Nodes {
+			node(n)
+		}
+	}
+	for _, s := range m.Screens {
+		screen(s)
+	}
 }
 
 // drawings are every drawing of a model, in order.
@@ -190,12 +229,8 @@ func (e *Engine) gplusView(id string, full bool) (GplusView, bool) {
 	}
 	held := map[string]bool{}
 	size := 0
-	drawings(m, func(d *gplus.Drawing) {
-		f, err := e.gplusCompose(w, d)
-		if err != nil {
-			w.LeftOut(d.Package, "ART_DROPPED", d.Art)
-			return
-		}
+	// picture sends the window a frame under a name, once for as long as it holds it
+	picture := func(name string, f *GplusFrame) {
 		b, err := json.Marshal(f)
 		if err != nil || size+len(b) > maxViewArt {
 			return
@@ -205,12 +240,28 @@ func (e *Engine) gplusView(id string, full bool) (GplusView, bool) {
 		if v.Frames == nil {
 			v.Frames, v.Art = map[string]string{}, map[string]*GplusFrame{}
 		}
-		v.Frames[d.Target] = h
+		v.Frames[name] = h
 		if !ss.sent[h] && !held[h] {
 			v.Art[h] = f
 			size += len(b)
 		}
 		held[h] = true
+	}
+	drawings(m, func(d *gplus.Drawing) {
+		f, err := e.gplusCompose(w, d)
+		if err != nil {
+			w.LeftOut(d.Package, "ART_DROPPED", d.Art)
+			return
+		}
+		picture(d.Target, f)
+	})
+	// a screen's own typeface travels as a frame with nothing but the font, so that a window
+	// is sent it once
+	screenFonts(m, func(f gplus.Font) {
+		if font, ok := fontFile(w, f.Package, f.File, f.Family); ok {
+			picture("font:"+f.Package+"/"+f.File, &GplusFrame{ViewBox: []float64{}, Layers: []mudart.Layer{},
+				Hits: []mudart.Hit{}, Boxes: map[string][]float64{}, Fonts: []GplusFont{font}})
+		}
 	})
 	// the window keeps only the pictures the last view named
 	ss.sent = held
