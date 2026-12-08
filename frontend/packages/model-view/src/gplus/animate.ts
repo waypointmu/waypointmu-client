@@ -111,6 +111,16 @@ export function run(el: HTMLElement, t: GpTransition, all: GpTransition[], reduc
 
 export const triggers = (on: string | undefined): string[] => (on ?? '').split('|').map((s) => s.trim());
 
+/** Whether an "on" waits for the GMCP message of this name: gmcp:<name>, or a prefix ending in ".*". */
+export function hears(on: string | undefined, name: string): boolean {
+  const msg = name.toLowerCase();
+  return triggers(on).some((t) => {
+    if (!t.startsWith('gmcp:')) return false;
+    const want = t.slice(5).toLowerCase();
+    return want.endsWith('.*') ? msg.startsWith(want.slice(0, -1)) : msg === want;
+  });
+}
+
 /** Holds a state's properties while the pointer or the keyboard is on the element. */
 export function holdState(el: HTMLElement, d: GpStateDecl, reduced: boolean): () => void {
   let anim: Animation | undefined;

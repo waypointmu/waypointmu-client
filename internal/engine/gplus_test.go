@@ -96,7 +96,7 @@ func (g *gplusGame) serve() {
 				g.deaf, hears = g.deaf-1, false
 			}
 			g.mu.Unlock()
-			if hears && strings.HasPrefix(msg, "Core.Supports.Set") && strings.Contains(msg, "GNext.Core") {
+			if hears && strings.HasPrefix(msg, "Core.Supports.Set") && strings.Contains(msg, `"GNext 1"`) {
 				g.welcome()
 			}
 		}
@@ -127,13 +127,14 @@ func hudPackage(t *testing.T) (archive []byte, manifest string) {
 		"mudpackage.json": `{"format":1,"id":"game/hud","kind":"world","version":"1.0.0","title":"HUD","scope":"world",
 		  "targets":[{"platform":"gnext","versions":"1","features":["gnext-api-1","GNext.Layout"],"sandbox":"enforced"}],
 		  "profiles":{"gmcp-plus":{"file":"gmcp.xml"}}}`,
-		"gmcp.xml": `<gmcp format="1"><subscribe pkg="Char.Vitals"/><routes><route kind="room" view="hud"/></routes>
+		"gmcp.xml": `<gmcp format="1"><subscribe pkg="Char.Vitals"/><listen name="Space.Event.*"/><routes><route kind="room" view="hud"/></routes>
 		  <widgets file="widgets.xml"/>
 		  <views><view name="hud" reads="Char.Vitals"><layout file="hud.layout.xml" requires=""/></view></views></gmcp>`,
 		"widgets.xml": `<widgets format="1"><widget id="health" name="Health" places="room" zone="top">
 		  <bar id="hp" value="{@Char.Vitals:hp}" max="100" label="HP"/></widget></widgets>`,
 		"hud.layout.xml": `<layout format="1" id="hud" version="1"><art src="hud.mudart"/><screen id="hud">
 		  <button id="go" text="Go" key="g"><on event="click" cmd="hud.go" args='{"hp":"{@Char.Vitals:hp}"}' sound="ping"/></button>
+		  <animate ref="go" effect="pulse" on="gmcp:Space.Event.*" for="300"/>
 		  <textport/></screen></layout>`,
 		"hud.mudart":      testArt,
 		"sounds/map.xml":  `<sounds format="1"><event name="ping" file="sounds/ping.wav"/></sounds>`,
@@ -198,6 +199,13 @@ func TestGplusConnectInstallDrawAndArrange(t *testing.T) {
 		t.Fatalf("drawing: %+v %+v", art, v.Frames)
 	}
 	eventually(t, r, "the window is told", func() bool { return len(r.named("gplus.model")) > 0 })
+
+	// an event the screen waits for reaches the window, and its notice the output
+	eventually(t, r, "listened", func() bool {
+		return strings.Contains(strings.Join(g.messages("Core.Supports.Add"), " "), `"Space.Event 1"`)
+	})
+	g.send("Space.Event.Hit", map[string]any{"notice": "The hull is struck."})
+	eventually(t, r, "the event", func() bool { return len(r.named("gplus.event")) == 1 && r.has("% The hull is struck.") })
 
 	// the button's command goes to the game and is shown; its sound reaches the window
 	if err := e.GplusActivate("hud", gplus.Event{Target: "main/go", Event: "click"}); err != nil {

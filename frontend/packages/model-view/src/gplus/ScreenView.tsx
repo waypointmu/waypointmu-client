@@ -8,7 +8,7 @@ import type { Node } from '../types';
 import { paint } from '../theme';
 import { loadFonts, type Families } from '../artsvg';
 import { canvasProps, convert, drawingNode, newIndex, toEvent, type ConvertContext, type Index } from './convert';
-import { applyEffects, holdState, oneShot, run, targets, triggers } from './animate';
+import { applyEffects, hears, holdState, oneShot, run, targets, triggers } from './animate';
 import type { GpEvent, GpFrame, GpNode, GpScreen } from './types';
 import { OPTIONAL_WIDGETS } from './widgets';
 
@@ -18,7 +18,7 @@ export interface GpViewProps {
   /** the textport's element, so that the application can put the player's text there */
   textport?: (el: HTMLElement | null) => void;
   /** the last game event of a type a transition waits for: {type, n} with a new n each time */
-  gameEvent?: { type: string; n: number };
+  gameEvent?: { name: string; n: number };
   reducedMotion?: boolean;
   /** pixels per layout unit; default: from the width, 1200 units wide */
   scale?: number;
@@ -134,16 +134,16 @@ function useAnimations(ref: React.RefObject<HTMLDivElement>, screen: GpScreen, p
   const values = useRef(new Map<string, string>());
   const prefix = `${screen.region}/`;
 
-  const fire = (trigger: string, only?: string): void => {
+  const fire = (wants: (on: string | undefined) => boolean, only?: string): void => {
     const root = ref.current;
     if (!root) return;
     const all = screen.transitions ?? [];
     for (const t of all) {
-      if (!triggers(t.on).includes(trigger) || (only !== undefined && t.ref !== only)) continue;
+      if (!wants(t.on) || (only !== undefined && t.ref !== only)) continue;
       for (const el of targets(root, prefix, t.ref)) run(el, t, all, reduced);
     }
     for (const e of screen.effects ?? []) {
-      if (!e.on || !triggers(e.on).includes(trigger) || (only !== undefined && e.ref !== only)) continue;
+      if (!e.on || !wants(e.on) || (only !== undefined && e.ref !== only)) continue;
       if (!reduced) for (const el of targets(root, prefix, e.ref)) oneShot(el, e.effect, e.period ?? 1000, e.for ?? 0);
     }
   };
@@ -167,7 +167,7 @@ function useAnimations(ref: React.RefObject<HTMLDivElement>, screen: GpScreen, p
       const now = shown(n);
       const before = values.current.get(n.local);
       values.current.set(n.local, now);
-      if (before !== undefined && before !== now) fire('change', n.local);
+      if (before !== undefined && before !== now) fire((on) => triggers(on).includes('change'), n.local);
     }
     const offs: (() => void)[] = [];
     for (const d of screen.states ?? []) for (const el of targets(root, prefix, d.ref)) offs.push(holdState(el, d, reduced));
@@ -175,9 +175,9 @@ function useAnimations(ref: React.RefObject<HTMLDivElement>, screen: GpScreen, p
   });
 
   const n = props.gameEvent?.n;
-  const type = props.gameEvent?.type;
+  const name = props.gameEvent?.name;
   useEffect(() => {
-    if (type) fire(`event:${type}`);
+    if (name) fire((on) => hears(on, name));
     // only a new event starts them
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [n]);

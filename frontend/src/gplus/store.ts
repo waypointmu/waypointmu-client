@@ -32,13 +32,13 @@ interface Store {
   /** why a world's game screens were not installed */
   refused: Record<string, GplusRefused | undefined>;
   hidden: Record<string, boolean>;
-  gameEvent: Record<string, { type: string; n: number } | undefined>;
+  gameEvent: Record<string, { name: string; n: number } | undefined>;
   removed: Record<string, Removed | undefined>;
   setRemoved(session: string, r?: Removed): void;
   /** false when a picture is missing: ask for the whole view */
   apply(v: GplusView): boolean;
   toggleHidden(session: string): void;
-  event(session: string, type: string): void;
+  event(session: string, name: string): void;
   reset(): void;
 }
 
@@ -72,7 +72,7 @@ export const useGplus = create<Store>((set, get) => ({
     return whole;
   },
   toggleHidden: (s) => set((x) => ({ hidden: { ...x.hidden, [s]: !x.hidden[s] } })),
-  event: (s, type) => set((x) => ({ gameEvent: { ...x.gameEvent, [s]: { type, n: (x.gameEvent[s]?.n ?? 0) + 1 } } })),
+  event: (s, name) => set((x) => ({ gameEvent: { ...x.gameEvent, [s]: { name, n: (x.gameEvent[s]?.n ?? 0) + 1 } } })),
   reset: () => set({ by: {}, refused: {}, hidden: {}, gameEvent: {}, removed: {} }),
 }));
 
@@ -92,7 +92,7 @@ export function followGplus(engine: EngineAPI): () => void {
     engine.on('gplus.model', (v) => {
       if (!useGplus.getState().apply(v)) whole(v.session);
     }),
-    engine.on('gplus.event', (e) => useGplus.getState().event(e.session, e.type)),
+    engine.on('gplus.event', (e) => useGplus.getState().event(e.session, e.name)),
     engine.on('gplus.sound', (m) => getAudioEngine()?.handle(m)),
     engine.on('session-removed', (p) => useGplus.getState().apply({ session: p.id })),
   ];

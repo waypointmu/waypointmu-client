@@ -353,7 +353,14 @@ func (e *Engine) attReplay(world string, l line.Line) []line.Line {
 func (r *AttachedRunner) Data(world string, msg any, live bool) {
 	e := r.e
 	aw := e.attached(world)
-	if aw == nil || e.scriptsDisabled(world) {
+	if aw == nil {
+		return
+	}
+	if e.scriptsDisabled(world) {
+		// the screens still hear the messages they wait for
+		if m, ok := msg.(proto.GmcpMsg); ok && live && e.plus.open[world] != nil {
+			_, _ = e.gm.Feed(world, []byte(m.Package+" "+string(m.Data)))
+		}
 		return
 	}
 	switch m := msg.(type) {

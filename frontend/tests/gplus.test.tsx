@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { convert, newIndex, toEvent, type GpModel, type GpNode } from '../packages/model-view/src/gplus';
+import { hears } from '../packages/model-view/src/gplus/animate';
 import { MockEngine } from '../src/api/mock';
 import type { GplusView } from '../src/api/gplus';
 import type { Settings } from '../src/api/types';
@@ -15,6 +16,16 @@ import { PoppedWidget } from '../src/gplus/PoppedWidget';
 import { useUi } from '../src/state/stores';
 
 const node = (n: Partial<GpNode>): GpNode => ({ id: 'main/x', widget: 'label', ...n });
+
+describe('GMCP+ message triggers', () => {
+  it('matches a name, or the names under a prefix, without regard to case', () => {
+    expect(hears('show|gmcp:Space.Event.Hit', 'space.event.hit')).toBe(true);
+    expect(hears('gmcp:Space.Event.*', 'Space.Event.Hit')).toBe(true);
+    expect(hears('gmcp:Space.Event.*', 'Space.Event')).toBe(false);
+    expect(hears('gmcp:Space.Event.Hit', 'Space.Event.Hits')).toBe(false);
+    expect(hears('change', 'Space.Event.Hit')).toBe(false);
+  });
+});
 
 describe('GMCP+ nodes for the renderer', () => {
   it('maps the core widgets and keeps row keys for events', () => {

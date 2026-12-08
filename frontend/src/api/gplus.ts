@@ -95,6 +95,6 @@ export interface GplusAPI {
 export interface GplusEvents {
   'gplus.model': GplusView;
   'gplus.sound': SoundMsg;
-  'gplus.event': { session: string; type: string };
+  'gplus.event': { session: string; name: string };
   'gplus.developer': { on: boolean };
 }

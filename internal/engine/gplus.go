@@ -45,7 +45,7 @@ type gplusSession struct {
 	last     map[string]string // package id -> folder, as presented from the library
 	pending  bool              // a draw is queued
 	offSound []func()
-	events   map[string]func() // GNext.Event types a transition waits for
+	triggers map[string]bool // the message names screens' gmcp: triggers wait for
 	soundAt  time.Time
 	sounds   int
 	// the game's packages that were not installed: the output's last reason, and what the window
@@ -73,11 +73,7 @@ func (e *Engine) gplusClient() *gplus.Client {
 		Clock:     e.loop.Clock(),
 		Integrity: o.Integrity,
 		MaxBody:   o.MaxBody,
-		Show: func(session string, ev gnext.Event) {
-			if ev.Text != "" {
-				e.gplusSay(session, "% "+gplusPlain(ev.Text))
-			}
-		},
+		Show:      func(session, notice string) { e.gplusSay(session, "% "+gplusPlain(notice)) },
 		OnError: func(session string, err error) {
 			if l := e.o.Diag; l.Keeps(diaglog.Warn) {
 				l.Warnf("gmcp", session, "%v", err)
@@ -100,6 +96,7 @@ func (e *Engine) gplusClient() *gplus.Client {
 			e.gplusSay(session, text)
 		},
 		PlayerSend: e.gplusPlayerSend,
+		Relayed:    func(session string) bool { return e.attached(session) != nil },
 		Sound:      func(session string, ref gplus.SoundRef) { e.gplusCue(session, ref) },
 		Changed:    func(session string) { e.gplusChanged(session) },
 	})
@@ -136,7 +133,7 @@ func (e *Engine) gplusPresent(id, host string, port int, say func(string)) {
 		say("% GMCP+: " + err.Error())
 		return
 	}
-	ss := &gplusSession{win: e.attWin(id), sent: map[string]bool{}, last: map[string]string{}, events: map[string]func(){}}
+	ss := &gplusSession{win: e.attWin(id), sent: map[string]bool{}, last: map[string]string{}, triggers: map[string]bool{}}
 	e.gplusListen(id, ss)
 	e.plus.open[id] = ss
 	_ = e.gm.AddSupportsAs(id, "gplus.sound", "GNext.Sound 1")
@@ -146,6 +143,7 @@ func (e *Engine) gplusListen(id string, ss *gplusSession) {
 	ss.offSound = []func(){
 		e.plus.gn.OnMessage(id, "GNext.Sound.Play", func(raw json.RawMessage) { e.gplusSoundPlay(id, raw) }),
 		e.plus.gn.OnMessage(id, "GNext.Sound.Stop", func(raw json.RawMessage) { e.gplusSoundStop(id, raw) }),
+		e.plus.gn.OnGMCP(id, "*", func(name string, _ json.RawMessage) { e.gplusHeard(id, name) }),
 	}
 }
 
@@ -153,10 +151,7 @@ func (ss *gplusSession) forget() {
 	for _, f := range ss.offSound {
 		f()
 	}
-	for _, f := range ss.events {
-		f()
-	}
-	ss.offSound, ss.events = nil, map[string]func(){}
+	ss.offSound = nil
 }
 
 // gplusRename follows a world renamed while it is open: its screens and the choices file.

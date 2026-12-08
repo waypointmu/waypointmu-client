@@ -17,7 +17,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/waypointmu/waypointmu/gmcp/gnext"
+	"github.com/waypointmu/waypointmu/gmcp"
 	"github.com/waypointmu/waypointmu/gplus"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 	"github.com/waypointmu/waypointmu/ui/mudart"
@@ -183,8 +183,8 @@ func drawings(m *gplus.Model, fn func(d *gplus.Drawing)) {
 	}
 }
 
-// gplusEvents listens for the game events a screen's transitions wait for.
-func (e *Engine) gplusEvents(id string, ss *gplusSession, m *gplus.Model) {
+// gplusTriggers notes the messages a screen's transitions and effects wait for.
+func gplusTriggers(ss *gplusSession, m *gplus.Model) {
 	var walk func(s *gplus.Screen)
 	var node func(n *gplus.Node)
 	node = func(n *gplus.Node) {
@@ -205,16 +205,10 @@ func (e *Engine) gplusEvents(id string, ss *gplusSession, m *gplus.Model) {
 			on = append(on, strings.Split(f.On, "|")...)
 		}
 		for _, o := range on {
-			typ, ok := strings.CutPrefix(strings.TrimSpace(o), "event:")
-			if !ok || typ == "" || typ == "notice" || ss.events[typ] != nil || len(ss.events) >= 64 {
-				continue
+			name, ok := strings.CutPrefix(strings.TrimSpace(o), "gmcp:")
+			if ok && name != "" && len(ss.triggers) < 64 {
+				ss.triggers[name] = true
 			}
-			ss.events[typ] = e.plus.gn.OnEvent(id, typ, func(ev gnext.Event) {
-				if ev.Text != "" {
-					e.gplusSay(id, "% "+gplusPlain(ev.Text))
-				}
-				e.emitOnce(ss.win, "gplus.event", map[string]any{"session": ss.win, "type": ev.Type})
-			})
 		}
 		for _, n := range s.Nodes {
 			node(n)
@@ -222,6 +216,20 @@ func (e *Engine) gplusEvents(id string, ss *gplusSession, m *gplus.Model) {
 	}
 	for _, s := range m.Screens {
 		walk(s)
+	}
+}
+
+// gplusHeard tells the window of a message its screens wait for, once however many triggers ask.
+func (e *Engine) gplusHeard(id, name string) {
+	ss := e.plus.open[id]
+	if ss == nil {
+		return
+	}
+	for pattern := range ss.triggers {
+		if gmcp.Matches(pattern, name) {
+			e.emitOnce(ss.win, "gplus.event", map[string]any{"session": ss.win, "name": name})
+			return
+		}
 	}
 }
 
@@ -233,7 +241,7 @@ func (e *Engine) gplusView(id string, full bool) (GplusView, bool) {
 		return GplusView{Session: e.attWin(id)}, false
 	}
 	m := w.Model()
-	e.gplusEvents(id, ss, m)
+	gplusTriggers(ss, m)
 	v := GplusView{Session: e.attWin(id), Model: m, Packages: w.Packages(), Refused: ss.refused}
 	if full {
 		ss.sent = map[string]bool{}
