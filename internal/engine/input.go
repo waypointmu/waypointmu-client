@@ -20,6 +20,7 @@ func (e *Engine) install() {
 		"remote": e.cmdRemote, // inspect.go
 	}
 	e.in.RegisterCommand("devtools", e.cmdDevtools) // relays.go
+	e.in.RegisterCommand("developertools", e.cmdDevtools)
 	e.installWorldCommands()                        // worldcmds.go: /addworld, wpmu_dialog() and wpmu_typed() (cairn-worlds.tf)
 	tf.WrapConnect(e.in, e.o.Relays)                // /connect -r and -L (relays.go)
 	for name, f := range cmds {
