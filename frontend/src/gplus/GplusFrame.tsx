@@ -4,7 +4,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
 import { GpNodeView, GpScreenView, type GpModel, type GpNode, type GpScreen, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
 import { useSessions, useSettings, useUi } from '../state/stores';
-import { activate, arrange, toggleLog, useGplus, type WorldScreens } from './store';
+import { activate, arrange, placeKey, toggleLog, undoRemove, useGplus, type WorldScreens } from './store';
 import { dockSize, groups, inTextport, indexAt, playerPlaces, snap, textMinimum, textPlacement, tooSmall, zoneAt, type Box } from './geometry';
 import { inputPixels } from '../lib/inputsize';
 import { worldKey } from '../lib/worldkey';
@@ -127,6 +127,37 @@ function Offer({ session, model }: { session: string; model: GpModel }) {
   );
 }
 
+/** "Removed <name> — Undo", in the client's bar for a while; it stays while pointed at or focused. */
+function UndoNotice({ session, model }: { session: string; model: GpModel }) {
+  const r = useGplus((s) => s.removed[session]);
+  const [held, setHeld] = useState(false);
+  const here = !!r && r.place === placeKey(model);
+  useEffect(() => {
+    if (!r || held) return undefined;
+    const t = setTimeout(() => useGplus.getState().setRemoved(session), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [r, held, session]);
+  useEffect(() => setHeld(false), [r]);
+  if (!r || !here) return null;
+  return (
+    <span
+      className="gpf-offer gpf-undo"
+      role="status"
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
+      <span>Removed {r.w.name} —</span>
+      <button type="button" onClick={() => void undoRemove(session)}>
+        Undo
+      </button>
+    </span>
+  );
+}
+
+const UNDO_MS = 12_000;
+
 function Bar({ session, model }: { session: string; model: GpModel }) {
   const expanded = useGplus((s) => !!s.expanded[session]);
   const off = useGplus((s) => !!s.off[session]);
@@ -150,6 +181,7 @@ function Bar({ session, model }: { session: string; model: GpModel }) {
           ))}
         </nav>
       )}
+      <UndoNotice session={session} model={model} />
       <Offer session={session} model={model} />
       <span className="gpf-space" />
       {drawn && (

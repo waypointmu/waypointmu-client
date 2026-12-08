@@ -1,7 +1,7 @@
 // Widgets the player put in windows of their own (panelwin.go): opened for what the model says,
 // closed when it goes; a window the player closes puts the widget back.
 import type { EngineAPI } from '../api/types';
-import { arrange, useGplus } from './store';
+import { arrange, removeWidget, useGplus } from './store';
 
 const PREFIX = 'gplus:';
 
@@ -30,7 +30,12 @@ export function followPopouts(engine: EngineAPI): () => void {
       void engine
         .panelClose(w.session, PREFIX + w.widget)
         .catch(() => undefined)
-        .finally(() => setTimeout(() => closing.delete(k), 1000));
+        .finally(() =>
+          setTimeout(() => {
+            closing.delete(k);
+            sync(); // an Undo may have asked for it again meanwhile
+          }, 1000),
+        );
     }
   };
   const off = useGplus.subscribe(sync);
@@ -41,9 +46,14 @@ export function followPopouts(engine: EngineAPI): () => void {
     // closed by the player: the widget comes back into the main window
     if (open.delete(k) && !closing.has(k)) void arrange(p.session, { op: 'options', id: widget, window: false });
   });
+  // the × in a widget's own window: removed here, where Undo is offered
+  const removed = engine.on('panel-remove', (p) => {
+    if (p.window.startsWith(PREFIX)) void removeWidget(p.session, p.window.slice(PREFIX.length));
+  });
   sync();
   return () => {
     off();
     docked();
+    removed();
   };
 }

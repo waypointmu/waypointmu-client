@@ -863,6 +863,8 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   'panel-popped': PoppedPanel;
   /** That window closed: the panel is back in the main window. */
   'panel-docked': PoppedPanel;
+  /** The × in a popped-out GMCP+ widget's window: the main window removes the widget. */
+  'panel-remove': PoppedPanel;
   /** The app's windows changed (one opened, closed or was renamed): the whole list (winlist.go). */
   windows: WindowEntry[];
   /** An event the cmcp-0.2 extension raised for the window: cmcp.sound (pkg, message), cmcp.event (event), cmcp.notice (text), cmcp.echo (text). */

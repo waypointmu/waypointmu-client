@@ -176,6 +176,9 @@ func (p *PanelApp) GplusState() (json.RawMessage, error) {
 // GplusActivate is a click in a popped-out widget.
 func (p *PanelApp) GplusActivate(ev map[string]any) error { return p.call("GplusActivate", nil, ev) }
 
+// GplusRemove is the × of a popped-out widget: it can only remove this window's own widget.
+func (p *PanelApp) GplusRemove() error { return p.call("GplusRemove", nil) }
+
 // Dock closes the window: the panel goes back into the main window.
 func (p *PanelApp) Dock() { wailsruntime.Quit(p.ctx) }
 
@@ -467,6 +470,8 @@ func (a *App) servePanelPop(p *panelPop) {
 				if err == nil {
 					err = a.GplusActivate(p.info.Session, ev)
 				}
+			case "GplusRemove": // the main window removes it, and offers Undo
+				a.emit("panel-remove", p.info)
 			default:
 				err = errors.New("unknown method " + m.Method)
 			}

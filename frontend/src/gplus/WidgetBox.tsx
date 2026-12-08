@@ -2,7 +2,8 @@
 // player's own gestures arrange; the engine keeps them.
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointer, type ReactNode } from 'react';
 import { GpNodeView, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
-import { activate, arrange, useGplus } from './store';
+import { activate, arrange, removeWidget, useGplus } from './store';
+import { RemoveButton } from './RemoveButton';
 import { GRID, snap } from './geometry';
 
 const ZONES: [GpZone, string][] = [
@@ -92,7 +93,7 @@ function WidgetMenu({ session, w, others, close }: { session: string; w: GpWidge
       </div>
       <div role="group" aria-label="Widget">
         {item('Keep at every place', op({ op: 'pin', id: w.id, on: !w.pinned }), !!w.pinned)}
-        {item('Remove', op({ op: 'remove', id: w.id }))}
+        {item('Remove', () => void removeWidget(session, w.id))}
       </div>
     </div>
   );
@@ -200,6 +201,7 @@ export function WidgetBox({
       <button type="button" aria-label={`${w.name} options`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
         ⋯
       </button>
+      {group.length === 1 && <RemoveButton w={w} remove={() => void removeWidget(session, w.id)} />}
     </span>
   );
 
@@ -221,15 +223,12 @@ export function WidgetBox({
         {group.length > 1 ? (
           <span className="gpf-tabs" role="tablist">
             {group.map((x) => (
-              <button
-                key={x.id}
-                type="button"
-                role="tab"
-                aria-selected={x.id === w.id}
-                onClick={() => setActive(x.id)}
-              >
-                {x.name}
-              </button>
+              <span key={x.id} className="gpf-tab" role="presentation">
+                <button type="button" role="tab" aria-selected={x.id === w.id} onClick={() => setActive(x.id)}>
+                  {x.name}
+                </button>
+                <RemoveButton w={x} remove={() => void removeWidget(session, x.id)} />
+              </span>
             ))}
           </span>
         ) : (

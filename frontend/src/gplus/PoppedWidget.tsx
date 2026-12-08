@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { GpNodeView } from '../../packages/model-view/src/gplus';
 import type { GplusView, GpEvent } from '../api/gplus';
 import { useGplus } from './store';
+import { RemoveButton } from './RemoveButton';
 import '../../packages/model-view/src/model.css';
 import '../../packages/model-view/src/gplus/gplus.css';
 import './gplus.css';
@@ -11,6 +12,7 @@ import './gplus.css';
 export interface PoppedApp {
   GplusState(): Promise<GplusView>;
   GplusActivate(e: GpEvent): Promise<void>;
+  GplusRemove(): Promise<void>;
   SetWindowTitle?(title: string): Promise<void>;
 }
 
@@ -18,7 +20,7 @@ interface Runtime {
   EventsOn(event: string, cb: (...data: unknown[]) => void): () => void;
 }
 
-function PoppedWidget({ app, session, widget, title }: { app: PoppedApp; session: string; widget: string; title: string }) {
+export function PoppedWidget({ app, session, widget, title }: { app: PoppedApp; session: string; widget: string; title: string }) {
   const screens = useGplus((s) => s.by[session]);
   const w = screens?.model.widgets?.find((x) => x.id === widget);
   const name = w?.name || title;
@@ -28,6 +30,12 @@ function PoppedWidget({ app, session, widget, title }: { app: PoppedApp; session
   }, [app, name]);
   return (
     <section className="gpf-popped" aria-label={name}>
+      {w && (
+        <header className="gpf-title">
+          <span className="gpf-name">{name}</span>
+          <RemoveButton w={w} remove={() => void app.GplusRemove().catch(() => undefined)} />
+        </header>
+      )}
       <div className={`gpf-content${w?.unavailable ? ' gp-unavailable' : ''}`} style={w?.textSize ? { fontSize: w.textSize } : undefined}>
         {w?.unavailable && <p className="gp-why">{w.unavailable}</p>}
         {w?.content ? (

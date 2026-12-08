@@ -10,6 +10,8 @@ import { GplusFrame } from '../src/gplus/GplusFrame';
 import { dockSize, groups, inTextport, indexAt, tooSmall, playerPlaces, snap, textMinimum, textPlacement, zoneAt } from '../src/gplus/geometry';
 import { MIN_LINES, inputPixels, storedHeight, withHeight } from '../src/lib/inputsize';
 import { followGplus, useGplus } from '../src/gplus/store';
+import { followPopouts } from '../src/gplus/popouts';
+import { PoppedWidget } from '../src/gplus/PoppedWidget';
 import { useUi } from '../src/state/stores';
 
 const node = (n: Partial<GpNode>): GpNode => ({ id: 'main/x', widget: 'label', ...n });
@@ -253,6 +255,64 @@ describe('the window around the text', () => {
     fireEvent.keyDown(window, { key: 'F3' });
     expect(engine.gplusCalls.pop()).toEqual(['arrange', 's1', { op: 'raise', on: false }]);
     expect(useGplus.getState().expanded.s1).toBeFalsy();
+  });
+
+  it('removes a widget with its ×, and Undo puts it back as it was', async () => {
+    render(
+      <GplusFrame session="s1">
+        <Text />
+      </GplusFrame>,
+    );
+    const w = { ...model().widgets![0]!, pinned: true, h: 160, collapsed: true };
+    show({ model: model({ widgets: [w] }) });
+    const x = screen.getByRole('button', { name: 'Remove Health' });
+    expect(x.title).toContain('unpin');
+    await act(async () => void fireEvent.click(x));
+    expect(engine.gplusCalls.pop()).toEqual(['arrange', 's1', { op: 'remove', id: 'health' }]);
+    show({ model: model({ rev: 2, widgets: [] }) });
+    expect(screen.getByText('Removed Health —')).toBeInTheDocument();
+    // not offered at another place, where it would be added instead
+    show({ model: model({ rev: 3, widgets: [], place: { kind: 'room', id: 'deck' } }) });
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    show({ model: model({ rev: 4, widgets: [] }) });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Undo' })));
+    const ops = engine.gplusCalls.map((c) => c[2] as Record<string, unknown>);
+    expect(ops.map((o) => o.op)).toEqual(['move', 'resize', 'options', 'pin']);
+    expect(ops[0]).toMatchObject({ id: 'health', zone: 'left', index: 0 });
+    expect(ops[2]).toMatchObject({ collapsed: true, titlebar: true, locked: false });
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('has a × on each tab and without a title bar, disabled while locked', async () => {
+    render(
+      <GplusFrame session="s1">
+        <Text />
+      </GplusFrame>,
+    );
+    const w = model().widgets![0]!;
+    const tabs = [
+      { ...w, tab: 't', titlebar: false },
+      { ...w, id: 'map', name: 'Map', tab: 't', locked: true },
+    ];
+    show({ model: model({ widgets: tabs }) });
+    const locked = screen.getByRole('button', { name: 'Remove Map' });
+    expect(locked).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(locked);
+    expect(engine.gplusCalls).toEqual([]);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Remove Health' })));
+    expect(engine.gplusCalls.pop()).toEqual(['arrange', 's1', { op: 'remove', id: 'health' }]);
+  });
+
+  it("removes a popped-out widget from the × of its window", async () => {
+    const stop = followPopouts(engine);
+    show({ model: model({ widgets: [{ ...model().widgets![0]!, window: true }] }) });
+    const asked = vi.fn(async () => undefined);
+    render(<PoppedWidget app={{ GplusState: async () => ({ session: 's1' }), GplusActivate: async () => undefined, GplusRemove: asked }} session="s1" widget="health" title="Health" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Health' }));
+    expect(asked).toHaveBeenCalled();
+    await act(async () => void (engine as unknown as { emit(e: string, p: unknown): void }).emit('panel-remove', { session: 's1', window: 'gplus:health', title: 'Health' }));
+    expect(engine.gplusCalls).toContainEqual(['arrange', 's1', { op: 'remove', id: 'health' }]);
+    stop();
   });
 
   it('asks for the whole view when a picture is missing', async () => {
