@@ -9,6 +9,7 @@ import { dockSize, groups, inTextport, indexAt, playerPlaces, snap, textMinimum,
 import { inputPixels } from '../lib/inputsize';
 import { worldKey } from '../lib/worldkey';
 import { WidgetBox } from './WidgetBox';
+import { Viewscreen } from './Viewscreen';
 import { LayoutButton } from './LayoutPanel';
 import '../../packages/model-view/src/model.css';
 import '../../packages/model-view/src/gplus/gplus.css';
@@ -358,6 +359,7 @@ function Stage({
       gameEvent={gameEvent}
       activate={(e) => activate(session, e)}
       textport={ownPort && !away ? setPort : noPort}
+      surface={(p) => <Viewscreen session={session} {...p} />}
     />
   ));
   const textSlot = <div className="gpf-textslot" data-gp-textport="" ref={away ? noPort : setPort} />;

@@ -5,6 +5,7 @@ import { GpNodeView, drawingAspect, type GpWidget, type GpZone } from '../../pac
 import { chromeOf, keepAspect } from './aspect';
 import { activate, arrange, removeWidget, useGplus } from './store';
 import { RemoveButton } from './RemoveButton';
+import { Viewscreen } from './Viewscreen';
 import { GRID, snap } from './geometry';
 
 const ZONES: [GpZone, string][] = [
@@ -111,7 +112,7 @@ export function WidgetContent({ session, w }: { session: string; w: GpWidget }) 
         </p>
       )}
       {w.content ? (
-        <GpNodeView node={w.content} frames={frames ?? {}} gameEvent={gameEvent} activate={(e) => activate(session, e)} />
+        <GpNodeView node={w.content} frames={frames ?? {}} gameEvent={gameEvent} activate={(e) => activate(session, e)} surface={(p) => <Viewscreen session={session} {...p} />} />
       ) : (
         <p className="gp-why">{w.name}</p>
       )}

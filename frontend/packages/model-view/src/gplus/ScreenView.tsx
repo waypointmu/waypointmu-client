@@ -22,9 +22,22 @@ export interface GpViewProps {
   reducedMotion?: boolean;
   /** pixels per layout unit; default: from the width, 1200 units wide */
   scale?: number;
+  /** what a package's script drew for a viewscreen, if the application has it; else `fallback` */
+  surface?: (p: GpSurfaceProps) => ReactNode;
+}
+
+export interface GpSurfaceProps {
+  /** the packages whose script may have drawn it, the screen's own first */
+  hosts: string[];
+  label: string;
+  /** a ship was chosen: its id in the script's drawing (absent when the screen does not listen) */
+  pick?: (id: string) => void;
+  /** the client's own viewscreen, for when no script draws one */
+  fallback: ReactNode;
 }
 
 const TextportContext = createContext<GpViewProps['textport']>(undefined);
+const SurfaceContext = createContext<GpViewProps['surface']>(undefined);
 
 function useReduced(given?: boolean): boolean {
   return given ?? (typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -34,6 +47,7 @@ function useReduced(given?: boolean): boolean {
 function Provide({ ix, activate, natural, children }: { ix: Index; activate: GpViewProps['activate']; natural?: boolean; children: ReactNode }) {
   const outer = useContext(HostContext);
   const textport = useContext(TextportContext);
+  const surface = useContext(SurfaceContext);
   const host = useMemo<ModelHost>(
     () => ({
       renderWidget(props, base) {
@@ -77,12 +91,27 @@ function Provide({ ix, activate, natural, children }: { ix: Index; activate: GpV
             const ev = toEvent(node.id, event, value, ix);
             if (ev) activate(ev);
           };
-          return <Optional node={node} base={base} fire={fire} />;
+          const own = <Optional node={node} base={base} fire={fire} />;
+          const hosts = node.widget === 'gp.viewscreen' ? node.props?.hosts : undefined;
+          if (!surface || !Array.isArray(hosts)) return own;
+          const events = ix.nodes.get(node.id)?.events ?? [];
+          const drawn = surface({
+            hosts: hosts.map(String),
+            label: String(node.props?.label || 'Viewscreen'),
+            // as the client's own viewscreen raises it, so `{$event.value.cid}` reads the ship's id
+            pick: events.includes('select') ? (id) => fire('select', { id, cid: id }) : undefined,
+            fallback: own,
+          });
+          return (
+            <div {...base} className={`${base.className} gp-host`}>
+              {drawn}
+            </div>
+          );
         }
         return outer.renderWidget?.(props, base);
       },
     }),
-    [outer, textport, ix, activate, natural],
+    [outer, textport, surface, ix, activate, natural],
   );
   return <ModelHostProvider host={host}>{children}</ModelHostProvider>;
 }
@@ -242,9 +271,11 @@ export function GpScreenView(props: GpViewProps & { screen: GpScreen }): ReactNo
     </Provide>
   );
   return (
-    <TextportContext.Provider value={textport}>
-      <SlotContext.Provider value={(s) => <GpScreenView {...props} screen={s} />}>{body}</SlotContext.Provider>
-    </TextportContext.Provider>
+    <SurfaceContext.Provider value={props.surface}>
+      <TextportContext.Provider value={textport}>
+        <SlotContext.Provider value={(s) => <GpScreenView {...props} screen={s} />}>{body}</SlotContext.Provider>
+      </TextportContext.Provider>
+    </SurfaceContext.Provider>
   );
 }
 
@@ -308,14 +339,16 @@ export function GpNodeView(props: GpViewProps & { node: GpNode }): ReactNode {
     if (ev) activate(ev);
   };
   return (
-    <TextportContext.Provider value={props.textport}>
-      <SlotContext.Provider value={(s) => <GpScreenView {...props} screen={s} />}>
-        <Provide ix={ix} activate={activate} natural>
-          <div ref={ref} className="mw-root gp-node-root">
-            <NodeView node={drawn} tree="gp" window="" session="" activate={fired} />
-          </div>
-        </Provide>
-      </SlotContext.Provider>
-    </TextportContext.Provider>
+    <SurfaceContext.Provider value={props.surface}>
+      <TextportContext.Provider value={props.textport}>
+        <SlotContext.Provider value={(s) => <GpScreenView {...props} screen={s} />}>
+          <Provide ix={ix} activate={activate} natural>
+            <div ref={ref} className="mw-root gp-node-root">
+              <NodeView node={drawn} tree="gp" window="" session="" activate={fired} />
+            </div>
+          </Provide>
+        </SlotContext.Provider>
+      </TextportContext.Provider>
+    </SurfaceContext.Provider>
   );
 }

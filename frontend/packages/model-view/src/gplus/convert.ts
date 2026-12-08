@@ -183,6 +183,8 @@ export function convert(n: GpNode, ctx: ConvertContext, ix: Index, parentDir = '
       // the optional widgets take whatever the package gave them
       Object.assign(props, src, { label: n.name || label, events: n.events ?? [], disabled: !!n.disabled });
       out.widget = OPTIONAL.has(n.widget) ? `gp.${n.widget}` : n.widget;
+      // from the engine, never the package's own property of that name
+      if (n.widget === 'viewscreen') props.hosts = n.hosts ?? [];
   }
   return out;
 }

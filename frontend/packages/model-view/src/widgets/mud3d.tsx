@@ -2,7 +2,7 @@
 // node's "picture" names the view; this widget fetches it at the size it is shown, keeps the old
 // picture until the new one is decoded, and fills whatever box it is given. Moving it fetches
 // nothing; so does making it smaller.
-import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
 import type { WidgetProps } from '../NodeView';
 import { HostContext } from '../host';
 import { num, text } from '../values';
@@ -25,6 +25,36 @@ export function nextHeading(from: string, to: string): number | undefined {
   return d !== 0 && Math.abs(d) <= 30 ? (azOf(to) + d + 360) % 360 : undefined;
 }
 
+/** Inside a viewscreen: how long a ship takes to reach a new heading, in milliseconds. 0: at once. */
+export const GlideContext = createContext(0);
+
+/** The picture to show on the way to `target`: a turn goes the short way round, through the headings
+ * between, each drawn by the engine (the widget asks for one at a time, so a slow one is skipped). */
+function useTurning(target: string, ms: number): string {
+  const [shown, setShown] = useState(target);
+  const now = useRef(target);
+  useEffect(() => {
+    const from = now.current;
+    const set = (p: string): void => {
+      now.current = p;
+      setShown(p);
+    };
+    const d = ((((azOf(target) - azOf(from)) % 360) + 540) % 360) - 180;
+    if (!ms || butAz(from) !== butAz(target) || !d) {
+      set(target);
+      return undefined;
+    }
+    const start = Date.now();
+    const timer = setInterval(() => {
+      const f = Math.min(1, (Date.now() - start) / ms);
+      set(target.replace(/\?az=\d+/, `?az=${(Math.round(azOf(from) + d * f) + 360) % 360}`));
+      if (f === 1) clearInterval(timer);
+    }, 66);
+    return () => clearInterval(timer);
+  }, [target, ms]);
+  return ms ? shown : target;
+}
+
 interface Shot {
   /** what is wanted: the picture and the width, without hints */
   id: string;
@@ -35,7 +65,7 @@ interface Shot {
 export function Mud3d({ p, base, session }: WidgetProps) {
   const host = useContext(HostContext);
   const named = text(p.picture);
-  const picture = PICTURE.test(named) ? named : '';
+  const picture = useTurning(PICTURE.test(named) ? named : '', useContext(GlideContext));
   const asked = num(p.pixels, 320);
   const root = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(0);

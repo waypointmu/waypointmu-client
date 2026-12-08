@@ -355,3 +355,51 @@
     mask-image: none;
   }
 }
+
+/* a viewscreen drawn by the package's script (surface.tsx): fitted into the widget, ships gliding */
+.gp-host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.gp-surface {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  container-type: size;
+}
+.gp-surface > .mw-canvas {
+  width: min(100cqw, calc(100cqh * var(--gp-aspect, 1.78))) !important;
+  flex: 0 0 auto !important;
+}
+.gp-surface .mw-anchor {
+  overflow: hidden;
+  transition:
+    left var(--gp-glide, 0ms) linear,
+    top var(--gp-glide, 0ms) linear,
+    width var(--gp-glide, 0ms) linear,
+    height var(--gp-glide, 0ms) linear;
+}
+.gp-surface.gp-picks .mw-w-mud3d {
+  cursor: pointer;
+}
+/* in a widget whose height comes from its content the screen takes its drawing's shape */
+.gp-node-root .gp-host {
+  flex: 1 1 auto !important;
+  min-height: 60px;
+  container-type: inline-size;
+}
+.gp-node-root .gp-surface {
+  min-height: min(60px, 100%);
+  height: calc(100cqw / 1.78);
+}
+@media (prefers-reduced-motion: reduce) {
+  .gp-surface .mw-anchor {
+    transition: none;
+  }
+}

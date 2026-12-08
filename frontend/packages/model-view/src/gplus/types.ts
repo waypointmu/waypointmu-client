@@ -30,6 +30,8 @@ export interface GpNode {
   asked?: string;
   local?: string;
   anchor?: string;
+  /** a viewscreen: the packages whose script may draw it (a hosted window, waypointmu ui/wm) */
+  hosts?: string[] | null;
   props?: Record<string, unknown>;
   columns?: GpColumn[];
   events?: string[];
