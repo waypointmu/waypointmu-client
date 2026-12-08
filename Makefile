@@ -33,7 +33,7 @@ BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -
 # The frontend first (so //go:embed all:frontend/dist is real), then the app. On macOS the bundle
 # is build/bin/WaypointMU.app.
 build: frontend $(WAILS)
-	$(WAILS) build -s -skipbindings -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
+	$(WAILS) build -trimpath -s -skipbindings -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
 	@if [ -d build/bin/waypointmu-client.app ]; then rm -rf build/bin/WaypointMU.app; mv build/bin/waypointmu-client.app build/bin/WaypointMU.app; echo "built build/bin/WaypointMU.app"; fi
 	@# Wails makes the bundle's icon by scaling appicon.png; the iconutil set has the simpler 16/32 px drawings
 	@if [ -d build/bin/WaypointMU.app ] && [ -f build/darwin/iconfile.icns ]; then cp build/darwin/iconfile.icns build/bin/WaypointMU.app/Contents/Resources/iconfile.icns; fi
@@ -42,7 +42,7 @@ build: frontend $(WAILS)
 # Windows: the NSIS installer build/bin/waypointmu-client-amd64-installer.exe (needs makensis on
 # PATH; build/windows/installer/project.nsi says why the libraries are left to the first start).
 installer-windows: frontend $(WAILS)
-	$(WAILS) build -s -skipbindings -platform windows/amd64 -nsis -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
+	$(WAILS) build -trimpath -s -skipbindings -platform windows/amd64 -nsis -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
 
 # Linux: waypointmu-client-<version>-linux-amd64.tar.gz with the program, install.sh, the .desktop
 # entry and the icon (install.sh puts them in ~/.local). Build it on Linux with libgtk-3-dev and
@@ -50,7 +50,7 @@ installer-windows: frontend $(WAILS)
 WAILS_TAGS ?=
 LINUX_PKG = waypointmu-client-$(VERSION)-linux-amd64
 package-linux: frontend $(WAILS)
-	$(WAILS) build -s -skipbindings -platform linux/amd64 -tags "$(SPEECH_TAGS)$(if $(WAILS_TAGS), $(WAILS_TAGS))" -ldflags "$(BUILD_LDFLAGS)"
+	$(WAILS) build -trimpath -s -skipbindings -platform linux/amd64 -tags "$(SPEECH_TAGS)$(if $(WAILS_TAGS), $(WAILS_TAGS))" -ldflags "$(BUILD_LDFLAGS)"
 	rm -rf build/bin/$(LINUX_PKG) && mkdir -p build/bin/$(LINUX_PKG)
 	cp build/bin/waypointmu-client build/linux/install.sh build/linux/waypointmu-client.desktop build/bin/$(LINUX_PKG)/
 	cp build/appicon.png build/bin/$(LINUX_PKG)/waypointmu-client.png

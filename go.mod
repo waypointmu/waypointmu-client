@@ -9,9 +9,9 @@ require (
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/waypointmu/cmcp/sdks/go v0.0.4
-	github.com/waypointmu/gmcpkg v0.0.0
+	github.com/waypointmu/gmcpkg v0.1.0-beta1
 	github.com/waypointmu/gtfparser v0.0.22
-	github.com/waypointmu/waypointmu v0.0.82
+	github.com/waypointmu/waypointmu v0.0.83
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.50.0
 )
@@ -62,11 +62,4 @@ require (
 	modernc.org/memory v1.13.1 // indirect
 	modernc.org/quickjs v0.28.0 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
-)
-
-// This branch builds against the checkouts beside it: gmcpkg is private and not published, and
-// the engine's change to it is not released. Do not push the branch while these lines are here.
-replace (
-	github.com/waypointmu/gmcpkg => ../gmcpkg
-	github.com/waypointmu/waypointmu => ../waypointmu
 )
