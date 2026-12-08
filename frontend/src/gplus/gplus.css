@@ -89,7 +89,8 @@
   background: var(--ui-accent, #4c8dff);
   color: var(--ui-accent-text, #fff);
 }
-.gpf-space {
+/* the spacer is a span, so it must outrank `.gpf-bar > span` to grow */
+.gpf-bar > .gpf-space {
   flex: 1 1 auto;
 }
 .gpf-nav {
