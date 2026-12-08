@@ -39,6 +39,7 @@ type gplusState struct {
 }
 
 type gplusSession struct {
+	win      string            // the window's session: the world, or a relayed world's tab
 	sent     map[string]bool   // frames the window holds, by hash
 	last     map[string]string // package id -> folder, as presented from the library
 	pending  bool              // a draw is queued
@@ -62,13 +63,14 @@ func (e *Engine) gplusClient() *gplus.Client {
 	}
 	caps := e.gplusCaps()
 	g.open = map[string]*gplusSession{}
+	o := gnextOptions()
 	g.gn = gnext.New(e.gm, gplus.GNextOptions(caps, gnext.Options{
 		Clock:     e.loop.Clock(),
-		Integrity: true,
-		MaxBody:   65536,
+		Integrity: o.Integrity,
+		MaxBody:   o.MaxBody,
 		Show: func(session string, ev gnext.Event) {
-			if s := e.sessions[session]; s != nil && ev.Text != "" {
-				e.echoTo(s, "", "% "+gplusPlain(ev.Text))
+			if ev.Text != "" {
+				e.gplusSay(session, "% "+gplusPlain(ev.Text))
 			}
 		},
 		OnError: func(session string, err error) {
@@ -78,19 +80,17 @@ func (e *Engine) gplusClient() *gplus.Client {
 		},
 	}))
 	pm := e.pkgManager()
+	pm.OfferFetch = e.gplusOfferFetch
 	g.c = gplus.NewClient(gplus.ClientOptions{
-		Engine:   gplus.Options{Caps: caps, DataDir: e.data, LayoutMode: g.mode, Look: "auto", Grid: 8},
-		GNext:    g.gn,
-		GMCP:     e.gm,
-		Packages: pm,
-		Asker:    pkgAsker{e},
-		Show: func(session, text string) {
-			if s := e.sessions[session]; s != nil {
-				e.echoTo(s, "", text)
-			}
-		},
-		Sound:   func(session string, ref gplus.SoundRef) { e.gplusCue(session, ref) },
-		Changed: func(session string) { e.gplusChanged(session) },
+		Engine:     gplus.Options{Caps: caps, DataDir: e.data, LayoutMode: g.mode, Look: "auto", Grid: 8},
+		GNext:      g.gn,
+		GMCP:       e.gm,
+		Packages:   pm,
+		Asker:      pkgAsker{e},
+		Show:       e.gplusSay,
+		PlayerSend: e.gplusPlayerSend,
+		Sound:      func(session string, ref gplus.SoundRef) { e.gplusCue(session, ref) },
+		Changed:    func(session string) { e.gplusChanged(session) },
 	})
 	e.loop.Every(250*time.Millisecond, g.gn.Tick)
 	return g.c
@@ -108,20 +108,24 @@ func (e *Engine) gplusOpen(s *session) {
 	if e.safeMode() {
 		return
 	}
-	id := s.id()
+	// the origin is the address the player connected to, never anything the game says
+	e.gplusPresent(s.id(), s.world.Host, s.port(), func(text string) { e.echoTo(s, "", text) })
+}
+
+// gplusPresent starts presenting a world's GNext session; host and port are the game's origin.
+func (e *Engine) gplusPresent(id, host string, port int, say func(string)) {
 	c := e.gplusClient()
 	e.gplusClose(id)
-	// the origin is the address the player connected to, never anything the game says
-	if _, err := c.Attach(id, id, s.world.Host, s.port()); err != nil {
-		e.echoTo(s, "", "% GMCP+: "+err.Error())
+	if _, err := c.Attach(id, id, host, port); err != nil {
+		say("% GMCP+: " + err.Error())
 		return
 	}
 	if err := e.plus.gn.Attach(id); err != nil {
 		c.Detach(id)
-		e.echoTo(s, "", "% GMCP+: "+err.Error())
+		say("% GMCP+: " + err.Error())
 		return
 	}
-	ss := &gplusSession{sent: map[string]bool{}, last: map[string]string{}, events: map[string]func(){}}
+	ss := &gplusSession{win: e.attWin(id), sent: map[string]bool{}, last: map[string]string{}, events: map[string]func(){}}
 	e.gplusListen(id, ss)
 	e.plus.open[id] = ss
 	_ = e.gm.AddSupportsAs(id, "gplus.sound", "GNext.Sound 1")
@@ -158,7 +162,7 @@ func (e *Engine) gplusRename(old, name string) error {
 	if ss != nil {
 		delete(e.plus.open, old)
 		e.plus.open[name] = ss
-		ss.pending, ss.sent = false, map[string]bool{}
+		ss.win, ss.pending, ss.sent = e.attWin(name), false, map[string]bool{}
 		e.gplusListen(name, ss)
 		e.emitEvent(old, "gplus:"+old, "gplus.model", GplusView{Session: old})
 		e.gplusChanged(name)
@@ -178,8 +182,8 @@ func (e *Engine) gplusClose(id string) {
 	// have to last until the world's next connection
 	e.plus.gn.Suspend(id)
 	delete(e.plus.open, id)
-	e.emitEvent(id, "gplus:"+id, "gplus.model", GplusView{Session: id})
-	e.emitOnce(id, "gplus.sound", gplusSound{Session: id, Op: "stopall"})
+	e.emitEvent(ss.win, "gplus:"+ss.win, "gplus.model", GplusView{Session: ss.win})
+	e.emitOnce(ss.win, "gplus.sound", gplusSound{Session: ss.win, Op: "stopall"})
 }
 
 // gplusChanged queues one draw: changes that come together are drawn together.
@@ -194,14 +198,20 @@ func (e *Engine) gplusChanged(id string) {
 			return
 		}
 		ss.pending = false
+		if w := e.attWin(id); w != ss.win { // a relayed world connected again: a new tab
+			e.emitEvent(ss.win, "gplus:"+ss.win, "gplus.model", GplusView{Session: ss.win})
+			ss.win, ss.sent = w, map[string]bool{}
+		}
 		if v, ok := e.gplusView(id, false); ok {
-			e.emitEvent(id, "gplus:"+id, "gplus.model", v)
+			e.emitEvent(ss.win, "gplus:"+ss.win, "gplus.model", v)
 		}
 		e.afterTask()
 	})
 }
 
+// gplusWorld is the presentation of a world, named as the window or the engine names it.
 func (e *Engine) gplusWorld(id string) (*gplus.World, *gplusSession, error) {
+	id = e.attKey(id)
 	ss := e.plus.open[id]
 	if ss == nil {
 		return nil, nil, errors.New("this world has no GMCP+ screens now")
@@ -250,7 +260,7 @@ func (e *Engine) gplusFollowLibrary(id string) {
 		}
 		if err := w.AddPackage(gplus.PackageSpec{ID: pid, Version: l.Manifest.Version, Dir: l.Dir,
 			Profile: l.Manifest.Profiles[gmcpplus.Profile].File, Skin: l.Manifest.Kind == "skin"}); err != nil {
-			e.echoTo(e.sessions[id], "", "% "+gplusPlain(err.Error()))
+			e.gplusSay(id, "% "+gplusPlain(err.Error()))
 		}
 	}
 	for pid := range ss.last {
@@ -375,7 +385,8 @@ func (e *Engine) gplusPlay(id string, m gplusSound) {
 	if ss.sounds++; ss.sounds > soundsPerTick {
 		return
 	}
-	e.emitOnce(id, "gplus.sound", m)
+	m.Session = ss.win
+	e.emitOnce(ss.win, "gplus.sound", m)
 }
 
 // gplusCue is a layout's own sound (an <on sound="...">).
@@ -453,9 +464,10 @@ func (e *Engine) gplusSoundStop(id string, raw json.RawMessage) {
 	if json.Unmarshal(raw, &m) != nil {
 		return
 	}
-	out := gplusSound{Session: id, Op: "stop", Key: m.Key, Event: m.Event, FadeMs: max(0, min(m.FadeMs, 10000))}
+	win := e.attWin(id)
+	out := gplusSound{Session: win, Op: "stop", Key: m.Key, Event: m.Event, FadeMs: max(0, min(m.FadeMs, 10000))}
 	if m.All {
 		out.Op = "stopall"
 	}
-	e.emitOnce(id, "gplus.sound", out)
+	e.emitOnce(win, "gplus.sound", out)
 }

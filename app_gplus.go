@@ -10,24 +10,16 @@ import (
 	"github.com/waypointmu/waypointmu-client/internal/engine"
 )
 
-// The window's GMCP+ calls (internal/engine gplus*.go; frontend/src/gplus). A relay's world keeps
-// its screens on the relay, so only this engine's sessions answer.
+// The window's GMCP+ calls (internal/engine gplus*.go; frontend/src/gplus). A relay's world is
+// presented by this engine too (gplusrelay.go), so every tab is answered here.
 
-var errGplusRemote = errors.New("a relay's world has no GMCP+ screens here")
+var errGplusRemote = errors.New("a relay's world's screens are not inspected from here")
 
-func (a *App) gplusEngine(id string) (*engine.Engine, error) {
-	if a.remote(id) != nil {
-		return nil, errGplusRemote
-	}
-	return a.engine()
-}
+func (a *App) gplusEngine(string) (*engine.Engine, error) { return a.engine() }
 
 // GplusState is a world's screens, with every picture.
 func (a *App) GplusState(id string) (engine.GplusView, error) {
 	e, err := a.gplusEngine(id)
-	if errors.Is(err, errGplusRemote) {
-		return engine.GplusView{Session: id}, nil
-	}
 	if err != nil {
 		return engine.GplusView{Session: id}, err
 	}

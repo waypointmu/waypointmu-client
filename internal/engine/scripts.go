@@ -957,6 +957,11 @@ func (g gmcpSender) SendGMCP(world string, payload []byte) error {
 			return nil
 		}
 		name, data := gmcp.Split(payload)
+		if p, ok := aw.link.(attachedGPlus); ok { // GMCP+ goes through the relay's mux (gplusrelay.go)
+			if handled, err := p.GPlusSend(aw.key, name, string(data)); handled {
+				return err
+			}
+		}
 		return aw.link.SendGMCP(world, name, string(data)) // over the relay's link (attached.go)
 	}
 	s := g.e.sessions[world]

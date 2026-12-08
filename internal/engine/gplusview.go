@@ -163,10 +163,10 @@ func (e *Engine) gplusEvents(id string, ss *gplusSession, m *gplus.Model) {
 				continue
 			}
 			ss.events[typ] = e.plus.gn.OnEvent(id, typ, func(ev gnext.Event) {
-				if s := e.sessions[id]; s != nil && ev.Text != "" {
-					e.echoTo(s, "", "% "+gplusPlain(ev.Text))
+				if ev.Text != "" {
+					e.gplusSay(id, "% "+gplusPlain(ev.Text))
 				}
-				e.emitOnce(id, "gplus.event", map[string]any{"session": id, "type": ev.Type})
+				e.emitOnce(ss.win, "gplus.event", map[string]any{"session": ss.win, "type": ev.Type})
 			})
 		}
 		for _, n := range s.Nodes {
@@ -180,13 +180,14 @@ func (e *Engine) gplusEvents(id string, ss *gplusSession, m *gplus.Model) {
 
 // gplusView draws a world's screens. full sends every picture again.
 func (e *Engine) gplusView(id string, full bool) (GplusView, bool) {
+	id = e.attKey(id)
 	w, ss, err := e.gplusWorld(id)
 	if err != nil {
-		return GplusView{Session: id}, false
+		return GplusView{Session: e.attWin(id)}, false
 	}
 	m := w.Model()
 	e.gplusEvents(id, ss, m)
-	v := GplusView{Session: id, Model: m, Packages: w.Packages()}
+	v := GplusView{Session: e.attWin(id), Model: m, Packages: w.Packages()}
 	if full {
 		ss.sent = map[string]bool{}
 	}

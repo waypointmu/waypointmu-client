@@ -223,6 +223,7 @@ func (r *AttachedRunner) Session(world string, s proto.SessionInfo) {
 		e.att.byWin[w] = world
 	}
 	aw.link = r.link
+	defer r.gplusAttachedSession(world, s) // its screens, if the relay passes GMCP+ on
 	was, first := aw.open, !aw.seen
 	aw.open, aw.seen = s.State != proto.StateEnded, true
 	e.attPublish()
