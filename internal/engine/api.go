@@ -245,7 +245,7 @@ func (e *Engine) ExecTyped(tab, code string) {
 	_ = e.Do(func() {
 		e.typedIn(tab, func() {
 			e.in.Input().Set(code, len(code))
-			e.in.SubmitInput()
+			e.keyboard(code, func() { e.in.SubmitInput() })
 		})
 	})
 }

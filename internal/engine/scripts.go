@@ -707,6 +707,11 @@ func (e *Engine) cmdScripts(args string) {
 		}
 	}
 	sc := e.scr()
+	// switching scripts back on is the player's alone
+	if verb == "on" && !tf.PlayerTyped(e, args, "scripts") {
+		e.echo(mpkg.NotTyped)
+		return
+	}
 	switch verb {
 	case "":
 		state := "on"

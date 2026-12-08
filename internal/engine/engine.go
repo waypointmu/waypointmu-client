@@ -99,6 +99,8 @@ type Options struct {
 
 // Engine is the running assembly.
 type Engine struct {
+	kbLine string // the line the player is submitting at the keyboard (input.go)
+
 	o       Options
 	loop    *core.Loop
 	hub     *head.Hub

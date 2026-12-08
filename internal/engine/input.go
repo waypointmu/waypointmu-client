@@ -62,9 +62,21 @@ func (e *Engine) typed(session, text string) {
 	e.focus(session)
 	e.typedIn(session, func() {
 		e.in.Input().Set(text, len(text))
-		e.in.SubmitInput()
+		e.keyboard(text, func() { e.in.SubmitInput() })
 	})
 }
+
+// keyboard runs f, which submits line, as what the player is entering at the keyboard.
+func (e *Engine) keyboard(line string, f func()) {
+	old := e.kbLine
+	e.kbLine = line
+	defer func() { e.kbLine = old }()
+	f()
+}
+
+// KeyboardLine implements lang/tf Keyboard: only typed and ExecTyped, which the window's input
+// box reaches, set it.
+func (e *Engine) KeyboardLine() string { return e.kbLine }
 
 // key runs a key the window did not handle through TF's key bindings (/bind, /dokey).
 func (e *Engine) key(session, seq string) {
