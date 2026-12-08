@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"regexp"
 	"strconv"
 	"strings"
@@ -30,8 +31,13 @@ type tooOld string
 func (e tooOld) Error() string      { return string(e) }
 func (tooOld) Is(target error) bool { return target == ErrRelayTooOld }
 
+// reconnectWait is how long ReconnectWorld waits to hear whether the relay's attempt connected.
+const reconnectWait = 15 * time.Second
+
 // ReconnectWorld asks the relay that holds an ended world to connect it again. The answer is the new
-// session (often with a new id); the old tab is the window's to close.
+// session (often with a new id); the old tab is the window's to close. The relay answers before it
+// has connected, so the outcome is waited for: an attempt that never connected is an error with the
+// relay's reason, and is dismissed, so failed tries do not pile up there.
 func (s *Service) ReconnectWorld(id string) (engine.SessionInfo, error) {
 	c, rid, err := s.connOf(id)
 	if err != nil {
@@ -47,6 +53,7 @@ func (s *Service) ReconnectWorld(id string) (engine.SessionInfo, error) {
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
 	defer cancel()
+	start := time.Now()
 	in, err := c.link.Reconnect(ctx, rid)
 	if errors.Is(err, remote.ErrNoReconnect) {
 		return engine.SessionInfo{}, tooOld(fmt.Sprintf("%s runs a wpmu too old to reconnect a world from this window: update wpmu there, or /connect the world again on %s itself", name, name))
@@ -54,10 +61,45 @@ func (s *Service) ReconnectWorld(id string) (engine.SessionInfo, error) {
 	if err != nil {
 		return engine.SessionInfo{}, fmt.Errorf("%s: %w", name, err)
 	}
-	c.sessionState(in)
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.infoLocked(in.ID, c.sess[in.ID]), nil
+	known := c.sess[in.ID] != nil
+	c.mu.Unlock()
+	if !known {
+		c.sessionState(in) // the link may have heard newer news of it already
+	}
+	for {
+		c.mu.Lock()
+		r := c.sess[in.ID]
+		if r == nil {
+			c.mu.Unlock()
+			return engine.SessionInfo{}, fmt.Errorf("%s: the new connection is gone", name)
+		}
+		now := c.infoLocked(in.ID, r)
+		c.mu.Unlock()
+		if now.State == proto.StateEnded && now.EndReason == proto.EndConnectFailed {
+			c.dismiss(in.ID)
+			return engine.SessionInfo{}, errors.New(couldNot(name, now.Host, now.Port, now.EndDetail))
+		}
+		if now.State != proto.StateConnecting || ctx.Err() != nil || time.Since(start) > reconnectWait {
+			return now, nil
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// couldNot says why a relay's attempt failed, and whose localhost it tried.
+func couldNot(relay, host string, port int, detail string) string {
+	why := fmt.Sprintf("%s could not connect to %s", relay, net.JoinHostPort(host, strconv.Itoa(port)))
+	if detail != "" {
+		why += " (" + detail + ")"
+	}
+	if ip := net.ParseIP(host); strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback()) {
+		why += fmt.Sprintf(". %s there means %s itself, not this computer", host, relay)
+	}
+	return why
 }
 
 // Note shows a line in a relay world's tab (never sent, never kept).

@@ -22,6 +22,7 @@ import (
 	"github.com/waypointmu/waypointmu/line"
 	"github.com/waypointmu/waypointmu/media"
 	"github.com/waypointmu/waypointmu/swp/proto"
+	"github.com/waypointmu/waypointmu/swp/wire"
 	"github.com/waypointmu/waypointmu/ui"
 	"github.com/waypointmu/waypointmu/ui/wm"
 
@@ -73,10 +74,18 @@ type conn struct {
 	closed bool
 	// worlds is the relay's world book as the World manager shows it (worlds.go)
 	worlds worldsBook
+	// dismissed are the ended sessions closed for good (kept in config until the relay forgets
+	// them); asked are those the relay was told to forget on this connection
+	dismissed map[string]bool
+	asked     map[string]bool
 }
 
 func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string, suspended bool) *conn {
-	c := &conn{s: s, pre: prefixer(q.ID), q: q, sess: map[string]*rsess{}, info: remote.Info{State: remote.StateIdle}}
+	c := &conn{s: s, pre: prefixer(q.ID), q: q, sess: map[string]*rsess{}, info: remote.Info{State: remote.StateIdle},
+		dismissed: map[string]bool{}, asked: map[string]bool{}}
+	for _, id := range q.Dismissed {
+		c.dismissed[id] = true
+	}
 	c.gh = gui.NewHead(gui.Options{ID: head.ID("gui:" + q.ID), Emit: gui.EmitFunc(c.emitGUI),
 		Input:    func(in head.Input) { c.link.Input(in) },
 		OnResync: func(string) { c.link.ModelGet() }})
@@ -366,7 +375,7 @@ func (c *conn) record(l *gui.Line) bool {
 		}
 	}
 	r.gone = false
-	return true
+	return !c.dismissed[rid] // a closed tab's replay is not sent to the window
 }
 
 func (c *conn) linkState(in remote.Info) {
@@ -378,8 +387,25 @@ func (c *conn) linkState(in remote.Info) {
 			r.info = s
 		}
 	}
+	pruned := false
+	if in.State == remote.StateAttached && was != remote.StateAttached {
+		clear(c.asked)
+		held := map[string]bool{}
+		for _, s := range in.Sessions {
+			held[s.ID] = true
+		}
+		for id := range c.dismissed {
+			if !held[id] {
+				c.forgetLocked(id)
+				pruned = true
+			}
+		}
+	}
 	ids := slices.Clone(c.order)
 	c.mu.Unlock()
+	if pruned {
+		c.saveDismissed()
+	}
 	if up := func(st string) bool { return st == remote.StateAttached || st == remote.StateDetached }; up(was) && !up(in.State) && c.s.o.OnLinkDown != nil {
 		c.s.o.OnLinkDown(c.q.ID) // DevTools commands waiting on this engine get their answer
 	}
@@ -423,16 +449,41 @@ func (c *conn) sessionState(s proto.SessionInfo) {
 		r.gone = false // an end is news even for a dismissed tab
 	}
 	r.info = s
+	revived := c.dismissed[s.ID] && s.State != proto.StateEnded
+	if revived {
+		delete(c.dismissed, s.ID)
+	}
+	tell := c.dismissed[s.ID] && !c.asked[s.ID]
+	if tell {
+		c.asked[s.ID] = true
+	}
 	c.mu.Unlock()
+	if revived {
+		c.saveDismissed()
+	}
+	if tell {
+		go c.tellDismiss(s.ID) // closed while the relay could not be told
+	}
 	c.emitSession(s.ID)
 	c.emitState()
 }
 
+// forgetLocked drops everything held of a session (c.mu held).
+func (c *conn) forgetLocked(rid string) {
+	delete(c.sess, rid)
+	delete(c.dismissed, rid)
+	delete(c.asked, rid)
+	c.order = slices.DeleteFunc(c.order, func(id string) bool { return id == rid })
+}
+
 func (c *conn) removed(rid string) {
 	c.mu.Lock()
-	delete(c.sess, rid)
-	c.order = slices.DeleteFunc(c.order, func(id string) bool { return id == rid })
+	was := c.dismissed[rid]
+	c.forgetLocked(rid)
 	c.mu.Unlock()
+	if was {
+		c.saveDismissed()
+	}
 	c.s.emit("session-removed", map[string]string{"id": c.pre.id(rid)})
 	c.emitState()
 }
@@ -448,13 +499,60 @@ func (c *conn) removeAll() {
 	}
 }
 
+// dismiss closes a session's tab. An ended session is closed for good: the relay is told to forget
+// it, and until it has (unreachable, or this device may not) the id is remembered here. A live one
+// only leaves this window; it keeps running on the relay.
 func (c *conn) dismiss(rid string) {
 	c.mu.Lock()
+	ended := false
 	if r := c.sess[rid]; r != nil {
 		r.gone = true
+		ended = r.info.State == proto.StateEnded
+	}
+	if ended {
+		c.dismissed[rid] = true
+		c.asked[rid] = true
 	}
 	c.mu.Unlock()
 	c.s.emit("session-removed", map[string]string{"id": c.pre.id(rid)})
+	if ended {
+		c.saveDismissed()
+		c.tellDismiss(rid)
+		c.emitState()
+	}
+}
+
+// tellDismiss asks the relay to forget an ended session. Its answer is session.removed; a link
+// that is down tells it at the next attach.
+func (c *conn) tellDismiss(rid string) {
+	if c.link.Info().Role == wire.RoleViewer {
+		return // a viewer may not: it stays closed on this device only
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = c.link.Dismiss(ctx, rid)
+}
+
+// saveDismissed keeps the closed sessions with the relay's record.
+func (c *conn) saveDismissed() {
+	c.s.dmu.Lock()
+	defer c.s.dmu.Unlock()
+	c.mu.Lock()
+	var ids []string
+	for id := range c.dismissed {
+		ids = append(ids, id)
+	}
+	qid := c.q.ID
+	c.mu.Unlock()
+	slices.Sort(ids)
+	for _, q := range c.s.o.Config.Squatters() {
+		if q.ID == qid && !slices.Equal(q.Dismissed, ids) {
+			q.Dismissed = ids
+			if _, err := c.s.o.Config.SaveSquatter(q); err != nil {
+				c.s.emit("notice", map[string]string{"level": "warn", "text": "could not remember the closed tab: " + err.Error()})
+			}
+		}
+	}
 }
 
 func (c *conn) remoteEcho(rid string) bool {
@@ -488,8 +586,9 @@ func (c *conn) scrollback(rid string, before uint64, limit int) []gui.Line {
 func (c *conn) ack(rid string, seq uint64) {
 	c.mu.Lock()
 	r := c.sess[rid]
-	changed := false
+	changed, sent := false, false
 	if r != nil && seq > r.acked {
+		sent = true
 		r.acked = seq
 		n := 0
 		for _, l := range r.lines {
@@ -501,6 +600,11 @@ func (c *conn) ack(rid string, seq uint64) {
 		r.unread = n
 	}
 	c.mu.Unlock()
+	if sent {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = c.link.Ack(ctx, rid, seq) // else everything is unread again at the next launch
+	}
 	if changed {
 		c.emitSession(rid)
 	}
@@ -557,7 +661,7 @@ func (c *conn) sessionInfos() []engine.SessionInfo {
 	defer c.mu.Unlock()
 	var out []engine.SessionInfo
 	for _, rid := range c.order {
-		if r := c.sess[rid]; r != nil && !r.gone {
+		if r := c.sess[rid]; r != nil && !r.gone && !c.dismissed[rid] {
 			out = append(out, c.infoLocked(rid, r))
 		}
 	}
@@ -567,7 +671,7 @@ func (c *conn) sessionInfos() []engine.SessionInfo {
 func (c *conn) emitSession(rid string) {
 	c.mu.Lock()
 	r := c.sess[rid]
-	if r == nil || r.gone {
+	if r == nil || r.gone || c.dismissed[rid] {
 		c.mu.Unlock()
 		return
 	}
@@ -581,6 +685,11 @@ func (c *conn) state() State {
 	defer c.mu.Unlock()
 	st := State{ID: c.q.ID, Name: c.q.Name, Host: c.q.Host, Port: c.q.Port, Problem: c.info.Problem,
 		Message: c.info.Message, Sessions: len(c.order), Suspended: c.info.Suspended}
+	for _, rid := range c.order {
+		if c.dismissed[rid] {
+			st.Sessions--
+		}
+	}
 	switch c.info.State {
 	case remote.StateIdle:
 		st.State = SqIdle

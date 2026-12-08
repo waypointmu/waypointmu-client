@@ -152,6 +152,7 @@ type Service struct {
 	o Options
 
 	keyMu sync.Mutex
+	dmu   sync.Mutex // writing the closed sessions into the relays' records
 
 	mu        sync.Mutex
 	conns     map[string]*conn // squatter id ->
@@ -710,8 +711,7 @@ func (s *Service) Disconnect(id string) error {
 	return c.link.CloseWorld(ctx, rid)
 }
 
-// Dismiss takes an ended session off this window (the engine keeps its record until it is
-// dismissed there).
+// Dismiss closes a session's tab: an ended session is forgotten, on the relay too (conn.dismiss).
 func (s *Service) Dismiss(id string) error {
 	c, rid, err := s.connOf(id)
 	if err != nil {

@@ -2,13 +2,8 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
+import { isLoopback } from '../../lib/loopback';
 import { Dialog, Field } from './Dialog';
-
-/** An address of this computer itself: on a relay it would mean the relay's own machine. */
-export function isLoopback(host: string): boolean {
-  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  return h === 'localhost' || h.endsWith('.localhost') || h === '::1' || /^127(\.\d{1,3}){3}$/.test(h);
-}
 
 export function QuickConnect() {
   const engine = useUi((s) => s.engine);

@@ -7,6 +7,7 @@ import type { ConnectTarget, SessionInfo } from '../src/api/types';
 import { resetStores, useSessions, useSettings, useUi } from '../src/state/stores';
 import { clearHistories } from '../src/state/history';
 import { EndedBanner } from '../src/components/tabs/EndedBanner';
+import { EndedNote } from '../src/components/tabs/EndedNote';
 import { tabTitle } from '../src/components/tabs/TabBar';
 import { devtoolsCommand } from '../src/devtools/winnav';
 import { useDevTools } from '../src/devtools/store';
@@ -131,6 +132,60 @@ describe('a relay world that ended', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'Reconnect' }).at(-1)!);
     await waitFor(() => expect(asked).toEqual(['@sq-home/g1']));
     expect(screen.queryByTestId('reconnect-error')).toBeNull();
+  });
+});
+
+describe('closing and reconnecting ended relay worlds', () => {
+  it('offers this computer for a loopback address, and connects directly', async () => {
+    const e = await boot();
+    const asked: unknown[] = [];
+    e.connect = async (t) => {
+      asked.push(t);
+      return { ...relayWorld, id: 'local-1', via: '', state: 'connecting' } as SessionInfo;
+    };
+    render(<EndedBanner session={relayWorld} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Connect from this computer' }));
+    await waitFor(() => expect(asked).toEqual([{ host: 'localhost', port: 4101, tls: false, via: 'direct' }]));
+  });
+
+  it('offers it for no other address', async () => {
+    await boot();
+    render(<EndedBanner session={{ ...relayWorld, host: 'game.example.org' }} />);
+    expect(screen.queryByRole('button', { name: 'Connect from this computer' })).toBeNull();
+  });
+
+  it('says why an empty pane is empty', async () => {
+    await boot();
+    render(<EndedNote session={{ ...relayWorld, endDetail: 'Connection refused' }} />);
+    const note = screen.getByTestId('ended-note').textContent;
+    expect(note).toContain('was never made');
+    expect(note).toContain('Connection refused');
+    expect(note).toContain("Home server's own computer");
+  });
+
+  it('Close all ended leaves live worlds alone', async () => {
+    const e = await boot();
+    const closed: string[] = [];
+    const real = e.dismiss.bind(e);
+    e.dismiss = async (id: string) => {
+      closed.push(id);
+      await real(id).catch(() => undefined);
+    };
+    act(() => {
+      useSessions.getState().upsert(relayWorld);
+      useSessions.getState().upsert({ ...relayWorld, id: '@sq-home/g2' });
+      useSessions.getState().upsert({ ...relayWorld, id: '@sq-home/g3', state: 'connected' });
+    });
+    const live = Object.values(useSessions.getState().sessions).filter((s) => s.state !== 'ended').length;
+    act(() => {
+      useUi.getState().openDialog(null);
+      useUi.getState().showConsole(false);
+      useSessions.getState().setFg('@sq-home/g1');
+    });
+    await userEvent.click(await screen.findByRole('button', { name: /^Close all ended \(\d+\)$/ }));
+    await waitFor(() => expect(closed).toEqual(expect.arrayContaining(['@sq-home/g1', '@sq-home/g2'])));
+    expect(closed).not.toContain('@sq-home/g3');
+    expect(Object.values(useSessions.getState().sessions)).toHaveLength(live);
   });
 });
 

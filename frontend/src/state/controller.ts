@@ -99,6 +99,8 @@ export interface Controller {
   flush(): void;
   switchTo(id: string): void;
   dismiss(id: string): Promise<void>;
+  /** Closes every ended world's tab for good; live ones are left alone. */
+  dismissEnded(): Promise<void>;
   loadOlder(id: string, limit?: number): Promise<number>;
 }
 
@@ -437,6 +439,12 @@ export async function startController(
       // closing a tab you were not on never changes which world is in front (and never tells the engine a stale one)
       const fgNow = useSessions.getState().fg;
       if (wasFg && fgNow) void engine.foreground(fgNow).catch(() => undefined);
+    },
+    async dismissEnded() {
+      const { order, sessions } = useSessions.getState();
+      for (const id of order.filter((i) => sessions[i]?.state === 'ended')) {
+        await controller.dismiss(id).catch((e: unknown) => useUi.getState().toast('error', String(e)));
+      }
     },
     async loadOlder(id, limit = 1000) {
       const b = getBuffer(id);

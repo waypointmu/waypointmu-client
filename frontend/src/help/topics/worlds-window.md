@@ -83,7 +83,9 @@ Each connection is a tab. Press Alt-1 to Alt-9 to switch, or Ctrl-Tab and Ctrl-S
 When the game closes the connection, or it is lost, the world **keeps its tab and its command window**, as in TinyFugue. The output fades and a slim strip across the top says **Disconnected**, the time and the reason, with two buttons:
 
 - **Reconnect** connects again **in the same tab**, after the scrollback you already have. A saved world connects as it is saved now; a quick connect or a world made with `/addworld` connects as it was, and logs in again.
-- **Close tab** closes it.
+- **Close tab** closes it for good. A world a relay holds is forgotten there too, so it does not come back at the next start. **Close all ended** (here, and in a tab's right-click menu) does the same for every ended tab.
+
+A world a [relay](help:squatter) holds reconnects from the relay's computer, so `localhost` there means that computer. Its strip then also has **Connect from this computer**. While a world is still connected, the tab's x is **Disconnect**: it closes the game connection, on the relay too. To leave a relay's worlds running, quit the client or use Suspend.
 
 Escape hides the strip. You can keep typing in the tab: `/connect`, or any other command, runs there in that world's context. Nothing reconnects by itself.
 

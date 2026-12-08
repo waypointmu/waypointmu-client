@@ -2193,6 +2193,10 @@ h3.lay-panel-title {
   border-bottom: 1px solid var(--ui-border);
   border-left: 3px solid var(--ui-danger);
 }
+.endstrip { flex-wrap: wrap; }
+.endstrip .why { min-width: 0; overflow-wrap: anywhere; }
+.endnote { flex: none; padding: 8px 12px; font-size: 13px; }
+.endnote p { margin: 0 0 4px; }
 .endstrip .what { font-weight: 600; }
 .endstrip .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .endstrip .actions { margin-left: auto; display: flex; gap: 6px; flex: none; }

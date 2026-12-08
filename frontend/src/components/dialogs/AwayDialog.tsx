@@ -17,9 +17,16 @@ export function AwayDialog() {
       onClose={close}
       wide
       footer={
-        <button type="button" className="primary" onClick={close}>
-          Close
-        </button>
+        <>
+          {list.some((s) => s.state === 'ended') && (
+            <button type="button" onClick={() => void controller?.dismissEnded()}>
+              Close all ended
+            </button>
+          )}
+          <button type="button" className="primary" onClick={close}>
+            Close
+          </button>
+        </>
       }
     >
       {list.length === 0 ? (

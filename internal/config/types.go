@@ -95,6 +95,9 @@ type Squatter struct {
 	Port        int    `json:"port"`
 	Fingerprint string `json:"fingerprint,omitempty"`
 	Paired      bool   `json:"paired"`
+	// Dismissed are the ids of ended sessions the player closed that the relay has not forgotten
+	// yet (it was unreachable, or refused this device): they stay closed here.
+	Dismissed []string `json:"dismissed,omitempty"`
 	// Kind is "wpmu" (a wpmu engine, what the WaypointMU Client pairs with), "squatterd" (the
 	// default for records from before kinds existed) or "tf-squatterd" (squatClient's TinyFugue
 	// bridge).

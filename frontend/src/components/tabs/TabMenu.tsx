@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { SessionInfo } from '../../api/types';
-import { useUi } from '../../state/stores';
+import { useUi, useSessions } from '../../state/stores';
 import { setWorldMuted, useSoundMute } from '../../state/soundMute';
+import { useControllerRef } from '../../state/controller-context';
 
 export interface TabMenuProps {
   session: SessionInfo;
@@ -27,6 +28,7 @@ export function TabMenu({ session: s, x, y, onClose, onCloseSession }: TabMenuPr
   const ref = useRef<HTMLDivElement>(null);
   const ui = useUi.getState();
   const ended = s.state === 'ended';
+  const controller = useControllerRef();
   const items: (Item | 'sep')[] = [
     { label: 'Connection settings...', run: () => ui.openSessionSettings(s.id) },
     ...(!gtfSession(s)
@@ -55,6 +57,9 @@ export function TabMenu({ session: s, x, y, onClose, onCloseSession }: TabMenuPr
     },
     'sep',
     { label: ended ? 'Dismiss' : 'Disconnect', run: () => onCloseSession(s.id) },
+    ...(Object.values(useSessions.getState().sessions).some((x) => x.state === 'ended')
+      ? [{ label: 'Close all ended', run: () => void controller?.dismissEnded() }]
+      : []),
   ];
 
   useEffect(() => {

@@ -99,7 +99,7 @@ func (c *conn) flushAway() {
 	var items []AwayItem
 	for _, rid := range c.order {
 		r := c.sess[rid]
-		if r == nil {
+		if r == nil || c.dismissed[rid] {
 			continue
 		}
 		mark := a.marks[rid]
