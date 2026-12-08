@@ -241,11 +241,16 @@ func (e *Engine) Exec(world, code string) {
 // commands (/lib, /connect, /help...) with it (remote.RouteTyped). It runs as a line typed at TF's
 // prompt (history, %kecho, %sub), so a macro it names sees wpmu_typed() true: /addworld and
 // /listworlds typed there open this window's World manager (cairn-worlds.tf, worldcmds.go).
-func (e *Engine) ExecTyped(tab, code string) {
+func (e *Engine) ExecTyped(tab, code string) { e.execTyped(tab, code, false) }
+
+// ExecPlayer is ExecTyped for a line that is the player's own (PlayerSend).
+func (e *Engine) ExecPlayer(tab, code string) { e.execTyped(tab, code, true) }
+
+func (e *Engine) execTyped(tab, code string, byPlayer bool) {
 	_ = e.Do(func() {
 		e.typedIn(tab, func() {
 			e.in.Input().Set(code, len(code))
-			e.keyboard(code, func() { e.in.SubmitInput() })
+			e.keyboard(mine(code, byPlayer), func() { e.in.SubmitInput() })
 		})
 	})
 }

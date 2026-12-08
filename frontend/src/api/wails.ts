@@ -309,6 +309,7 @@ export class WailsEngine implements EngineAPI {
   dismiss = (id: string) => call<void>('Dismiss', id);
   foreground = (id: string) => call<void>('Foreground', id);
   input = (id: string, text: string) => call<void>('Input', sid(id), text);
+  inputTyped = (id: string, text: string) => call<void>('InputTyped', sid(id), text);
   inputText = (id: string, text: string) => call<void>('InputText', sid(id), text);
   consoleInput = (text: string) => call<void>('Input', '', text);
   resize = (id: string, cols: number, rows: number) => call<void>('Resize', id, cols, rows);

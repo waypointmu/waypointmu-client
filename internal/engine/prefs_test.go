@@ -147,7 +147,7 @@ func TestExtensionSwitches(t *testing.T) {
 	}
 
 	// /extensions in TinyFugue: off for this world
-	e.Head().SendLine("game", "/extensions off cmcp-0.2")
+	e.PlayerSend("game", "/extensions off cmcp-0.2")
 	eventually(t, r, "switched", func() bool { return r.has("cmcp-0.2 is off in game. No CMCP screen there") })
 	sw := mpkg.LoadExtSwitches(data) // the file wpmu reads
 	if sw.Enabled("game", cmcpExtID) || !sw.GlobalOn(cmcpExtID) {
@@ -200,7 +200,7 @@ func TestExtensionSwitches(t *testing.T) {
 	if !c.Dev || c.Signed || c.Source != "development folder" {
 		t.Fatalf("dev %+v", c)
 	}
-	e.Head().SendLine("game", "/extensions list")
+	e.PlayerSend("game", "/extensions list")
 	eventually(t, r, "list", func() bool { return r.has("DEVELOPMENT (unsigned)") })
 	if err := e.SetExtensionDev(cmcpExtID, ""); err != nil {
 		t.Fatal(err)

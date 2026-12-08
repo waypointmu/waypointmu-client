@@ -3,10 +3,14 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"net"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -253,5 +257,72 @@ func TestReconnectOnAnOldRelay(t *testing.T) {
 	_, err := a.Reconnect(id)
 	if err == nil || !strings.Contains(err.Error(), "too old to reconnect") {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// In a relay's world the player's own /package, /extensions and /scripts lines act on this
+// computer (waypointmu 25 5.3) and nothing goes to the relay; the same lines from a pane, a link or
+// a layout (Input) are refused.
+func TestPackageCommandsInARelayWorld(t *testing.T) {
+	a, f, id := relayApp(t)
+	e, _ := a.engine()
+	developer := func() bool { on, _ := e.DeveloperMode(); return on }
+	send := func(f func(string, string) error, l string) {
+		t.Helper()
+		if err := f(id, l); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Do(func() {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, l := range []string{"/package developer on", "/pkg yes", "/package grant x fs:read:/profile/y",
+		"/package install x", "/mudletrepo install x", "/@package developer on"} {
+		send(a.Input, l)
+	}
+	if developer() || len(e.PendingPackageConsents()) != 0 {
+		t.Fatal("a line that is not the player's got somewhere")
+	}
+	send(a.InputTyped, "/package developer on")
+	waitUntil(t, "the question", func() bool { return len(e.PendingPackageConsents()) == 1 })
+	// the window answers its questions with a dialog; a typed "yes" is let through to the commands too
+	send(a.InputTyped, "/package yes")
+	if !developer() {
+		if err := e.AnswerPackageConsent(e.PendingPackageConsents()[0].ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitUntil(t, "developer mode here", developer)
+	send(a.InputTyped, "/@package developer off")
+	waitUntil(t, "developer mode off", func() bool { return !developer() })
+	send(a.InputTyped, "/@package developer on")
+	waitUntil(t, "asked again", func() bool { return len(e.PendingPackageConsents()) == 1 })
+	if err := e.AnswerPackageConsent(e.PendingPackageConsents()[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
+
+	var zipped bytes.Buffer
+	zw := zip.NewWriter(&zipped)
+	for n, body := range map[string]string{"config.lua": "mpackage = 'mine'\nversion = '1'", "mine.xml": `<?xml version="1.0"?>
+<!DOCTYPE MudletPackage><MudletPackage version="1.001"></MudletPackage>`} {
+		w, _ := zw.Create(n)
+		_, _ = w.Write([]byte(body))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "mine.mpackage")
+	if err := os.WriteFile(file, zipped.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	send(a.InputTyped, "/package install "+file)
+	waitUntil(t, "the install question", func() bool { return len(e.PendingPackageConsents()) == 1 })
+	if err := e.AnswerPackageConsent(e.PendingPackageConsents()[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	world := a.packageWorld(id)
+	waitUntil(t, "installed on this computer", func() bool { return len(e.PackageList(world)) == 1 })
+	if sent, _ := f.got(); len(sent) != 0 {
+		t.Fatalf("the relay got %q", sent)
 	}
 }

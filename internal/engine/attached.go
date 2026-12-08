@@ -396,6 +396,13 @@ func (r *AttachedRunner) Data(world string, msg any, live bool) {
 // to send goes to the relay as the user's input. It reports false when the tab's scripts do not
 // run here (its game's address is not known): the caller sends the line to the relay as it is.
 func (e *Engine) AttachedTyped(window, text string) bool {
+	return e.attachedTyped(window, text, false)
+}
+
+// AttachedPlayer is AttachedTyped for a line that is the player's own (PlayerSend).
+func (e *Engine) AttachedPlayer(window, text string) bool { return e.attachedTyped(window, text, true) }
+
+func (e *Engine) attachedTyped(window, text string, byPlayer bool) bool {
 	handled := false
 	_ = e.Do(func() {
 		k, ok := e.att.byWin[window]
@@ -413,11 +420,13 @@ func (e *Engine) AttachedTyped(window, text string) bool {
 					return
 				}
 				e.withAttached(k, func() {
-					if e.in.Var("sub") == "off" {
-						e.in.Exec(text)
-					} else {
-						e.in.ExecFull(text)
-					}
+					e.keyboard(mine(text, byPlayer), func() {
+						if e.in.Var("sub") == "off" {
+							e.in.Exec(text)
+						} else {
+							e.in.ExecFull(text)
+						}
+					})
 				})
 			})
 		})

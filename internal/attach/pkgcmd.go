@@ -7,18 +7,17 @@ package attach
 // and answer in the world's window (note).
 
 import (
-	"strings"
 	"time"
 
+	"github.com/waypointmu/waypointmu/front/remote"
 	"github.com/waypointmu/waypointmu/head"
 	"github.com/waypointmu/waypointmu/line"
 )
 
 // IsPackageCommand reports whether a typed line is /package or /mudletrepo.
 func IsPackageCommand(text string) bool {
-	cmd, _, _ := strings.Cut(strings.TrimSpace(text), " ")
-	switch strings.ToLower(cmd) {
-	case "/package", "/mudletrepo", "/pkg":
+	switch remote.CommandName(text) {
+	case "package", "mudletrepo", "pkg":
 		return true
 	}
 	return false

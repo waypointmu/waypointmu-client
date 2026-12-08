@@ -51,7 +51,7 @@ const WireName = "WaypointMU"
 type Options struct {
 	// Remote carries out the player's /remote ("", inspect, act, off) typed in tab; it asks first.
 	// Called on the loop, so it must not block.
-	Remote func(tab, verb string)
+	Remote  func(tab, verb string)
 	Emit    gui.Emitter // the window's events (required)
 	Version string      // the client's version
 	// Home is the user's home folder (default os.UserHomeDir).
@@ -102,7 +102,9 @@ type Options struct {
 
 // Engine is the running assembly.
 type Engine struct {
-	kbLine string // the line the player is submitting at the keyboard (input.go)
+	kbLine   string          // the line the player is submitting at the keyboard (input.go)
+	choices  tf.Choices      // what the player let games and packages do (choices.go)
+	heldSaid map[string]bool // looser values already explained
 
 	o       Options
 	loop    *core.Loop

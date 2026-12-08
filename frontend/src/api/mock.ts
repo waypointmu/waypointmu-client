@@ -1925,6 +1925,12 @@ export class MockEngine implements EngineAPI {
   }
 
   // ---- I/O
+  /** The lines the input box vouched for as the player's own. */
+  readonly typedLines: string[] = [];
+  async inputTyped(sessionId: string, text: string): Promise<void> {
+    this.typedLines.push(text);
+    return this.input(sessionId, text);
+  }
   async input(sessionId: string, text: string): Promise<void> {
     if (sessionId === 'console') return this.consoleInput(text); // the Home tab's command window
     const sd = this.must(sessionId);

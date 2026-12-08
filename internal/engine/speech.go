@@ -210,7 +210,7 @@ func (e *Engine) speechPrincipal(world, owner string) perm.Principal {
 // %speech_packages (unset or unreadable: allow).
 func (e *Engine) syncSpeechPackages() {
 	pm := e.scr().pm
-	if d, err := perm.ParseDecision(e.in.Var("speech_packages")); err == nil {
+	if d, err := perm.ParseDecision(e.guardedVar("speech_packages")); err == nil {
 		pm.SetSpeechPackages("", d)
 	} else {
 		pm.SetSpeechPackages("", perm.Allow)

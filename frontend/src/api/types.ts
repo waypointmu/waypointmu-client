@@ -1514,7 +1514,10 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   dismiss(sessionId: string): Promise<void>;
   listSessions(): Promise<SessionInfo[]>;
   foreground(sessionId: string): Promise<void>;
+  /** Runs a line that is not wholly the player's own: it cannot raise what code may do. */
   input(sessionId: string, text: string): Promise<void>;
+  /** A line the player entered in the input box, every character their own (lib/provenance.ts). */
+  inputTyped(sessionId: string, text: string): Promise<void>;
   /** What the session's input box holds now, so scripts can read it (wpmu.input.get). */
   inputText(sessionId: string, text: string): Promise<void>;
   resize(sessionId: string, cols: number, rows: number): Promise<void>;

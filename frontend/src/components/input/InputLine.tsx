@@ -27,6 +27,7 @@ import type { EditorPrefs, InputDraft } from '../../lib/drafts';
 import { HISTORY_USE_EVENT, TOGGLE_EDITOR_EVENT } from '../../lib/inputevents';
 import type { HistoryUseDetail } from '../../lib/inputevents';
 import { worldKey } from '../../lib/worldkey';
+import { LineProvenance, wasEntered } from '../../lib/provenance';
 import { getHistory, recordHistory, seedHistory } from '../../state/history';
 import { CONSOLE_ID, useSessions, useSettings, useUi } from '../../state/stores';
 import { parseEditCommand } from '../../lib/editor/command';
@@ -215,6 +216,8 @@ export function InputLine({
   const undoRef = useRef<UndoRecord | null>(null);
   const pressRef = useRef<Press | null>(null);
   const latest = useRef({ editor, text: st.text });
+  // is what the line holds the player's own (lib/provenance.ts)?
+  const own = useRef(new LineProvenance());
 
   useEffect(() => {
     latest.current = { editor, text: st.text };
@@ -224,6 +227,7 @@ export function InputLine({
   useEffect(() => {
     const d = loadDraft(key);
     loadedKey.current = key;
+    own.current.taint(); // a kept draft may hold what a script wrote
     setEditor(d.editor);
     setSt(initialEdit(d.text));
     if (engine) void seedHistory(engine, sessionId);
@@ -245,6 +249,7 @@ export function InputLine({
     if (!engine) return;
     return engine.on('input-set', (p) => {
       if (p.session !== sessionId || editor) return;
+      own.current.taint();
       setSt(initialEdit(p.text));
       if (p.select) selRef.current = [0, p.text.length];
     });
@@ -374,6 +379,7 @@ export function InputLine({
     if (!m || !word) return;
     const em = tonedEmoji(m.entry);
     const cur = st.cursor;
+    own.current.taint();
     setSt((s) => ({
       ...s,
       text: s.text.slice(0, word.start) + em + s.text.slice(cur),
@@ -386,6 +392,7 @@ export function InputLine({
 
   /** Insert text at the textarea's cursor (replacing a selection); never sent. */
   const insertAtCursor = (ins: string, focus: boolean): void => {
+    own.current.taint();
     const el = ref.current;
     const a = Math.min(el?.selectionStart ?? st.cursor, st.text.length);
     const b = Math.min(Math.max(el?.selectionEnd ?? a, a), st.text.length);
@@ -469,7 +476,7 @@ export function InputLine({
   // ---- sending
 
   const sendOne = useCallback(
-    (sid: string, l: string): void => {
+    (sid: string, l: string, byPlayer = false): void => {
       // /help is a UI feature: open the help browser instead of sending it.
       const help = parseHelpCommand(l);
       // `/help copyright` is tf-lib's own notice: the engine prints it with the library's attribution
@@ -498,19 +505,21 @@ export function InputLine({
         return;
       }
       if (!engine) return;
-      void engine.input(sid, l).catch((e: unknown) => useUi.getState().toast('error', String(e)));
+      void (byPlayer ? engine.inputTyped(sid, l) : engine.input(sid, l)).catch((e: unknown) =>
+        useUi.getState().toast('error', String(e)),
+      );
     },
     [engine],
   );
 
   const run = useCallback(
-    (lines: string[]): void => {
+    (lines: string[], byPlayer = false): void => {
       if (lines.length === 0) return;
       const sid = sessionId;
       const delay = useSettings.getState().settings.sendLineDelayMs;
       if (delay > 0 && lines.length > 1) {
         setProgress({ sent: 0, total: lines.length });
-        const b = sendBlock(lines, delay, (l) => sendOne(sid, l), setProgress);
+        const b = sendBlock(lines, delay, (l) => sendOne(sid, l, byPlayer), setProgress);
         blockRef.current = b;
         void b.done.then((r) => {
           setProgress(null);
@@ -521,7 +530,7 @@ export function InputLine({
               .toast('info', `Block cancelled: ${r.total - r.sent} of ${r.total} lines not sent`);
         });
       } else {
-        sendBlock(lines, 0, (l) => sendOne(sid, l));
+        sendBlock(lines, 0, (l) => sendOne(sid, l, byPlayer));
       }
     },
     [sessionId, sendOne],
@@ -530,8 +539,10 @@ export function InputLine({
   const record = (text: string): void => recordHistory(engine, sessionId, text.replace(/\s+$/, ''));
 
   const submit = (text: string): void => {
+    const byPlayer = own.current.isMine(text);
+    own.current.submitted(text, byPlayer);
     if (parseUploadCommand(text) === null) record(text); // an upload is recorded by its dialog, as `/upload <file name>`
-    for (const l of text.split('\n')) sendOne(sessionId, l);
+    for (const l of text.split('\n')) sendOne(sessionId, l, byPlayer);
   };
 
   /** Check the code for bracket problems first (setting warnUnbalanced); `go` runs when it is fine or confirmed. */
@@ -580,6 +591,8 @@ export function InputLine({
         if (!remoteEcho && !disabled) setEditor((e) => !e);
       },
       load: (text) => {
+        if (!wasEntered(text)) own.current.taint();
+        else own.current.edit('', text);
         if (text.includes('\n')) setEditor(true);
         setSt((s) => ({ ...initialEdit(text), kill: s.kill }));
         setTimeout(() => (latest.current.editor ? edRef.current : ref.current)?.focus(), 0);
@@ -595,7 +608,10 @@ export function InputLine({
       d.handled = true;
       if (d.send) {
         api.current.record(d.text);
-        api.current.run(d.text.includes('\n') ? prepareBlock(d.text, blockOpts()) : [d.text]);
+        api.current.run(
+          d.text.includes('\n') ? prepareBlock(d.text, blockOpts()) : [d.text],
+          wasEntered(d.text),
+        );
       } else api.current.load(d.text);
     };
     // "Insert into input" from the help browser: put text at the cursor, never send it.
@@ -603,6 +619,7 @@ export function InputLine({
       const d = (ev as CustomEvent<InsertDetail>).detail;
       if (remoteEcho || disabled || !d || d.handled) return;
       d.handled = true;
+      own.current.taint();
       if (latest.current.editor && edRef.current) {
         edRef.current.insertAtCursor(d.text);
         return;
@@ -620,6 +637,7 @@ export function InputLine({
     };
     // a phrase spoken into this input bar (speech to text, route "input"): at the cursor, never sent
     const speak = (text: string): void => {
+      own.current.taint();
       if (latest.current.editor && edRef.current) {
         edRef.current.insertAtCursor(text);
         return;
@@ -700,6 +718,7 @@ export function InputLine({
       const undo = name === 'C-z' || name === 'D-z' || (u.kind === 'emoticon' && name === 'Backspace');
       if (undo && collapsed && st.text === u.after && cur === u.afterCursor) {
         e.preventDefault();
+        own.current.taint();
         setSt((s) => ({ ...s, text: u.before, cursor: u.beforeCursor, nav: NO_NAV }));
         return true;
       }
@@ -711,6 +730,7 @@ export function InputLine({
       const entry = r ? table.lookup(r.code) : undefined;
       if (!r || !entry) return false;
       e.preventDefault();
+      own.current.taint();
       const em = tonedEmoji(entry);
       const after = text.slice(0, r.start) + em + text.slice(cur);
       const afterCursor = r.start + em.length;
@@ -729,6 +749,7 @@ export function InputLine({
       const m = emoticonAt(text, cur);
       if (!m) return false;
       e.preventDefault();
+      own.current.taint();
       const ws = e.key === 'Tab' ? '\t' : ' ';
       const after = text.slice(0, m.start) + m.emoji + ws + text.slice(cur);
       const afterCursor = m.start + m.emoji.length + 1;
@@ -781,6 +802,7 @@ export function InputLine({
           if (!took && qk.text)
             setSt((s) => {
               const c = Math.min(at, s.text.length);
+              own.current.edit(s.text, s.text.slice(0, c) + qk.text + s.text.slice(c));
               return {
                 ...s,
                 text: s.text.slice(0, c) + qk.text + s.text.slice(c),
@@ -806,9 +828,11 @@ export function InputLine({
       e.preventDefault();
       const text = st.text;
       const at = byteOffset(text, el.selectionStart ?? st.cursor);
+      const wasMine = own.current.isMine(text);
       void engine
         .tfKey(sessionId, seq, text, at)
         .then((r) => {
+          if (r.handled) own.current.bound(seq, wasMine, text, r.text);
           if (r.handled)
             setSt((s) => ({ ...s, text: r.text, cursor: indexOfByte(r.text, r.cursor), nav: NO_NAV }));
         })
@@ -832,8 +856,19 @@ export function InputLine({
     );
     if (!res) return;
     e.preventDefault();
+    const cmd = keymap[name];
+    if (res.submit !== undefined) {
+      setSt(res.state);
+      submit(res.submit);
+      return;
+    }
+    if (res.state.text !== st.text) {
+      if (cmd === 'up' || cmd === 'down' || cmd === 'history-prev' || cmd === 'history-next')
+        own.current.recall(st.text, res.state.text);
+      else if (cmd === 'yank') own.current.taint(); // the kill ring may hold what a script wrote
+      else own.current.edit(st.text, res.state.text);
+    }
     setSt(res.state);
-    if (res.submit !== undefined) submit(res.submit);
   };
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>): void => {
@@ -845,8 +880,12 @@ export function InputLine({
       text,
     );
     setSt(state);
+    const byPlayer = own.current.isMine(st.text);
     for (const l of lines) recordHistory(engine, sessionId, l);
-    for (const l of lines) sendOne(sessionId, l);
+    for (const l of lines) {
+      own.current.submitted(l, byPlayer);
+      sendOne(sessionId, l, byPlayer);
+    }
   };
 
   const common = {
@@ -892,7 +931,7 @@ export function InputLine({
           onSubmit={(t) => {
             if (engine)
               void engine
-                .input(sessionId, t)
+                .inputTyped(sessionId, t)
                 .catch((e: unknown) => useUi.getState().toast('error', String(e)));
           }}
         />
@@ -985,6 +1024,7 @@ export function InputLine({
           onChange={(e) => {
             const v = e.target.value;
             const c = e.target.selectionStart;
+            if (v !== st.text) own.current.edit(st.text, v);
             setSt(v === st.text ? { ...st, cursor: c } : { ...st, text: v, cursor: c, nav: NO_NAV });
             // one character typed (not a paste): the shortcode popup may open
             const w = flags.emoji && v.length === st.text.length + 1 ? shortcodeWord(v, c) : null;

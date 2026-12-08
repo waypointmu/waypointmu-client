@@ -140,9 +140,23 @@ func (e *Engine) SetAttachedNote(f func(world, text string)) {
 
 // PackageCommand runs /package or /mudletrepo typed in an attached world on this computer: the
 // world's packages are this computer's (waypointmu 25 5.3). The answers go to the world's window.
-func (e *Engine) PackageCommand(world, text string) {
+func (e *Engine) PackageCommand(world, text string) { e.packageCommand(world, text, false) }
+
+// PlayerPackageCommand is PackageCommand for a line that is the player's own (PlayerSend).
+func (e *Engine) PlayerPackageCommand(world, text string) { e.packageCommand(world, text, true) }
+
+func (e *Engine) packageCommand(world, text string, byPlayer bool) {
 	cmd, args, _ := strings.Cut(strings.TrimSpace(text), " ")
+	cmd = strings.Replace(cmd, "/@", "/", 1)
 	_ = e.Do(func() {
+		needs := mpkg.NeedsPlayer
+		if strings.EqualFold(cmd, "/mudletrepo") {
+			needs = mpkg.NeedsPlayerRepo
+		}
+		if !byPlayer && needs(strings.TrimSpace(args)) {
+			e.echo(mpkg.NotTyped)
+			return
+		}
 		c := e.Packages()
 		if strings.EqualFold(cmd, "/mudletrepo") {
 			c.MudletRepo(world, strings.TrimSpace(args))
@@ -212,7 +226,8 @@ func (e *Engine) mudletPush(world string) perm.PushPolicy {
 			return p
 		}
 	}
-	if p, err := perm.ParsePushPolicy(e.in.Var("mudlet_push")); err == nil {
+	// the world's own is the window's settings; the variable is only as loose as the player chose
+	if p, err := perm.ParsePushPolicy(e.guardedVar("mudlet_push")); err == nil {
 		return p
 	}
 	return perm.PushNever
@@ -221,6 +236,7 @@ func (e *Engine) mudletPush(world string) perm.PushPolicy {
 // packagesConnect starts what a connecting world's packages run in: its Lua state, and its
 // JavaScript realms for the JavaScript ones.
 func (e *Engine) packagesConnect(world string) {
+	e.armChoices() // what runs from here on is not the player's own start-up
 	if e.scriptsDisabled(world) {
 		return
 	}

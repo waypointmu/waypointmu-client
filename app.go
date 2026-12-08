@@ -481,10 +481,43 @@ func (a *App) InputText(id, text string) error {
 	return nil
 }
 
-// Input is a line the player typed ("" = the console): TF runs it, as at tf's prompt.
-func (a *App) Input(id, text string) error {
+// Input runs a line in a session ("" = the console) as tf runs one typed at its prompt. It is the
+// window's way for everything that is not wholly the player's own: a button, a link, a pane, a
+// layout, an input line something else wrote on. Such a line cannot raise what code may do.
+func (a *App) Input(id, text string) error { return a.input(id, text, false) }
+
+// InputTyped is Input for a line the player entered in the input box, every character their own.
+func (a *App) InputTyped(id, text string) error { return a.input(id, text, true) }
+
+func (a *App) input(id, text string, byPlayer bool) error {
 	if r := a.remote(id); r != nil {
 		for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+			if attach.IsPackageCommand(l) {
+				// the world's packages are this computer's (waypointmu 25 5.3), never the relay's. Ahead
+				// of the client-level commands below, which would run it for no world.
+				e, err := a.engine()
+				if err != nil {
+					return err
+				}
+				run := e.PackageCommand
+				if byPlayer {
+					run = e.PlayerPackageCommand
+				}
+				run(a.packageWorld(id), l)
+				continue
+			}
+			if remote.CommandName(l) == "extensions" {
+				// the attached world's extensions, too, are this computer's
+				if e, err := a.engine(); err == nil {
+					run := e.AttachedTyped
+					if byPlayer {
+						run = e.AttachedPlayer
+					}
+					if run(id, l) {
+						continue
+					}
+				}
+			}
 			if remote.RouteTyped(l) == remote.Here {
 				// a client-level command (/connect, /quit, /devtools, /help...) acts on this computer,
 				// whichever tab it was typed in (waypointmu docs/design/05-forwarding.md, "Relays")
@@ -493,24 +526,25 @@ func (a *App) Input(id, text string) error {
 					return err
 				}
 				_ = r.Note(id, "% on this computer: "+strings.TrimSpace(l))
-				e.ExecTyped(id, l) // its output, now and when its work finishes, shows in this tab; a typed line,
-				// so /addworld and /listworlds open this window's World manager (cairn-worlds.tf)
-				continue
-			}
-			if attach.IsPackageCommand(l) {
-				// the world's packages are this computer's (waypointmu 25 5.3), never the relay's
-				e, err := a.engine()
-				if err != nil {
-					return err
+				run := e.ExecTyped
+				if byPlayer {
+					run = e.ExecPlayer
 				}
-				e.PackageCommand(a.packageWorld(id), l)
+				run(id, l) // its output, now and when its work finishes, shows in this tab; a typed line,
+				// so /addworld and /listworlds open this window's World manager (cairn-worlds.tf)
 				continue
 			}
 			if !r.Secret(id) {
 				// the world's scripts run here (waypointmu 25 5.3): TF's commands (/def, /lua, /js)
 				// and the local aliases act on this computer; what is left goes to the relay
-				if e, err := a.engine(); err == nil && e.AttachedTyped(id, l) {
-					continue
+				if e, err := a.engine(); err == nil {
+					run := e.AttachedTyped
+					if byPlayer {
+						run = e.AttachedPlayer
+					}
+					if run(id, l) {
+						continue
+					}
 				}
 			}
 			if err := r.SendLine(id, l); err != nil {
@@ -524,7 +558,11 @@ func (a *App) Input(id, text string) error {
 		return err
 	}
 	for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		e.Head().SendLine(id, l)
+		if byPlayer {
+			e.PlayerSend(id, l)
+		} else {
+			e.Head().SendLine(id, l)
+		}
 	}
 	return nil
 }

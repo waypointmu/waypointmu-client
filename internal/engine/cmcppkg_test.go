@@ -65,12 +65,12 @@ func TestCmcpGateFollowsThePackage(t *testing.T) {
 	if gate(e, true) {
 		t.Fatal("Cobra 2 declared before cmcp-0.2 was activated")
 	}
-	e.Head().SendLine("game", "/package -e cmcp-0.2")
+	e.PlayerSend("game", "/package -e cmcp-0.2")
 	eventually(t, r, "activated", func() bool { return r.has("cmcp-0.2 is active in game") })
 	if !gate(e, false) {
 		t.Fatal("activation did not declare CMCP")
 	}
-	e.Head().SendLine("game", "/package -d cmcp-0.2")
+	e.PlayerSend("game", "/package -d cmcp-0.2")
 	eventually(t, r, "deactivated", func() bool { return r.has("cmcp-0.2 is off in game") })
 	if gate(e, false) {
 		t.Fatal("deactivation did not withdraw CMCP")

@@ -84,6 +84,9 @@ func (e *Engine) SetWorldModes(global WorldModes, byName map[string]WorldModes) 
 	_ = e.Do(func() {
 		if global.MudletPush != "" {
 			e.in.SetVar("mudlet_push", global.MudletPush)
+			if e.choices.Armed() {
+				e.choices.Set("", "mudlet_push", global.MudletPush) // the window's settings: the player's
+			}
 		}
 		for _, sc := range commandScopes {
 			if v := global.Commands[sc.String()]; v != "" {

@@ -52,7 +52,7 @@ func dialogNamesSeen(r *recorder) []string {
 
 // typeLine runs line as the player typing it in the console's input.
 func typeLine(e *Engine, line string) {
-	_ = e.Do(func() { e.typed("", line) })
+	_ = e.Do(func() { e.typed("", line, true) })
 }
 
 // Typed with no arguments, /addworld opens the World manager on a new world and /listworlds on the

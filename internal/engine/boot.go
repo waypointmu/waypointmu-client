@@ -145,6 +145,7 @@ func (e *Engine) bootStep(name string) {
 		for _, n := range pkg.OverrideNotes(e.data) {
 			e.echo(n)
 		}
+		e.armChoices() // what runs from here on is not the player's own start-up
 		e.startClientWide()
 	case boot.StepRestore:
 		e.restoreReady = true

@@ -34,7 +34,10 @@ func (e *Engine) install() {
 func (e *Engine) onInput(_ head.Info, in head.Input) {
 	switch in.Kind {
 	case head.Line:
-		e.typed(in.Session, in.Text)
+		// the player's own only when PlayerSend marked it and no hook rewrote it; every other
+		// line (a pane's button, a link, speech, another head's) runs as typed but is not
+		mark, ok := in.Data.(playerMark)
+		e.typed(in.Session, in.Text, ok && string(mark) == in.Text)
 	case head.Key:
 		e.key(in.Session, in.Key)
 	case head.Click:
@@ -55,16 +58,34 @@ func (e *Engine) onInput(_ head.Info, in head.Input) {
 	e.afterTask()
 }
 
+// playerMark marks a head.Line the window says the player entered: this type is the engine's own.
+type playerMark string
+
+// PlayerSend is a line the player entered in the input box, every character of it their own (the
+// window checks that: frontend/src/lib/provenance.ts). It alone may be one of the commands that
+// raise what code may do.
+func (e *Engine) PlayerSend(session, text string) {
+	e.hub.Input(head.Input{Head: e.gh.ID(), Session: session, Kind: head.Line, Text: text, Data: playerMark(text)})
+}
+
 // typed runs a line the player typed in a session's input ("" is the console) exactly as tf runs
 // a line typed at its prompt (the input buffer's handle_input_line: history, %kecho, %sub): the
 // session is brought to the foreground first, since TF sends typed text to the foreground world.
 // What the line prints, then or when what it started finishes, shows in that session's tab.
-func (e *Engine) typed(session, text string) {
+func (e *Engine) typed(session, text string, byPlayer bool) {
 	e.focus(session)
 	e.typedIn(session, func() {
 		e.in.Input().Set(text, len(text))
-		e.keyboard(text, func() { e.in.SubmitInput() })
+		e.keyboard(mine(text, byPlayer), func() { e.in.SubmitInput() })
 	})
+}
+
+// mine is text when the player entered it, else "": no one's.
+func mine(text string, byPlayer bool) string {
+	if byPlayer {
+		return text
+	}
+	return ""
 }
 
 // keyboard runs f, which submits line, as what the player is entering at the keyboard.
@@ -72,11 +93,15 @@ func (e *Engine) keyboard(line string, f func()) {
 	old := e.kbLine
 	e.kbLine = line
 	defer func() { e.kbLine = old }()
+	e.choices.Typed(line)
 	f()
 }
 
-// KeyboardLine implements lang/tf Keyboard: only typed and ExecTyped, which the window's input
-// box reaches, set it.
+// UsedKeyboardLine: one typed line is one such command (lang/tf PlayerTyped).
+func (e *Engine) UsedKeyboardLine() { e.kbLine = "" }
+
+// KeyboardLine implements lang/tf Keyboard: only PlayerSend, ExecPlayer and AttachedPlayer, which
+// the window's input box alone reaches, set it.
 func (e *Engine) KeyboardLine() string { return e.kbLine }
 
 // key runs a key the window did not handle through TF's key bindings (/bind, /dokey).
