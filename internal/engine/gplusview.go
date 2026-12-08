@@ -64,12 +64,13 @@ func (e *Engine) gplusCompose(w *gplus.World, d *gplus.Drawing) (*GplusFrame, er
 	if err != nil {
 		return nil, err
 	}
-	doc, err := mudart.Read(src)
+	doc, err := mudart.ReadCached(src)
 	if err != nil {
 		return nil, err
 	}
 	state := d.State
 	state.Draws, state.Animates, state.Cells = "full", !e.plus.reducedMotion, false
+	state.Place = true // a part that only moves keeps its markup: the window moves it
 	f, err := doc.Frame(state)
 	if err != nil {
 		return nil, err

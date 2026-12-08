@@ -1,10 +1,22 @@
 // Pictures at places with click areas: a canvas with layers (compiled art, waypointmu ui/mudart).
 // SVG layers are drawn inline, sanitised (artsvg.ts), each in a shadow tree of its own, so that its
-// ids and styles are its own; a layer is rebuilt only when what it shows changes.
+// ids and styles are its own; a layer is rebuilt only when what it shows changes. Moving, turning,
+// scaling or fading a part only writes the transform and opacity of its group.
 import { memo, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import type { Node } from './types';
 import type { BaseProps } from './host';
-import { animate, loadFonts, movingSvg, safeSvg, type Anim, type Families, type Track } from './artsvg';
+import {
+  animate,
+  loadFonts,
+  movingKey,
+  movingSvg,
+  placeSvg,
+  safeSvg,
+  type Anim,
+  type Families,
+  type ArtPlace,
+  type Track,
+} from './artsvg';
 
 interface Area {
   x: number;
@@ -19,6 +31,7 @@ interface Layer extends Area {
   png?: string;
   hidden?: boolean;
   anim?: Anim;
+  place?: ArtPlace;
 }
 
 interface Hit extends Area {
@@ -43,6 +56,7 @@ const BASE = ':host{display:block}svg{display:block;overflow:hidden}';
 function SvgLayerView({
   svg,
   moving,
+  place,
   clock,
   families,
   style,
@@ -50,23 +64,40 @@ function SvgLayerView({
 }: {
   svg: string;
   moving: string; // the Anim as JSON, '' for a still layer: equal text is the same layer
+  place: string; // the ArtPlace as JSON, '' when the markup places itself
   clock: Clock;
   families: Families;
   style: CSSProperties;
   id: string;
 }): ReactNode {
   const host = useRef<HTMLDivElement>(null);
+  const built = useRef<{ tree: SVGSVGElement | null; m: ReturnType<typeof movingSvg> }>({ tree: null, m: null });
+  const anim = useMemo(() => {
+    const a = moving ? (JSON.parse(moving) as Anim) : null;
+    return a && typeof a.svg === 'string' && Array.isArray(a.tracks) && Array.isArray(a.chain) ? a : null;
+  }, [moving]);
+  // what the tree is made of; where it is placed is not part of it
+  const key = anim ? movingKey(anim) : '';
+  const source = anim ? '' : svg;
   useLayoutEffect(() => {
     const el = host.current;
-    if (!el) return undefined;
+    if (!el) return;
     const shadow = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
     const base = document.createElement('style');
     base.textContent = BASE;
-    const anim = moving ? (JSON.parse(moving) as Anim) : null;
-    const m = anim && Array.isArray(anim.tracks) && Array.isArray(anim.chain) ? movingSvg(anim, families) : null;
+    const m = anim ? movingSvg(anim, families) : null;
     const tree = m ? m.svg : safeSvg(svg, {}, families);
+    built.current = { tree, m };
     shadow.replaceChildren(base, ...(tree ? [tree] : []));
-    if (!m || !anim) return undefined;
+    // svg and anim are what key and source stand for
+  }, [key, source, families]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const { tree, m } = built.current;
+    if (!m || !anim) {
+      if (tree && place) placeSvg(tree, JSON.parse(place) as ArtPlace);
+      return undefined;
+    }
+    m.set(anim);
     if (reducedMotion()) {
       m.draw(() => Infinity);
       return undefined;
@@ -75,7 +106,7 @@ function SvgLayerView({
     for (const tr of anim.tracks) if (!clock.has(trackKey(tr))) clock.set(trackKey(tr), now);
     const step = (t: number): boolean => m.draw((tr) => t - (clock.get(trackKey(tr)) ?? t));
     return step(now) ? animate(step) : undefined;
-  }, [svg, moving, clock, families]);
+  }, [key, source, families, anim, place, clock]);
   return <div ref={host} data-layer={id} style={style} />;
 }
 
@@ -85,6 +116,7 @@ const SvgLayer = memo(
   (a, b) =>
     a.svg === b.svg &&
     a.moving === b.moving &&
+    a.place === b.place &&
     a.families === b.families &&
     a.style.left === b.style.left &&
     a.style.top === b.style.top &&
@@ -199,7 +231,16 @@ export function CanvasView({
             // a layer hidden at rest is there only for an animation to show it
             if (l.hidden && !moving) return null;
             return (
-              <SvgLayer key={l.key} id={l.key} svg={l.svg} moving={moving} clock={clock} families={families} style={at(l)} />
+              <SvgLayer
+                key={l.key}
+                id={l.key}
+                svg={l.svg}
+                moving={moving}
+                place={l.place ? JSON.stringify(l.place) : ''}
+                clock={clock}
+                families={families}
+                style={at(l)}
+              />
             );
           }
           return l.png?.startsWith('data:image/png;') ? (

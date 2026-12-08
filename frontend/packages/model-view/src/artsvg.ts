@@ -235,6 +235,12 @@ export interface Track {
   ease?: string;
 }
 
+/** Where a layer's <g data-mudart="pos"> is, when the engine leaves that to the window. */
+export interface ArtPlace {
+  transform?: string;
+  opacity?: number;
+}
+
 export interface Anim {
   svg: string;
   values: Values;
@@ -412,25 +418,48 @@ function set(el: Element, name: string, value: string | null, ns: string | null 
   }
 }
 
+/** Moves and fades a built layer without building it again. */
+export function placeSvg(svg: Element, place: ArtPlace): void {
+  const pos = svg.querySelector('g[data-mudart="pos"]');
+  if (!pos) return;
+  const { transform, opacity = 1 } = place;
+  set(pos, 'transform', typeof transform === 'string' && transform && safeCss(transform) ? transform : null);
+  set(pos, 'opacity', opacity < 1 ? String(opacity) : null);
+}
+
+const placeholders = (template: string): string[] => Array.from(template.matchAll(PLACEHOLDER), (m) => m[1]!);
+
+const ownSlots = (anim: Anim): string[] =>
+  anim.tracks.filter((tr) => tr.at === anim.chain.length - 1).map((tr) => tr.slot);
+
+/**
+ * What a moving layer's tree is built from: with the same key it is only placed again (set), however
+ * its parts have moved.
+ */
+export function movingKey(anim: Anim): string {
+  const values = placeholders(anim.svg).map((n) => anim.values?.[n] ?? null);
+  return JSON.stringify([anim.svg, values, ownSlots(anim).sort()]);
+}
+
 /**
  * Builds a moving layer and returns it with its step: draw(ms since each track started) -> whether
- * anything is still to come.
+ * anything is still to come. set takes a later Anim of the same movingKey.
  */
 export function movingSvg(
   anim: Anim,
   families: Families,
-): { svg: SVGSVGElement; draw: (elapsed: (tr: Track) => number) => boolean } | null {
+): { svg: SVGSVGElement; draw: (elapsed: (tr: Track) => number) => boolean; set: (next: Anim) => void } | null {
+  let current = anim;
   const svg = safeSvg(anim.svg, anim.values, families);
   if (!svg) return null;
   const pos = svg.querySelector('g[data-mudart="pos"]');
-  const animated = new Set(anim.tracks.filter((tr) => tr.at === anim.chain.length - 1).map((tr) => tr.slot));
+  const animated = new Set(ownSlots(anim));
   const bound: ((values: Values) => void)[] = [];
   const used = new Set<string>();
-  const names = (template: string): string[] => Array.from(template.matchAll(PLACEHOLDER), (m) => m[1]!);
   const first: Values = anim.values;
   for (const el of [svg, ...Array.from(svg.getElementsByTagName('*'))]) {
     for (const a of Array.from(el.attributes)) {
-      const slots = names(a.value);
+      const slots = placeholders(a.value);
       if (!slots.length) continue;
       const template = a.value;
       const name = localName(a);
@@ -446,7 +475,7 @@ export function movingSvg(
     for (const node of Array.from(el.childNodes)) {
       if (node.nodeType !== 3) continue;
       const template = node.nodeValue ?? '';
-      const slots = names(template);
+      const slots = placeholders(template);
       if (!slots.length) continue;
       const write = (values: Values): void => {
         const v = fill(template, values);
@@ -459,10 +488,10 @@ export function movingSvg(
     }
   }
   const draw = (elapsed: (tr: Track) => number): boolean => {
-    const values: Values = { ...anim.values };
-    const chain = anim.chain.map((l) => ({ ...l }));
+    const values: Values = { ...current.values };
+    const chain = current.chain.map((l) => ({ ...l }));
     let more = false;
-    for (const tr of anim.tracks) {
+    for (const tr of current.tracks) {
       const level = chain[tr.at];
       const end = tr.keys[tr.keys.length - 1]?.[0] ?? 0;
       if (!level) continue;
@@ -501,7 +530,7 @@ export function movingSvg(
     }
     return more;
   };
-  return { svg, draw };
+  return { svg, draw, set: (next) => void (current = next) };
 }
 
 // One frame loop for every moving layer; it runs only while one is moving.

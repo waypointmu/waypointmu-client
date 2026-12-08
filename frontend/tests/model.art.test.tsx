@@ -247,3 +247,45 @@ describe('canvas', () => {
     delete (document as { fonts?: unknown }).fonts;
   });
 });
+
+describe('a placed layer', () => {
+  const svg = doc('<g data-mudart="pos"><rect/></g>');
+  const node = (layers: unknown[]): Node => ({ id: 'c', widget: 'canvas', props: { viewBox: [0, 0, 10, 10], layers } });
+  const layer = (extra: object): unknown => ({ key: 'a', x: 0, y: 0, w: 10, h: 10, svg, ...extra });
+  const group = (el: Element): Element => el.querySelector('[data-layer="a"]')!.shadowRoot!.querySelector('g')!;
+
+  it('is moved, not built again', () => {
+    const view = render(<NodeView node={node([layer({ place: { transform: 'translate(1 2)', opacity: 1 } })])} tree="t" window="w" session="s" activate={() => {}} />);
+    const g = group(view.container);
+    expect(g.getAttribute('transform')).toBe('translate(1 2)');
+    expect(g.hasAttribute('opacity')).toBe(false);
+    view.rerender(<NodeView node={node([layer({ place: { transform: 'rotate(5) scale(2)', opacity: 0.5 } })])} tree="t" window="w" session="s" activate={() => {}} />);
+    expect(group(view.container)).toBe(g);
+    expect([g.getAttribute('transform'), g.getAttribute('opacity')]).toEqual(['rotate(5) scale(2)', '0.5']);
+    view.rerender(<NodeView node={node([layer({ place: { opacity: 1 } })])} tree="t" window="w" session="s" activate={() => {}} />);
+    expect(group(view.container)).toBe(g);
+    expect([g.hasAttribute('transform'), g.hasAttribute('opacity')]).toEqual([false, false]);
+  });
+
+  it('is not built again either while it is animated', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true })); // the last key, no clock
+    const moving = (x: number, text: string): unknown =>
+      layer({
+        place: { opacity: 1 },
+        anim: {
+          svg: doc('<g data-mudart="pos"><text>{{text}}</text></g>'),
+          values: { text, x },
+          chain: [{ x, y: 0, rotate: 0, scale: 1, origin: [0, 0], opacity: 1, visible: true }],
+          tracks: [{ id: 's', run: 'on', at: 0, slot: 'rotate', keys: [[0, 0], [10, 90]] }],
+        },
+      });
+    const view = render(<NodeView node={node([moving(1, 'A')])} tree="t" window="w" session="s" activate={() => {}} />);
+    const g = group(view.container);
+    view.rerender(<NodeView node={node([moving(7, 'A')])} tree="t" window="w" session="s" activate={() => {}} />);
+    expect(group(view.container)).toBe(g);
+    expect(g.getAttribute('transform')).toContain('translate(7 0)');
+    view.rerender(<NodeView node={node([moving(7, 'B')])} tree="t" window="w" session="s" activate={() => {}} />);
+    expect(group(view.container)).not.toBe(g);
+    expect(group(view.container).textContent).toBe('B');
+  });
+});
