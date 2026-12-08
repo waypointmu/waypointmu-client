@@ -28,6 +28,7 @@ type gplusGame struct {
 	lines    bytes.Buffer
 	archive  []byte
 	manifest string
+	deaf     int // greetings it loses, as a server still starting does
 }
 
 func newGplusGame(t *testing.T, archive []byte, manifest string) *gplusGame {
@@ -90,8 +91,12 @@ func (g *gplusGame) serve() {
 			buf = buf[j+2:]
 			g.mu.Lock()
 			g.got = append(g.got, msg)
+			hears := true
+			if strings.HasPrefix(msg, "Core.Supports.Set") && g.deaf > 0 {
+				g.deaf, hears = g.deaf-1, false
+			}
 			g.mu.Unlock()
-			if strings.HasPrefix(msg, "Core.Supports.Set") && strings.Contains(msg, "GNext.Core") {
+			if hears && strings.HasPrefix(msg, "Core.Supports.Set") && strings.Contains(msg, "GNext.Core") {
 				g.welcome()
 			}
 		}

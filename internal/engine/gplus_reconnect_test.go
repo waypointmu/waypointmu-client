@@ -98,3 +98,35 @@ func stringOf(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+// The game closes the connection and comes back, and loses the client's first greeting (it takes
+// connections before it can read them): the client greets again, and the game's packages are
+// offered and reported as on the first connection.
+func TestGplusGreetsAgainWhenTheGameComesBackDeaf(t *testing.T) {
+	archive, sha := scriptedPackage(t)
+	g := newGplusGame(t, archive, sha)
+	e, r := newEngine(t)
+	for i := range 2 {
+		told := len(g.messages("GNext.Package.State"))
+		if i > 0 {
+			g.mu.Lock()
+			g.deaf = 1
+			_ = g.conn.Close()
+			g.mu.Unlock()
+			eventually(t, r, "closed", func() bool { v, _ := e.GplusState("hud"); return v.Model == nil })
+			go g.serve()
+		}
+		if _, err := e.Connect(WorldSpec{Name: "hud", Host: "127.0.0.1", Port: g.port()}); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, r, "the package", func() bool {
+			for _, q := range e.PendingPackageConsents() {
+				_ = e.AnswerPackageConsent(q.ID, true)
+			}
+			return len(g.messages("GNext.Package.State")) > told
+		})
+	}
+	if n := len(g.messages("Core.Supports.Set")); n != 3 {
+		t.Fatal("greetings:", n)
+	}
+}
