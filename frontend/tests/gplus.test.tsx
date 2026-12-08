@@ -257,10 +257,13 @@ describe('the window around the text', () => {
       </GplusFrame>,
     );
     const view = (name: string) => ({ package: 'g/p', name, title: name, active: false });
-    show({ model: model({ nav: [view('helm')] }) });
+    show({ model: model({ presentation: 'immersive', nav: [view('helm')] }) });
     expect(screen.queryByRole('navigation', { name: 'Views' })).toBeNull();
-    show({ model: model({ rev: 2, nav: [view('helm'), view('tactical')] }) });
+    show({ model: model({ presentation: 'immersive', rev: 2, nav: [view('helm'), view('tactical')] }) });
     expect(screen.getByRole('navigation', { name: 'Views' }).querySelectorAll('button')).toHaveLength(2);
+    // the widgets view has no screens to switch between
+    show({ model: model({ presentation: 'widgets', rev: 3, nav: [view('helm'), view('tactical')] }) });
+    expect(screen.queryByRole('navigation', { name: 'Views' })).toBeNull();
   });
 
   it("honours a screen's raised text", () => {

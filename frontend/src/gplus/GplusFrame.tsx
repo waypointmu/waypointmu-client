@@ -167,9 +167,12 @@ function Bar({ session, model }: { session: string; model: GpModel }) {
   const what = model.presentation === 'widgets' ? 'widgets' : 'screen';
   const nav = model.nav ?? [];
   const drawn = model.presentation !== 'text';
+  // the view buttons switch immersive screens: the widgets view has nothing for them to change
+  const tabs = model.presentation === 'immersive' && nav.length > 1;
   return (
     <div className="gpf-bar" role="toolbar" aria-label="Layout controls">
-      {nav.length > 1 && drawn && (
+      <span className="gpf-space" />
+      {tabs && (
         <nav className="gpf-nav" aria-label="Views">
           {nav.map((v) => (
             <button
@@ -185,7 +188,6 @@ function Bar({ session, model }: { session: string; model: GpModel }) {
       )}
       <UndoNotice session={session} model={model} />
       <Offer session={session} model={model} />
-      <span className="gpf-space" />
       {drawn && (
         <button type="button" aria-pressed={hidden} title={`Hide or show the ${what} (${hideKey})`} onClick={() => useGplus.getState().toggleHidden(session)}>
           {hidden ? 'Show' : 'Hide'} {what} {hideKey}
