@@ -99,6 +99,8 @@ export interface Controller {
   flush(): void;
   switchTo(id: string): void;
   dismiss(id: string): Promise<void>;
+  /** Closes this world's tab only if it is (still) ended: never disconnects or hides a live one. */
+  closeEnded(id: string): Promise<void>;
   /** Closes every ended world's tab for good; live ones are left alone. */
   dismissEnded(): Promise<void>;
   loadOlder(id: string, limit?: number): Promise<number>;
@@ -440,10 +442,13 @@ export async function startController(
       const fgNow = useSessions.getState().fg;
       if (wasFg && fgNow) void engine.foreground(fgNow).catch(() => undefined);
     },
+    async closeEnded(id) {
+      if (useSessions.getState().sessions[id]?.state === 'ended') await controller.dismiss(id);
+    },
     async dismissEnded() {
       const { order, sessions } = useSessions.getState();
       for (const id of order.filter((i) => sessions[i]?.state === 'ended')) {
-        await controller.dismiss(id).catch((e: unknown) => useUi.getState().toast('error', String(e)));
+        await controller.closeEnded(id).catch((e: unknown) => useUi.getState().toast('error', String(e)));
       }
     },
     async loadOlder(id, limit = 1000) {

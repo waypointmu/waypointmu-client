@@ -34,12 +34,15 @@ func freePort(t *testing.T) int {
 }
 
 // startRelay runs a headless wpmu and returns its port and a pairing code.
-func startRelay(t *testing.T, bin string) (int, string) {
+func startRelay(t *testing.T, bin string, sets ...string) (int, string) {
 	t.Helper()
 	home := t.TempDir()
 	port := freePort(t)
 	rc := filepath.Join(home, "rc.tf")
 	body := fmt.Sprintf("/set squatter_port=%d\n/set squatter_bind=127.0.0.1\n/set squatter=on\n", port)
+	for _, v := range sets {
+		body = "/set " + v + "\n" + body
+	}
 	if err := os.WriteFile(rc, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -194,4 +197,106 @@ func TestEndedWorldsOnALiveRelay(t *testing.T) {
 	if ss := s3.Sessions(); len(ss) != 0 {
 		t.Fatalf("they came back: %+v", ss)
 	}
+}
+
+// Fifty ended worlds beside a live one: each is listed once, closing them all leaves the live one
+// running, and closing the live one's tab only hides it here (the relay refuses to forget it).
+func TestFiftyEndedWorldsAndALiveOne(t *testing.T) {
+	bin := os.Getenv("WPMU_RELAY_BIN")
+	if bin == "" {
+		t.Skip("WPMU_RELAY_BIN not set")
+	}
+	// a relay keeps 32 sessions unless told otherwise
+	rport, code := startRelay(t, bin, "squatter_max_sessions=100")
+	game, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer game.Close()
+	go func() {
+		var open []net.Conn // held, or the collector closes them
+		for {
+			c, err := game.Accept()
+			if err != nil {
+				return
+			}
+			fmt.Fprint(c, "hello\r\n")
+			open = append(open, c)
+			_ = open
+		}
+	}()
+	dead := freePort(t)
+	cfg, sec := &memConfig{}, secrets.NewMemory()
+	launch := func() *Service {
+		s := New(Options{Config: cfg, Secrets: sec, Emit: (&window{}).emit})
+		s.Start()
+		t.Cleanup(s.Close)
+		return s
+	}
+	count := func(s *Service) (ended, live int) {
+		seen := map[string]bool{}
+		for _, x := range s.Sessions() {
+			if seen[x.ID] {
+				t.Fatalf("%s is listed twice", x.ID)
+			}
+			seen[x.ID] = true
+			if x.State == proto.StateEnded {
+				ended++
+			} else {
+				live++
+			}
+		}
+		return
+	}
+	wait := func(s *Service, what string, ended, live int) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			e, l := count(s)
+			if e == ended && l == live {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %d ended and %d live, want %d and %d", what, e, l, ended, live)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+
+	s := New(Options{Config: cfg, Secrets: sec, Emit: (&window{}).emit})
+	pr, err := s.Pair("127.0.0.1", rport, "Testrelay", code, "wpmu", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(pr.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		if _, err := s.OpenOn("Testrelay", proto.World{Host: "localhost", Port: dead}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live, err := s.OpenOn("Testrelay", proto.World{Host: "localhost", Port: game.Addr().(*net.TCPAddr).Port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(s, "opened", 50, 1)
+	s.Close()
+
+	s2 := launch()
+	wait(s2, "attached again", 50, 1)
+	for _, x := range s2.Sessions() {
+		if x.State == proto.StateEnded {
+			if err := s2.Dismiss(x.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	wait(s2, "closed the ended ones", 0, 1)
+	if err := s2.Dismiss(live.ID); err != nil {
+		t.Fatal(err)
+	}
+	s2.Close()
+
+	wait(launch(), "the live one is still on the relay", 0, 1)
 }

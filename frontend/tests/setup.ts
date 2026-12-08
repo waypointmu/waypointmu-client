@@ -34,3 +34,18 @@ for (const m of ['scrollBy', 'scrollTo'] as const) {
   const index = (await import('../src/help/generated/search-index.json')).default;
   setHelpData(topics as never, index as never);
 }
+
+// Two siblings with one key leave copies on screen that React never removes (the ended strips that covered a
+// world's text), and React only warns. Any test that renders such a pair fails.
+{
+  const repeated: string[] = [];
+  const error = console.error.bind(console);
+  console.error = (...a: unknown[]) => {
+    if (String(a[0]).includes('two children with the same key')) repeated.push(String(a[1]));
+    error(...a);
+  };
+  afterEach(() => {
+    const keys = repeated.splice(0);
+    if (keys.length) throw new Error(`React: repeated sibling key ${keys[0]}`);
+  });
+}

@@ -70,8 +70,9 @@ export function Mush() {
   return (
     <div className="lay-mush">
       {searchOpen && <SearchBar sessionId={env.sessionId} />}
-      {ended && sess && <EndedBanner key={sess.id} session={sess} />}
-      {ended && sess && <EndedNote session={sess} />}
+      {/* these keys must differ from the output's below: React never removes a sibling whose key repeats */}
+      {ended && sess && <EndedBanner key={`strip:${sess.id}`} session={sess} />}
+      {ended && sess && <EndedNote key={`note:${sess.id}`} session={sess} />}
       <ScreensBanner sessionId={env.sessionId} />
       <GfxPane sessionId={env.sessionId} />
       <div className={ended ? 'lay-output ended' : 'lay-output'} ref={out} key={env.sessionId}>

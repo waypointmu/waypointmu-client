@@ -44,7 +44,7 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
     try {
       const fresh = await connect();
       showConnected(engine, fresh);
-      if (fresh.id !== session.id) await controller?.dismiss(session.id); // the same tab when the world name is the same
+      if (fresh.id !== session.id) await controller?.closeEnded(session.id); // the same tab when the world name is the same
     } catch (e) {
       setWhy(String(e).replace(/^Error: /, ''));
     } finally {
@@ -92,7 +92,7 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
             Connect from this computer
           </button>
         )}
-        <button type="button" onClick={() => void controller?.dismiss(session.id)}>
+        <button type="button" onClick={() => void controller?.closeEnded(session.id)}>
           Close tab
         </button>
         {endedCount > 1 && (

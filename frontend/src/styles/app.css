@@ -2193,9 +2193,10 @@ h3.lay-panel-title {
   border-bottom: 1px solid var(--ui-border);
   border-left: 3px solid var(--ui-danger);
 }
-.endstrip { flex-wrap: wrap; }
+/* a long reason scrolls inside the strip or the note: neither ever takes more than a part of the output */
+.endstrip { flex-wrap: wrap; max-height: min(25%, 7.5em); overflow-y: auto; }
 .endstrip .why { min-width: 0; overflow-wrap: anywhere; }
-.endnote { flex: none; padding: 8px 12px; font-size: 13px; }
+.endnote { flex: none; max-height: 30%; overflow-y: auto; padding: 8px 12px; font-size: 13px; }
 .endnote p { margin: 0 0 4px; }
 .endstrip .what { font-weight: 600; }
 .endstrip .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
