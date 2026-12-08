@@ -40,10 +40,10 @@ async function withNexus(): Promise<void> {
 }
 
 describe('Preferences: tabs and search', () => {
-  it('has 13 tabs in four groups and opens on General', () => {
+  it('has 12 tabs in four groups and opens on General', () => {
     render(<SettingsDialog />);
     expect(screen.getByRole('dialog', { name: 'Preferences' })).toBeTruthy();
-    expect(screen.getAllByRole('tab')).toHaveLength(13);
+    expect(screen.getAllByRole('tab')).toHaveLength(12);
     expect(screen.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
     for (const g of ['Basics', 'Play', 'Code', 'Safety']) expect(screen.getByText(g)).toBeTruthy();
   });
@@ -59,7 +59,7 @@ describe('Preferences: tabs and search', () => {
     fireEvent.change(screen.getByLabelText('Search settings'), { target: { value: 'contrast' } });
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
       'Display (1)',
-      'Accessibility (2)',
+      'Accessibility (1)',
     ]);
     fireEvent.click(screen.getByRole('tab', { name: /Accessibility/ }));
     expect(screen.getByLabelText('Minimum contrast')).toBeTruthy();

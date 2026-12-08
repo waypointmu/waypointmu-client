@@ -48,7 +48,7 @@ export class GfxRuntime {
   onEvent?: (e: GfxEventOut) => void;
   /** a scene opened, closed or changed its placement: the host re-renders its canvases */
   onLayout?: () => void;
-  /** A scene's box changed size (CSS px); the CMCP screens follow the aspect ratio. */
+  /** A scene's box changed size (CSS px). */
   onResize?: (scene: string, cssW: number, cssH: number) => void;
   onMessage?: (level: 'warn' | 'error', text: string) => void;
   private shaders = new Map<string, { glsl: string; uniforms: Record<string, string> }>();

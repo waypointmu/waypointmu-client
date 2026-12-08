@@ -16,7 +16,7 @@ export interface ModelHost {
   /** A link in console or label runs that is not a web address (Mudlet's "mudlet:<n>"). Return
    * false to have it raised as the node's "link" event instead. */
   runLink?(session: string, link: string): boolean;
-  /** Draws a widget instead of the renderer (a code editor, a CMCP widget, the game text for
+  /** Draws a widget instead of the renderer (a code editor, a widget of its own, the game text for
    * textport). Return undefined to keep the built-in drawing. Spread base on the outer element so
    * layout, selection (data-node) and theming still work. */
   renderWidget?(props: NodeProps, base: BaseProps): ReactNode | undefined;

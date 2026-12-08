@@ -37,7 +37,7 @@ build with `wails build`.
 `make installer-windows` builds the NSIS installer (`build/bin/waypointmu-client-amd64-installer.exe`, makensis on
 PATH). It installs `waypointmu-client.exe` into `Program Files\itsnotyoutoday\WaypointMU`, Start menu and desktop
 shortcuts, the WebView2 runtime if missing, and the uninstall entry `itsnotyoutodayWaypointMU`. The script libraries
-(tf-lib, cmcp-0.2, wpmu-ui, mudlet-lua) are never in the program and not in the installer: the app's first start
+(tf-lib, wpmu-ui, mudlet-lua) are never in the program and not in the installer: the app's first start
 offers to download the signed libraries from the WaypointMU registry into the data folder (`%APPDATA%\WaypointMU`).
 The uninstaller removes the toast identity (`HKCU\Software\Classes\AppUserModelId\WaypointMU`) and leaves the data
 folder alone.

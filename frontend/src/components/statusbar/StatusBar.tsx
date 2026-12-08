@@ -10,8 +10,6 @@ import {
   inputLabel,
 } from '../../lib/tfcontrol';
 import type { TFPreset } from '../../api/types';
-import { LEVELS, useCmcpLevel, type CmcpLevel } from '../../cmcp/level';
-import { useCmcpDom } from '../../cmcp/dom';
 import { BeaconLoader, StatusGlyph } from '../brand/Brand';
 
 const STATE_LABEL = { connecting: 'Connecting', connected: 'Connected', ended: 'Ended' } as const;
@@ -20,35 +18,6 @@ const LINK_LABEL = {
   detached: 'Detached',
   unreachable: 'Unreachable',
 } as const;
-
-/** How far the client goes in drawing this game's screens. A testing control: it changes nothing on the wire, only what the window draws with,
- * so the same game can be seen as a full console, as plain widgets, or as text alone. */
-function CmcpChip({ session }: { session: string }) {
-  const dom = useCmcpDom((s) => s.by[session]);
-  const cap = useCmcpLevel((s) => s.by[session] ?? 'scene');
-  if (!dom?.on) return null;
-  const allowed = LEVELS.find((l) => l.n === dom.serverLevel);
-  return (
-    <span
-      className="seg cmcp"
-      title={`The game allows up to ${allowed?.label ?? dom.serverLevel} for the screen in view; this client may go lower, never higher. Drawing at ${LEVELS.find((l) => l.n === dom.level)?.label ?? dom.level}.`}
-    >
-      CMCP {dom.proto}{' '}
-      <select
-        aria-label="How far this client may draw the game's screens"
-        value={cap}
-        onChange={(e) => useCmcpLevel.getState().set(session, e.target.value as CmcpLevel)}
-      >
-        {LEVELS.map((l) => (
-          <option key={l.id} value={l.id} title={l.n > dom.serverLevel ? `The game allows only up to ${allowed?.label ?? dom.serverLevel} here` : l.hint}>
-            {l.label}
-            {l.n > dom.serverLevel ? ' (game allows less)' : ''}
-          </option>
-        ))}
-      </select>
-    </span>
-  );
-}
 
 export function StatusBar() {
   const fg = useSessions((s) => s.fg);
@@ -90,7 +59,6 @@ export function StatusBar() {
         </span>
       )}
       {cur && cur.state !== 'ended' && <WorldMuteButton session={cur.id} />}
-      {cur && cur.state !== 'ended' && <CmcpChip session={cur.id} />}
       {cur?.link && (
         <span
           className={`seg link ${cur.link}`}

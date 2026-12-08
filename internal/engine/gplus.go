@@ -314,7 +314,7 @@ func gplusPlain(s string) string {
 
 // ---- sound ----
 
-// gplusSound is a sound for the window's audio engine (frontend cmcp/audio.ts SoundMsg).
+// gplusSound is a sound for the window's audio engine (frontend audio/engine.ts SoundMsg).
 type gplusSound struct {
 	Session  string      `json:"session"`
 	Op       string      `json:"op"` // play | stop | stopall

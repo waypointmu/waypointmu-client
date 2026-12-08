@@ -33,17 +33,15 @@ func newPrefsEngine(t *testing.T) (*Engine, *recorder, string) {
 	return e, r, data
 }
 
-// fakeLibs is a $WPMU_SCRIPTLIBS checkout holding cmcp-0.2 and wpmu-ui (manifests and entry files).
+// fakeLibs is a $WPMU_SCRIPTLIBS checkout holding wpmu-ui (manifest and entry file).
 func fakeLibs(t *testing.T) string {
 	t.Helper()
 	d := t.TempDir()
-	for id, ver := range map[string]string{cmcpExtID: "0.4.1", "wpmu-ui": "0.1.2"} {
-		if err := os.MkdirAll(filepath.Join(d, id, "files"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		_ = os.WriteFile(filepath.Join(d, id, "files", id+".js"), []byte("export function start() {}\n"), 0o644)
-		_ = os.WriteFile(filepath.Join(d, id, "extension.json"), []byte(`{"id":"`+id+`","version":"`+ver+`","kind":"extension","title":"T","summary":"S","permissions":["gmcp:Cobra","ui:world"]}`), 0o644)
+	if err := os.MkdirAll(filepath.Join(d, "wpmu-ui", "files"), 0o755); err != nil {
+		t.Fatal(err)
 	}
+	_ = os.WriteFile(filepath.Join(d, "wpmu-ui", "files", "wpmu-ui.js"), []byte("export function start() {}\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(d, "wpmu-ui", "extension.json"), []byte(`{"id":"wpmu-ui","version":"0.1.2","kind":"extension","title":"T","summary":"S","permissions":["gmcp:Char","ui:world"]}`), 0o644)
 	t.Setenv("WPMU_SCRIPTLIBS", d)
 	return d
 }
@@ -135,64 +133,59 @@ func TestStripStack(t *testing.T) {
 func TestExtensionSwitches(t *testing.T) {
 	libs := fakeLibs(t)
 	e, r, data := newPrefsEngine(t)
+	const id = "wpmu-ui"
 
 	exts := e.Extensions("game")
-	if len(exts) < 2 || exts[0].ID != cmcpExtID || exts[1].ID != "wpmu-ui" {
+	if len(exts) < 1 || exts[0].ID != id {
 		t.Fatalf("extensions %+v", exts)
 	}
 	c := exts[0]
-	if !c.Enabled || !c.Global || c.Version != "0.4.1" || c.Signed || !strings.Contains(c.Source, "WPMU_SCRIPTLIBS") ||
+	if !c.Enabled || !c.Global || c.Version != "0.1.2" || c.Signed || !strings.Contains(c.Source, "WPMU_SCRIPTLIBS") ||
 		len(c.Permissions) != 2 || !c.Starts || c.Override != nil {
-		t.Fatalf("cmcp-0.2 %+v", c)
+		t.Fatalf("wpmu-ui %+v", c)
 	}
 
 	// /extensions in TinyFugue: off for this world
-	e.PlayerSend("game", "/extensions off cmcp-0.2")
-	eventually(t, r, "switched", func() bool { return r.has("cmcp-0.2 is off in game. No CMCP screen there") })
+	e.PlayerSend("game", "/extensions off wpmu-ui")
+	eventually(t, r, "switched", func() bool { return r.has("wpmu-ui is off in game.") })
 	sw := mpkg.LoadExtSwitches(data) // the file wpmu reads
-	if sw.Enabled("game", cmcpExtID) || !sw.GlobalOn(cmcpExtID) {
+	if sw.Enabled("game", id) || !sw.GlobalOn(id) {
 		t.Fatalf("switches %+v", sw)
 	}
-	var can bool
-	_ = e.Do(func() { can = e.cmcpCanRun(e.sessions["game"]) })
-	if can {
-		t.Fatal("cmcp-0.2 would start in a world where it is off")
-	}
 	c = e.Extensions("game")[0]
-	if c.Enabled || c.Override == nil || *c.Override || !strings.Contains(c.Note, "no CMCP screen") {
+	if c.Enabled || c.Override == nil || *c.Override {
 		t.Fatalf("after off %+v", c)
 	}
 	// back to the global switch from the window
-	if err := e.SetExtension("game", cmcpExtID, "default"); err != nil {
+	if err := e.SetExtension("game", id, "default"); err != nil {
 		t.Fatal(err)
 	}
-	_ = e.Do(func() { can = e.cmcpCanRun(e.sessions["game"]) })
-	if !can || e.Extensions("game")[0].Override != nil {
+	if c = e.Extensions("game")[0]; !c.Enabled || c.Override != nil {
 		t.Fatal("default did not restore the global switch")
 	}
-	if err := e.SetExtension("", cmcpExtID, "default"); err == nil {
+	if err := e.SetExtension("", id, "default"); err == nil {
 		t.Fatal("the global switch has no default")
 	}
 	// off everywhere
-	if err := e.SetExtension("", cmcpExtID, "off"); err != nil {
+	if err := e.SetExtension("", id, "off"); err != nil {
 		t.Fatal(err)
 	}
 	if e.Extensions("game")[0].Enabled {
 		t.Fatal("global off not followed")
 	}
-	_ = e.SetExtension("", cmcpExtID, "on")
+	_ = e.SetExtension("", id, "on")
 
 	// developer mode: a folder in place of the installed copy
 	dev := t.TempDir()
-	if err := e.SetExtensionDev(cmcpExtID, dev); err == nil {
-		t.Fatal("a folder without cmcp-0.2.js was accepted")
+	if err := e.SetExtensionDev(id, dev); err == nil {
+		t.Fatal("a folder without wpmu-ui.js was accepted")
 	}
-	_ = os.WriteFile(filepath.Join(dev, cmcpExtID+".js"), []byte("export function start() {}\n"), 0o644)
-	if err := e.SetExtensionDev(cmcpExtID, dev); err != nil {
+	_ = os.WriteFile(filepath.Join(dev, id+".js"), []byte("export function start() {}\n"), 0o644)
+	if err := e.SetExtensionDev(id, dev); err != nil {
 		t.Fatal(err)
 	}
 	var d string
-	_ = e.Do(func() { d, _ = e.scriptLib(cmcpExtID) })
+	_ = e.Do(func() { d, _ = e.scriptLib(id) })
 	if !sameDir(d, dev) {
 		t.Fatalf("scriptLib %q, want the dev folder %q", d, dev)
 	}
@@ -202,17 +195,17 @@ func TestExtensionSwitches(t *testing.T) {
 	}
 	e.PlayerSend("game", "/extensions list")
 	eventually(t, r, "list", func() bool { return r.has("DEVELOPMENT (unsigned)") })
-	if err := e.SetExtensionDev(cmcpExtID, ""); err != nil {
+	if err := e.SetExtensionDev(id, ""); err != nil {
 		t.Fatal(err)
 	}
-	_ = e.Do(func() { d, _ = e.scriptLib(cmcpExtID) })
+	_ = e.Do(func() { d, _ = e.scriptLib(id) })
 	if !strings.HasPrefix(d, libs) {
 		t.Fatalf("scriptLib after dev off %q", d)
 	}
 	if err := e.ReloadExtension("game", "nope"); err == nil {
 		t.Fatal("reloaded an unknown extension")
 	}
-	if err := e.ReloadExtension("game", cmcpExtID); err != nil {
+	if err := e.ReloadExtension("game", id); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.named("extensions")) == 0 {
@@ -231,13 +224,13 @@ func TestLibraryEntries(t *testing.T) {
 	for _, l := range ls {
 		by[l.ID] = l
 	}
-	if c := by[cmcpExtID]; !c.Installed || c.Version != "0.4.1" || c.Source != "DEVELOPER folder, unchecked ($WPMU_SCRIPTLIBS)" || c.Signed || c.Range == "" {
-		t.Fatalf("cmcp-0.2 %+v", c)
+	if c := by["wpmu-ui"]; !c.Installed || c.Version != "0.1.2" || c.Source != "DEVELOPER folder, unchecked ($WPMU_SCRIPTLIBS)" || c.Signed || c.Range == "" {
+		t.Fatalf("wpmu-ui %+v", c)
 	}
 	if m := by[mudletLuaID]; m.Installed {
 		t.Fatalf("mudlet-lua %+v", m)
 	}
-	if !newer("0.4.2", "0.4.1") || newer("0.4.1", "0.4.1") || !newer("1.0.0", "") {
+	if !newer("0.1.3", "0.1.2") || newer("0.1.2", "0.1.2") || !newer("1.0.0", "") {
 		t.Fatal("newer")
 	}
 }

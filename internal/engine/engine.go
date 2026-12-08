@@ -27,7 +27,6 @@ import (
 	"time"
 
 	"github.com/waypointmu/gtfparser"
-	"github.com/waypointmu/waypointmu/cmcp"
 	"github.com/waypointmu/waypointmu/core"
 	"github.com/waypointmu/waypointmu/display"
 	"github.com/waypointmu/waypointmu/front/gui"
@@ -120,9 +119,8 @@ type Engine struct {
 	// loop-owned
 	sessions    map[string]*session
 	pending     map[string]WorldSpec // world name -> what the window asked for (saved world, protocols, login)
-	devHTTP     map[string]bool      // worlds whose CMCP downloads may use plain http (loopback only)
+	devHTTP     map[string]bool      // worlds whose downloads may use plain http (loopback only)
 	tls         tlsState             // TLS certificate policy and pins (tlscheck.go)
-	cmStore     *cmcp.Store          // CMCP content cache, signer pins, consent answers (data folder cmcp/, shared with wpmu)
 	order       []*session
 	fg          *session
 	xworld      string // the world whose text or event is being processed
@@ -148,7 +146,6 @@ type Engine struct {
 	sp                           speechState // speech to text (speech.go)
 	lim                          limitsState
 	pf                           prefsState        // Preferences > Scripting (langs.go)
-	cmcpMigrated                 bool              // cmcp-0.2's migration to a package ran (cmcppkg.go)
 	exts                         *mpkg.ExtSwitches // the extension switches shared with wpmu (extensions.go)
 	hist                         *historyStore
 	histOnce                     sync.Once

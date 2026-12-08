@@ -2,7 +2,6 @@
 // waypointmu engine through front/gui). EngineAPI (types.ts) stays the interface the whole UI is
 // written against; what the Go side does not provide yet is a rejected promise ("not available in
 // the WaypointMU Client yet") or, where the UI asks for it at start-up, a harmless empty answer.
-import type { CmcpEventResult, CmcpUI } from '../cmcp/types';
 import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
 import type {
   AddonCommand,
@@ -427,7 +426,6 @@ export class WailsEngine implements EngineAPI {
       layouts: m?.layouts ?? [],
     }));
   activate = (id: string, a: Activation) => call<void>('Activate', id, a);
-  cmcpShow = (id: string, screen: string) => call<void>('CmcpShow', id, screen);
   appVersion = () => call<string>('AppVersion');
   buildInfo = () => call<{ commit: string; time: string }>('BuildInfo');
   quit = () => call<void>('Quit');
@@ -447,7 +445,6 @@ export class WailsEngine implements EngineAPI {
   diagReveal = (path: string) => call<void>('DiagLogReveal', path);
 
   // ---- asked for at start-up: harmless empty answers
-  cmcpState = (..._a: unknown[]): Promise<CmcpUI | null> => Promise.resolve(null);
   // remote attach (app_attach.go): the engines this window is a head of
   connectSettings = () => call<ConnectSettings>('ConnectSettings');
   setConnectVia = (via: string) => call<void>('SetConnectVia', via);
@@ -511,10 +508,6 @@ export class WailsEngine implements EngineAPI {
   diagDeleteZip = (path: string) => call<void>('DiagDeleteZip', path);
   diagOpenUrl = (url: string) => call<void>('DiagOpenURL', url);
   clientLog = (..._a: unknown[]): Promise<void> => Promise.resolve();
-  cmcpReducedMotion = (..._a: unknown[]): Promise<void> => Promise.resolve();
-  cmcpViewport = (..._a: unknown[]): Promise<void> => Promise.resolve();
-  audioSelfTestDir = (..._a: unknown[]): Promise<string> => Promise.resolve('');
-  audioSelfTestLive = (..._a: unknown[]): Promise<string> => Promise.resolve('');
   search = (..._a: unknown[]): Promise<SearchHit[]> => Promise.resolve([]);
 
   // ---- not yet (phase 2 and later): rejected
@@ -531,20 +524,6 @@ export class WailsEngine implements EngineAPI {
   putTFScript = (..._a: unknown[]) => notYet<TFScriptResult>();
   listTFScripts = (..._a: unknown[]) => notYet<TFScript[]>();
   deleteTFScript = (..._a: unknown[]) => notYet<void>();
-  cmcpEvent = (..._a: unknown[]) => notYet<CmcpEventResult>();
-  cmcpPaneEvent = (..._a: unknown[]) => notYet<CmcpEventResult>();
-  cmcpCommand = (..._a: unknown[]) => notYet<{ id: number; echo: string }>();
-  cmcpAcquire = (..._a: unknown[]) => notYet<void>();
-  cmcpRelease = (..._a: unknown[]) => notYet<void>();
-  cmcpSetUi = (..._a: unknown[]) => notYet<void>();
-  cmcpViewEvent = (..._a: unknown[]) => notYet<string>();
-  cmcpShowScreen = (..._a: unknown[]) => notYet<void>();
-  cmcpCycleScreen = (..._a: unknown[]) => notYet<string>();
-  cmcpPinScreen = (..._a: unknown[]) => notYet<void>();
-  cmcpClose = (..._a: unknown[]) => notYet<void>();
-  cmcpThemeDoc = (..._a: unknown[]) => notYet<Record<string, unknown>>();
-  cmcpPackConsent = (..._a: unknown[]) => notYet<void>();
-  cmcpSprite = (..._a: unknown[]) => notYet<string>();
   setWorldSoundMuted = (..._a: unknown[]) => notYet<void>();
   gfxEvent = (..._a: unknown[]) => notYet<void>();
   sendMsdp = (..._a: unknown[]) => notYet<void>();

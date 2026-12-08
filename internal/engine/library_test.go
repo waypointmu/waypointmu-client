@@ -47,16 +47,11 @@ func TestLibraryAppWide(t *testing.T) {
 		it.Where != "Achaea" || len(it.Worlds) != 1 || !it.CanWorld || !it.CanGlobal {
 		t.Fatalf("item %+v", it)
 	}
-	// cmcp-0.2 is a package the user activates (waypointmu 25 4.5): off until then
-	cm := libItem(t, l, cmcpExtID)
-	if cm.Kind != mpkg.KindExtension || !cm.Builtin || cm.Trust != mpkg.TrustOfficial || cm.Global == nil || cm.Global.On || cm.Where != "not active" {
-		t.Fatalf("cmcp %+v", cm)
-	}
-	if _, err := e.LibraryOp(LibOp{Op: "global-on", ID: cmcpExtID}); err != nil {
-		t.Fatal(err)
-	}
-	if cm = libItem(t, e.Library(worlds), cmcpExtID); !cm.Global.On || !strings.HasPrefix(cm.Where, "every world") {
-		t.Fatalf("cmcp on %+v", cm)
+	// the built-in extension is on client-wide unless switched off
+	const ext = "wpmu-ui"
+	ui := libItem(t, l, ext)
+	if ui.Kind != mpkg.KindExtension || !ui.Builtin || ui.Trust != mpkg.TrustOfficial || ui.Global == nil || !ui.Global.On || !strings.HasPrefix(ui.Where, "client-wide") {
+		t.Fatalf("wpmu-ui %+v", ui)
 	}
 
 	// activate in Nexus and in an attached world, from the library
@@ -86,25 +81,33 @@ func TestLibraryAppWide(t *testing.T) {
 	if !wp.Attached || len(wp.Packages) != 1 || wp.Packages[0].State != nexus.State {
 		t.Fatalf("attached world's packages %+v", wp)
 	}
-	if len(wp.Every) == 0 || wp.Every[0].ID != cmcpExtID {
-		t.Fatalf("every-world row %+v", wp.Every)
+	row := func(w WorldPkgs) *WorldPkg {
+		for i := range w.Extensions {
+			if w.Extensions[i].ID == ext {
+				return &w.Extensions[i]
+			}
+		}
+		return nil
+	}
+	if row(wp) == nil {
+		t.Fatalf("extension row %+v", wp.Extensions)
 	}
 
 	// exclude one world from the built-in extension, include it again
-	if _, err := e.LibraryOp(LibOp{Op: "global-exclude", ID: cmcpExtID, World: "Nexus"}); err != nil {
+	if _, err := e.LibraryOp(LibOp{Op: "global-exclude", ID: ext, World: "Nexus"}); err != nil {
 		t.Fatal(err)
 	}
-	if cm = libItem(t, e.Library(worlds), cmcpExtID); !strings.Contains(cm.Where, "not Nexus") {
-		t.Fatalf("excluded %+v", cm)
+	if ui = libItem(t, e.Library(worlds), ext); !strings.Contains(ui.Where, "not Nexus") {
+		t.Fatalf("excluded %+v", ui)
 	}
-	if w := e.WorldPackages("Nexus"); len(w.Every) == 0 || !w.Every[0].Excluded {
-		t.Fatalf("Nexus every %+v", w.Every)
+	if r := row(e.WorldPackages("Nexus")); r == nil || !r.Excluded {
+		t.Fatalf("Nexus row %+v", r)
 	}
-	if _, err := e.LibraryOp(LibOp{Op: "global-include", ID: cmcpExtID, World: "Nexus"}); err != nil {
+	if _, err := e.LibraryOp(LibOp{Op: "global-include", ID: ext, World: "Nexus"}); err != nil {
 		t.Fatal(err)
 	}
-	if cm = libItem(t, e.Library(worlds), cmcpExtID); strings.Contains(cm.Where, "not Nexus") {
-		t.Fatalf("included again %+v", cm)
+	if ui = libItem(t, e.Library(worlds), ext); strings.Contains(ui.Where, "not Nexus") {
+		t.Fatalf("included again %+v", ui)
 	}
 
 	// suspend and resume
@@ -156,7 +159,7 @@ func TestLibraryAppWide(t *testing.T) {
 			t.Fatalf("still in the library %+v", x)
 		}
 	}
-	if _, err := e.LibraryOp(LibOp{Op: "suspend", ID: cmcpExtID}); err == nil {
+	if _, err := e.LibraryOp(LibOp{Op: "suspend", ID: ext}); err == nil {
 		t.Fatal("an extension cannot be suspended through the package library")
 	}
 }

@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { useSessions, useSettings, useUi } from '../state/stores';
 import { setWorldMuted, useSoundMute } from '../state/soundMute';
 
-/** Global mute shortcut (Alt+M is the CMCP screen menu). */
+/** Global mute shortcut. */
 export const MUTE_KEY_LABEL = 'Alt+Shift+M';
 
 const Speaker = ({ muted, slash }: { muted: boolean; slash?: boolean }) => (

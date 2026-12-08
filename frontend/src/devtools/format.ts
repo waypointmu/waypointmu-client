@@ -69,7 +69,7 @@ export function matches(f: Frame, filter: string): boolean {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay =
-    `${f.dir} ${f.kind} ${f.proto ?? ''} ${f.session} ${summary(f)}${f.cmcp ? ' cmcp' : ''}`.toLowerCase();
+    `${f.dir} ${f.kind} ${f.proto ?? ''} ${f.session} ${summary(f)}`.toLowerCase();
   return words.every((w) =>
     w.startsWith('-') && w.length > 1 ? !hay.includes(w.slice(1)) : hay.includes(w),
   );

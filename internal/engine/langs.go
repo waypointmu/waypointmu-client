@@ -10,9 +10,8 @@ package engine
 // The language switches are the GUI's own, in addition to the /scripts kill switch (which stops
 // both languages at once, for the session, and is not saved). A language that is off has no
 // runtime in that world: Lua off = no Lua state, so no Lua stage in the trigger dispatch; JS off
-// = no JavaScript realm, so no /js, /loadjs and no client extension (cmcp-0.2) there. Turning one
-// off stops what runs now; turning it on starts nothing until it is used (cmcp-0.2 starts again
-// in a world with GMCP on).
+// = no JavaScript realm, so no /js, /loadjs and no client extension there. Turning one
+// off stops what runs now; turning it on starts nothing until it is used.
 
 import (
 	"strings"
@@ -151,12 +150,10 @@ func (e *Engine) SetScriptLanguages(global LangSettings, worlds map[string]World
 				}
 			}
 			if jsOff && !b.js {
-				if e.sc != nil && (e.sc.console[w] != nil || len(e.sc.files[w]) > 0 || e.sc.cmcp[w] != nil) {
+				if e.sc != nil && (e.sc.console[w] != nil || len(e.sc.files[w]) > 0) {
 					e.echoTo(s, "", "% JavaScript is off for "+w+": its scripts and extensions were stopped.")
 				}
 				e.jsClose(w)
-			} else if !jsOff && b.js {
-				e.cmcpResume(s)
 			}
 		}
 	})
@@ -173,21 +170,6 @@ func (e *Engine) luaStop(world string) bool {
 	e.sc.lua.Close(world)
 	e.mudletClosed(world) // its Mudlet layer, if it ran one (mudlet.go)
 	return true
-}
-
-// cmcpResume starts CMCP for a connection whose GMCP is already on (the library was just
-// installed, JavaScript or the extension was switched back on, the extension reloaded): the core
-// declares the gate with Core.Supports.Add.
-func (e *Engine) cmcpResume(s *session) {
-	if !s.open() || !e.gm.Enabled(s.id()) || !e.cmcpCanRun(s) {
-		return
-	}
-	if sc := e.sc; sc != nil && (sc.cmcp[s.id()] != nil || sc.loading[s.id()] == s) {
-		return // running, or loading
-	}
-	e.cmcpCore(s)
-	e.sc.cm[s.id()].Option(true)
-	e.cmcpStart(s)
 }
 
 // SetScriptErrors sets where Lua and JavaScript errors show ("output", "log" or "both") and

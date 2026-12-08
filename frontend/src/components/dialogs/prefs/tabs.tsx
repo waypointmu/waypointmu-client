@@ -19,9 +19,8 @@ import { allThemes } from '../../../themes';
 import { BUILTIN_LAYOUTS } from '../../../layout/builtin';
 import { useSessions, useSettings, useUi } from '../../../state/stores';
 import type { DialogId } from '../../../state/stores';
-import { useThemeInUse } from '../../../cmcp/pane';
 import { useSoundMute } from '../../../state/soundMute';
-import { getAudioEngine, useAudioStats } from '../../../cmcp/audio';
+import { getAudioEngine, useAudioStats } from '../../../audio/engine';
 import type { LimitName } from '../../../lib/scriptLimits';
 import { scriptingSections } from './scripting';
 import { extensionsSections } from './extensions';
@@ -45,7 +44,7 @@ export interface PrefsCtx {
   setErr(msg: string): void;
   openFolder(path: string): void;
   openDialog(d: DialogId): void;
-  /** go to another row: "interfaces/pack-consent" */
+  /** go to another row: "security/game-code" */
   goTo(link: string): void;
   themesDir: string;
   changeThemesDir(dir: string): void;
@@ -112,23 +111,6 @@ function DiagLevelSelect({ id }: { id: string }) {
         ))}
       </select>
       {err && <span className="hint">{err}</span>}
-    </span>
-  );
-}
-
-/** Which console theme is drawn now and where it came from. */
-function ThemeInUse() {
-  const t = useThemeInUse();
-  if (!t.theme) return <span className="hint">No console is showing.</span>;
-  const from =
-    t.source === 'pack'
-      ? `downloaded from the game${t.version ? `, version ${t.version}` : ''}`
-      : t.source === 'builtin'
-        ? 'built in'
-        : 'plain (no theme available)';
-  return (
-    <span className="hint">
-      {t.theme} ({from})
     </span>
   );
 }
@@ -967,172 +949,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
     },
   ];
 
-  const tri: [string, string][] = [
-    ['theme', 'Theme decides (default)'],
-    ['on', 'On'],
-    ['off', 'Off'],
-  ];
-  const interfaces: SectionDef[] = [
-    {
-      id: 'cmcp',
-      title: 'CMCP',
-      rows: [
-        check(
-          'cmcp',
-          'cmcp',
-          'Let games draw their consoles from protocol data',
-          'Advertised when you connect; off = text only. Takes effect on the next connection.',
-        ),
-        {
-          id: 'cmcp-version',
-          label: 'CMCP version',
-          hint: 'The one CMCP version this world declares (an older game may need 1).',
-          keys: ['cmcp'],
-          per: 'world',
-          control: (cid) => (
-            <Select
-              id={cid}
-              value={(w?.cmcp ?? '') as '' | '1' | '2'}
-              options={[
-                ['', 'Default (2)'],
-                ['2', '2'],
-                ['1', '1'],
-              ]}
-              onChange={(v) => c.updateWorld({ cmcp: v })}
-            />
-          ),
-        },
-        pick(
-          'cmcpPackConsent',
-          'pack-consent',
-          'Accept interface packs from games',
-          'Always: packs load after every check (hash, size, origin, schema). Ask: a dialog the first time. Never: only the built-in screens.',
-          s.cmcpPackConsent || 'always',
-          [
-            ['always', 'Always (default)'],
-            ['ask', 'Ask'],
-            ['never', 'Never'],
-          ],
-        ),
-        check(
-          'cmcpRoomScreens',
-          'room-screens',
-          'Also draw screens for ship rooms, the turbolift and away teams',
-          'Off: only a console you man gets a screen.',
-        ),
-        check(
-          'cmcpStartCollapsed',
-          'start-collapsed',
-          'Console screens start switched off',
-          'The text has the whole area; Alt+S or the pane’s button brings them back.',
-        ),
-        pick(
-          'cmcpPortDefault',
-          'text-size',
-          'Text view size',
-          'How much of a console the game text takes.',
-          s.cmcpPortDefault || 'balanced',
-          [
-            ['compact', 'Compact (the theme’s own)'],
-            ['balanced', 'Balanced (default)'],
-            ['large', 'Large'],
-          ],
-        ),
-        pick(
-          'cmcpTextLayout',
-          'text-position',
-          'Console text position',
-          'Automatic: beside the widgets in a wide window (1100 px and up), under them in a narrow one.',
-          s.cmcpTextLayout || 'auto',
-          [
-            ['auto', 'Automatic (default)'],
-            ['left', 'Beside the widgets'],
-            ['stacked', 'Under the widgets'],
-          ],
-        ),
-      ],
-    },
-    {
-      id: 'look',
-      title: 'Console look',
-      rows: [
-        {
-          id: 'console-theme',
-          label: 'Console theme',
-          hint: 'Follow the ship: a Klingon ship looks Klingon. Fixed: always the theme chosen here.',
-          keys: ['consoleTheme', 'consoleThemeMode'],
-          control: (cid) => (
-            <Select
-              id={cid}
-              value={s.consoleThemeMode === 'fixed' ? s.consoleTheme : 'ship'}
-              options={[
-                ['ship', 'follow the ship (default)'],
-                ...['tng', 'soft', 'klingon', 'romulan', 'tos', 'ferengi', 'ops'].map(
-                  (t): [string, string] => [t, `fixed: ${t}`],
-                ),
-              ]}
-              onChange={(v) =>
-                v === 'ship'
-                  ? c.update({ consoleThemeMode: 'ship' })
-                  : c.update({ consoleThemeMode: 'fixed', consoleTheme: v })
-              }
-            />
-          ),
-        },
-        {
-          id: 'theme-in-use',
-          label: 'Theme in use',
-          keys: ['console theme'],
-          group: true,
-          control: () => <ThemeInUse />,
-        },
-      ],
-    },
-    {
-      id: 'alerts',
-      title: 'Alerts',
-      rows: [
-        pick(
-          'cmcpAlertRecolour',
-          'alert-recolour',
-          'Alert recolour',
-          'What turns red on a red alert: the whole console, the edge and pill only, or nothing.',
-          s.cmcpAlertRecolour || 'theme',
-          [
-            ['theme', 'Theme decides (default)'],
-            ['full', 'Full'],
-            ['edge', 'Edge only'],
-            ['off', 'Off'],
-          ],
-        ),
-        pick(
-          'cmcpAlertPulse',
-          'alert-pulse',
-          'Red alert pulse',
-          'Whether a red alert pulses. Calm motion slows it; reduced motion keeps it steady.',
-          s.cmcpAlertPulse || 'theme',
-          tri,
-        ),
-        pick(
-          'cmcpAlertAmbient',
-          'alert-ambient',
-          'Alert on every screen',
-          'A red or yellow alert shows on every screen aboard.',
-          s.cmcpAlertAmbient || 'theme',
-          tri,
-        ),
-        pick(
-          'cmcpHitShake',
-          'hit-shake',
-          'Shake when hit',
-          'The console frame shakes when your ship is hit (never the text or input). Reduced motion keeps it still.',
-          s.cmcpHitShake || 'theme',
-          tri,
-        ),
-      ],
-    },
-  ];
-
   const cats = ['alert', 'weapon', 'impact', 'system', 'ambient', 'ui'];
   const sound: SectionDef[] = [
     {
@@ -1212,55 +1028,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
       title: 'Sources',
       rows: [
         {
-          id: 'era',
-          label: 'Sound era',
-          hint: 'Which set of your own recordings to use. Automatic: what the game or the ship’s theme suggests.',
-          keys: ['soundEra'],
-          control: (cid) => (
-            <Select
-              id={cid}
-              label="Sound era"
-              value={s.soundEra}
-              options={['', 'tos', 'tng', 'ds9', 'voy', 'klingon', 'romulan', 'ferengi', 'any'].map(
-                (t): [string, string] => [t, t || '(automatic)'],
-              )}
-              onChange={(v) => c.update({ soundEra: v })}
-            />
-          ),
-        },
-        {
-          id: 'folder',
-          label: 'Local sound folder',
-          hint: 'Your own sounds, never uploaded. <folder>/era-maps/<era>.json names the files.',
-          keys: ['soundFolder'],
-          control: (cid) => (
-            <span className="pref-buttons">
-              <input
-                id={cid}
-                type="text"
-                aria-label="Local sound folder"
-                value={s.soundFolder}
-                spellCheck={false}
-                onChange={(e) => c.update({ soundFolder: e.target.value })}
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  void c.engine
-                    ?.pickFolder('Choose your sound folder', s.soundFolder)
-                    .then((p) => p && c.update({ soundFolder: p }))
-                    .catch((e: unknown) => c.setErr(String(e)))
-                }
-              >
-                Browse...
-              </button>
-              <button type="button" disabled={!s.soundFolder} onClick={() => c.openFolder(s.soundFolder)}>
-                Open
-              </button>
-            </span>
-          ),
-        },
-        {
           id: 'game-media',
           label: 'Game media',
           hint: 'Whether a game may send sounds and pictures is a Security choice.',
@@ -1287,7 +1054,7 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
           ...notYet(
             'installed',
             'Installed packages',
-            'Not available yet: the list of Mudlet, JavaScript and CMCP packages per world.',
+            'Not available yet: the list of Mudlet and JavaScript packages per world.',
             ['mudlet', 'mpackage', 'wpk'],
           ),
           // the Package Manager and Mudlet's repository, per world (the foreground one)
@@ -1382,7 +1149,7 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
         notYet(
           'game-code',
           'JavaScript packages, game media and plain http',
-          'Not available yet. Interface packs: Game interfaces, Accept interface packs.',
+          'Not available yet.',
           ['http', 'media'],
         ),
       ],
@@ -1452,13 +1219,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
             />
           ),
         },
-        check(
-          'cmcpCalm',
-          'calm',
-          'Calm motion',
-          'Console animations are eased and 2.5 times slower. The system’s reduced-motion setting is always followed.',
-          { keys: ['cmcpCalm', 'motion', 'animation'] },
-        ),
       ],
     },
   ];
@@ -1471,7 +1231,7 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
         {
           id: 'dev-http',
           label: 'Local development game',
-          hint: 'Warning: lets this world’s definition, packs and sounds come over plain http from its own loopback address. Only for a game on this computer.',
+          hint: 'Warning: lets this world’s packages download over plain http from its own loopback address. Only for a game on this computer.',
           keys: ['devHttp', 'http'],
           per: 'world',
           control: (cid) => (
@@ -1493,7 +1253,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
     { id: 'display', label: 'Display', group: 'Basics', sections: display },
     { id: 'input', label: 'Input & editor', group: 'Basics', sections: input },
     { id: 'connection', label: 'Connection', group: 'Play', sections: connection },
-    { id: 'interfaces', label: 'Game interfaces', group: 'Play', sections: interfaces },
     { id: 'sound', label: 'Sound & media', group: 'Play', sections: sound },
     { id: 'scripting', label: 'Scripting', group: 'Code', sections: scripting },
     { id: 'packages', label: 'Packages', group: 'Code', sections: packages },

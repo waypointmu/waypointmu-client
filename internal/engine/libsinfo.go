@@ -189,7 +189,7 @@ func (e *Engine) UpdateLibraries() ([]string, error) {
 		}
 		e.useNewLibraries()
 		for _, id := range reload {
-			if id == cmcpExtID || id == "wpmu-ui" {
+			if id == "wpmu-ui" {
 				_ = extHost{e}.ReloadExtension("", id)
 			}
 		}

@@ -205,7 +205,7 @@ describe('world manager dialog', () => {
     expect(screen.getByRole('group', { name: 'Packages' })).toBeInTheDocument();
     const pk = await screen.findByTestId('wm-packages');
     await waitFor(() => expect(pk).toHaveTextContent('No packages in this world.'));
-    expect(pk).toHaveTextContent('cmcp-0.2');
+    expect(pk).toHaveTextContent('wpmu-ui');
     expect(within(pk).getByRole('button', { name: 'Add a package…' })).toBeInTheDocument();
   });
 });

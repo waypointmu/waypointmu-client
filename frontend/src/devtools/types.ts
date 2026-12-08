@@ -43,7 +43,6 @@ export interface Frame {
   raw?: string; // base64
   wire?: number;
   on?: boolean;
-  cmcp?: boolean;
   redacted?: boolean;
   len?: number;
 }

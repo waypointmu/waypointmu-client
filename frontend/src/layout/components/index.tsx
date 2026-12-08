@@ -8,7 +8,6 @@ import { EndedBanner } from '../../components/tabs/EndedBanner';
 import { EndedNote } from '../../components/tabs/EndedNote';
 import { ScreensBanner } from '../../components/tabs/ScreensBanner';
 import { GfxPane, useGfxPortStore } from '../../gfx/GfxHost';
-import { PortSplitter } from '../../cmcp/PortSplitter';
 import { SearchBar } from '../../components/search/SearchBar';
 import { canType } from '../../lib/tfcontrol';
 import { useUi } from '../../state/stores';
@@ -78,7 +77,6 @@ export function Mush() {
       <div className={ended ? 'lay-output ended' : 'lay-output'} ref={out} key={env.sessionId}>
         <OutputPane key={env.sessionId} sessionId={env.sessionId} />
       </div>
-      {store && <PortSplitter sessionId={env.sessionId} store={store} />}
     </div>
   );
 }

@@ -36,8 +36,8 @@ const n = (widget: string, props: Node['props'] = {}, extra: Partial<Node> = {})
 });
 
 describe('catalogue', () => {
-  it.each([...CATALOGUE, 'cmcp.helm'])('draws %s with data-node and no placeholder', (widget) => {
-    if (widget !== 'cmcp.helm') expect(WIDGETS[widget]).toBeDefined();
+  it.each(CATALOGUE)('draws %s with data-node and no placeholder', (widget) => {
+    expect(WIDGETS[widget]).toBeDefined();
     const { container } = draw(n(widget, widget === 'canvas' ? { alt: 'x', ops: [] } : {}));
     expect(container.querySelector('[data-node="n"]')).not.toBeNull();
     expect(container.textContent).not.toContain(`[${widget}]`);

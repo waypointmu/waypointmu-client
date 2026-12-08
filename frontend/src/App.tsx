@@ -9,9 +9,7 @@ import { autoConnect, startController } from './state/controller';
 import type { Controller } from './state/controller';
 import { ControllerContext } from './state/controller-context';
 import { useSessions, useSettings, useUi } from './state/stores';
-import { useShake } from './cmcp/pane';
 import { useTheme } from './state/hooks';
-import { PaneHosts } from './cmcp/PaneHost';
 import { applyTheme } from './themes';
 import { LiveRegion } from './components/output/LiveRegion';
 import { getOutput } from './components/output/handle';
@@ -39,15 +37,12 @@ import { RenameDialog } from './components/dialogs/RenameDialog';
 import { AwayDialog } from './components/dialogs/AwayDialog';
 import HistoryBrowser from './components/history/HistoryBrowser';
 import { UploadHost } from './components/upload/UploadDialog';
-import { PackConsentHost } from './components/dialogs/PackConsentDialog';
 import { MudletRepoBrowser, PackageConsentHost, PackageManager } from './components/dialogs/PackageDialogs';
 import { MudletFrame } from './mudlet/MudletLayer';
 import { PermissionPromptHost } from './components/dialogs/PermissionPrompt';
 import { AskPromptHost } from './components/dialogs/AskPrompt';
 import { SpeechConsentHost, useListeningTitle } from './components/input/SpeechConsent';
 import { TlsPromptHost } from './components/dialogs/TlsPrompt';
-import { AlertAmbientOverlay } from './components/AlertAmbientOverlay';
-import { ScreenHelpHost } from './components/dialogs/ScreenHelpDialog';
 import { useGlobalKeys } from './global-keys';
 import { insertIntoInput, openHelp } from './help/command';
 import { applyTfVar } from './lib/tfvars';
@@ -152,8 +147,7 @@ function Workspace({ engine }: { engine: EngineAPI }) {
   const fg = useSessions((s) => s.fg);
   const session = useSessions((s) => (s.fg ? s.sessions[s.fg] : undefined));
   const consoleOpen = useUi((s) => s.consoleOpen);
-  // windows a script or extension opened in this world's window manager (waypointmu ui/wm). cmcp-0.2's console is not one of them:
-  // squatClient's LCARS renderer draws it over the text (the screen above, the game text in its port below; cmcp/bridge.ts)
+  // windows a script or extension opened in this world's window manager (waypointmu ui/wm)
   const hasWindows = useModel(() => (fg ? hasPanels(fg) : false));
 
   // the Console is the screen while no world is open, and whenever its tab is picked
@@ -162,9 +156,7 @@ function Workspace({ engine }: { engine: EngineAPI }) {
     // GMCP+ screens around the output and input line; without any it is just those
     <GplusFrame session={fg}>
       <MudletFrame session={fg}>
-        <PaneHosts>
-          <LayoutHost session={session} />
-        </PaneHosts>
+        <LayoutHost session={session} />
       </MudletFrame>
     </GplusFrame>
   );
@@ -186,9 +178,6 @@ export function App({ engine }: { engine: EngineAPI }) {
   const view = useUi((s) => s.view);
   const fontFamily = useSettings((s) => s.settings.fontFamily);
   const fontSize = useSettings((s) => s.settings.fontSize);
-  // a hit while no console screen is up: the game output is nudged instead, so a hit is felt wherever the player is aboard
-  const fgSession = useSessions((s) => s.fg);
-  const shake = useShake((s) => (fgSession ? s.by[fgSession] : undefined));
   const unread = useSessions((s) =>
     Object.values(s.sessions).reduce((n, x) => n + (x.id === s.fg ? 0 : x.unread), 0),
   );
@@ -309,8 +298,6 @@ export function App({ engine }: { engine: EngineAPI }) {
             {
               '--font': fontFamily,
               '--font-size': `${fontSize}px`,
-              '--shake-x': `${shake?.x ?? 0}px`,
-              '--shake-y': `${shake?.y ?? 0}px`,
             } as React.CSSProperties
           }
         >
@@ -373,14 +360,11 @@ export function App({ engine }: { engine: EngineAPI }) {
           <Toasts />
           <Dialogs />
           <UploadHost />
-          <PackConsentHost />
           <PackageConsentHost />
           <PermissionPromptHost />
           <AskPromptHost />
           <SpeechConsentHost />
           <TlsPromptHost />
-          <ScreenHelpHost />
-          <AlertAmbientOverlay />
           <RemoteControl />
         </div>
       </GfxProvider>

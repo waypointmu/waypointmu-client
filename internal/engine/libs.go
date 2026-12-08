@@ -37,16 +37,13 @@ const mudletLuaID = "mudlet-lua"
 // libNeeds are the libraries the client works with, as wpmu's (tf-lib first): the TinyFugue
 // library and cairn-tf, needed at start, and the on-demand ones (pkg.Need.OnDemand; waypointmu
 // docs/design/25 4.5), fetched only when a feature first needs them, never offered at start:
-// cmcp-0.2 is a package the user installs (/package install cmcp-0.2; cmcppkg.go), never offered by
-// a game; wpmu-ui comes only as a dependency of a package that declares it, never on a bare /js
-// (cmcp-0.2 uses only wpmu.ui's built-in primitives); mudlet-lua when a Mudlet
+// wpmu-ui comes only as a dependency of a package that declares it, never on a bare /js; mudlet-lua when a Mudlet
 // package chooses it (mpkg's lualib.go, through libsHost) or a world in Mudlet mode starts its Lua
 // (mudlet.go offerMudletLua). The boot manages every one: /lib list, /lib install, the update
 // check of the installed ones and the decisions Preferences shows.
 var libNeeds = []pkg.Need{
 	{ID: "tf-lib", Range: "^5.0.8"},
 	{ID: boot.LibID, Range: "^0.1.3"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go); 0.1.2: /lconnect, /rconnect; 0.1.3: /addworld and /listworlds open the World manager (cairn-worlds.tf)
-	{ID: cmcpExtID, Range: "^0.4.0", OnDemand: true},
 	{ID: "wpmu-ui", Range: "^0.1.0", OnDemand: true},
 	{ID: mudletLuaID, Range: "^5.1.2", OnDemand: true}, // 5.1.2: Mudlet 5.1.2 with its translations
 	// help: the help topics (helppkg.go). A floor, never a ceiling: the first help that documents every command of this client.
@@ -315,7 +312,7 @@ func (e *Engine) DeclineLibraries() error {
 }
 
 // FetchLibraries downloads and installs the missing start libraries, then uses them at once: TF's
-// library is loaded, and worlds with GMCP on start cmcp-0.2. Not on the loop; it returns one
+// library is loaded. Not on the loop; it returns one
 // line per library.
 func (e *Engine) FetchLibraries() ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -364,18 +361,12 @@ func (e *Engine) fetchNeeds(ctx context.Context, needs []pkg.Need) ([]string, er
 	return done, nil
 }
 
-// useNewLibraries loads what was just installed (on the loop): TF's library when none was loaded,
-// and cmcp-0.2 for every world with GMCP on.
+// useNewLibraries loads what was just installed (on the loop): TF's library when none was loaded.
 func (e *Engine) useNewLibraries() {
 	if e.libDir == "" {
 		if dir := FindTFLib(e.data); dir != "" {
 			e.useTFLib(dir)
 			e.loadStdlib(dir)
-		}
-	}
-	if e.cmcpEnabled() {
-		for _, s := range e.order {
-			e.cmcpResume(s) // GMCP is already on: the core declares the gate with Core.Supports.Add
 		}
 	}
 }

@@ -474,10 +474,6 @@ ul.mw-w-bar-list,
 .mw-kv dd {
   margin: 0;
 }
-.mw-cmcp {
-  border: 1px dashed var(--mw-border, var(--mwd-border));
-  padding: 0.25rem 0.5rem;
-}
 
 /* input */
 .mw-root .mw-button {

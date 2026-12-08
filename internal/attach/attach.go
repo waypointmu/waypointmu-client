@@ -3,7 +3,7 @@
 // Package attach makes the WaypointMU Client a head of other engines: a `wpmu --headless` (or any
 // wpmu with squatter=on) on this machine or another one. For each paired squatter
 // (config.Squatter) it runs a waypointmu front/remote Link whose sink is a front/gui Head, so the
-// engine's sessions, text and widget trees (CMCP screens) show in the window beside the local
+// engine's sessions, text and widget trees show in the window beside the local
 // engine's, and what the window does goes back through the link. This finishes squatClient's
 // squatter feature: pairing with a confirmed fingerprint, the connection list, link states,
 // Suspend/Resume and the "While you were away" summary.

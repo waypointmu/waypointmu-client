@@ -57,7 +57,6 @@ describe('Settings tabs', () => {
       'Display',
       'Input & editor',
       'Connection',
-      'Game interfaces',
       'Sound & media',
       'Scripting',
       'Packages',
@@ -72,22 +71,5 @@ describe('Settings tabs', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Sound & media' }));
     expect(screen.getByLabelText('Master volume')).toBeTruthy();
     expect(screen.queryByLabelText('Theme')).toBeNull();
-  });
-});
-
-describe('world CMCP version', () => {
-  it('a world picks its one CMCP version (default, 2 or 1), never both', async () => {
-    const engine = new MockEngine();
-    const saved: WorldConfig[] = [];
-    engine.saveWorld = async (x: WorldConfig) => (saved.push(x), x);
-    engine.listWorlds = async () => [w('a', 'Old Game')];
-    useUi.setState({ engine, worlds: [w('a', 'Old Game')] });
-    render(<WorldManager />);
-    fireEvent.click(screen.getByText('Old Game'));
-    const sel = screen.getByLabelText('CMCP version') as HTMLSelectElement;
-    expect([...sel.options].map((o) => o.value)).toEqual(['', '2', '1']);
-    fireEvent.change(sel, { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: /save/i }));
-    await waitFor(() => expect(saved[0]).toMatchObject({ id: 'a', cmcp: '1' }));
   });
 });

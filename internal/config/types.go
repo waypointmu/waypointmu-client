@@ -46,9 +46,7 @@ type World struct {
 	SoundMuted bool `json:"soundMuted,omitempty"`
 	// LocalEcho overrides the global local-echo setting for this world: "" = follow the setting, "on" or "off".
 	LocalEcho string `json:"localEcho,omitempty"`
-	// Cmcp is the one CMCP version this world declares: "" = the client's default (2), "1" or "2". A world never declares both.
-	Cmcp string `json:"cmcp,omitempty"`
-	// DevHTTP marks a local development game: its definition, packs and sounds may come over plain http from its own loopback origin (the host must be
+	// DevHTTP marks a local development game: its packages may download over plain http from its own loopback origin (the host must be
 	// loopback; every other check stays). For testing a game on this machine without an https certificate.
 	DevHTTP bool `json:"devHttp,omitempty"`
 	// ScriptLimits overrides the global script limits for this world (a zero field inherits).
@@ -196,29 +194,11 @@ type Settings struct {
 	// queries (Object Editor, game type detection) off TinyFugue's screen. On by default.
 	TFHideQueries bool `json:"tfHideQueries"`
 
-	// CMCP (the Cobra console protocol, cmcp/spec): consoles drawn from the game's data, and sound.
-	Cmcp               bool                  `json:"cmcp"`         // advertise CMCP to games (Core.Supports.Set "Cobra 1"); off = text only
-	ConsoleTheme       string                `json:"consoleTheme"` // tng soft klingon romulan tos ferengi ops
-	UseShipTheme       bool                  `json:"useShipTheme"` // follow the theme and era the ship/console suggest (6.6, 9.8)
-	SoundEra           string                `json:"soundEra"`     // "" = the game's era; tos tng ds9 voy klingon romulan ferengi
-	SoundFolder        string                `json:"soundFolder"`  // the player's local sound folder (never uploaded); "" = none
-	SoundVolume        int                   `json:"soundVolume"`  // 0..100 master
-	SoundMuted         bool                  `json:"soundMuted"`
-	ConsoleThemeMode   string                `json:"consoleThemeMode"`               // ship (default: follow the ship's suggested theme) | fixed (always ConsoleTheme)
-	CmcpPortDefault    string                `json:"cmcpPortDefault"`                // text view size: compact | balanced (default, 45%) | large (60%)
-	CmcpCalm           bool                  `json:"cmcpCalm"`                       // eased motion 2.5x slower
-	ScreenTextHeight   int                   `json:"screenTextHeight,omitempty"`     // px of the text under a world's screens (the splitter); 0 = 45%
-	TitleBar           string                `json:"titleBar,omitempty"`             // system | themed | integrated; "" = the platform's default (integrated on macOS and Windows, system on Linux); applies at the next start
-	DialogSizes        map[string]DialogSize `json:"dialogSizes,omitempty"`          // the size the player dragged a resizable dialog to, by title
-	CmcpPackConsent    string                `json:"cmcpPackConsent"`                // interface packs from games: always (default) | ask | never
-	CmcpTextLayout     string                `json:"cmcpTextLayout"`                 // auto (default) | left | stacked: the console text beside the widgets (wide windows) or under them
-	CmcpAlertAmbient   string                `json:"cmcpAlertAmbient"`               // theme (default) | on | off: the alert shows on every screen aboard
-	CmcpHitShake       string                `json:"cmcpHitShake"`                   // theme (default) | on | off: the display shakes when your ship is hit
-	CmcpAlertPulse     string                `json:"cmcpAlertPulse"`                 // theme (default) | on | off: whether a red alert pulses
-	CmcpAlertRecolour  string                `json:"cmcpAlertRecolour"`              // theme (default) | full | edge | off
-	CmcpRoomScreens    bool                  `json:"cmcpRoomScreens"`                // draw a screen for ship rooms, the turbolift, away teams (default off: only a console you man gets one)
-	CmcpStartCollapsed bool                  `json:"cmcpStartCollapsed"`             // a console screen starts switched off
-	SoundCategoryV     map[string]int        `json:"soundCategoryVolumes,omitempty"` // 0..100 per category (alert, weapons, hits, ui, comms, ...)
+	SoundVolume    int                   `json:"soundVolume"` // 0..100 master
+	SoundMuted     bool                  `json:"soundMuted"`
+	TitleBar       string                `json:"titleBar,omitempty"`             // system | themed | integrated; "" = the platform's default (integrated on macOS and Windows, system on Linux); applies at the next start
+	DialogSizes    map[string]DialogSize `json:"dialogSizes,omitempty"`          // the size the player dragged a resizable dialog to, by title
+	SoundCategoryV map[string]int        `json:"soundCategoryVolumes,omitempty"` // 0..100 per category (alert, weapons, hits, ui, comms, ...)
 
 	// ScriptLimits are the global limits that stop a runaway Lua or JavaScript package (a zero
 	// field is the default; Preferences > Advanced > Script limits).
@@ -257,9 +237,6 @@ type Settings struct {
 	GplusTextCols int    `json:"gplusTextCols,omitempty"` // beside a screen, at most this many columns (60..120; 0 = 80)
 	GplusOffKey   string `json:"gplusOffKey,omitempty"`   // hide or show the screen or widgets; "" = F4
 }
-
-// CmcpThemes are the console themes of the WebGL consoles.
-var CmcpThemes = []string{"tng", "soft", "klingon", "romulan", "tos", "ferengi", "ops"}
 
 // Limits of the command-window settings (SaveSettings clamps into them).
 const (
@@ -334,19 +311,6 @@ func (s *Settings) clampCommandWindow() {
 	s.SendLineDelayMs = clampInt(s.SendLineDelayMs, 0, MaxSendLineDelayMs)
 	s.HistoryMax = clampInt(s.HistoryMax, MinHistoryMax, MaxHistoryMax) // 0 is not allowed: it clamps to the minimum
 	s.SoundVolume = clampInt(s.SoundVolume, 0, 100)
-	if s.ConsoleThemeMode != "fixed" {
-		s.ConsoleThemeMode = "ship"
-	}
-	if s.CmcpPortDefault != "compact" && s.CmcpPortDefault != "large" {
-		s.CmcpPortDefault = "balanced"
-	}
-	ok := false
-	for _, t := range CmcpThemes {
-		ok = ok || t == s.ConsoleTheme
-	}
-	if !ok {
-		s.ConsoleTheme = "tng"
-	}
 	for k, v := range s.SoundCategoryV {
 		s.SoundCategoryV[k] = clampInt(v, 0, 100)
 	}
@@ -362,7 +326,7 @@ func DefaultSettings() Settings {
 		// readable on the dark theme
 		BoldAsBright: true, MinContrast: 3,
 		EditorHeight: DefaultEditorH, SoftcodeJoin: true, StripBlankLines: true, HistoryMax: DefaultHistoryMax, WarnUnbalanced: true, AutoReconnectSquatters: true, TFHideQueries: true, LocalEcho: false,
-		Cmcp: true, ConsoleTheme: "tng", SoundVolume: 70, CmcpPortDefault: "balanced", CmcpPackConsent: "always", CmcpAlertRecolour: "theme", CmcpAlertPulse: "theme", CmcpAlertAmbient: "theme", CmcpHitShake: "theme", CmcpTextLayout: "auto", ConsoleThemeMode: "ship",
+		SoundVolume:  70,
 		ScriptErrors: "output", ScriptStackTraces: true,
 		Emoji: true, SpeechRoute: "input", SpeechKey: "F8",
 	}

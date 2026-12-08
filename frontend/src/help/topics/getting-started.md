@@ -18,17 +18,16 @@ The client's script libraries are not built into the program. On the first start
 | Library    | What it gives you                                                 |
 | ---------- | ----------------------------------------------------------------- |
 | tf-lib     | TinyFugue's standard library                                      |
-| cmcp-0.2   | the CMCP 0.2 console client; see [CMCP consoles](help:cmcp-window)       |
-| wpmu-ui    | the widget toolkit consoles and script windows are drawn with     |
+| wpmu-ui    | the widget toolkit script windows are drawn with                  |
 | mudlet-lua | Mudlet's Lua library, for Mudlet-style Lua scripts                |
 
 The dialog shows each library's version, size, licence and source. It asks your consent to download; it is not a licence agreement.
 
-- **Download** fetches them into `~/.wpmu/libs`. Each one is signed and its checksum (sha256) is checked before it is installed, and it is used at once: TinyFugue's library loads, and CMCP starts for worlds that turn GMCP on.
+- **Download** fetches them into `~/.wpmu/libs`. Each one is signed and its checksum (sha256) is checked before it is installed, and it is used at once: TinyFugue's library loads.
 - **Not now** is remembered (in `~/.wpmu/libs.declined`, shared with wpmu), so you are not asked at every start.
 - Later, choose **Tools > Libraries** or type `/fetch_libs` to download what is missing.
 
-Without tf-lib, TinyFugue compatibility is limited and the Home tab says so. Without cmcp-0.2, games that draw CMCP consoles stay text only.
+Without tf-lib, TinyFugue compatibility is limited and the Home tab says so.
 
 ## Quick connect
 

@@ -349,7 +349,7 @@ func TestPairAttachSuspendResume(t *testing.T) {
 	r := newRig(t)
 	r.e.addSession("live")
 	r.e.line("live", "Welcome to the game", proto.KindGame)
-	r.e.snap = ui.Snapshot{Trees: []ui.TreeSnapshot{{ID: "cmcp:live", Session: "live", Owner: "cmcp", Surface: ui.Surface{Kind: "pane"}, Root: &ui.Node{ID: "root", Widget: "cmcp.screen"}}}}
+	r.e.snap = ui.Snapshot{Trees: []ui.TreeSnapshot{{ID: "tool:live", Session: "live", Owner: "tool", Surface: ui.Surface{Kind: "pane"}, Root: &ui.Node{ID: "root", Widget: "box"}}}}
 	cfg := &memConfig{}
 	w := &window{}
 	s := newService(t, cfg, w)
@@ -382,7 +382,7 @@ func TestPairAttachSuspendResume(t *testing.T) {
 		for _, d := range w.all(gui.EvSnapshot) {
 			if ss := d.(SourcedSnapshot); ss.Source == sq[0].ID {
 				for _, tr := range ss.Trees {
-					if tr.ID == Join(sq[0].ID, "cmcp:live") && tr.Session == id && tr.Source == sq[0].ID {
+					if tr.ID == Join(sq[0].ID, "tool:live") && tr.Session == id && tr.Source == sq[0].ID {
 						return true
 					}
 				}

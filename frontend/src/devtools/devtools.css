@@ -316,11 +316,6 @@
   color: var(--ui-text-dim);
   font-style: italic;
 }
-.dt-cmcp .dt-sum::after {
-  content: ' CMCP';
-  font-size: 10px;
-  color: var(--ui-accent);
-}
 .dt-wire {
   color: var(--ui-text-dim);
   font-size: 11px;

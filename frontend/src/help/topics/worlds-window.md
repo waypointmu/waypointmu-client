@@ -32,7 +32,6 @@ The editor has sections. Everything marked "follow" uses the matching setting in
 | Game | Game type | what kind of game it is: detected, or chosen here; see below |
 | | Layout | how the window is arranged for this world; see [Layouts](help:layouts) |
 | | MXP, Pueblo | markup the game may send: follow, automatic, on or off |
-| | CMCP version | which version of the console protocol this world speaks; see [CMCP consoles](help:cmcp-window) |
 | | Local development game | a game on this computer that serves its files over plain http |
 | Display and sound | Local echo | whether what you type is shown in the output |
 | | Sounds off in this world | mute this world only |

@@ -139,87 +139,79 @@ describe('Preferences > Scripting', () => {
   it('lists the installed libraries with versions and sources, and checks for updates', async () => {
     openTab('Scripting');
     const table = await screen.findByRole('table', { name: 'Built-in libraries' });
-    await waitFor(() => expect(within(table).getByText('cmcp-0.2')).toBeTruthy());
+    await waitFor(() => expect(within(table).getByText('wpmu-ui')).toBeTruthy());
     expect(within(table).getByText('mudlet-lua')).toBeTruthy();
-    expect(within(table).getAllByText('registry-signed').length).toBe(3);
+    expect(within(table).getAllByText('registry-signed').length).toBe(2);
     expect(within(table).getByText('not installed')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
-    await waitFor(() => expect(within(table).getByText('0.4.1')).toBeTruthy());
+    await waitFor(() => expect(within(table).getByText('0.1.1')).toBeTruthy());
     const install = await screen.findByRole('button', { name: /Install \d update/ });
     fireEvent.click(install);
-    expect(await screen.findByText(/Installed cmcp-0.2 0.4.1/)).toBeTruthy();
+    expect(await screen.findByText(/Installed wpmu-ui 0.1.1/)).toBeTruthy();
   });
 });
 
 describe('Preferences > Extensions', () => {
-  it('lists cmcp-0.2 and wpmu-ui with version, source, signature and permissions', async () => {
+  it('lists wpmu-ui with version, source, signature and permissions', async () => {
     const panel = openTab('Extensions');
     expect(within(panel).queryByText(/Not available yet/)).toBeNull();
-    const card = await screen.findByRole('listitem', { name: 'cmcp-0.2' });
-    expect(within(card).getByText('0.4.0')).toBeTruthy();
+    const card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
+    expect(within(card).getByText('0.1.0')).toBeTruthy();
     expect(within(card).getByText('signed')).toBeTruthy();
-    expect(within(card).getByText(/gmcp:Cobra, gmcp:Sound/)).toBeTruthy();
-    expect(screen.getByRole('listitem', { name: 'wpmu-ui' })).toBeTruthy();
+    expect(within(card).getByText(/gmcp:Char, ui:world/)).toBeTruthy();
   });
 
-  it('switches cmcp-0.2 off in every world, and per world with a note and Overridden', async () => {
+  it('switches an extension off in every world, and per world with Overridden', async () => {
     await withNexus();
     engine.scripting.running.add('w7');
     const set = vi.spyOn(engine, 'setExtension');
     render(<SettingsDialog />);
     fireEvent.click(screen.getByRole('tab', { name: 'Extensions' }));
-    let card = await screen.findByRole('listitem', { name: 'cmcp-0.2' });
+    let card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
     expect(within(card).getByText('running in Nexus')).toBeTruthy();
-    expect(within(card).getByText(/gmcp:Char \(automatic\)/)).toBeTruthy();
     fireEvent.click(within(card).getByLabelText('In every world:'));
-    await waitFor(() => expect(set).toHaveBeenLastCalledWith('', 'cmcp-0.2', 'off'));
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole('listitem', { name: 'cmcp-0.2' })).getByText(/no CMCP screen there/),
-      ).toBeTruthy(),
-    );
-    await act(() => engine.setExtension('', 'cmcp-0.2', 'on'));
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('', 'wpmu-ui', 'off'));
+    await act(() => engine.setExtension('', 'wpmu-ui', 'on'));
 
     // this world
     fireEvent.click(screen.getByRole('button', { name: 'This world: Nexus' }));
-    card = await screen.findByRole('listitem', { name: 'cmcp-0.2' });
+    card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
     const sel = within(card).getByLabelText('In Nexus:') as HTMLSelectElement;
     expect(sel.value).toBe('');
     fireEvent.change(sel, { target: { value: 'off' } });
-    await waitFor(() => expect(set).toHaveBeenLastCalledWith('w7', 'cmcp-0.2', 'off'));
-    card = await screen.findByRole('listitem', { name: 'cmcp-0.2' });
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('w7', 'wpmu-ui', 'off'));
+    card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
     await waitFor(() => expect(within(card).getByText('Overridden')).toBeTruthy());
-    expect(within(card).getByText(/CMCP is off in w7: no CMCP screen there/)).toBeTruthy();
     expect(within(card).getByText('not running in Nexus')).toBeTruthy();
     fireEvent.change(within(card).getByLabelText('In Nexus:'), { target: { value: '' } });
-    await waitFor(() => expect(set).toHaveBeenLastCalledWith('w7', 'cmcp-0.2', 'default'));
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('w7', 'wpmu-ui', 'default'));
   });
 
   it('developer mode asks first, shows the unsigned / development badge, and goes back', async () => {
-    vi.spyOn(engine, 'pickFolder').mockResolvedValue('/src/cmcp-0.2/files');
+    vi.spyOn(engine, 'pickFolder').mockResolvedValue('/src/wpmu-ui/files');
     const dev = vi.spyOn(engine, 'setExtensionDev');
     openTab('Extensions');
-    let card = await screen.findByRole('listitem', { name: 'cmcp-0.2' });
+    let card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
     fireEvent.click(within(card).getByRole('button', { name: 'Load from a folder...' }));
     const ask = await within(card).findByRole('alertdialog');
     expect(within(ask).getByText(/unsigned and unchecked/)).toBeTruthy();
     expect(dev).not.toHaveBeenCalled();
     fireEvent.click(within(ask).getByRole('button', { name: 'Load the development copy' }));
-    await waitFor(() => expect(dev).toHaveBeenCalledWith('cmcp-0.2', '/src/cmcp-0.2/files'));
-    card = await screen.findByRole('listitem', { name: 'cmcp-0.2' });
+    await waitFor(() => expect(dev).toHaveBeenCalledWith('wpmu-ui', '/src/wpmu-ui/files'));
+    card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
     await waitFor(() => expect(within(card).getByText('unsigned / development')).toBeTruthy());
     const reload = vi.spyOn(engine, 'reloadExtension');
     fireEvent.click(within(card).getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(reload).toHaveBeenCalledWith('', 'cmcp-0.2'));
+    await waitFor(() => expect(reload).toHaveBeenCalledWith('', 'wpmu-ui'));
     fireEvent.click(within(card).getByRole('button', { name: 'Use the installed copy' }));
-    await waitFor(() => expect(dev).toHaveBeenLastCalledWith('cmcp-0.2', ''));
+    await waitFor(() => expect(dev).toHaveBeenLastCalledWith('wpmu-ui', ''));
   });
 
   it('checks for updates and offers the install', async () => {
     openTab('Extensions');
-    await screen.findByRole('listitem', { name: 'cmcp-0.2' });
+    await screen.findByRole('listitem', { name: 'wpmu-ui' });
     fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
-    expect(await screen.findByRole('button', { name: 'Install cmcp-0.2 0.4.1' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Install wpmu-ui 0.1.1' })).toBeTruthy();
   });
 });
 
@@ -230,7 +222,7 @@ describe('Script log window', () => {
     render(<ScriptLogDialog />);
     expect(await screen.findByText(/boom/)).toBeTruthy();
     act(() =>
-      engine.scriptError({ world: 'Nexus', lang: 'js', source: 'cmcp-0.2', level: 'warn', text: 'slow' }),
+      engine.scriptError({ world: 'Nexus', lang: 'js', source: 'wpmu-ui', level: 'warn', text: 'slow' }),
     );
     expect(await screen.findByText(/slow/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));

@@ -1,5 +1,4 @@
 import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
-import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { Activation, ModelState } from '../model/types';
 import { MockMudlet } from './mock-mudlet';
 import type {
@@ -1119,91 +1118,15 @@ export class MockEngine implements EngineAPI {
   async deleteTFScript(squatterId: string, name: string): Promise<void> {
     if (!this.tfScripts.get(squatterId)?.delete(name)) throw new Error('no such script');
   }
-  // ---- CMCP: the mock holds whatever model a test or the dev page pushes (fixtures of the real Go engine, public/cmcp/*.json)
-  /** CMCP calls the UI made, in order (tests assert on them). */
-  readonly cmcpCalls: { fn: string; session: string; args: unknown[] }[] = [];
-  private cmcpModels = new Map<string, CmcpUI>();
-  /** Publishes a CMCP model for a session, as the Go engine would (state, console, screen tree). */
-  pushCmcp(ui: CmcpUI): void {
-    this.cmcpModels.set(ui.session, ui);
-    this.emit('cmcp', ui);
-  }
-  pushCmcpNotes(session: string, notes: CmcpNote[]): void {
-    this.emit('cmcp-notes', { session, notes });
-  }
-  private cmcpCall(fn: string, session: string, ...args: unknown[]): void {
-    this.cmcpCalls.push({ fn, session, args });
-  }
-  async cmcpState(session: string): Promise<CmcpUI | null> {
-    return this.cmcpModels.get(session) ?? null;
-  }
-  async cmcpEvent(session: string, path: string, event: string, value?: unknown): Promise<CmcpEventResult> {
-    this.cmcpCall('cmcpEvent', session, path, event, value);
-    return { tickets: [] };
-  }
-  async cmcpPaneEvent(
-    session: string,
-    pane: string,
-    path: string,
-    event: string,
-    value?: unknown,
-  ): Promise<CmcpEventResult> {
-    this.cmcpCall('cmcpPaneEvent', session, pane, path, event, value);
-    return { tickets: [] };
-  }
-  async cmcpCommand(
-    session: string,
-    name: string,
-    args?: Record<string, unknown>,
-  ): Promise<{ id: number; echo: string }> {
-    this.cmcpCall('cmcpCommand', session, name, args);
-    return { id: this.cmcpCalls.length, echo: name };
-  }
-  async cmcpAcquire(
-    session: string,
-    owner: string,
-    subs: { pkg: string; rate_ms?: number }[],
-  ): Promise<void> {
-    this.cmcpCall('cmcpAcquire', session, owner, subs);
-  }
-  async cmcpRelease(session: string, owner: string): Promise<void> {
-    this.cmcpCall('cmcpRelease', session, owner);
-  }
-  async cmcpSetUi(session: string, key: string, value: unknown): Promise<void> {
-    this.cmcpCall('cmcpSetUi', session, key, value);
-  }
-  async cmcpViewEvent(session: string, ev: 'log_toggle' | 'screen_toggle'): Promise<string> {
-    this.cmcpCall('cmcpViewEvent', session, ev);
-    return 'default';
-  }
-  async cmcpShowScreen(session: string, screen: string): Promise<void> {
-    this.cmcpCall('cmcpShowScreen', session, screen);
-  }
-  async cmcpCycleScreen(session: string, dir: number): Promise<string> {
-    this.cmcpCall('cmcpCycleScreen', session, dir);
-    return '';
-  }
-  async cmcpPinScreen(session: string, pin: boolean): Promise<void> {
-    this.cmcpCall('cmcpPinScreen', session, pin);
-  }
-  /** theme documents a test serves as downloaded packs, by theme id */
-  cmcpThemeDocs: Record<string, Record<string, unknown>> = {};
-  async cmcpViewport(session: string, widthPx: number, scale: number, monoPx: number): Promise<void> {
-    this.cmcpCall('cmcpViewport', session, widthPx, scale, monoPx);
-  }
   /** per-session world mutes of the mock (the global one is the soundMuted setting) */
   worldMuted: Record<string, boolean> = {};
   async setWorldSoundMuted(session: string, muted: boolean): Promise<void> {
     this.worldMuted[session] = muted;
-    this.cmcpCall('setWorldSoundMuted', session, muted);
     this.emit('sound-mute', { session, muted: await this.soundMuteState(session) });
   }
   async soundMuteState(session: string): Promise<'' | 'global' | 'world'> {
     if (this.settings.soundMuted) return 'global';
     return this.worldMuted[session] ? 'world' : '';
-  }
-  async cmcpClose(session: string, reason: 'user' | 'client'): Promise<void> {
-    this.cmcpCall('cmcpClose', session, reason);
   }
   clientLogs: string[] = [];
   async clientLog(line: string): Promise<void> {
@@ -1335,36 +1258,6 @@ export class MockEngine implements EngineAPI {
   }
   async buildInfo(): Promise<{ commit: string; time: string }> {
     return { commit: 'mock', time: 'mock' };
-  }
-  async audioSelfTestDir(): Promise<string> {
-    return '';
-  }
-  async audioSelfTestLive(): Promise<string> {
-    return '';
-  }
-  async cmcpReducedMotion(on: boolean): Promise<void> {
-    this.cmcpCall('cmcpReducedMotion', String(on));
-  }
-  /** test helper: a pulse sample from the engine */
-  pushCmcpPulse(p: CmcpPulse): void {
-    this.emit('cmcp-pulse', p);
-  }
-  async cmcpThemeDoc(session: string, themeId: string): Promise<Record<string, unknown>> {
-    this.cmcpCall('cmcpThemeDoc', session, themeId);
-    const d = this.cmcpThemeDocs[themeId];
-    if (!d) throw new Error('no downloaded theme ' + themeId);
-    return d;
-  }
-  async cmcpPackConsent(session: string, packId: string, allow: boolean): Promise<void> {
-    this.cmcpCall('cmcpPackConsent', session, packId, allow);
-  }
-  /** Sprite JSON by id, set by tests / the dev page (the real engine resolves it from the pack). */
-  readonly cmcpSprites = new Map<string, string>();
-  async cmcpSprite(session: string, sprite: string): Promise<string> {
-    this.cmcpCall('cmcpSprite', session, sprite);
-    const s = this.cmcpSprites.get(sprite);
-    if (!s) throw new Error(`no sprite ${sprite}`);
-    return s;
   }
   async gfxSnapshot(): Promise<GfxOp[]> {
     return [];
@@ -2333,12 +2226,6 @@ export class MockEngine implements EngineAPI {
   async activate(session: string, a: Activation): Promise<void> {
     this.activations.push({ session, a });
   }
-  /** cmcp-0.2 screen choices: recorded (tests). */
-  shows: { session: string; screen: string }[] = [];
-  async cmcpShow(session: string, screen: string): Promise<void> {
-    this.shows.push({ session, screen });
-  }
-
   // ---- emoji and speech to text (docs/design/18)
   /** The emoji table the mock serves (a small sample of the engine's). */
   emojiTSV = MOCK_EMOJI_TSV;

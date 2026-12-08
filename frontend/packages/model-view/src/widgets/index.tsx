@@ -68,5 +68,4 @@ export const WIDGETS: Record<string, ComponentType<WidgetProps>> = {
   dialog: tool.Dialog,
 };
 
-export const cmcpWidget = d.Cmcp;
 export const unknownWidget = c.Unknown;

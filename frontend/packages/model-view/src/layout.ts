@@ -43,7 +43,7 @@ export function cssLength(
     const v = Number(m[2]) * (m[1] === '-' ? -1 : 1);
     if (m[3] === '%') pct += v;
     else if (m[3] === 'c') px += v * cell;
-    else px += v; // px, and CMCP's abstract unit (1/8 cell wide, 1/16 tall: one nominal px)
+    else px += v; // px, and the abstract unit (1/8 cell wide, 1/16 tall: one nominal px)
   }
   const fromEnd = src.startsWith('-');
   const css =
@@ -189,7 +189,7 @@ export function containerStyle(node: Node, dir: Dir = dirOf(node)): CSSPropertie
     };
   }
   if (dir === 'stack') return { ...st, display: 'grid' };
-  // a row whose minimums do not fit stacks (CMCP 6.13): wrapping does that
+  // a row whose minimums do not fit stacks: wrapping does that
   const wrap = dir === 'row' && (node.children ?? []).some((c) => effLayout(c.layout).min_w);
   return {
     ...st,

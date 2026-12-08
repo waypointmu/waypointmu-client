@@ -6,7 +6,7 @@ import { HostContext, type BaseProps } from './host';
 import { childStyle, effLayout, shown, type Dir } from './layout';
 import { drawnStyle, nodeStyle } from './theme';
 import { isObj, list, text } from './values';
-import { WIDGETS, cmcpWidget, unknownWidget } from './widgets';
+import { WIDGETS, unknownWidget } from './widgets';
 import { MenuPopup } from './widgets/menu';
 
 export type Activate = (session: string, a: Activation) => void;
@@ -106,7 +106,7 @@ export function NodeView(props: NodeProps): ReactNode {
     ));
 
   const custom = host.renderWidget?.({ ...props, node }, base);
-  const draw = WIDGETS[node.widget] ?? (node.widget.startsWith('cmcp.') ? cmcpWidget : unknownWidget);
+  const draw = WIDGETS[node.widget] ?? unknownWidget;
   const Widget = draw;
   return (
     <Fragment>

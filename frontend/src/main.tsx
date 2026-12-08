@@ -1,8 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { WailsEngine, createEngine, hasWails } from './api';
+import { createEngine, hasWails } from './api';
 import { App } from './App';
-import { withCmcpBridge } from './cmcp/bridge';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installProblemCapture } from './lib/problems';
 import { initTitleBar } from './lib/titlebar';
@@ -39,11 +38,8 @@ if (panelApp) {
 } else if (helpApp) {
   void import('./help/window').then((m) => m.startHelpWindow(helpApp));
 } else {
-  // the WaypointMU Client's engine: CMCP comes from the cmcp-0.2 extension through the widget-tree model; the bridge serves squatClient's
-  // CMCP renderer from it (the mock keeps its own CMCP fixtures)
   initTitleBar();
-  const base = createEngine();
-  const engine = base instanceof WailsEngine ? withCmcpBridge(base) : base;
+  const engine = createEngine();
   createRoot(document.getElementById('root') as HTMLElement).render(
     <StrictMode>
       <ErrorBoundary>

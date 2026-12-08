@@ -26,7 +26,7 @@ type WorldSpec struct {
 	Character string
 	Password  string
 	Type      string // TF world type ("" = the default login)
-	// DevHTTP marks a local development game: its CMCP definition, packs and sounds may come over
+	// DevHTTP marks a local development game: its packages may download over
 	// plain http, and only when the host is a loopback address.
 	DevHTTP bool
 	// Mxp and Pueblo are the world's own protocol settings (auto, on, off; "" = the TF variable).

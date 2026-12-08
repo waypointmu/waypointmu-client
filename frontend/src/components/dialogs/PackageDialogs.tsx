@@ -1142,12 +1142,10 @@ function PackageDetails({
               disabled={!!busy}
               onChange={() => void op({ op: p.global!.on ? 'global-off' : 'global-on', id: p.id })}
             />{' '}
-            {p.id === 'cmcp-0.2' ? 'Run in every world' : 'Run client-wide'}
+            Run client-wide
           </label>
           <p className="hint">
-            {p.id === 'cmcp-0.2'
-              ? 'Except in these worlds:'
-              : 'Except in these worlds (it may not act there):'}
+            Except in these worlds (it may not act there):
           </p>
           <ul className="pkg-worlds">
             {allWorlds.map((w) => {

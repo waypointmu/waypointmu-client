@@ -51,7 +51,6 @@ export const TAB_IDS = [
   'display',
   'input',
   'connection',
-  'interfaces',
   'sound',
   'scripting',
   'packages',

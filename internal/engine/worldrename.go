@@ -129,7 +129,7 @@ func (e *Engine) worldRenamed(old, newName string) {
 		e.menu.reg.RenameWorld(old, newName)
 	}
 
-	// scripts: the trigger dispatch, Lua, JS, the CMCP cores, widget trees and window managers
+	// scripts: the trigger dispatch, Lua, JS, widget trees and window managers
 	mudletMode := false
 	if sc := e.sc; sc != nil {
 		sc.reg.RenameWorld(old, newName)
@@ -163,17 +163,9 @@ func (e *Engine) worldRenamed(old, newName string) {
 			n.s = newName
 			sc.wmNames[newName] = n
 		}
-		if sc.hub != nil {
-			sc.hub.RenameWorld(old, newName)
-		}
 		moveKey(sc.console, old, newName)
 		moveKey(sc.pending, old, newName)
 		moveKey(sc.files, old, newName)
-		moveKey(sc.cmcp, old, newName)
-		moveKey(sc.loading, old, newName)
-		moveKey(sc.cm, old, newName)
-		moveKey(sc.cmDetach, old, newName)
-		moveKey(sc.auto, old, newName)
 		moveKey(sc.noted, old, newName)
 		if sc.pm != nil {
 			sc.pm.RenameWorld(old, newName)

@@ -4,7 +4,7 @@ package config
 // %APPDATA%\WaypointMU, with startup files wpmurc.tf and clientrc.tf; see waypointmu/paths) (the way two
 // programs of one vendor share a folder with differently named config files):
 //
-//	shared       libs/ and libs.lock, cache/, cmcp/, lua/, js/ (the engine's), worlds.tf (worldfile.go)
+//	shared       libs/ and libs.lock, cache/, lua/, js/ (the engine's), worlds.tf (worldfile.go)
 //	wpmu only    ~/.tfrc, ~/.wpmu/worldsets.tf, ~/.wpmu/grants.tf
 //	both         ~/.wpmurc, the shared startup file (the GUI reads it before clientrc)
 //	client only  ~/.wpmu/client.json (settings, window, squatters, the client's own world fields),
@@ -391,11 +391,6 @@ func (w *World) Validate(defaultEncoding string) error {
 		default:
 			return fmt.Errorf("bad %s %q", v.name, v.val)
 		}
-	}
-	switch w.Cmcp {
-	case "", "1", "2":
-	default:
-		return fmt.Errorf("bad cmcp version %q", w.Cmcp)
 	}
 	for _, v := range []string{w.Mxp, w.Pueblo} {
 		switch v {

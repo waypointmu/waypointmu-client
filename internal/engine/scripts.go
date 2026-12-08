@@ -4,11 +4,9 @@ package engine
 
 // scripts.go: Lua (lang/lua) and JavaScript (lang/js on QuickJS) on the same engine wpmu uses, in the
 // trigger dispatch after TF (decision C14: TF, Lua, JS), the widget trees and one window manager per
-// world drawn by the window through front/gui, and the cmcp-0.2 extension (CMCP 0.2 for the GUI
-// comes only through it, ruling R4).
+// world drawn by the window through front/gui.
 //
-// Nothing here is created until it is used (the first /lua, /js, or a game turning GMCP on with
-// CMCP enabled), as in wpmu.
+// Nothing here is created until it is used (the first /lua or /js), as in wpmu.
 
 import (
 	"encoding/json"
@@ -21,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/waypointmu/waypointmu/cmcp"
 	"github.com/waypointmu/waypointmu/diaglog"
 	"github.com/waypointmu/waypointmu/display"
 	"github.com/waypointmu/waypointmu/fetch"
@@ -38,9 +35,6 @@ import (
 	"github.com/waypointmu/waypointmu/ui"
 	"github.com/waypointmu/waypointmu/ui/wm"
 )
-
-// cmcpExtID is the built-in CMCP 0.2 client extension (waypointmu-libs cmcp-0.2).
-const cmcpExtID = "cmcp-0.2"
 
 // guiHead is the window's id in every world's window manager.
 const guiHead = "gui"
@@ -59,18 +53,11 @@ type scripts struct {
 	pm      *perm.Manager
 	jsErr   error
 
-	console  map[string]*js.Realm
-	pending  map[string][]func(*js.Realm)
-	files    map[string]map[string]*js.Realm
-	cmcp     map[string]*js.Realm
-	loading  map[string]*session      // the connection cmcp-0.2 is being loaded for, per world
-	cm       map[string]*cmcp.Session // the engine's CMCP core per world (cmcp.go)
-	cmDetach map[string]func()        // releases a core's GMCP claims and gate
-	hub      *cmcp.Hub                // the cores for wpmu.cmcp.*
-	cmTick   bool                     // the cores' timer runs
-	auto     map[string][]perm.Capability
-	noted    map[string]bool
-	bus      *eventBus
+	console map[string]*js.Realm
+	pending map[string][]func(*js.Realm)
+	files   map[string]map[string]*js.Realm
+	noted   map[string]bool
+	bus     *eventBus
 }
 
 // scr returns the shared state, creating it on first use.
@@ -79,9 +66,9 @@ func (e *Engine) scr() *scripts {
 		return e.sc
 	}
 	sc := &scripts{off: map[string]bool{}, wms: map[string]*wm.WM{}, wmNames: map[string]*wmName{}, console: map[string]*js.Realm{},
-		pending: map[string][]func(*js.Realm){}, files: map[string]map[string]*js.Realm{}, cmcp: map[string]*js.Realm{},
-		loading: map[string]*session{}, cm: map[string]*cmcp.Session{}, cmDetach: map[string]func(){}, hub: cmcp.NewHub(), auto: map[string][]perm.Capability{}, noted: map[string]bool{}}
-	sc.bus = newEventBus(e.forwardJSEvent)
+		pending: map[string][]func(*js.Realm){}, files: map[string]map[string]*js.Realm{},
+		noted: map[string]bool{}}
+	sc.bus = newEventBus()
 	sc.reg = trigger.New(trigger.Options{Timers: e.loop})
 	sc.trees = ui.NewTrees(ui.Options{
 		Events: uiSink(func(o ui.Owner, ev ui.Event) {
@@ -158,7 +145,7 @@ func (e *Engine) jsActive(world string) bool {
 		return false
 	}
 	sc := e.sc
-	return sc.console[world] != nil || len(sc.files[world]) > 0 || sc.cmcp[world] != nil ||
+	return sc.console[world] != nil || len(sc.files[world]) > 0 ||
 		sc.rs.Listening(world) // an installed package's line and input listeners
 }
 
@@ -520,7 +507,6 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Triggers:  sc.reg,
 		GMCP:      e.gm,
 		GNext:     e.gnextBinding().Client,
-		CMCP:      sc.hub,
 		UI:        sc.trees,
 		Perm:      sc.pm,
 		Events:    sc.bus,
@@ -559,7 +545,7 @@ func (e *Engine) jsLog(level, pkg, text string) {
 		return
 	}
 	if level != "error" && level != "warn" && pkg != "" && pkg != "console" {
-		// an extension's progress notes (cmcp-0.2's downloads) stay out of the game output
+		// an extension's progress notes (downloads) stay out of the game output
 		slog.Info("js", "pkg", pkg, "text", text)
 		return
 	}
@@ -677,7 +663,6 @@ func (e *Engine) jsClose(world string) {
 	if sc == nil {
 		return
 	}
-	e.cmcpStop(world, "scripts off")
 	for _, r := range sc.files[world] {
 		r.Close()
 	}
@@ -737,9 +722,6 @@ func (e *Engine) cmdScripts(args string) {
 				worlds = append(worlds, w)
 			}
 			for w := range sc.files {
-				worlds = append(worlds, w)
-			}
-			for w := range sc.cmcp {
 				worlds = append(worlds, w)
 			}
 			if sc.lua != nil {
@@ -943,7 +925,7 @@ func (e *Engine) runWidgetCommand(world, command string) {
 	_ = s.sendLine(text)
 }
 
-// ---- GMCP and CMCP 0.2 through cmcp-0.2 ----
+// ---- GMCP ----
 
 type gmcpSender struct{ e *Engine }
 
@@ -979,35 +961,14 @@ func (g gmcpSender) SendGMCP(world string, payload []byte) error {
 	return s.sendProto("gmcp", name, v)
 }
 
-func (e *Engine) cmcpEnabled() bool {
-	switch strings.ToLower(strings.TrimSpace(e.in.Var("cmcp"))) {
-	case "off", "0", "no", "false":
-		return false
-	}
-	return true
-}
-
-// gmcpOption follows telnet option 201 on a world's connection. The CMCP core is attached before
-// GMCP is enabled, so the first Core.Supports.Set carries the gate.
+// gmcpOption follows telnet option 201 on a world's connection.
 func (e *Engine) gmcpOption(s *session, on bool) {
 	if on {
-		run := e.cmcpCanRun(s)
-		if run {
-			e.cmcpCore(s)
-		}
 		e.gplusOpen(s) // before Enable: Core.Supports.Set carries the GNext features
 		_ = e.gm.Enable(s.id())
-		if run {
-			e.sc.cm[s.id()].Option(true)
-			e.cmcpStart(s)
-		}
 	} else {
 		e.gplusClose(s.id())
 		e.gm.Disable(s.id())
-		e.cmcpStop(s.id(), "gmcp off")
-	}
-	if on && !e.cmcpActive(s.id()) {
-		e.cmcpHint(s) // the game is shown as text; a CMCP game's world is told once
 	}
 }
 
@@ -1026,7 +987,7 @@ func (e *Engine) gmcpFeed(s *session, name, raw string) {
 	if raw != "" {
 		p += " " + raw
 	}
-	_, _ = e.gm.Feed(s.id(), []byte(p)) // the CMCP core receives its namespaces through its claims
+	_, _ = e.gm.Feed(s.id(), []byte(p))
 	e.publishGMCP(s.id())
 	if e.luaActive(s.id()) {
 		data := json.RawMessage(raw)

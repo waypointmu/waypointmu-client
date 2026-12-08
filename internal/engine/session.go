@@ -56,7 +56,6 @@ type session struct {
 	remoteEcho     bool
 	activeNotified bool
 	cols, rows     int
-	cmcpJS         bool            // CMCP runs through the cmcp-0.2 extension for this connection
 	cap            *wsess.Capturer // quiet reads (capture.go)
 
 	// what the window's world (or quick connect) asked for, kept across reconnects
@@ -262,8 +261,8 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 	return nil
 }
 
-// connEnv is the telnet environment of a new connection: terminal type, colours, the client's name
-// and the CMCP switch (cmcp-0.2 declares the gate itself once GMCP is on).
+// connEnv is the telnet environment of a new connection: terminal type, colours and the client's
+// name.
 func (e *Engine) connEnv() *telnet.Env {
 	env := telnet.NewEnv()
 	env.Do(func(i *telnet.EnvInfo) {
@@ -657,7 +656,6 @@ func (e *Engine) zombie(s *session) {
 		s.cap.End() // running and queued quiet reads fail
 	}
 	s.close()
-	e.cmcpStop(s.id(), "disconnected")
 	e.gplusClose(s.id())
 	e.gm.Drop(s.id())
 	e.publish(s)

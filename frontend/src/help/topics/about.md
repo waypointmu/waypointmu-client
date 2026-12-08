@@ -5,7 +5,7 @@ keywords: about, credits, licence, license, gpl, copyright, thanks, dependencies
 aliases: about, credits, license, licence, thanks, acknowledgements
 ---
 
-The **WaypointMU Client** is a graphical client for MU* games on the desktop. It runs on the **waypointmu** engine, the same engine as **wpmu**, the WaypointMU terminal client: TinyFugue-compatible commands, Lua and JavaScript scripts, MXP and Pueblo, and CMCP consoles through an extension. The two clients share one data folder, the world list, the downloaded libraries and your scripts.
+The **WaypointMU Client** is a graphical client for MU* games on the desktop. It runs on the **waypointmu** engine, the same engine as **wpmu**, the WaypointMU terminal client: TinyFugue-compatible commands, Lua and JavaScript scripts, MXP and Pueblo, and GMCP+ screens. The two clients share one data folder, the world list, the downloaded libraries and your scripts.
 
 ## TinyFugue compatibility
 
@@ -17,7 +17,7 @@ tf-lib is TinyFugue's standard library and carries its own copyright notice. `/h
 
 The WaypointMU Client is free software, licensed under the **GNU General Public License, version 3 or (at your option) any later version** (GPL-3.0-or-later). You may use, study, share and modify it under those terms. The full licence text is in the source repository linked below.
 
-The downloaded libraries (tf-lib, cmcp-0.2, wpmu-ui, mudlet-lua) each come with their own licence, shown in the Libraries dialog before you download them.
+The downloaded libraries (tf-lib, wpmu-ui, mudlet-lua) each come with their own licence, shown in the Libraries dialog before you download them.
 
 ## Open-source software used
 

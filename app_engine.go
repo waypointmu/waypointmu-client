@@ -6,7 +6,7 @@ import (
 	"github.com/waypointmu/waypointmu-client/internal/engine"
 )
 
-// The window's calls added in phase 2: history, reconnect, MXP links, CMCP screens, libraries,
+// The window's calls added in phase 2: history, reconnect, MXP links, libraries,
 // permissions. Each is a thin call on the engine.
 
 // RecordHistory remembers one input (an editor block is one entry) in the world's history.
@@ -80,19 +80,6 @@ func (a *App) SendLink(id, text string) error {
 		return err
 	}
 	return e.SendLink(id, text)
-}
-
-// CmcpShow shows a screen of the world's CMCP console ("" = the game's choice).
-func (a *App) CmcpShow(id, screen string) error {
-	if a.remote(id) != nil {
-		return nil // the attached engine's console shows its own screens
-	}
-	e, err := a.engine()
-	if err != nil {
-		return err
-	}
-	e.CmcpShow(id, screen)
-	return nil
 }
 
 // LibraryStatus lists the libraries that are not installed (asking the registry when one is).

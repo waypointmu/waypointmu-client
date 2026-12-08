@@ -67,13 +67,12 @@ viewscreen, and runs declared effects, transitions and states. `hover-fill` of a
 | `modelPicture(session, picture)` | where to fetch a 3D ship's picture (`mud3d` widgets, experimental): serve `mud3d/<picture>` with waypointmu's `ui/mud3d`. Without it they show alt text. |
 | `openLink(session, href)` | web links (ask the player first) |
 | `runLink(session, link)` | non-web links in console and label runs |
-| `renderWidget(props, base)` | draw a widget yourself (code editor, `cmcp.*`, the game text for `textport`); spread `base` on the outer element |
+| `renderWidget(props, base)` | draw a widget yourself (code editor, the game text for `textport`); spread `base` on the outer element |
 
 ## What is approximate
 
 - `layout.collapse` is not applied, and rows wrap only when a child states `min_w`.
 - `canvas` ops, `scene` and `map` data have no fixed shape in the engine: ops and sprites follow the
-  CMCP sprite shapes (spec 07), `scene` and `map` are read leniently (see `widgets/graphics.tsx`).
+  sprite shapes, `scene` and `map` are read leniently (see `widgets/graphics.tsx`).
 - `editor` is a plain textarea with line numbers (no grammar highlighting).
-- `cmcp.*` widgets show their data as text unless the host draws them.
 - The `anim` prop (declared transitions) is not run; `drawn` (the engine's running animations) is.

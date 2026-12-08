@@ -8,7 +8,6 @@ import './model.css';
 import type { Layout, Placement, Rect } from './types';
 import { CONSOLE_WINDOW } from './types';
 import type { PanelView } from '../api/types';
-import { isCmcpWindow } from '../cmcp/adapter';
 import { isMudletWindow } from '../mudlet/MudletLayer';
 import { focusRing, useDevTools } from '../devtools/store';
 import { focusPlace, placePanel, popOutPanel } from '../devtools/winnav';
@@ -38,8 +37,7 @@ import '../devtools/hints.css';
 
 export { NodeView, type Activate };
 
-/** The windows of a layout that this renderer draws: visible, not the console, not cmcp-0.2's (squatClient's LCARS renderer draws
- * those: cmcp/bridge.ts), not popped out into a window of their own, in drawing order. */
+/** The windows of a layout that this renderer draws: visible, not the console, not popped out into a window of their own, in drawing order. */
 export function modelWindows(l: Layout | undefined): Placement[] {
   if (!l) return [];
   const popped = useModel.getState().popped;
@@ -50,7 +48,6 @@ export function modelWindows(l: Layout | undefined): Placement[] {
         !popped.includes(poppedKey(l.session, p.window)) &&
         p.window !== CONSOLE_WINDOW &&
         !!l.trees?.[p.window] &&
-        !isCmcpWindow(p.window) &&
         !isMudletWindow(p.window), // Mudlet's layer, user windows and toolbars: mudlet/MudletLayer.tsx
     )
     .sort((a, b) => a.layer - b.layer || a.z - b.z);

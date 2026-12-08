@@ -27,19 +27,6 @@ func TestJavaScriptDoesNotOfferWpmuUI(t *testing.T) {
 	}
 }
 
-// A world without cmcp-0.2 is never offered it (waypointmu 25 4.5): CMCP cannot run, and nothing
-// is asked.
-func TestCMCPIsNotOffered(t *testing.T) {
-	t.Setenv("WPMU_SCRIPTLIBS", t.TempDir())
-	got := withLibOffers(t, func(string) string { return boot.OfferDeclined })
-	e, _ := connectTwo(t)
-	var can bool
-	_ = e.Do(func() { can = e.cmcpCanRun(e.sessions["a"]) })
-	if can || got.list() != "" {
-		t.Fatalf("can %v, offered %q", can, got.list())
-	}
-}
-
 // A world set to Mudlet mode without Mudlet's Lua library is offered it when its Lua starts.
 func TestMudletModeOffersMudletLua(t *testing.T) {
 	t.Setenv("WPMU_MUDLET_LUA", "")

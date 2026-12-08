@@ -1,6 +1,6 @@
 // The GMCP+ part of the window's contract (app_gplus.go).
 import type { GpEvent, GpFrame, GpModel } from '../../packages/model-view/src/gplus';
-import type { SoundMsg } from '../cmcp/audio';
+import type { SoundMsg } from '../audio/engine';
 
 export type { GpEvent, GpFrame, GpModel };
 

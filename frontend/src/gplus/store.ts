@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import type { EngineAPI } from '../api/types';
 import type { GpFrame, GpModel, GplusOp, GplusRefused, GplusView } from '../api/gplus';
 import type { GpWidget } from '../../packages/model-view/src/gplus';
-import { getAudioEngine } from '../cmcp/audio';
+import { getAudioEngine } from '../audio/engine';
 import { useUi } from '../state/stores';
 
 export interface WorldScreens {

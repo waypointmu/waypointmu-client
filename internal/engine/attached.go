@@ -347,7 +347,7 @@ func (e *Engine) attReplay(world string, l line.Line) []line.Line {
 	return out
 }
 
-// Data implements remote.LocalRunner: GMCP (CMCP arrives as GMCP) and MSDP of an attached world.
+// Data implements remote.LocalRunner: GMCP and MSDP of an attached world.
 // Live GMCP updates the world's GMCP tree and events (JS's wpmu.gmcp) and TF's GMCP hook; Lua's
 // gmcp event runs live or, replayed, with its side effects off.
 func (r *AttachedRunner) Data(world string, msg any, live bool) {

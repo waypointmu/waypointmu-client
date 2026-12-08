@@ -180,8 +180,6 @@ export interface WorldConfig {
   gameType?: string;
   /** Local echo for this world: '' follows the setting, 'on' or 'off'. */
   localEcho?: '' | 'on' | 'off';
-  /** The one CMCP version this world declares: empty = the default (2), '1' for an older game. */
-  cmcp?: '' | '1' | '2';
   /** A local development game: its definition, packs and sounds may come over plain http from its own loopback origin. */
   devHttp?: boolean;
   /** This world's script limits; a field left out inherits the global value (Preferences > Scripting > Script limits). */
@@ -454,37 +452,9 @@ export interface Settings {
   localEcho: boolean;
   /** Send TinyFugue (admin devices, squat_scripts on) a script that keeps WaypointMU's own queries off its screen. */
   tfHideQueries: boolean;
-  /** CMCP: advertise it to games (off = text only). */
-  cmcp: boolean;
-  /** Console theme: tng soft klingon romulan tos ferengi ops. */
-  consoleTheme: string;
-  /** Follow the theme and sound era the ship or console suggests. */
-  useShipTheme: boolean;
-  /** Sound era override ("" = the game's). */
-  soundEra: string;
-  /** The player's local sound folder (never uploaded). */
-  soundFolder: string;
   soundVolume: number;
   soundMuted: boolean;
-  /** CMCP screens start switched off (the text has the whole area); Alt+S or the pane's button brings them back. */
-  /** Draw a screen for ship rooms, the turbolift and away teams too (default off: only a console you man gets a screen). */
-  cmcpRoomScreens: boolean;
-  cmcpStartCollapsed: boolean;
-  cmcpPackConsent: 'always' | 'ask' | 'never';
-  cmcpAlertRecolour: 'theme' | 'full' | 'edge' | 'off';
-  cmcpAlertPulse: 'theme' | 'on' | 'off';
-  cmcpAlertAmbient: 'theme' | 'on' | 'off';
-  cmcpHitShake: 'theme' | 'on' | 'off';
-  cmcpTextLayout: 'auto' | 'left' | 'stacked';
-  /** Console theme: follow the ship's suggested theme (default) or always use `consoleTheme`. */
-  consoleThemeMode: 'ship' | 'fixed';
-  /** Text view size: compact (the theme's own, ~20%, animated LOG toggle), balanced (45%, default), large (60%). */
-  cmcpPortDefault: 'compact' | 'balanced' | 'large';
-  /** Calm mode: eased motion 2.5 times slower. */
-  cmcpCalm: boolean;
   soundCategoryVolumes?: Record<string, number>;
-  /** Height in px of the text under a world's screens (the drag splitter); 0 = the default (45%). */
-  screenTextHeight?: number;
   /** The window's title bar: system, themed or integrated; absent = the platform's default (integrated on macOS and
    * Windows, system on Linux). Read when the window is made: a change applies at the next start. */
   titleBar?: 'system' | 'themed' | 'integrated';
@@ -667,9 +637,7 @@ export interface StatusField {
 
 import type { GplusAPI, GplusEvents } from './gplus';
 import type { PanelsMsg, PoppedPanel } from '../../packages/model-view/src/types';
-import type { CmcpEventResult, CmcpNote, CmcpPulse, CmcpUI } from '../cmcp/types';
 import type { MudletAPI, MudletEvents, MudletPush } from './mudlet';
-import type { SoundMsg } from '../cmcp/audio';
 import type { ScriptErrorsWhere, ScriptingAPI, ScriptLogEntry } from './scripting';
 import type {
   Activation as ModelActivation,
@@ -769,13 +737,6 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   'boot-done': { mode: string };
   /** A TLS certificate was refused: ask whether to pin it, connect insecurely, or not connect. */
   'tls-refused': TlsQuestion;
-  /** The CMCP model of a session changed (throttled); `tree` is the bound console screen, null when none is up. */
-  cmcp: CmcpUI;
-  /** A CMCP sound, resolved by the Go side (local file, pack sample, recipe, bell) for the Web Audio engine. */
-  'cmcp-audio': SoundMsg;
-  /** CMCP sounds, events and replies of a session (never coalesced). */
-  'cmcp-notes': { session: string; notes: CmcpNote[] };
-  'cmcp-pulse': CmcpPulse;
   'sound-mute': { session: string; muted: '' | 'global' | 'world' };
   /** The Go side wrote a diagnostics snapshot: the page adds its own state lines (tabs, audio, mutes). */
   'diag-snapshot': { why: string };
@@ -866,8 +827,6 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   'panel-remove': PoppedPanel;
   /** The app's windows changed (one opened, closed or was renamed): the whole list (winlist.go). */
   windows: WindowEntry[];
-  /** An event the cmcp-0.2 extension raised for the window: cmcp.sound (pkg, message), cmcp.event (event), cmcp.notice (text), cmcp.echo (text). */
-  'cmcp-js': { session: string; name: string; args: unknown[] };
   /** A world's window manager played one of its theme's sounds (a name of WMTheme.sounds). */
   sound: { session: string; sound: string };
   /** Speech to text: partial and final text, state changes, errors, handover, and the consent question. */
@@ -1230,39 +1189,6 @@ export interface EditExamineResult extends EditResult {
 export type GfxOp = { op: string; scene?: string } & Record<string, unknown>;
 
 export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
-  // ---- CMCP (docs/CMCP.md): the game's consoles, drawn from protocol data evaluated by the shared Go core
-  /** The CMCP model of a session with its bound screen, or null when the game does not speak CMCP. */
-  cmcpState(session: string): Promise<CmcpUI | null>;
-  /** A widget event of the current screen (path of the CmcpNode, event name, the widget's output). */
-  cmcpEvent(session: string, path: string, event: string, value?: unknown): Promise<CmcpEventResult>;
-  /** a widget event of an off-screen pane (panel, dock, float); pane is the context key */
-  cmcpPaneEvent(
-    session: string,
-    pane: string,
-    path: string,
-    event: string,
-    value?: unknown,
-  ): Promise<CmcpEventResult>;
-  /** Sends a verb of the game's catalogue. */
-  cmcpCommand(
-    session: string,
-    name: string,
-    args?: Record<string, unknown>,
-  ): Promise<{ id: number; echo: string }>;
-  /** Extra packages an owner needs (reference counted); an empty list releases the owner. */
-  cmcpAcquire(session: string, owner: string, subs: { pkg: string; rate_ms?: number }[]): Promise<void>;
-  cmcpRelease(session: string, owner: string): Promise<void>;
-  /** Toggles the text view: 'log_toggle' (compact <-> expanded) or 'screen_toggle' (console screen off/on). Returns the state. */
-  cmcpViewEvent(session: string, ev: 'log_toggle' | 'screen_toggle'): Promise<string>;
-  /** Shows another screen of the current console locally (the console-switch column); subscriptions follow. */
-  cmcpShowScreen(session: string, screen: string): Promise<void>;
-  /** Next (dir > 0) or previous available screen of the console; returns the one shown. */
-  cmcpCycleScreen(session: string, dir: number): Promise<string>;
-  cmcpPinScreen(session: string, pin: boolean): Promise<void>;
-  /** The player's answer to the first-use question about a game's interface pack. */
-  cmcpPackConsent(session: string, packId: string, allow: boolean): Promise<void>;
-  cmcpThemeDoc(session: string, themeId: string): Promise<Record<string, unknown>>;
-  cmcpReducedMotion(on: boolean): Promise<void>;
   /** a line of the web view's own diagnostics (classified by its prefix) for the diagnostics log */
   clientLog(line: string): Promise<void>;
   /** The console's lines newer than afterSeq (0 = all that are kept): start-up output and whatever scripts print with no world. */
@@ -1297,21 +1223,10 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   diagOpenUrl(url: string): Promise<void>;
   /** which build is running: git commit ("-dirty" with uncommitted changes) and build time */
   buildInfo(): Promise<{ commit: string; time: string }>;
-  /** the developer sound self-test folder ("" in a normal run) */
-  audioSelfTestDir(): Promise<string>;
-  /** developer live self-test script ("host:port|command|command"), "" in a normal run */
-  audioSelfTestLive(): Promise<string>;
-  /** ask the game to close the active context (the X of the console window); the game decides, nothing is hidden here */
-  cmcpClose(session: string, reason: 'user' | 'client'): Promise<void>;
   /** mute or unmute one session's world (persisted on a saved world, else for this connection) */
   setWorldSoundMuted(session: string, muted: boolean): Promise<void>;
   /** what mutes a session: 'global', 'world' or '' */
   soundMuteState(session: string): Promise<'' | 'global' | 'world'>;
-  cmcpViewport(session: string, widthPx: number, scale: number, monoPx: number): Promise<void>;
-  /** A widget wrote a screen UI key ($ui.team). */
-  cmcpSetUi(session: string, key: string, value: unknown): Promise<void>;
-  /** A sprite of the current pack with the theme's tokens resolved (JSON text). */
-  cmcpSprite(session: string, sprite: string): Promise<string>;
   /** Every open graphics scene as operations (for a window that mounts after a script ran). */
   gfxSnapshot(): Promise<GfxOp[]>;
   /** A pointer event on a graphics object; the script's handler runs. */
@@ -1603,8 +1518,6 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   model(): Promise<ModelState>;
   /** A click (or Enter, Space) on a widget of a tree, or a change of an input widget. */
   activate(sessionId: string, a: ModelActivation): Promise<void>;
-  /** Shows a screen of the world's cmcp-0.2 console (the frame's nav, the screen menu); "" returns to the game's choice. */
-  cmcpShow(sessionId: string, screen: string): Promise<void>;
   // ---- emoji and speech to text (docs/design/18)
   /** The engine's emoji table (gemoji): emoji \t category \t shortcodes \t tags \t "1" for a skin tone \t description. */
   emojiTable(): Promise<string>;
@@ -1739,24 +1652,8 @@ export const DEFAULT_SETTINGS: Settings = {
   showGagged: false,
   localEcho: false,
   tfHideQueries: true,
-  cmcp: true,
-  consoleTheme: 'tng',
-  useShipTheme: false,
-  soundEra: '',
-  soundFolder: '',
   soundVolume: 70,
   soundMuted: false,
-  cmcpRoomScreens: false,
-  cmcpStartCollapsed: false,
-  cmcpPackConsent: 'always',
-  cmcpAlertRecolour: 'theme',
-  cmcpAlertPulse: 'theme',
-  cmcpAlertAmbient: 'theme',
-  cmcpHitShake: 'theme',
-  cmcpTextLayout: 'auto',
-  consoleThemeMode: 'ship',
-  cmcpPortDefault: 'balanced',
-  cmcpCalm: false,
   scriptErrors: 'output',
   scriptStackTraces: true,
   emoji: true,

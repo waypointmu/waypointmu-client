@@ -1,4 +1,4 @@
-// The drawing model of CMCP sprites (cmcp spec 07 7.2) as SVG elements, also used for a canvas's
+// The drawing model of sprites as SVG elements, also used for a canvas's
 // ops: path, polygon, polyline, line, rect, ellipse, circle, group (a layer is a group of shapes),
 // and text. A shape names its kind with "type" or "op". Values become React attributes; nothing is
 // parsed as markup.

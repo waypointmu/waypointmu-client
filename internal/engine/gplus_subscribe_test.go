@@ -12,7 +12,7 @@ import (
 	"github.com/waypointmu/gmcpkg"
 )
 
-// shipPackage reads Space.Ship.Status, which the CMCP core also lists.
+// shipPackage reads Space.Ship.Status and Space.Power.
 func shipPackage(t *testing.T) (archive []byte, manifest string) {
 	t.Helper()
 	key, err := gmcpkg.NewKey()
@@ -41,10 +41,9 @@ func shipPackage(t *testing.T) (archive []byte, manifest string) {
 	return b, p.SHA
 }
 
-// With cmcp-0.2 active, a GMCP+ game's Space.Ship.Status is still subscribed. The world's host is
+// A GMCP+ game's packages are subscribed to what their package asks for. The world's host is
 // localhost and the game listens on 127.0.0.1 only, so ::1 is refused first where it is tried.
-func TestGplusSubscribesWithCmcpActive(t *testing.T) {
-	fakeLibs(t)
+func TestGplusSubscribesShipData(t *testing.T) {
 	archive, sha := shipPackage(t)
 	g := newGplusGame(t, archive, sha)
 	e, r := newEngine(t)
@@ -57,11 +56,6 @@ func TestGplusSubscribesWithCmcpActive(t *testing.T) {
 		}
 		return strings.Contains(strings.Join(g.messages("GNext.Subscribe"), " "), "Space.Power")
 	})
-	cmcp := false
-	_ = e.Do(func() { cmcp = e.sc != nil && e.sc.cm["ship"] != nil })
-	if !cmcp {
-		t.Fatal("cmcp-0.2 is not active, so this test shows nothing")
-	}
 	if all := strings.Join(g.messages("GNext.Subscribe"), " "); !strings.Contains(all, "Space.Ship.Status") || r.has("no data for") {
 		t.Fatalf("subscribed %s\n%s", all, r.dump())
 	}

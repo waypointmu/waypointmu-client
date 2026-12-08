@@ -464,7 +464,7 @@ function NetworkPanel() {
         <WorldPicker all />
         <input
           className="dt-filter"
-          placeholder="Filter: gmcp, out, neg, cmcp, -text"
+          placeholder="Filter: gmcp, out, neg, -text"
           value={filters.net ?? ''}
           onChange={(e) => setFilter('net', e.target.value)}
         />
@@ -501,7 +501,7 @@ function NetworkPanel() {
         {shown.map((f) => (
           <div
             key={f.seq}
-            className={`dt-frame dt-${f.dir} dt-k-${f.kind}${f.seq === sel ? ' sel' : ''}${f.cmcp ? ' dt-cmcp' : ''}`}
+            className={`dt-frame dt-${f.dir} dt-k-${f.kind}${f.seq === sel ? ' sel' : ''}`}
             onClick={() => setSel(f.seq === sel ? null : f.seq)}
           >
             <span className="dt-time">{clock(f.t)}</span>

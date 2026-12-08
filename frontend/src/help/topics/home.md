@@ -29,7 +29,7 @@ This help is installed with the app as the help package, so it works offline, up
 - [The scripting language](help:lang-overview): macros, triggers, expressions, hooks, startup files; [Functions](help:fn-index) and [the TinyFugue library](help:lib-overview).
 - [Lua scripting](help:lua) and [JavaScript scripting](help:javascript): the `wpmu` functions for larger scripts.
 - [TinyFugue compatibility](help:compat): how the scripting language compares with TinyFugue.
-- [CMCP console protocol](help:cmcp), [CMCP in the window](help:cmcp-window) and [Layouts](help:layouts)
+- [Layouts](help:layouts)
 - [What's new](help:whats-new), [Troubleshooting](help:troubleshooting), [Diagnostics](help:diagnostics), [Glossary](help:glossary)
 - [Security and permissions](help:security), [Copyright and licence](help:copyright)
 - [About and credits](help:about)

@@ -1,5 +1,5 @@
 // The mock engine's libraries, extensions and Script log (Preferences > Scripting and Extensions),
-// as app_scripting.go answers them: cmcp-0.2 and wpmu-ui installed from ~/.wpmu/libs, switches
+// as app_scripting.go answers them: wpmu-ui installed from ~/.wpmu/libs, switches
 // global and per world, a development folder, and a Script log the tests can add to.
 import type { ExtView, LibEntry, ScriptLogEntry, ScriptingAPI } from './scripting';
 
@@ -9,15 +9,6 @@ const LIBS: LibEntry[] = [
     range: '^5.0.8',
     version: '5.0.8',
     dir: '~/.wpmu/libs/tf-lib/5.0.8',
-    source: '~/.wpmu/libs',
-    signed: true,
-    installed: true,
-  },
-  {
-    id: 'cmcp-0.2',
-    range: '^0.4.0',
-    version: '0.4.0',
-    dir: '~/.wpmu/libs/cmcp-0.2/0.4.0',
     source: '~/.wpmu/libs',
     signed: true,
     installed: true,
@@ -35,8 +26,7 @@ const LIBS: LibEntry[] = [
 ];
 
 const ABOUT: Record<string, string> = {
-  'cmcp-0.2': "The CMCP 0.2 client: a game's CMCP screen (gauges, maps, panels) drawn above the text",
-  'wpmu-ui': 'The widget toolkit JavaScript and CMCP screens draw with',
+  'wpmu-ui': 'The widget toolkit JavaScript draws with',
 };
 
 export class MockScripting implements ScriptingAPI {
@@ -45,10 +35,10 @@ export class MockScripting implements ScriptingAPI {
   worlds: Record<string, Record<string, boolean>> = {};
   dev: Record<string, string> = {};
   log: ScriptLogEntry[] = [];
-  /** the worlds where cmcp-0.2 runs (tests) */
+  /** the worlds where the extension runs (tests) */
   running = new Set<string>();
   /** the registry's newest releases (tests) */
-  latest: Record<string, string> = { 'cmcp-0.2': '0.4.1' };
+  latest: Record<string, string> = { 'wpmu-ui': '0.1.1' };
 
   constructor(private onChange: (id: string) => void = () => undefined) {}
 
@@ -94,7 +84,7 @@ export class MockScripting implements ScriptingAPI {
     this.log = [];
   }
   async extensions(worldId: string): Promise<ExtView[]> {
-    return ['cmcp-0.2', 'wpmu-ui'].map((id) => {
+    return ['wpmu-ui'].map((id) => {
       const lib = this.libs.find((l) => l.id === id);
       const dev = this.dev[id];
       const enabled = this.enabled(worldId, id);
@@ -110,17 +100,12 @@ export class MockScripting implements ScriptingAPI {
         signer: dev ? undefined : 'WaypointMU registry',
         dev: !!dev,
         running,
-        grants: id === 'cmcp-0.2' && running ? ['gmcp:Char (automatic)', 'gmcp:Cobra (automatic)'] : [],
+        grants: running ? ['gmcp:Char'] : [],
         enabled,
         global: this.global[id] ?? true,
         override: worldId && own !== undefined ? own : undefined,
-        note:
-          id === 'cmcp-0.2' && !enabled
-            ? worldId
-              ? `CMCP is off in ${worldId}: no CMCP screen there.`
-              : 'CMCP is off in every world without its own switch: no CMCP screen there.'
-            : undefined,
-        permissions: id === 'cmcp-0.2' ? ['gmcp:Cobra', 'gmcp:Sound', 'fetch:game-packs', 'ui:world'] : [],
+        note: undefined,
+        permissions: ['gmcp:Char', 'ui:world'],
         starts: true,
       };
     });
@@ -137,7 +122,7 @@ export class MockScripting implements ScriptingAPI {
     this.onChange(id);
   }
   async reloadExtension(_worldId: string, id: string): Promise<void> {
-    if (id !== 'cmcp-0.2' && id !== 'wpmu-ui') throw new Error(`no extension ${id}`);
+    if (id !== 'wpmu-ui') throw new Error(`no extension ${id}`);
     this.onChange(id);
   }
   async setExtensionDev(id: string, dir: string): Promise<void> {

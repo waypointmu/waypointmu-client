@@ -72,12 +72,6 @@ func (h bootHost) Installed(f pkg.Found, during bool) {
 				e.loadStdlib(f.Dir)
 			}
 		}
-	case cmcpExtID, "wpmu-ui":
-		if !during && e.cmcpEnabled() {
-			for _, s := range e.order {
-				e.cmcpResume(s)
-			}
-		}
 	case mudletLuaID:
 		if !during {
 			e.mudletLuaArrived() // worlds in Mudlet mode start their Lua again with it (mudlet.go)
@@ -141,7 +135,7 @@ func (e *Engine) bootStep(name string) {
 			e.loadRC()
 		}
 	case boot.StepActivate:
-		// cmcp-0.2 and Lua start per world (docs/design/08); client-wide packages start here
+		// Lua starts per world (docs/design/08); client-wide packages start here
 		for _, n := range pkg.OverrideNotes(e.data) {
 			e.echo(n)
 		}

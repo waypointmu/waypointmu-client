@@ -1,6 +1,6 @@
 // The browser mock of Mudlet mode and packages (api/mudlet.ts): one package library with
 // activations per world (waypointmu docs/design/25), install questions answered through the
-// consent dialog, the client extensions (the built-in cmcp-0.2 in every world), and a small
+// consent dialog, the client extensions (the built-in wpmu-ui), and a small
 // Mudlet repository. Attached worlds ("@relay/...") are this computer's like any other; their
 // activations wait for local relayed scripts, as in the real engine.
 import type {
@@ -90,8 +90,8 @@ const extension = (id: string, version: string, builtin: boolean): Entry => ({
   kind: 'extension',
   lang: 'js',
   version,
-  scope: builtin ? 'world' : 'global',
-  scopes: [builtin ? 'world' : 'global'],
+  scope: 'global',
+  scopes: ['global'],
   trust: builtin ? 'official' : 'user',
   origin: builtin ? '~/.wpmu/libs' : 'registry',
   source: builtin ? '~/.wpmu/libs' : 'registry',
@@ -112,7 +112,7 @@ export class MockMudlet {
   readonly relay = new Map<string, PackageInfo[]>();
 
   constructor(private readonly emit: Emit) {
-    this.lib.set('cmcp-0.2', extension('cmcp-0.2', '0.2.7', true));
+    this.lib.set('wpmu-ui', extension('wpmu-ui', '0.1.0', true));
     this.lib.set('notes-ext', extension('notes-ext', '0.4.1', false));
   }
 
@@ -393,7 +393,7 @@ export class MockMudlet {
       }
       const parts: string[] = [];
       if (e.global && (e.global.on || e.global.included.length)) {
-        let w = e.id === 'cmcp-0.2' ? 'every world' : 'client-wide';
+        let w = 'client-wide';
         if (e.global.excluded.length) w += ` (not ${e.global.excluded.join(', ')})`;
         parts.push(w);
       }
@@ -566,8 +566,7 @@ export class MockMudlet {
       else if (it.global?.on) {
         row.excluded = it.global.excluded.includes(world);
         if (row.excluded) row.state = 'excluded';
-        if (it.id === 'cmcp-0.2') out.every.push(row);
-        else out.extensions.push(row);
+        out.extensions.push(row);
       }
     }
     return out;

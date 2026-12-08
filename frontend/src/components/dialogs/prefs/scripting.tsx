@@ -340,7 +340,7 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
     {
       scope: 'world',
       label: 'Packages a game delivered',
-      hint: 'Mudlet packages a game offered and CMCP packages; Ask: once per package (commands_world).',
+      hint: 'Mudlet packages a game offered; Ask: once per package (commands_world).',
       def: 'ask',
     },
   ];
@@ -460,8 +460,8 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
           c,
           'js',
           'JavaScript',
-          'Off: no JavaScript, so no /js or /loadjs and no client extension, which means no CMCP screens where it is off.',
-          ['javascript', 'js', 'jsOff', 'cmcp'],
+          'Off: no JavaScript, so no /js or /loadjs and no client extension where it is off.',
+          ['javascript', 'js', 'jsOff'],
         ),
       ],
     },
@@ -554,7 +554,7 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
           id: 'builtin-libs',
           label: 'Installed libraries',
           hint: 'Downloaded from the WaypointMU registry and shared with wpmu (wpmu --libs shows the same).',
-          keys: ['library', 'tf-lib', 'cmcp-0.2', 'wpmu-ui', 'mudlet-lua', 'update'],
+          keys: ['library', 'tf-lib', 'wpmu-ui', 'mudlet-lua', 'update'],
           group: true,
           wide: true,
           control: () => <LibrariesTable openFolder={c.openFolder} />,

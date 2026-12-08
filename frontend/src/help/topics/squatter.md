@@ -5,7 +5,7 @@ keywords: relay, relays, squatter, squatterd, daemon, persistent, session, remot
 aliases: relays, squatter, squatters, squatterd, daemon, persistent, pairing, pair, attach, headless, suspend, resume, detach, relay, while you were away
 ---
 
-A **relay** is a wpmu that holds your game connections for you, usually `wpmu --headless` on a server or on this computer (wpmu's own help calls it the squatter). The games never see you leave: the connections stay up while this window is closed, asleep or on another network, and the relay keeps recording what happens. This window **attaches** to it: each session the relay holds opens here as a tab, with its text, its CMCP screens and its layout, and what you type goes to the game through the relay.
+A **relay** is a wpmu that holds your game connections for you, usually `wpmu --headless` on a server or on this computer (wpmu's own help calls it the squatter). The games never see you leave: the connections stay up while this window is closed, asleep or on another network, and the relay keeps recording what happens. This window **attaches** to it: each session the relay holds opens here as a tab, with its text, its screens and its layout, and what you type goes to the game through the relay.
 
 ## Pairing a relay
 

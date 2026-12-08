@@ -121,7 +121,6 @@ describe('WailsEngine on the WaypointMU Client bindings', () => {
   it('answers what the UI asks for at start-up without any binding', async () => {
     install({}, new Map());
     const e = new WailsEngine();
-    expect(await e.cmcpState('s')).toBeNull();
     expect(await e.listSquatters()).toEqual([]);
     expect(await e.listLayouts()).toEqual([]);
     expect(await e.listThemes()).toEqual([]);

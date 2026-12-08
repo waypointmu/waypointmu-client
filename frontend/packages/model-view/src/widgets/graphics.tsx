@@ -59,7 +59,7 @@ export function Canvas({ node, p, base, vars, fire, session, children }: WidgetP
   );
 }
 
-/** A CMCP sprite (cmcp spec 07): layers of shapes; a multi-view sprite shows its default view. */
+/** A sprite: layers of shapes; a multi-view sprite shows its default view. */
 export function Sprite({ p, base, vars, session }: WidgetProps) {
   const id = useId();
   const doc = isObj(p.sprite) ? p.sprite : {};

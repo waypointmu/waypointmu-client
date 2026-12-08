@@ -24,9 +24,9 @@ Speech to text is a compile-time opt-in (waypointmu `docs/design/18-input-emoji-
 
 ## Libraries
 
-Script libraries are never compiled into the binary (waypointmu ruling R6). The client needs the same four as wpmu and shares its library folder (`~/.wpmu/libs`, recorded in `libs.lock`): **tf-lib** (TinyFugue's library), **cmcp-0.2** (the CMCP 0.2 presentation), **wpmu-ui** (the widget toolkit it draws with) and **mudlet-lua** (Mudlet's Lua library). Each is a signed release in waypointmu-libs, listed in the WaypointMU registry.
+Script libraries are never compiled into the binary (waypointmu ruling R6). The client needs the same libraries as wpmu and shares its library folder (`~/.wpmu/libs`, recorded in `libs.lock`): **tf-lib** (TinyFugue's library), **wpmu-ui** (the widget toolkit script windows draw with) and **mudlet-lua** (Mudlet's Lua library). Each is a signed release in waypointmu-libs, listed in the WaypointMU registry.
 
-No environment variable is needed. On the first start with a library missing, the window shows the **Libraries** dialog, wpmu's first-run prompt: what would be downloaded (version, size, licence, source), with Download and Not now. It is a notice and a consent to download, not a licence agreement. "Not now" is remembered in `~/.wpmu/libs.declined` (shared with wpmu); Tools > Libraries and `/fetch_libs` offer it again. Each download is checked against the registry's signature and its sha256; what is installed is used at once (TF's library loads, cmcp-0.2 starts for worlds with GMCP on). For development, `$TFLIBDIR` and `$WPMU_SCRIPTLIBS` (a waypointmu-libs checkout) are still looked at first.
+No environment variable is needed. On the first start with a library missing, the window shows the **Libraries** dialog, wpmu's first-run prompt: what would be downloaded (version, size, licence, source), with Download and Not now. It is a notice and a consent to download, not a licence agreement. "Not now" is remembered in `~/.wpmu/libs.declined` (shared with wpmu); Tools > Libraries and `/fetch_libs` offer it again. Each download is checked against the registry's signature and its sha256; what is installed is used at once (TF's library loads). For development, `$TFLIBDIR` and `$WPMU_SCRIPTLIBS` (a waypointmu-libs checkout) are still looked at first.
 
 ## Playing
 
@@ -43,8 +43,6 @@ Everything typed goes through TinyFugue first (`/def`, `/bind`, `/set`, history,
 
 **MXP and Pueblo** are decoded as wpmu decodes them (`%mxp` and `%pueblo`: auto, on, off; a world can override them). A link that sends is sent to the game as if typed, through the send boundary but never through TinyFugue, so a link cannot run a client command; a prompt link fills the input line; a URL opens after asking.
 
-**CMCP 0.2**: the protocol is the engine's CMCP core (waypointmu `cmcp`, one per connection: handshake, scopes, contexts, live data, packs, commands), and its screens are presented by the cmcp-0.2 extension (the GUI has no other presentation): when a game turns GMCP on, both run for that world (cmcp-0.2 installed and scripts on) and the screen is drawn above the text, with the splitter between them remembered. Definitions and packs are cached in the data folder's `cmcp/`, shared with wpmu. A game on this machine (its host or the address the connection reached is loopback) may serve its definition and packs over plain http without `/set cmcp_dev_loopback_http=on`; the fetch layer still requires the origin the game announced.
-
 **Help** opens in a window of its own (a second process of the app on a local socket, so it can sit beside the game or on another monitor; its place is remembered). `/help <topic>` switches it; an example from a help page is put on the active world's input line, never run. The pages are WaypointMU's help, the same as wpmu's: the `help` library package, installed like the other libraries (offered at first start; `/lib install help`) and read at run time, so nothing of it is bundled into the app, plus this client's own topics in `frontend/src/help/topics`. Without the package the window says `Help is not installed: /lib install help`. The tests read `testdata/libs/help`, the minimum help version this client requires (`make help-fixture`). TinyFugue's manual is not used; `/help copyright` from a script prints only the tf-lib library's notice.
 
 **Layouts** (View > Layouts...) arrange the window's built-in components per world or per connection, as in squatClient: user files in `layouts/` in the data folder, compiled locally, never fetched, and run only after you allow that exact content.
@@ -58,7 +56,7 @@ The client shares one data folder with wpmu (waypointmu `paths`, docs/design/06-
 | | macOS and Linux | Windows |
 |---|---|---|
 | Data folder (`$WPMU_HOME` overrides) | `~/.wpmu` | `%APPDATA%\WaypointMU` |
-| Shared with wpmu | `libs/`, `libs.lock`, `libs.declined`, `cache/`, `cmcp/`, `lua/`, `js/`, `worlds.tf` | the same, in the data folder |
+| Shared with wpmu | `libs/`, `libs.lock`, `libs.declined`, `cache/`, `lua/`, `js/`, `worlds.tf` | the same, in the data folder |
 | Shared startup file (both clients) | `~/.wpmurc` | `wpmurc.tf` |
 | The client's own startup file | `~/.wpmu/clientrc` | `clientrc.tf` |
 | The client's settings | `client.json` (window, panes, theme, input and screen heights, Preferences, squatters, the client's own world fields) | the same |
@@ -76,7 +74,7 @@ On the first start the client's earlier folder (`<OS config dir>/WaypointMU`), e
 | Path | What it is |
 |---|---|
 | `main.go`, `app.go`, `menu*.go`, `native*`, `attention*`, `badge.go` | Wails wiring, the bound App, native menus, Dock badge, notifications |
-| `internal/engine` | The engine assembly: loop, hub with the front/gui head, sessions, TinyFugue (lang/tf), Lua, JS, GMCP, the CMCP core per connection, widget trees and window managers, cmcp-0.2 |
+| `internal/engine` | The engine assembly: loop, hub with the front/gui head, sessions, TinyFugue (lang/tf), Lua, JS, GMCP and GMCP+, widget trees and window managers |
 | `internal/config`, `internal/secrets`, `internal/diag`, `internal/desktop` | User data, keychain, Help > Diagnostics, Linux desktop integration (from squatClient) |
 | `frontend/` | The React window carried over from squatClient; `src/api/wails.ts` is the contract with `app.go`, `src/model/` follows and draws the widget trees |
 

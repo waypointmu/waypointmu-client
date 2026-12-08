@@ -1,10 +1,9 @@
 import { create } from 'zustand';
 
-/** The audio engine of the CMCP consoles (cmcp spec 9). The Go side has already decided WHAT to play (local file named by the era
- * map, pack sample, recipe, bell: spec 9.8) and hands over plain instructions; this plays them: files stream through an audio
- * element into the Web Audio graph (long beds are not downloaded whole), recipes are synthesised, looped beds crossfade, staged
- * sounds escalate by time, categories/master/mute apply, at most 16 voices with priority eviction, and only the session in front
- * makes sound. Nothing here fetches from a game: URLs point at the app's own audio handler. */
+/** The window's sound engine (GMCP+ sounds, and the Settings "Test sound" button). The Go side has already decided WHAT to play (a
+ * package's file, a recipe, the bell) and hands over plain instructions; this plays them: files are decoded into Web Audio buffers,
+ * recipes are synthesised, looped beds crossfade, staged sounds escalate by time, categories/master/mute apply, at most 16 voices
+ * with priority eviction, and only the session in front makes sound. Nothing here fetches from a game. */
 export interface ResolvedSweep { start: number; end?: number; curve?: string; time?: number }
 export interface ResolvedVoice {
   type: 'osc' | 'noise'; wave?: string; color?: string; freq?: ResolvedSweep;
@@ -19,11 +18,11 @@ export interface Instr {
   kind: 'url' | 'recipe' | 'bell' | 'silence' | 'staged';
   url?: string; gain?: number; loop?: boolean; volume?: number; atS?: number; crossfadeMs?: number;
   recipe?: ResolvedRecipe; stages?: Instr[]; onStop?: Instr;
-  /** what to play when the first choice cannot be loaded (the pack's recipe for the event) */
+  /** what to play when the first choice cannot be loaded (a recipe for the event) */
   alt?: Instr;
 }
 export interface SoundMsg {
-  /** follows one Sound.Play through the diagnostics log (set by the Go side) */
+  /** follows one sound through the diagnostics log (set by the Go side) */
   evId?: string;
   session: string; op: 'play' | 'stop' | 'stopall'; key?: string; event?: string; category?: string;
   volume: number; pan?: number; priority: number; fadeMs?: number; loop?: boolean; res?: Instr;
@@ -59,7 +58,7 @@ interface Voice {
   handle: Handle | null; timers: unknown[]; onStop?: Instr; stopping: boolean; msg: SoundMsg;
 }
 
-export class CmcpAudio {
+export class SoundEngine {
   settings: AudioSettings = { volume: 70, muted: false, categories: {} };
   private fg = '';
   private voices = new Map<number, Voice>();
@@ -147,15 +146,11 @@ export class CmcpAudio {
     else this.start(v, res, m.fadeMs ?? 0, m);
   }
 
-  /** where the sound comes from: local (your folder, with the file), pack (the game's sample), recipe, bell */
+  /** where the sound comes from, for the diagnostics: the file's name, "data" for an inline file, else the kind */
   private describe(r: Instr | undefined): string {
     if (!r) return '?';
     if (r.kind === 'staged') return `staged: ${(r.stages ?? []).map((x) => this.describe(x)).join(' > ')}`;
-    if (r.kind === 'url' && r.url) {
-      const local = r.url.includes('/cmcp-audio/local/');
-      const f = decodeURIComponent(r.url.split('/').slice(local ? 3 : 4).join('/'));
-      return `${local ? 'local' : 'pack'}: ${f}`;
-    }
+    if (r.kind === 'url' && r.url) return r.url.startsWith('data:') ? 'data' : `file: ${decodeURIComponent(r.url.split('/').pop() ?? '')}`;
     return r.kind;
   }
   private played(m: SoundMsg, _kind: string): void {
@@ -170,12 +165,12 @@ export class CmcpAudio {
     const st = useAudioStats.getState();
     st.set({ dropped: st.dropped + 1, lastDrop: `${m.event ?? '?'}: ${why}` });
   }
-  /** a file could not be loaded: say so, and play the pack's recipe for the event instead when there is one */
+  /** a file could not be loaded: say so, and play the event's recipe instead when there is one */
   /** told once with the exact reason when a sound cannot play ("Sound failed: ..."); also written to the app's client.log */
   onProblem?: (text: string) => void;
   sink?: (line: string, session?: string) => void;
   private told = new Set<string>();
-  /** one line of the audio path for the diagnostics log (no cap: the log rolls over and has a size budget): what arrived, what was decided, how each file fared; ev= is the id the Go side gave this Sound.Play */
+  /** one line of the audio path for the diagnostics log (no cap: the log rolls over and has a size budget): what arrived, what was decided, how each file fared; ev= is the id the Go side gave this sound */
   trace(line: string, m?: SoundMsg): void {
     this.sink?.(`${m?.evId ? `ev=${m.evId} ` : ''}${line}`, m?.session);
   }
@@ -219,7 +214,7 @@ export class CmcpAudio {
 
   private start(v: Voice, i0: Instr, fadeMs: number, m: SoundMsg): Handle | null {
     let i = i0;
-    // a view that cannot decode Ogg Vorbis (WebKit before 18.4) goes straight to the fallback (the pack's wav, then the recipe)
+    // a view that cannot decode Ogg Vorbis (WebKit before 18.4) goes straight to the fallback (a wav, then the recipe)
     while (i.kind === 'url' && i.alt && /\.ogg(\?|$)/i.test(i.url ?? '') && this.be.canDecode && !this.be.canDecode('ogg')) i = i.alt;
     v.base = this.instrBase(m, i);
     const g = this.gain(v);
@@ -336,7 +331,7 @@ export class WebAudioBackend implements Backend {
 
   /** Files are fetched from the app's own audio handler and decoded into buffers: a buffer source needs only a running AudioContext (a user
    * gesture unlocks it), where an <audio> element needs its own autoplay permission in a WebKit view. A load or decode failure reports
-   * through onFail so the caller can fall back to the pack's recipe. */
+   * through onFail so the caller can fall back to the recipe. */
   private buffers = new Map<string, Promise<AudioBuffer>>();
   playUrl(url: string, o: { gain: number; loop: boolean; crossfadeMs: number; pan: number; onEnd: () => void; onFail?: (why: string) => void; trace?: (l: string) => void }): Handle {
     const c = this.c;
@@ -509,7 +504,7 @@ export class WebAudioBackend implements Backend {
   }
 }
 
-let current: CmcpAudio | null = null;
+let current: SoundEngine | null = null;
 /** the running sound engine (the Settings "Test sound" button uses it) */
-export const setAudioEngine = (a: CmcpAudio | null): void => { current = a; };
-export const getAudioEngine = (): CmcpAudio | null => current;
+export const setAudioEngine = (a: SoundEngine | null): void => { current = a; };
+export const getAudioEngine = (): SoundEngine | null => current;

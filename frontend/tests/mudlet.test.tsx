@@ -413,9 +413,9 @@ describe('packages', () => {
     expect(row.textContent).toContain('world');
     expect(row.textContent).toContain(W);
     expect(row.textContent).toContain('Running');
-    const cm = screen.getByTestId('pkg-row-cmcp-0.2');
-    expect(cm.textContent).toContain('built-in');
-    expect(cm.textContent).toContain('every world');
+    const ui = screen.getByTestId('pkg-row-wpmu-ui');
+    expect(ui.textContent).toContain('built-in');
+    expect(ui.textContent).toContain('client-wide');
     expect(screen.getByTestId('pkg-row-notes-ext').textContent).toMatch(/CLIENT.*client-wide/);
     // the old per-world title is gone
     expect(screen.queryByText(/Package Manager ·/)).toBeNull();
@@ -572,7 +572,7 @@ describe('packages', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move GUIFlex up' }));
     expect(op).toHaveBeenCalledWith({ op: 'order', id: 'GUIFlex', pos: 1, world: W });
     await waitFor(() => expect(within(sec).getAllByRole('row')[1].textContent).toContain('GUIFlex'));
-    expect(screen.getByTestId('wm-shared-cmcp-0.2').textContent).toContain('cmcp-0.2');
+    expect(screen.getByTestId('wm-shared-wpmu-ui').textContent).toContain('wpmu-ui');
     await userEvent.click(
       within(screen.getByTestId('wm-shared-notes-ext')).getByRole('button', { name: 'Exclude this world' }),
     );

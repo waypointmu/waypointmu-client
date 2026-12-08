@@ -1129,20 +1129,9 @@ export function WorldManager() {
                   onChange={(v) => set('pueblo', v || undefined)}
                   hint="The older HTML-like markup some MU*s send."
                 />
-                <Choice
-                  label="CMCP version"
-                  value={draft.cmcp}
-                  options={[
-                    ['', 'Default (2)'],
-                    ['2', 'CMCP 2'],
-                    ['1', 'CMCP 1 (older games)'],
-                  ]}
-                  onChange={(v) => set('cmcp', v || undefined)}
-                  hint="Which version of the console protocol this world speaks (never both). Takes effect on the next connection."
-                />
                 <Field
                   label="Local development game"
-                  hint="For a game on this computer (localhost / 127.0.0.1) that serves its definition, packs and sounds over plain http. Only works when the host is local."
+                  hint="For a game on this computer (localhost / 127.0.0.1) whose packages download over plain http. Only works when the host is local."
                 >
                   <label className="check">
                     <input

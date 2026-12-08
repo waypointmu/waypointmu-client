@@ -253,7 +253,7 @@ describe('help content', () => {
     const sc = getTopic('startup')?.body ?? '';
     for (const s of ['~/.wpmurc', 'clientrc', '/load ~/.tfrc', 'wpmu_front']) expect(sc, s).toContain(s);
     const gs = getTopic('getting-started')?.body ?? '';
-    for (const s of ['/fetch_libs', 'Not now', 'tf-lib', 'cmcp-0.2', 'wpmu-ui', 'mudlet-lua'])
+    for (const s of ['/fetch_libs', 'Not now', 'tf-lib', 'wpmu-ui', 'mudlet-lua'])
       expect(gs, s).toContain(s);
     const c = getTopic('worlds-window')?.body ?? '';
     for (const s of ['worlds.tf', 'Reconnect', 'Close tab', 'same tab']) expect(c, s).toContain(s);

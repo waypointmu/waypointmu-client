@@ -1,4 +1,4 @@
-// Preferences > Extensions: every client extension the engine loads (cmcp-0.2, wpmu-ui and any other
+// Preferences > Extensions: every client extension the engine loads (wpmu-ui and any other
 // in the library folders), with its version, where it comes from, its signature, the permissions it
 // declares and holds, whether it runs in the current world, an on/off switch in every world or in
 // this one, Reload, Check for updates, Show folder, and developer mode (a local folder in place of
@@ -108,13 +108,6 @@ function ExtCard({
             <dt>Holds in {infoWorld.name}</dt>
             <dd>
               {x.grants.length ? x.grants.join(', ') : 'nothing'}
-              {x.id === 'cmcp-0.2' && (
-                <span className="hint">
-                  {' '}
-                  (cmcp-0.2 gets the GMCP packages its game declares automatically, for that world only and
-                  only while CMCP runs there)
-                </span>
-              )}
             </dd>
           </>
         )}
@@ -167,9 +160,6 @@ function ExtCard({
         )}
       </div>
       {x.note && <div className="hint pext-note">{x.note}</div>}
-      {x.id === 'cmcp-0.2' && !x.enabled && !x.note && (
-        <div className="hint pext-note">With cmcp-0.2 off there is no CMCP screen in that world.</div>
-      )}
       {devAsk && (
         <div
           className="pext-confirm"
@@ -320,9 +310,8 @@ export function extensionsSections(c: PrefsCtx): SectionDef[] {
         {
           id: 'installed',
           label: inWorld && c.world ? `Extensions in ${c.world.name}` : 'Extensions',
-          hint: 'Client extensions run beside every world: cmcp-0.2 draws CMCP screens, wpmu-ui is the toolkit they draw with. The switches are shared with wpmu (/extensions).',
+          hint: 'Client extensions run beside every world: wpmu-ui is the toolkit JavaScript draws with. The switches are shared with wpmu (/extensions).',
           keys: [
-            'cmcp-0.2',
             'wpmu-ui',
             'extension',
             'enable',

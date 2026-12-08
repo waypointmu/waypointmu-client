@@ -42,7 +42,6 @@ func (e *Engine) gameTypeChanged(s *session) {
 	e.devtoolsEvent(s.id(), "session.gametype", "engine", g.Fields())
 	e.luaEvent(s.id(), "gametype", g.Fields())
 	e.publish(s)
-	e.cmcpHint(s)
 	if g.Type != "" {
 		// packages whose auto-add rule names this game type (waypointmu 25 1.1a)
 		e.pkgManager().GameTypeSettled(s.id(), g.Type)
@@ -61,7 +60,7 @@ func (e *Engine) gameTypeLine(s *session, plain string) bool {
 	return gag
 }
 
-// gameTypeMessage feeds MSSP and GMCP.
+// gameTypeMessage feeds MSSP.
 func (e *Engine) gameTypeMessage(s *session, proto, name, raw string, value any) {
 	if s.gt == nil {
 		return
@@ -71,8 +70,6 @@ func (e *Engine) gameTypeMessage(s *session, proto, name, raw string, value any)
 	case "mssp":
 		v, _ := value.(string)
 		changed = s.gt.MSSP(name, v)
-	case "gmcp":
-		changed = s.gt.GMCP(name, raw)
 	}
 	if changed {
 		e.gameTypeChanged(s)

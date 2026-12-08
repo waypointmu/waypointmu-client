@@ -4,7 +4,6 @@
  * styles/app.css (App.tsx) so its rules win ties. Only this theme is touched: dark, light, high contrast
  * and imported themes keep their flat chrome. No animation, no backdrop-filter (the output scrolls under
  * the chrome, and a filter would re-render on every line): gradients and alpha only, all static.
- * CMCP console screens (.workspace-screen, .cmcp*) are not styled here and keep their own skins.
  */
 
 :root[data-theme='waypointmu'] {

@@ -5,7 +5,7 @@ package engine
 // library.go: the app-wide Package Manager (waypointmu docs/design/25 5.1) and the World
 // manager's Packages section (5.2). The package library is one per machine (pkg/mpkg library.json,
 // activations.json, each world's index.json); this file turns it, with the client extensions this
-// window runs (extensions.go: cmcp-0.2, wpmu-ui and the other JS and Lua extensions), into one list
+// window runs (extensions.go: wpmu-ui and the other JS and Lua extensions), into one list
 // with each package's kind, scope, trust, where it is active and its state (25 1.2), and runs the
 // library operations: activate and deactivate per world, suspend and resume, auto-add rules
 // (1.1a), uninstall here only or everywhere (D8), scope changes (2.1, 7.2), client-wide
@@ -320,8 +320,8 @@ func libWhere(li LibItem) string {
 	return strings.Join(parts, "; ")
 }
 
-// extItem is a client extension as a library item: client-wide (cmcp-0.2: in every world), with
-// the worlds it is switched off in as exclusions (25 1.5).
+// extItem is a client extension as a library item: client-wide, with the worlds it is switched off
+// in as exclusions (25 1.5).
 func (e *Engine) extItem(v ExtView, worlds []string) LibItem {
 	sw := e.extSwitches()
 	li := LibItem{ID: v.ID, Title: v.ID, Kind: mpkg.KindExtension, Lang: "js", Version: v.Version, Scope: mpkg.ScopeGlobal,
@@ -331,16 +331,13 @@ func (e *Engine) extItem(v ExtView, worlds []string) LibItem {
 	if v.Version != "" {
 		li.Versions = []string{v.Version}
 	}
-	if v.ID == cmcpExtID || v.ID == "wpmu-ui" {
+	if v.ID == "wpmu-ui" {
 		li.Builtin, li.Trust = true, mpkg.TrustOfficial
 	}
 	li.ClientCaps = clientCapLines(v.Permissions)
 	if len(v.Scopes) > 0 { // its manifest's scopes (25 2.1; mpkg.ExtManifest.Scopes)
 		li.Scope, li.Scopes = v.Scopes[0], append([]string{}, v.Scopes...)
 		li.CanWorld, li.CanGlobal = slices.Contains(v.Scopes, mpkg.ScopeWorld), slices.Contains(v.Scopes, mpkg.ScopeGlobal)
-	}
-	if v.ID == cmcpExtID {
-		li.Scope, li.Scopes = mpkg.ScopeWorld, []string{mpkg.ScopeWorld}
 	}
 	g := &LibGlobal{On: sw.GlobalOn(v.ID), Excluded: []string{}, Included: []string{}}
 	for _, w := range worlds {
@@ -358,8 +355,6 @@ func (e *Engine) extItem(v ExtView, worlds []string) LibItem {
 	}
 	li.Global = g
 	switch {
-	case v.Dir == "" && v.ID == cmcpExtID:
-		li.State, li.StateText = mpkg.LibInstalled, "Not installed (/package install cmcp-0.2 installs it and turns CMCP on)"
 	case v.Dir == "":
 		li.State, li.StateText = mpkg.LibInstalled, "Not installed (Help > Libraries)"
 	case g.On || len(g.Included) > 0:
@@ -372,12 +367,8 @@ func (e *Engine) extItem(v ExtView, worlds []string) LibItem {
 	}
 	li.Where = "not active"
 	switch {
-	case g.On && v.ID == cmcpExtID:
-		li.Where = "every world"
 	case g.On:
 		li.Where = "client-wide"
-	case len(g.Included) > 0 && v.ID == cmcpExtID:
-		li.Where = "only in " + strings.Join(g.Included, ", ")
 	case len(g.Included) > 0:
 		li.Where = "client-wide, only in " + strings.Join(g.Included, ", ")
 	}
@@ -614,7 +605,7 @@ type WorldPkgs struct {
 	World string `json:"world"`
 	// Packages are its activations in order.
 	Packages []WorldPkg `json:"packages"`
-	// Every are packages added to every world (auto-add rule "all"; the built-in cmcp-0.2).
+	// Every are packages added to every world (auto-add rule "all").
 	Every []WorldPkg `json:"every"`
 	// Extensions are client-wide extensions and packages acting here (or excluded here).
 	Extensions []WorldPkg `json:"extensions"`
@@ -678,11 +669,7 @@ func (e *Engine) WorldPackages(world string) WorldPkgs {
 			} else if !it.Starts {
 				row.State, row.Why = mpkg.ActWaiting, "this client does not start it"
 			}
-			if it.ID == cmcpExtID {
-				out.Every = append(out.Every, row)
-			} else {
-				out.Extensions = append(out.Extensions, row)
-			}
+			out.Extensions = append(out.Extensions, row)
 		case it.AutoAdd != nil && containsFold(it.AutoAdd.Excluded, mpkg.SafeWorld(world)):
 			row.State, row.Excluded, row.Rule = mpkg.ActExcluded, true, true
 			out.Every = append(out.Every, row)

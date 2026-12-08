@@ -33,7 +33,7 @@ describe('the global mute button', () => {
     await act(async () => { fireEvent.keyDown(window, { key: 'M', code: 'KeyM', altKey: true, shiftKey: true }); });
     expect(useSettings.getState().settings.soundMuted).toBe(false);
   });
-  it('does not react to Alt+M (the CMCP screen menu)', async () => {
+  it('does not react to Alt+M', async () => {
     render(<GlobalMuteButton />);
     await act(async () => { fireEvent.keyDown(window, { key: 'm', code: 'KeyM', altKey: true }); });
     expect(useSettings.getState().settings.soundMuted).toBe(false);
