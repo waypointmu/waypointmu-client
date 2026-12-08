@@ -949,6 +949,9 @@ type gmcpSender struct{ e *Engine }
 
 // SendGMCP sends one payload ("Package.Name data") on the world's connection.
 func (g gmcpSender) SendGMCP(world string, payload []byte) error {
+	if name, data := gmcp.Split(payload); name == "GNext.Package.State" {
+		g.e.gplusNotInstalled(world, data)
+	}
 	if aw := g.e.attached(world); aw != nil && world != "" {
 		if aw.link == nil || !aw.open {
 			return errors.New("gmcp: no connection to " + world)

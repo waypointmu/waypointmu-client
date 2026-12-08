@@ -28,6 +28,10 @@ import { Ask, UpdateAll, VersionControls, type Question } from './PackageVersion
 
 interface ConsentStore {
   queue: PackageConsent[];
+  /** questions the player closed without answering: they wait behind the world's banner */
+  deferred: number[];
+  later(id: number): void;
+  review(id: number): void;
   add(q: PackageConsent): void;
   remove(id: number): void;
   set(qs: PackageConsent[]): void;
@@ -35,11 +39,14 @@ interface ConsentStore {
 
 export const usePackageConsents = create<ConsentStore>((set, get) => ({
   queue: [],
+  deferred: [],
+  later: (id) => set({ deferred: [...get().deferred.filter((x) => x !== id), id] }),
+  review: (id) => set({ deferred: get().deferred.filter((x) => x !== id) }),
   add: (q) => {
     if (!get().queue.some((x) => x.id === q.id)) set({ queue: [...get().queue, q] });
   },
   remove: (id) => set({ queue: get().queue.filter((q) => q.id !== id) }),
-  set: (qs) => set({ queue: [...qs] }),
+  set: (qs) => set({ queue: [...qs], deferred: [] }),
 }));
 
 const bytes = (n: number): string =>
@@ -60,7 +67,7 @@ export function buttonLabel(text: string | undefined, fallback: string): string 
 /** The install question: unsigned, where from, size and sha256 said plainly; nothing is installed without Yes. */
 export function PackageConsentHost() {
   const engine = useUi((s) => s.engine);
-  const q = usePackageConsents((s) => s.queue[0]);
+  const q = usePackageConsents((s) => s.queue.find((x) => !s.deferred.includes(x.id)));
   useEffect(() => {
     if (!engine) return;
     const off = engine.on('package.consent', (p) =>
@@ -81,6 +88,12 @@ export function PackageConsentHost() {
     usePackageConsents.getState().remove(q.id);
     void engine?.answerPackageConsent(q.id, yes).catch(() => undefined);
   };
+  // a game's question is answered by its buttons only: Escape, the cross or a click outside must not
+  // refuse the game's screens, so it waits behind the world's banner
+  const close = (): void => (q.offer ? usePackageConsents.getState().later(q.id) : answer(false));
+  const closing = q.offer
+    ? 'Closing this dialog decides nothing: Review, above the game’s text, brings it back.'
+    : null;
   if (!q.question && q.name === 'developer' && q.kind === 'mudcpk')
     // developer mode's one question (the package manager asks it; there is no second one)
     return (
@@ -116,7 +129,7 @@ export function PackageConsentHost() {
         title={
           q.question === 'lua-library' ? 'Which Lua library?' : q.question === 'trust-game' ? "Trust this game's packages?" : 'A package asks'
         }
-        onClose={() => answer(false)}
+        onClose={close}
         footer={
           <>
             <button type="button" onClick={() => answer(false)} title={q.no} autoFocus={q.question === 'trust-game'}>
@@ -139,7 +152,7 @@ export function PackageConsentHost() {
               ))}
             </ul>
           )}
-          <p className="hint">Closing this dialog answers “{buttonLabel(q.no, 'No')}”.</p>
+          <p className="hint">{closing ?? `Closing this dialog answers “${buttonLabel(q.no, 'No')}”.`}</p>
         </div>
       </Dialog>
     );
@@ -153,7 +166,7 @@ export function PackageConsentHost() {
             ? `Install a package on ${q.host}`
             : 'Install a package'
       }
-      onClose={() => answer(false)}
+      onClose={close}
       footer={
         <>
           <button type="button" onClick={() => answer(false)} autoFocus>
@@ -213,6 +226,7 @@ export function PackageConsentHost() {
             ))}
           </ul>
         )}
+        {closing && <p className="hint">{closing}</p>}
       </div>
     </Dialog>
   );

@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { OutputPane } from '../../components/output/OutputPane';
 import { InputLine } from '../../components/input/InputLine';
 import { EndedBanner } from '../../components/tabs/EndedBanner';
+import { ScreensBanner } from '../../components/tabs/ScreensBanner';
 import { GfxPane, useGfxPortStore } from '../../gfx/GfxHost';
 import { PortSplitter } from '../../cmcp/PortSplitter';
 import { SearchBar } from '../../components/search/SearchBar';
@@ -69,6 +70,7 @@ export function Mush() {
     <div className="lay-mush">
       {searchOpen && <SearchBar sessionId={env.sessionId} />}
       {ended && sess && <EndedBanner session={sess} />}
+      <ScreensBanner sessionId={env.sessionId} />
       <GfxPane sessionId={env.sessionId} />
       <div className={ended ? 'lay-output ended' : 'lay-output'} ref={out} key={env.sessionId}>
         <OutputPane key={env.sessionId} sessionId={env.sessionId} />

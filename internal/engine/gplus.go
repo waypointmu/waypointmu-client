@@ -24,6 +24,7 @@ import (
 	"github.com/waypointmu/waypointmu/gmcp/gnext"
 	"github.com/waypointmu/waypointmu/gplus"
 	"github.com/waypointmu/waypointmu/lang/lua"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
 // gplusWidgets are the optional widgets the window draws (packages/model-view/src/gplus).
@@ -47,6 +48,10 @@ type gplusSession struct {
 	events   map[string]func() // GNext.Event types a transition waits for
 	soundAt  time.Time
 	sounds   int
+	// the game's packages that were not installed: the output's last reason, and what the window
+	// is told
+	reason  string
+	refused *GplusRefused
 }
 
 func (e *Engine) gplusCaps() gplus.Caps {
@@ -82,12 +87,18 @@ func (e *Engine) gplusClient() *gplus.Client {
 	pm := e.pkgManager()
 	pm.OfferFetch = e.gplusOfferFetch
 	g.c = gplus.NewClient(gplus.ClientOptions{
-		Engine:     gplus.Options{Caps: caps, DataDir: e.data, LayoutMode: g.mode, Look: "auto", Grid: 8},
-		GNext:      g.gn,
-		GMCP:       e.gm,
-		Packages:   pm,
-		Asker:      pkgAsker{e},
-		Show:       e.gplusSay,
+		Engine:   gplus.Options{Caps: caps, DataDir: e.data, LayoutMode: g.mode, Look: "auto", Grid: 8},
+		GNext:    g.gn,
+		GMCP:     e.gm,
+		Packages: pm,
+		Asker:    pkgAsker{e},
+		Show: func(session, text string) {
+			if ss := g.open[session]; ss != nil &&
+				(strings.Contains(text, " "+mpkg.OfferRefused+": ") || strings.Contains(text, " "+mpkg.OfferFailed+": ")) {
+				ss.reason = strings.TrimPrefix(text, "% ")
+			}
+			e.gplusSay(session, text)
+		},
 		PlayerSend: e.gplusPlayerSend,
 		Sound:      func(session string, ref gplus.SoundRef) { e.gplusCue(session, ref) },
 		Changed:    func(session string) { e.gplusChanged(session) },
@@ -269,6 +280,27 @@ func (e *Engine) gplusFollowLibrary(id string) {
 			w.RemovePackage(pid)
 		}
 	}
+}
+
+// gplusNotInstalled follows what the game is told of its packages: the first of a connection that
+// is refused or fails is shown in the window, with why.
+func (e *Engine) gplusNotInstalled(id string, data []byte) {
+	var m struct{ State string }
+	ss := e.plus.open[id]
+	if ss == nil || ss.refused != nil || json.Unmarshal(data, &m) != nil || m.State == "" || m.State == mpkg.OfferRunning {
+		return
+	}
+	r := &GplusRefused{Why: "other", Text: gplusPlain(ss.reason)}
+	switch {
+	case strings.Contains(ss.reason, "not an https address") && !e.pkgManager().Developer():
+		r.Why = "http"
+	case strings.Contains(ss.reason, "declined"):
+		r.Why = "declined"
+	case strings.Contains(ss.reason, "switched it off"):
+		r.Why = "off"
+	}
+	ss.refused = r
+	e.gplusChanged(id)
 }
 
 // gplusPlain keeps a game's or package's text from carrying controls into the output.

@@ -32,6 +32,16 @@ type GplusView struct {
 	Frames   map[string]string      `json:"frames,omitempty"`
 	Art      map[string]*GplusFrame `json:"art,omitempty"`
 	Packages []string               `json:"packages,omitempty"`
+	// Refused says why this connection's game screens were not installed.
+	Refused *GplusRefused `json:"refused,omitempty"`
+}
+
+// GplusRefused is why a game's screens were not installed: "http" (plain http needs developer
+// mode), "declined", "off" (the player switched the package off) or "other"; Text is the reason as
+// the output gave it.
+type GplusRefused struct {
+	Why  string `json:"why"`
+	Text string `json:"text"`
 }
 
 // GplusFrame is a composed drawing, its pictures and fonts as data URLs.
@@ -224,7 +234,7 @@ func (e *Engine) gplusView(id string, full bool) (GplusView, bool) {
 	}
 	m := w.Model()
 	e.gplusEvents(id, ss, m)
-	v := GplusView{Session: e.attWin(id), Model: m, Packages: w.Packages()}
+	v := GplusView{Session: e.attWin(id), Model: m, Packages: w.Packages(), Refused: ss.refused}
 	if full {
 		ss.sent = map[string]bool{}
 	}

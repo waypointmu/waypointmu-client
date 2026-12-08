@@ -41,8 +41,10 @@ export interface PackageConsent {
   source: string;
   sha256?: string;
   size: number;
-  /** a game's Client.GUI offer */
+  /** a game's offer: closing its dialog keeps the question waiting */
   offer?: boolean;
+  /** the window session its world is shown in */
+  session?: string;
   /** set when it is not an install: 'lua-library' asks which Lua library a Mudlet package runs on */
   question?: string;
   /** what Yes does, the Yes button's label (with question) */

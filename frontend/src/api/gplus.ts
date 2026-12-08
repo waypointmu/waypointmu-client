@@ -12,6 +12,13 @@ export interface GplusView {
   /** the pictures not sent before */
   art?: Record<string, GpFrame>;
   packages?: string[];
+  /** why this connection's game screens were not installed */
+  refused?: GplusRefused;
+}
+
+export interface GplusRefused {
+  why: 'http' | 'declined' | 'off' | 'other';
+  text: string;
 }
 
 export interface GplusWidgetInfo {

@@ -342,6 +342,9 @@ type PkgConsent struct {
 	SHA256 string   `json:"sha256,omitempty"`
 	Size   int64    `json:"size"`
 	Offer  bool     `json:"offer,omitempty"`
+	// Session is the window's session the world is shown in, for the banner of a game's question
+	// the player has not answered yet.
+	Session string `json:"session,omitempty"`
 	// Question is set when it is not an install ("lua-library": which Lua library a Mudlet package
 	// runs on); Yes and No are then what each answer does, the dialog's button labels.
 	Question string `json:"question,omitempty"`
@@ -370,7 +373,7 @@ func (a pkgAsker) Confirm(c mpkg.Consent, answer func(bool)) {
 	e.mud.consentNext++
 	q := PkgConsent{ID: e.mud.consentNext, World: c.World, Title: c.Title, Warn: c.Warn, Lines: append([]string{}, c.Lines...),
 		Kind: c.Kind, Name: c.Name, Source: c.Source, SHA256: c.SHA256, Size: c.Size, Offer: c.Offer,
-		Question: c.Question, Yes: c.Yes, No: c.No}
+		Question: c.Question, Yes: c.Yes, No: c.No, Session: e.attWin(c.World)}
 	e.mud.consents[q.ID] = &pkgConsent{q: q, answer: e.carryBool(answer)}
 	e.emitOnce(c.World, "package.consent", q)
 }

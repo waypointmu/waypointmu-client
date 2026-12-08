@@ -2,7 +2,7 @@
 // widgets), kept for the session across screen changes.
 import { create } from 'zustand';
 import type { EngineAPI } from '../api/types';
-import type { GpFrame, GpModel, GplusOp, GplusView } from '../api/gplus';
+import type { GpFrame, GpModel, GplusOp, GplusRefused, GplusView } from '../api/gplus';
 import type { GpWidget } from '../../packages/model-view/src/gplus';
 import { getAudioEngine } from '../cmcp/audio';
 import { useUi } from '../state/stores';
@@ -29,6 +29,8 @@ export const placeKey = (m: GpModel): string => `${m.place.kind ?? ''}\n${m.plac
 
 interface Store {
   by: Record<string, WorldScreens | undefined>;
+  /** why a world's game screens were not installed */
+  refused: Record<string, GplusRefused | undefined>;
   hidden: Record<string, boolean>;
   gameEvent: Record<string, { type: string; n: number } | undefined>;
   removed: Record<string, Removed | undefined>;
@@ -42,12 +44,15 @@ interface Store {
 
 export const useGplus = create<Store>((set, get) => ({
   by: {},
+  refused: {},
   hidden: {},
   gameEvent: {},
   removed: {},
   setRemoved: (s, r) => set((x) => ({ removed: { ...x.removed, [s]: r } })),
   apply: (v) => {
     const { [v.session]: had, ...rest } = get().by;
+    if (get().refused[v.session]?.text !== v.refused?.text || !get().refused[v.session] !== !v.refused)
+      set({ refused: { ...get().refused, [v.session]: v.refused } });
     if (!v.model || !v.packages?.length) {
       if (had) set({ by: rest });
       return true;
@@ -68,7 +73,7 @@ export const useGplus = create<Store>((set, get) => ({
   },
   toggleHidden: (s) => set((x) => ({ hidden: { ...x.hidden, [s]: !x.hidden[s] } })),
   event: (s, type) => set((x) => ({ gameEvent: { ...x.gameEvent, [s]: { type, n: (x.gameEvent[s]?.n ?? 0) + 1 } } })),
-  reset: () => set({ by: {}, hidden: {}, gameEvent: {}, removed: {} }),
+  reset: () => set({ by: {}, refused: {}, hidden: {}, gameEvent: {}, removed: {} }),
 }));
 
 /** Keeps the store and the sound engine following the engine. Returns the end of it. */
