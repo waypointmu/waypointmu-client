@@ -1,0 +1,51 @@
+.rc-marker {
+  position: fixed;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  max-width: min(640px, 92vw);
+  font-size: 11px;
+  text-align: center;
+  --wails-draggable: no-drag;
+}
+.rc-marker > button {
+  background: #b45309;
+  color: #fff;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 1px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rc-marker.rc-act > button,
+.rc-marker.rc-failed > button {
+  background: #b91c1c;
+}
+.rc-last {
+  font-weight: 400;
+  opacity: 0.85;
+}
+.rc-panel {
+  margin-top: 4px;
+  padding: 8px 10px;
+  text-align: left;
+  background: #16181c;
+  color: #eee;
+  border: 1px solid #b45309;
+  border-radius: 6px;
+}
+.rc-panel code {
+  display: block;
+  user-select: all;
+  word-break: break-all;
+  font-size: 11px;
+}
+.rc-panel ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+.rc-hidden {
+  visibility: hidden !important;
+}

@@ -49,6 +49,9 @@ const WireName = "WaypointMU"
 
 // Options configure an Engine.
 type Options struct {
+	// Remote carries out the player's /remote ("", inspect, act, off) typed in tab; it asks first.
+	// Called on the loop, so it must not block.
+	Remote func(tab, verb string)
 	Emit    gui.Emitter // the window's events (required)
 	Version string      // the client's version
 	// Home is the user's home folder (default os.UserHomeDir).

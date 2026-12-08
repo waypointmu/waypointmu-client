@@ -1,0 +1,134 @@
+// The remote-control marker (remotecontrol.go): shown while the local server is on, with the command
+// that adds it to Claude Code and the latest requests. It switches nothing on. It also hides what a
+// screenshot must not carry: password fields, and the texts the app says hold a secret.
+import { useEffect, useState } from 'react';
+import './remote.css';
+
+interface Call {
+  t: number;
+  name: string;
+  world?: string;
+  ok: boolean;
+}
+
+interface State {
+  asked: boolean;
+  on: boolean;
+  act: boolean;
+  address: string;
+  command: string;
+  error?: string;
+  calls: Call[] | null;
+}
+
+interface Bridge {
+  go?: { main?: { App?: { RemoteState?: () => Promise<State>; RemoteReply?: (id: number, data: string) => Promise<void> } } };
+  runtime?: { EventsOn(event: string, cb: (data: unknown) => void): () => void };
+}
+
+/** The elements whose text or value a screenshot would show, in the order their texts were given. */
+let seen: HTMLElement[] = [];
+let hidden: HTMLElement[] = [];
+
+function texts(): string[] {
+  const found = new Set<HTMLElement>();
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.textContent?.trim()) continue;
+    // the line the text is in: the nearest ancestor that is not inline
+    let el = n.parentElement;
+    while (el && el.parentElement && getComputedStyle(el).display.startsWith('inline')) el = el.parentElement;
+    if (el) found.add(el);
+  }
+  document.querySelectorAll<HTMLElement>('input, textarea').forEach((el) => found.add(el));
+  seen = [...found];
+  return seen.map((el) =>
+    el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? ''),
+  );
+}
+
+function unmask() {
+  hidden.forEach((el) => el.classList.remove('rc-hidden'));
+  hidden = [];
+}
+
+function mask(hide: number[]) {
+  unmask();
+  hidden = hide.map((i) => seen[i]).filter((el): el is HTMLElement => !!el);
+  hidden.push(...document.querySelectorAll<HTMLElement>('input[type="password"]'));
+  hidden.forEach((el) => el.classList.add('rc-hidden'));
+}
+
+export function RemoteControl() {
+  const [st, setSt] = useState<State | null>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const w = window as unknown as Bridge;
+    const app = w.go?.main?.App;
+    if (!app?.RemoteState || !w.runtime) return undefined;
+    void app
+      .RemoteState()
+      .then(setSt)
+      .catch(() => undefined);
+    const offState = w.runtime.EventsOn('remote:state', (s) => setSt(s as State));
+    const offReq = w.runtime.EventsOn('remote:req', (data) => {
+      const q = data as { id: number; op: string; args?: { hide?: number[] } };
+      if (q.op === 'unmask') {
+        unmask();
+        return;
+      }
+      if (q.op === 'texts') void app.RemoteReply?.(q.id, JSON.stringify(texts()));
+      if (q.op === 'closeDialog') {
+        const all = document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-label="Close dialog"]');
+        const top = all[all.length - 1];
+        top?.click();
+        void app.RemoteReply?.(q.id, JSON.stringify(!!top));
+      }
+      if (q.op === 'mask') {
+        mask(q.args?.hide ?? []);
+        // let the page paint before the picture is taken; a picture never taken does not leave it masked
+        setTimeout(() => void app.RemoteReply?.(q.id, 'true'), 120);
+        setTimeout(unmask, 8000);
+      }
+    });
+    return () => {
+      offState();
+      offReq();
+    };
+  }, []);
+
+  if (!st || (!st.on && !st.error)) return null;
+  const calls = st.calls ?? [];
+  const last = calls[calls.length - 1];
+  return (
+    <div className={`rc-marker${st.error ? ' rc-failed' : st.act ? ' rc-act' : ''}`} role="status">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {st.error ? 'Remote control could not start' : `Remote control ON: ${st.act ? 'inspect and act' : 'inspect'}`}
+        {!st.error && last && <span className="rc-last"> {`${last.name} ${new Date(last.t).toLocaleTimeString()}`}</span>}
+      </button>
+      {open && (
+        <div className="rc-panel">
+          {st.error ? (
+            <p>{st.error}</p>
+          ) : (
+            <>
+              <p>{st.address}. Type /remote off to stop it. To add it to Claude Code (once):</p>
+              <code>{st.command}</code>
+              <ul>
+                {calls
+                  .slice(-8)
+                  .reverse()
+                  .map((c, i) => (
+                    <li key={`${c.t}-${i}`}>
+                      {new Date(c.t).toLocaleTimeString()} {c.name} {c.world} {c.ok ? '' : '(refused)'}
+                    </li>
+                  ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

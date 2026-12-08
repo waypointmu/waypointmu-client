@@ -18,6 +18,7 @@ import { getOutput } from './components/output/handle';
 import { ConsoleView } from './components/console/ConsoleView';
 import { LayoutHost } from './layout/host';
 import { StatusBar } from './components/statusbar/StatusBar';
+import { RemoteControl } from './remote/RemoteControl';
 import { AddonCommandsBar } from './components/AddonCommandsBar';
 import { TabBar } from './components/tabs/TabBar';
 import { MenuBar } from './components/menu/MenuBar';
@@ -380,6 +381,7 @@ export function App({ engine }: { engine: EngineAPI }) {
           <TlsPromptHost />
           <ScreenHelpHost />
           <AlertAmbientOverlay />
+          <RemoteControl />
         </div>
       </GfxProvider>
     </ControllerContext.Provider>

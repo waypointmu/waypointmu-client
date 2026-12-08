@@ -55,6 +55,8 @@ type App struct {
 	dbg     debugState      // DevTools' debug protocol client routing (debugger.go)
 	wins    winRegistry     // every open window of the app, the children's too (winlist.go, app_winlist.go)
 
+	remoteCtl remoteState // the remote-control server's switch (remotecontrol.go)
+
 	emitHook func(name string, payload any) // tests: receives what emit would send the window
 }
 
@@ -164,7 +166,8 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		SpeechConsent:  func() bool { return cfg.Settings().SpeechConsent },
 		SpeechLanguage: func() string { return cfg.Settings().SpeechLanguage },
 		Diag:           dl,
-		Relays:         appRelays{a}, // /connect -r (app_relays.go)
+		Relays:         appRelays{a},    // /connect -r (app_relays.go)
+		Remote:         a.remoteCommand, // the player's /remote (remotecontrol.go)
 		OpenFolder: func(p string) error {
 			if err := os.MkdirAll(p, 0o700); err != nil {
 				return err
@@ -232,6 +235,7 @@ func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
 
 // shutdown is called by Wails on exit: close every connection.
 func (a *App) shutdown(context.Context) {
+	a.stopRemote()
 	a.closeHelp()
 	a.closeDevtoolsPop()
 	a.closeDebug()

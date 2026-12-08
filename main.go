@@ -5,6 +5,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"log/slog"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/waypointmu/waypointmu/remotecontrol"
 
 	"github.com/waypointmu/waypointmu-client/internal/config"
 )
@@ -73,6 +75,12 @@ func main() {
 		runHelpWindow(h) // the help window's own process (helpwin.go)
 		return
 	}
+	// --remote-inspect, --remote-act, --remote-port (remotecontrol.go); other arguments are left
+	remoteOpts, _, rerr := remotecontrol.ParseArgs(os.Args[1:])
+	if rerr != nil {
+		slog.Error("remote control stays off", "err", rerr)
+		remoteOpts = remotecontrol.Options{}
+	}
 	a := NewApp()
 	width, height := 1100, 720
 	tbSetting, theme := "", ""
@@ -100,13 +108,16 @@ func main() {
 		BackgroundColour: &bg,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		Menu:             buildMenu(a),
-		OnStartup:        a.startup,
-		OnDomReady:       a.domReady,
-		OnBeforeClose:    a.beforeClose,
-		OnShutdown:       a.shutdown,
-		Bind:             []any{a},
-		Frameless:        activeTitleBar == titleBarIntegrated && runtime.GOOS != "darwin",
-		Linux:            &linux.Options{Icon: appIcon, ProgramName: "waypointmu-client"},
+		OnStartup: func(ctx context.Context) {
+			a.startup(ctx)
+			a.startRemote(remoteOpts)
+		},
+		OnDomReady:    a.domReady,
+		OnBeforeClose: a.beforeClose,
+		OnShutdown:    a.shutdown,
+		Bind:          []any{a},
+		Frameless:     activeTitleBar == titleBarIntegrated && runtime.GOOS != "darwin",
+		Linux:         &linux.Options{Icon: appIcon, ProgramName: "waypointmu-client"},
 		Windows: &windows.Options{
 			Theme: windowsTheme(activeTitleBar, tbColours),
 			// the class the frame code finds the window by is Wails' own; the page draws the caption

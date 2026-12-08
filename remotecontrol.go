@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+// remotecontrol.go: the desktop client's side of waypointmu/remotecontrol, the local MCP server by
+// which Claude Code on this computer can look into the running window. It is off unless the app was
+// started with --remote-inspect or --remote-act, or the player typed /remote and agreed in the
+// dialog. The window shows a marker while it is on (frontend/src/remote).
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"image"
+	"image/draw"
+	"image/png"
+	"net"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/waypointmu/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
+	"github.com/waypointmu/waypointmu/remotecontrol"
+
+	"github.com/waypointmu/waypointmu-client/internal/engine"
+)
+
+const (
+	remotePort    = 47700
+	remoteMaxSide = 1568 // a larger picture gains nothing
+)
+
+// remoteState is held outside App's other fields: one switch, and the window's pending answers.
+type remoteState struct {
+	mu      sync.Mutex
+	ctl     *remotecontrol.Control
+	asking  bool
+	next    int
+	waiting map[int]chan string
+}
+
+// startRemote makes the switch, and starts the server when the app was started with the options.
+func (a *App) startRemote(o remotecontrol.Options) {
+	dir, err := configDir()
+	if err != nil {
+		return
+	}
+	if _, err := a.engine(); err != nil {
+		return
+	}
+	ctl := remotecontrol.NewControl(remotecontrol.Config{Options: o, App: "waypointmu-client", Version: version, Dir: dir,
+		DefaultPort: remotePort, Host: remoteHost{a}, Changed: a.remoteChanged})
+	a.remoteCtl.mu.Lock()
+	a.remoteCtl.ctl = ctl
+	a.remoteCtl.mu.Unlock()
+	a.remoteChanged()
+}
+
+func (a *App) remoteControl() *remotecontrol.Control {
+	a.remoteCtl.mu.Lock()
+	defer a.remoteCtl.mu.Unlock()
+	return a.remoteCtl.ctl
+}
+
+func (a *App) stopRemote() { a.remoteControl().Close() }
+
+func (a *App) remoteChanged() {
+	if c := a.remoteControl(); c != nil {
+		a.emit("remote:state", c.State())
+	}
+}
+
+// RemoteState is what the window's marker shows. There is no call that switches anything on.
+func (a *App) RemoteState() remotecontrol.State { return a.remoteControl().State() }
+
+// remoteCommand is the engine's hook for the player's typed /remote (called on the loop).
+func (a *App) remoteCommand(tab, verb string) { go a.runRemoteCommand(tab, verb, a.confirmRemote) }
+
+// confirmRemote asks in the system's own dialog, which only the person at the computer can answer.
+func (a *App) confirmRemote(title, text string) bool {
+	a.mu.RLock()
+	ctx := a.ctx
+	a.mu.RUnlock()
+	if ctx == nil {
+		return false
+	}
+	got, err := wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{Type: wailsruntime.QuestionDialog,
+		Title: title, Message: text, Buttons: []string{"Allow", "Cancel"}, DefaultButton: "Cancel", CancelButton: "Cancel"})
+	return err == nil && (got == "Allow" || got == "Yes")
+}
+
+func (a *App) runRemoteCommand(tab, verb string, confirm func(title, text string) bool) {
+	e, err := a.engine()
+	c := a.remoteControl()
+	if err != nil || c == nil {
+		return
+	}
+	switch verb {
+	case "inspect", "act":
+		a.remoteCtl.mu.Lock()
+		busy := a.remoteCtl.asking
+		a.remoteCtl.asking = true
+		a.remoteCtl.mu.Unlock()
+		if busy {
+			return
+		}
+		ok := confirm(remotecontrol.Question(verb, c.State().Port))
+		a.remoteCtl.mu.Lock()
+		a.remoteCtl.asking = false
+		a.remoteCtl.mu.Unlock()
+		if !ok {
+			e.Say(tab, "% Remote control was not changed.")
+			return
+		}
+		e.Say(tab, remotecontrol.Describe(c.Set(true, verb == "act"))...)
+	case "off":
+		e.Say(tab, remotecontrol.Describe(c.Set(false, false))...)
+	default:
+		e.Say(tab, remotecontrol.Describe(c.State())...)
+	}
+}
+
+// ---- asking the window ----
+
+// RemoteReply is the window's answer to a "remote:req" event.
+func (a *App) RemoteReply(id int, data string) {
+	a.remoteCtl.mu.Lock()
+	ch := a.remoteCtl.waiting[id]
+	delete(a.remoteCtl.waiting, id)
+	a.remoteCtl.mu.Unlock()
+	if ch != nil {
+		ch <- data
+	}
+}
+
+func (a *App) askWindow(ctx context.Context, op string, args, out any) error {
+	ch := make(chan string, 1)
+	a.remoteCtl.mu.Lock()
+	a.remoteCtl.next++
+	id := a.remoteCtl.next
+	if a.remoteCtl.waiting == nil {
+		a.remoteCtl.waiting = map[int]chan string{}
+	}
+	a.remoteCtl.waiting[id] = ch
+	a.remoteCtl.mu.Unlock()
+	defer func() {
+		a.remoteCtl.mu.Lock()
+		delete(a.remoteCtl.waiting, id)
+		a.remoteCtl.mu.Unlock()
+	}()
+	a.emit("remote:req", map[string]any{"id": id, "op": op, "args": args})
+	select {
+	case s := <-ch:
+		if out == nil {
+			return nil
+		}
+		return json.Unmarshal([]byte(s), out)
+	case <-time.After(5 * time.Second):
+		return errors.New("the window did not answer")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// ---- the host ----
+
+type remoteHost struct{ a *App }
+
+func (h remoteHost) engine() (*engine.Engine, error) { return h.a.engine() }
+
+func (h remoteHost) Do(fn func()) error {
+	e, err := h.engine()
+	if err != nil {
+		return err
+	}
+	return e.Do(fn)
+}
+
+func (h remoteHost) Gplus(world string) (remotecontrol.GplusInfo, error) {
+	e, err := h.engine()
+	if err != nil {
+		return remotecontrol.GplusInfo{}, err
+	}
+	if h.a.remote(world) != nil {
+		return remotecontrol.GplusInfo{}, errGplusRemote
+	}
+	return e.RemoteGplus(world)
+}
+
+func (h remoteHost) Packages() *mpkg.Manager {
+	e, err := h.engine()
+	if err != nil {
+		return nil
+	}
+	return e.RemotePackages()
+}
+
+func (h remoteHost) DevTools() *devtools.Hub {
+	e, err := h.engine()
+	if err != nil {
+		return nil
+	}
+	return e.DevTools()
+}
+
+func (h remoteHost) Worlds() ([]remotecontrol.World, error) {
+	e, err := h.engine()
+	if err != nil {
+		return nil, err
+	}
+	ss, err := h.a.ListSessions()
+	if err != nil {
+		return nil, err
+	}
+	_, fg := e.Sessions()
+	out := []remotecontrol.World{}
+	for _, s := range ss {
+		out = append(out, remotecontrol.World{Name: s.ID, Host: s.Host, Port: s.Port, TLS: s.TLS, State: s.State,
+			Foreground: s.ID == fg, EchoOff: s.RemoteEcho, Unread: s.Unread, Relay: s.ViaName, EndedReason: s.EndReason})
+	}
+	return out, nil
+}
+
+func (h remoteHost) Scrollback(world string, before uint64, limit int) ([]remotecontrol.Line, error) {
+	ls, err := h.a.Scrollback(world, int(before), limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]remotecontrol.Line, 0, len(ls))
+	for _, l := range ls {
+		out = append(out, remotecontrol.Line{Seq: l.Seq, T: l.Ts, Kind: l.Kind, Text: l.Text()})
+	}
+	return out, nil
+}
+
+func (h remoteHost) Secrets() []string {
+	var out []string
+	if e, err := h.engine(); err == nil {
+		out = e.Secrets()
+	}
+	if cfg, err := h.a.config(); err == nil {
+		for _, w := range cfg.Worlds() {
+			out = append(out, cfg.FilePassword(w.ID))
+		}
+	}
+	return out
+}
+
+// Screenshot pictures the main window's own web view. The window first hides password fields and
+// every piece of text that clean would change; if it does not answer there is no picture.
+func (h remoteHost) Screenshot(ctx context.Context, clean func(string) string) (remotecontrol.Shot, error) {
+	var texts []string
+	if err := h.a.askWindow(ctx, "texts", nil, &texts); err != nil {
+		return remotecontrol.Shot{}, err
+	}
+	hide := []int{}
+	for i, t := range texts {
+		if clean(t) != t {
+			hide = append(hide, i)
+		}
+	}
+	defer h.a.emit("remote:req", map[string]any{"id": 0, "op": "unmask"})
+	if err := h.a.askWindow(ctx, "mask", map[string]any{"hide": hide}, nil); err != nil {
+		return remotecontrol.Shot{}, err
+	}
+	b, err := captureWindowPNG()
+	if err != nil {
+		return remotecontrol.Shot{}, err
+	}
+	b, err = shrinkPNG(b, remoteMaxSide)
+	return remotecontrol.Shot{PNG: b}, err
+}
+
+// shrinkPNG scales a picture down (by averaging) until neither side is longer than side.
+func shrinkPNG(b []byte, side int) ([]byte, error) {
+	img, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	if w <= side && h <= side {
+		return b, nil
+	}
+	nw, nh := side, h*side/w
+	if h > w {
+		nw, nh = w*side/h, side
+	}
+	src := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(src, src.Bounds(), img, img.Bounds().Min, draw.Src)
+	dst := image.NewRGBA(image.Rect(0, 0, max(nw, 1), max(nh, 1)))
+	for y := range dst.Rect.Dy() {
+		y0, y1 := y*h/nh, max((y+1)*h/nh, y*h/nh+1)
+		for x := range dst.Rect.Dx() {
+			x0, x1 := x*w/nw, max((x+1)*w/nw, x*w/nw+1)
+			var sum [4]int
+			for sy := y0; sy < y1; sy++ {
+				for sx := x0; sx < x1; sx++ {
+					p := src.Pix[sy*src.Stride+sx*4:]
+					for i := range sum {
+						sum[i] += int(p[i])
+					}
+				}
+			}
+			n := (y1 - y0) * (x1 - x0)
+			for i := range sum {
+				dst.Pix[y*dst.Stride+x*4+i] = byte(sum[i] / n)
+			}
+		}
+	}
+	var out bytes.Buffer
+	err = png.Encode(&out, dst)
+	return out.Bytes(), err
+}
+
+func (h remoteHost) Send(world, line string) error {
+	if r := h.a.remote(world); r != nil {
+		// a relay might read a "/" line as a command of its own
+		if strings.HasPrefix(strings.TrimSpace(line), "/") {
+			return errors.New("a line starting with / is not sent to a relay's world")
+		}
+		return r.SendLine(world, line)
+	}
+	e, err := h.engine()
+	if err != nil {
+		return err
+	}
+	return e.SendLink(world, line)
+}
+
+func (h remoteHost) Focus(world string) error {
+	if err := h.a.Foreground(world); err != nil {
+		return err
+	}
+	h.a.emitNotifyClick(world) // the window switches its tab
+	return nil
+}
+
+func (h remoteHost) Reconnect(world string) error {
+	ws, err := h.Worlds()
+	if err != nil {
+		return err
+	}
+	for _, w := range ws {
+		if w.Name == world && w.State != "ended" {
+			if err := h.a.Disconnect(world); err != nil {
+				return err
+			}
+		}
+	}
+	for i := 0; ; i++ {
+		if _, err = h.a.Reconnect(world); err == nil || i == 20 {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func (h remoteHost) Redraw() error {
+	h.a.mu.RLock()
+	ctx := h.a.ctx
+	h.a.mu.RUnlock()
+	if ctx == nil {
+		return errNotReady
+	}
+	wailsruntime.WindowReload(ctx)
+	return nil
+}
+
+// ---- the desktop's own tools ----
+
+type remoteConnectIn struct {
+	World     string `json:"world,omitempty" jsonschema:"a saved world's name; or give host and port"`
+	Host      string `json:"host,omitempty" jsonschema:"only this computer: localhost or 127.0.0.1"`
+	Port      int    `json:"port,omitempty"`
+	Character string `json:"character,omitempty"`
+	Password  string `json:"password,omitempty"`
+}
+
+type remoteWorldIn struct {
+	World string `json:"world"`
+}
+
+type remotePanelIn struct {
+	World  string `json:"world"`
+	Window string `json:"window" jsonschema:"the panel's id (ui_windows layouts)"`
+	Op     string `json:"op" jsonschema:"dock, float, tab, untab, hide, show, reset, depth, cycle, popout or dockback"`
+	Arg    string `json:"arg,omitempty" jsonschema:"for dock: left, right, top or bottom; for depth: a number"`
+}
+
+type remoteNoIn struct{}
+
+type remoteDialogIn struct {
+	Name string `json:"name" jsonschema:"worlds, quick, settings, help, history, about, layouts, libraries, gplus (Layout Settings), packages, diagnostics, scriptlog, or prefs://<tab> for a Preferences tab"`
+}
+
+var prefsLink = regexp.MustCompile(`^prefs://[a-z-]+$`)
+
+// remoteDialogs are the dialogs that may be opened to be looked at.
+var remoteDialogs = []string{"worlds", "quick", "settings", "help", "about", "layouts", "libraries", "gplus", "packages", "diagnostics", "scriptlog"}
+
+func loopbackHost(h string) bool {
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+// connectTarget is what connect_world may open: a saved world, or an address on this computer.
+func (h remoteHost) connectTarget(in remoteConnectIn) (ConnectTarget, error) {
+	if in.World != "" && in.Host == "" {
+		ws, err := h.a.ListWorlds()
+		if err != nil {
+			return ConnectTarget{}, err
+		}
+		var names []string
+		for _, w := range ws {
+			if w.Name == in.World {
+				return ConnectTarget{WorldID: w.ID}, nil
+			}
+			names = append(names, w.Name)
+		}
+		return ConnectTarget{}, errors.New("no saved world of that name; saved: " + strings.Join(names, ", "))
+	}
+	if !loopbackHost(in.Host) || in.Port < 1 || in.Port > 65535 {
+		return ConnectTarget{}, errors.New("give a saved world, or a port on localhost or 127.0.0.1")
+	}
+	name := in.World
+	if name == "" {
+		name = "remote_" + strconv.Itoa(in.Port)
+	}
+	return ConnectTarget{Host: in.Host, Port: in.Port, Name: name, Character: in.Character, Password: in.Password}, nil
+}
+
+// FrontTools implements remotecontrol.FrontTools.
+func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
+	remotecontrol.AddTool(s, srv, "ui_windows", "Every window the client has open (main, help, Developer Tools, popped-out panels), the main window's size and position, each world's panel layout, and the saved worlds.", false,
+		func(context.Context, remoteNoIn) (*mcp.CallToolResult, error) {
+			out := map[string]any{"windows": h.a.WindowList(), "poppedPanels": h.a.PanelsPopped()}
+			h.a.mu.RLock()
+			ctx, hook := h.a.ctx, h.a.emitHook
+			h.a.mu.RUnlock()
+			if ctx != nil && hook == nil {
+				w, ht := wailsruntime.WindowGetSize(ctx)
+				x, y := wailsruntime.WindowGetPosition(ctx)
+				out["main"] = map[string]int{"width": w, "height": ht, "x": x, "y": y}
+			}
+			if m, err := h.a.Model(); err == nil {
+				out["layouts"] = m.Layouts
+			}
+			saved := []map[string]any{}
+			if ws, err := h.a.ListWorlds(); err == nil {
+				for _, w := range ws {
+					saved = append(saved, map[string]any{"name": w.Name, "host": w.Host, "port": w.Port})
+				}
+			}
+			out["savedWorlds"] = saved
+			return remotecontrol.Result(s.Scrub().Value(out))
+		})
+	remotecontrol.AddTool(s, srv, "open_dialog", "Open one of the window's dialogs (to look at it with screenshot).", true,
+		func(_ context.Context, in remoteDialogIn) (*mcp.CallToolResult, error) {
+			if !slices.Contains(remoteDialogs, in.Name) && !prefsLink.MatchString(in.Name) {
+				return nil, errors.New("one of: " + strings.Join(remoteDialogs, ", "))
+			}
+			h.a.emit("dialog", map[string]any{"name": in.Name})
+			return remotecontrol.Done("opened %s", in.Name)
+		})
+	remotecontrol.AddTool(s, srv, "close_dialog", "Close the dialog on top, as its close button does.", true,
+		func(ctx context.Context, _ remoteNoIn) (*mcp.CallToolResult, error) {
+			var closed bool
+			if err := h.a.askWindow(ctx, "closeDialog", nil, &closed); err != nil {
+				return nil, err
+			}
+			if !closed {
+				return remotecontrol.Done("no dialog with a close button is open")
+			}
+			return remotecontrol.Done("closed")
+		})
+	remotecontrol.AddTool(s, srv, "connect_world", "Open a saved world, or an address on this computer.", true,
+		func(_ context.Context, in remoteConnectIn) (*mcp.CallToolResult, error) {
+			t, err := h.connectTarget(in)
+			if err != nil {
+				return nil, err
+			}
+			info, err := h.a.Connect(t)
+			if err != nil {
+				return nil, err
+			}
+			h.a.emitNotifyClick(info.ID)
+			return remotecontrol.Done("connecting; the world's name is %s", info.ID)
+		})
+	remotecontrol.AddTool(s, srv, "disconnect_world", "Close a world's connection (its tab and text stay).", true,
+		func(_ context.Context, in remoteWorldIn) (*mcp.CallToolResult, error) {
+			if err := h.a.Disconnect(in.World); err != nil {
+				return nil, err
+			}
+			return remotecontrol.Done("disconnected %s", in.World)
+		})
+	remotecontrol.AddTool(s, srv, "panel", "Move, dock, float, tab, hide, show, pop out or dock back a world's panel.", true,
+		func(_ context.Context, in remotePanelIn) (*mcp.CallToolResult, error) {
+			var err error
+			switch in.Op {
+			case "popout":
+				err = h.a.PanelPopOut(in.World, in.Window, "")
+			case "dockback":
+				h.a.PanelClose(in.World, in.Window)
+			case "dock", "float", "tab", "untab", "hide", "show", "reset", "depth", "cycle":
+				err = h.a.PanelPlace(in.World, in.Window, in.Op, in.Arg)
+			default:
+				err = errors.New("unknown op " + in.Op)
+			}
+			if err != nil {
+				return nil, err
+			}
+			return remotecontrol.Done("done")
+		})
+}
