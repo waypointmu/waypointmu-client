@@ -10,6 +10,8 @@ export const appHost: ModelHost = {
   // only a Mudlet world has files the window can ask for (App.MudletFile)
   resolveImage: (session, path) =>
     useSessions.getState().sessions[session]?.mudlet ? mudletImage(session, path) : undefined,
+  // the engine draws 3D ships; the app serves them (mud3d.go)
+  modelPicture: (_session, picture) => `mud3d/${picture}`,
   openLink: (_session, href) => openExternal(href),
   runLink: (session, link) => {
     const engine = useUi.getState().engine;

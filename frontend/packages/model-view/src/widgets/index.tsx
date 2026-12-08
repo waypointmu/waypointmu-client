@@ -7,6 +7,7 @@ import * as d from './data';
 import * as i from './input';
 import * as g from './graphics';
 import * as tool from './tool';
+import { Mud3d } from './mud3d';
 
 export const WIDGETS: Record<string, ComponentType<WidgetProps>> = {
   box: c.Box,
@@ -53,6 +54,7 @@ export const WIDGETS: Record<string, ComponentType<WidgetProps>> = {
   image: g.Image,
   canvas: g.Canvas,
   sprite: g.Sprite,
+  mud3d: Mud3d,
   map: g.MapView,
   elbow: g.Elbow,
   band: g.Band,

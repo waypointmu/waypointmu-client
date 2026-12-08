@@ -200,6 +200,13 @@ export function CanvasView({
   });
   const hits = (Array.isArray(p.hits) ? p.hits : []) as Hit[];
   const boxes = (p.boxes ?? {}) as Record<string, number[]>;
+  // ships are cut off at the drawing's edge, so none strays into the next panel
+  const ships = (node.children ?? []).some((c) => c.widget === 'mud3d');
+  // a box's optional fifth number is its depth (larger is nearer): ships are restacked by sending
+  // the boxes again, and nothing is drawn again
+  const deep = Object.values(boxes).some((b) => Array.isArray(b) && Number.isFinite(b[4]));
+  const depth = (b: number[]): CSSProperties =>
+    deep ? { zIndex: 1000 + Math.round(Math.max(-999, Math.min(999, b[4] || 0))) } : {};
   const label = (h: Hit): string => String(h.name || h.key || h.ref || '');
   // within: the area of the clicked box (the whole drawing for a shaped area), in drawing units
   const press = (h: Hit, within: Area, e?: MouseEvent<Element>): void => {
@@ -221,7 +228,7 @@ export function CanvasView({
       data-node={node.id}
       role="group"
       aria-label={base?.['aria-label'] ?? (String(p.alt ?? '') || undefined)}
-      style={{ ...base?.style, position: base?.style.position ?? 'relative', width: base?.style.width ?? '100%', aspectRatio: `${vw} / ${vh}`, '--mw-aspect': vw / vh } as CSSProperties}
+      style={{ ...base?.style, position: base?.style.position ?? 'relative', width: base?.style.width ?? '100%', aspectRatio: `${vw} / ${vh}`, '--mw-aspect': vw / vh, ...(ships ? { overflow: 'hidden' } : {}), ...(deep ? { isolation: 'isolate' } : {}) } as CSSProperties}
     >
       {/* paint containment: whatever a drawing styles, it stays inside the canvas and under the areas */}
       <div style={{ ...full, contain: 'paint', overflow: 'hidden', pointerEvents: 'none' }}>
@@ -287,12 +294,12 @@ export function CanvasView({
       </div>
       {(node.children ?? []).map((c, i) => {
         const b = c.layout?.anchor ? boxes[c.layout.anchor] : undefined;
-        return b ? (
-          <Anchored key={c.id} style={at({ x: b[0] ?? 0, y: b[1] ?? 0, w: b[2] ?? 0, h: b[3] ?? 0 })}>
+        // a ship whose box has not arrived (or has gone) is not laid out in the flow meanwhile
+        if (!b) return c.widget === 'mud3d' && c.layout?.anchor ? null : kids[i];
+        return (
+          <Anchored key={c.id} style={{ ...at({ x: b[0] ?? 0, y: b[1] ?? 0, w: b[2] ?? 0, h: b[3] ?? 0 }), ...depth(b) }}>
             {kids[i]}
           </Anchored>
-        ) : (
-          kids[i]
         );
       })}
     </div>

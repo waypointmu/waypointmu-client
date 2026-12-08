@@ -19,6 +19,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	"github.com/waypointmu/waypointmu/remotecontrol"
+	"github.com/waypointmu/waypointmu/ui/mud3d"
 
 	"github.com/waypointmu/waypointmu-client/internal/config"
 )
@@ -106,7 +107,7 @@ func main() {
 		MinWidth:         700,
 		MinHeight:        420,
 		BackgroundColour: &bg,
-		AssetServer:      &assetserver.Options{Assets: assets},
+		AssetServer:      &assetserver.Options{Assets: assets, Middleware: modelPictures(mud3d.Shared.Request)},
 		Menu:             buildMenu(a),
 		OnStartup: func(ctx context.Context) {
 			a.startup(ctx)

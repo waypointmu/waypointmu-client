@@ -662,6 +662,36 @@ ul.mw-w-bar-list,
 }
 
 /* graphics */
+/* a 3D ship: a 4:3 picture fitted into its box, which on a stage is the one it is anchored to */
+.mw-w-mud3d {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  min-width: 0;
+  min-height: 0;
+}
+.mw-anchor > .mw-w-mud3d {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+.mw-w-mud3d > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.mw-mud3d-alt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 0.8em;
+  opacity: 0.7;
+}
 img.mw-w-image {
   max-width: 100%;
   align-self: flex-start; /* its own size unless the layout gives one */

@@ -41,6 +41,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/gplus"
+	"github.com/waypointmu/waypointmu/ui/mud3d"
 )
 
 type panelWire struct {
@@ -180,6 +181,15 @@ func (p *PanelApp) GplusActivate(ev map[string]any) error { return p.call("Gplus
 // GplusRemove is the × of a popped-out widget: it can only remove this window's own widget.
 func (p *PanelApp) GplusRemove() error { return p.call("GplusRemove", nil) }
 
+// modelPicture asks the main window, which has the engine, for a 3D ship's picture.
+func (p *PanelApp) modelPicture(name string) ([]byte, error) {
+	var b []byte
+	if err := p.call("ModelPicture", &b, name); err != nil || len(b) == 0 {
+		return nil, mud3d.ErrGone
+	}
+	return b, nil
+}
+
 // Dock closes the window: the panel goes back into the main window.
 func (p *PanelApp) Dock() { wailsruntime.Quit(p.ctx) }
 
@@ -232,7 +242,7 @@ func runPanelWindow(a panelArgs) {
 		MinWidth:         200,
 		MinHeight:        120,
 		BackgroundColour: &options.RGBA{R: bgR, G: bgG, B: bgB, A: 255},
-		AssetServer:      &assetserver.Options{Assets: assets},
+		AssetServer:      &assetserver.Options{Assets: assets, Middleware: modelPictures(p.modelPicture)},
 		Menu:             childMenu(ctxGetter(&p.mu, &p.ctx)),
 		OnStartup: func(ctx context.Context) {
 			p.mu.Lock()
@@ -480,6 +490,12 @@ func (a *App) servePanelPop(p *panelPop) {
 					}
 					err = a.Activate(id, act)
 				}
+			case "ModelPicture": // a 3D ship's picture (mud3d.go)
+				var name string
+				if len(m.Args) > 0 {
+					name, _ = m.Args[0].(string)
+				}
+				res, err = mud3d.Shared.Request(name)
 			case "GplusState":
 				res, err = a.GplusState(p.info.Session)
 			case "GplusActivate":

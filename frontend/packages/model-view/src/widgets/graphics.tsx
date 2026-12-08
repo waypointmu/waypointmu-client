@@ -45,7 +45,8 @@ export function Image({ p, base, session }: WidgetProps) {
 /** Layers are compiled art (CanvasView); ops are drawing operations in the shapes of a sprite. */
 export function Canvas({ node, p, base, vars, fire, session, children }: WidgetProps) {
   const id = useId();
-  if (Array.isArray(p.layers))
+  // layers, or children placed by boxes over no drawing of their own (cairn's mud3d stage)
+  if (Array.isArray(p.layers) || (isObj(p.boxes) && !Array.isArray(p.ops)))
     return <CanvasView node={node} base={base} kids={children('col')} fire={fire} />;
   const ops = list(p.ops);
   return (

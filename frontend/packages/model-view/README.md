@@ -64,6 +64,7 @@ viewscreen, and runs declared effects, transitions and states. `hover-fill` of a
 | Member | For |
 |---|---|
 | `resolveImage(session, path)` | package pictures as data or blob URLs. Without it only data URLs show; others show alt text. No URL a package names is ever fetched. |
+| `modelPicture(session, picture)` | where to fetch a 3D ship's picture (`mud3d` widgets, experimental): serve `mud3d/<picture>` with waypointmu's `ui/mud3d`. Without it they show alt text. |
 | `openLink(session, href)` | web links (ask the player first) |
 | `runLink(session, link)` | non-web links in console and label runs |
 | `renderWidget(props, base)` | draw a widget yourself (code editor, `cmcp.*`, the game text for `textport`); spread `base` on the outer element |
