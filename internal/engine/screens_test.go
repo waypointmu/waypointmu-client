@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+import (
+	"bufio"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	wline "github.com/waypointmu/waypointmu/line"
+	wsess "github.com/waypointmu/waypointmu/session"
+)
+
+// screenGame is a loopback fake MUSH: think echoes, examine answers in colour with a page arriving
+// in the middle of it.
+func screenGame(t *testing.T) int {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		c.Write([]byte("Welcome.\r\n"))
+		sc := bufio.NewScanner(c)
+		for sc.Scan() {
+			l := strings.TrimRight(sc.Text(), "\r")
+			switch {
+			case strings.HasPrefix(l, "think "):
+				c.Write([]byte(strings.TrimPrefix(l, "think ") + "\r\n"))
+			case strings.HasPrefix(l, "examine "):
+				c.Write([]byte("\x1b[1;31mWidget\x1b[0m(#12)\r\nBob pages: hi there\r\nOwner: Me\r\n"))
+			}
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+type screenTest struct {
+	t *testing.T
+	e *Engine
+	r *recorder
+}
+
+func newScreenEngine(t *testing.T, isolation bool) screenTest {
+	t.Helper()
+	r := &recorder{}
+	e, err := New(Options{Emit: r, Version: "test", Home: t.TempDir(), DataDir: t.TempDir(), NoRC: true, Screens: isolation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Start()
+	t.Cleanup(e.Close)
+	return screenTest{t, e, r}
+}
+
+// link turns developer mode on and links a package folder into world, answering what is asked.
+func (s screenTest) link(world, dir string) {
+	s.t.Helper()
+	s.e.PlayerSend(world, "/package developer on")
+	s.consent()
+	s.e.PlayerSend(world, "/package link "+dir)
+	s.consent()
+}
+
+func (s screenTest) consent() {
+	s.t.Helper()
+	eventually(s.t, s.r, "a package question", func() bool { return len(s.e.PendingPackageConsents()) > 0 })
+	if err := s.e.AnswerPackageConsent(s.e.PendingPackageConsents()[0].ID, true); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func (s screenTest) allow() {
+	s.t.Helper()
+	eventually(s.t, s.r, "a permission question", func() bool { return len(s.e.PendingPermissions()) > 0 })
+	q := s.e.PendingPermissions()[0]
+	if q.Cap != "ui:screen" {
+		s.t.Fatalf("asked %+v", q)
+	}
+	if err := s.e.AnswerPermission(q.ID, "once"); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// posted are the data of the screen-message events so far.
+func (s screenTest) posted() []map[string]any {
+	var out []map[string]any
+	for _, v := range s.r.named("screen-message") {
+		if d, ok := v.(map[string]any)["data"].(map[string]any); ok {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func (s screenTest) answer(t string, id float64) map[string]any {
+	s.t.Helper()
+	var found map[string]any
+	eventually(s.t, s.r, "the "+t+" message", func() bool {
+		for _, d := range s.posted() {
+			if d["t"] == t && (id == 0 || d["id"] == id) {
+				found = d
+				return true
+			}
+		}
+		return false
+	})
+	return found
+}
+
+func (s screenTest) connect(port int) {
+	s.t.Helper()
+	if _, err := s.e.Connect(WorldSpec{Name: "mush", Host: "127.0.0.1", Port: port}); err != nil {
+		s.t.Fatal(err)
+	}
+	eventually(s.t, s.r, "greeting", func() bool { return s.r.has("mush|game|Welcome.") })
+	if err := s.e.SetGameType("mush", "pennmush"); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+const testScreenManifest = `{"format":1,"id":"someone/viewer","kind":"world","version":"1.0.0","title":"Viewer","scope":"world",
+"targets":[{"platform":"waypointmu-client","versions":"*","sandbox":"enforced"}],
+"permissions":[{"name":"waypointmu-engine/ui:screen","reason":"the viewer"}],
+"entries":[{"lang":"js","file":"main.js","priority":1}]}`
+
+const testScreenMain = `export function start() {
+  wpmu.screen.register({ id: "viewer", title: "Viewer", page: "page.html", command: "viewer", families: ["mush"],
+    open: (arg) => wpmu.screen.show("viewer").then(() => wpmu.screen.post("viewer", { t: "open", arg })),
+    message: (m) => wpmu.screen.post("viewer", { t: "echo", m }) });
+}`
+
+// A linked package offers a screen: the window lists it, gets its page, its command opens it once
+// the player allows, and messages pass both ways. Another kind of game does not have it.
+func TestPackageScreen(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{"mudpackage.json": testScreenManifest, "main.js": testScreenMain, "page.html": "<p>viewer</p>"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	s.link("mush", dir)
+	eventually(t, s.r, "the offer", func() bool { return len(s.e.Screens()) == 1 })
+	got := s.e.Screens()[0]
+	if got.Session != "mush" || got.Package != "someone/viewer" || got.Command != "viewer" {
+		t.Fatalf("offer %+v", got)
+	}
+	if page, err := s.e.ScreenPage("mush", "someone/viewer", "viewer"); err != nil || page != "<p>viewer</p>" {
+		t.Fatalf("page %q %v", page, err)
+	}
+	if _, err := s.e.ScreenPage("other", "someone/viewer", "viewer"); err == nil {
+		t.Fatal("a page for a world that does not offer it")
+	}
+	s.e.PlayerSend("mush", "/viewer #12")
+	s.allow()
+	if o := s.answer("open", 0); o["arg"] != "#12" {
+		t.Fatalf("open %v", o)
+	}
+	if len(s.r.named("screen-show")) != 1 {
+		t.Fatalf("show %v", s.r.named("screen-show"))
+	}
+	if err := s.e.ScreenMessage("mush", "someone/viewer", "viewer", `{"n":1}`); err != nil {
+		t.Fatal(err)
+	}
+	if e := s.answer("echo", 0); e["m"].(map[string]any)["n"] != float64(1) {
+		t.Fatalf("echo %v", e)
+	}
+	if err := s.e.SetGameType("mush", "circlemud"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.e.OpenScreen("mush", "viewer", ""); ok || err != nil {
+		t.Fatalf("offered to another kind of game: %v %v", ok, err)
+	}
+}
+
+// Without the window's isolation no screen is offered at all, and /objedit says why.
+func TestNoScreensWithoutIsolation(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{"mudpackage.json": testScreenManifest, "main.js": testScreenMain, "page.html": "x"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newScreenEngine(t, false)
+	s.connect(screenGame(t))
+	s.link("mush", dir)
+	s.e.PlayerSend("mush", "/objedit")
+	eventually(t, s.r, "the note", func() bool { return strings.Contains(s.r.dump(), "cannot be shown here") })
+	if len(s.e.Screens()) != 0 {
+		t.Fatalf("offered %v", s.e.Screens())
+	}
+}
+
+// /objedit with no package installed says so on a MU* and is unknown elsewhere.
+func TestObjeditWithoutThePackage(t *testing.T) {
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	s.e.PlayerSend("mush", "/objedit")
+	eventually(t, s.r, "not installed", func() bool { return strings.Contains(s.r.dump(), "not installed or not switched on") })
+	if err := s.e.SetGameType("mush", "circlemud"); err != nil {
+		t.Fatal(err)
+	}
+	s.e.PlayerSend("mush", "/objedit")
+	eventually(t, s.r, "unknown", func() bool { return strings.Contains(s.r.dump(), "objedit: no such command") })
+}
+
+// A Color capture on a direct connection keeps the game's colour (capture.go lineSpans).
+func TestCaptureColourDirect(t *testing.T) {
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	got := make(chan []byte, 1)
+	_ = s.e.Do(func() {
+		s.e.capture("mush", []string{"examine #12"}, wsess.CaptureOptions{Timeout: 5 * time.Second, Color: true, Reject: "pages"},
+			func(ls []wline.Line, err error) {
+				if err != nil {
+					t.Error(err)
+				}
+				b, _ := json.Marshal(wsess.CaptureSpans(ls))
+				got <- b
+			})
+	})
+	select {
+	case b := <-got:
+		if string(b) != `[[{"s":"Widget","fg":1,"b":true},{"s":"(#12)"}],[{"s":"Owner: Me"}]]` {
+			t.Fatalf("captured %s", b)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no capture")
+	}
+}
+
+// The object editor itself, built (waypointmu-libs/object-editor/dist), on this engine and a fake
+// MUSH: set OBJECT_EDITOR_DIR to that folder. /objedit, the screen's hello, a coloured examine
+// through the capture with a page left on screen, and the drafts kept in the package's storage.
+func TestObjectEditorPackage(t *testing.T) {
+	dir := os.Getenv("OBJECT_EDITOR_DIR")
+	if dir == "" {
+		t.Skip("OBJECT_EDITOR_DIR is not set")
+	}
+	const pkg, id = "waypointmu/object-editor", "object-editor"
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	s.link("mush", dir)
+	eventually(t, s.r, "the offer", func() bool { return len(s.e.Screens()) == 1 })
+	if page, err := s.e.ScreenPage("mush", pkg, id); err != nil || !strings.Contains(page, `<div id="root">`) {
+		t.Fatalf("page %d bytes, %v", len(page), err)
+	}
+	s.e.PlayerSend("mush", "/objedit #12")
+	s.allow()
+	if o := s.answer("open", 0); o["arg"] != "#12" {
+		t.Fatalf("open %v", o)
+	}
+	send := func(v any) {
+		b, _ := json.Marshal(v)
+		if err := s.e.ScreenMessage("mush", pkg, id, string(b)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(map[string]any{"t": "store", "key": "squat.editor.wrap", "value": "1"})
+	send(map[string]any{"t": "hello"})
+	if h := s.answer("hello", 0); h["storage"].(map[string]any)["squat.editor.wrap"] != "1" {
+		t.Fatalf("storage %v", h)
+	}
+	send(map[string]any{"t": "call", "id": 7, "method": "editExamine", "args": []any{"#12", ""}})
+	res := s.answer("result", 7)["result"].(map[string]any)
+	if res["ok"] != true {
+		t.Fatalf("examine %v", res)
+	}
+	b, _ := json.Marshal(res["lines"])
+	t.Logf("examine lines: %s", b)
+	if !strings.Contains(string(b), "Widget") || strings.Contains(string(b), "pages") {
+		t.Fatalf("lines %s", b)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if !s.r.has("Bob pages: hi there") {
+		t.Fatalf("the page vanished:\n%s", s.r.dump())
+	}
+	if s.r.has("SQUATCAP") || s.r.has("Owner: Me") {
+		t.Fatalf("the quiet read showed:\n%s", s.r.dump())
+	}
+}

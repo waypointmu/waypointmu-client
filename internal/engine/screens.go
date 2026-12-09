@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+// screens.go: the screens packages bring (wpmu.screen; waypointmu docs/adr/0006). A world's package
+// offers an HTML page with a slash command; the window shows the page in a sandboxed frame and
+// carries JSON between the frame and the realm that offered it. The engine decides who may offer
+// one (waypointmu); here are the offers, the commands and the window's calls. Everything is on the
+// loop but the exported methods.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/head"
+	"github.com/waypointmu/waypointmu/lang/js"
+)
+
+// The object editor is a package (waypointmu/object-editor). The client knows only its command and
+// screen names, so that Cmd-E, the menu and /objedit can say what to do while it is not there.
+const (
+	objeditCommand = "objedit"
+	objeditScreen  = "object-editor"
+)
+
+// ScreenInfo is a screen a world offers, as the window lists it (frontend contract: ScreenInfo).
+type ScreenInfo struct {
+	Session  string   `json:"session"`
+	Package  string   `json:"package"`
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Command  string   `json:"command"`
+	Families []string `json:"families"`
+}
+
+type screenKey struct{ world, pkg, id string }
+
+type screenState struct {
+	offers   map[screenKey]*js.Screen
+	commands map[string]bool // the slash commands registered for screens
+}
+
+// jsScreens is the engine as js.ScreenHost.
+type jsScreens struct{ e *Engine }
+
+var _ js.ScreenHost = jsScreens{}
+
+var errScreenIsolation = errors.New("this system cannot yet keep a package's screen away from the client, so it is not shown")
+
+func (j jsScreens) OfferScreen(s js.Screen) (func(), error) {
+	e := j.e
+	if !e.o.Screens {
+		return nil, errScreenIsolation
+	}
+	if s.Command != "" {
+		if err := e.screenCommand(s.Command); err != nil {
+			return nil, err
+		}
+	}
+	if e.screens.offers == nil {
+		e.screens.offers = map[screenKey]*js.Screen{}
+	}
+	k := screenKey{s.World, s.Package, s.ID}
+	e.screens.offers[k] = &s
+	e.emitScreens()
+	return func() {
+		if e.screens.offers[k] == &s {
+			delete(e.screens.offers, k)
+			e.emitScreens()
+		}
+	}, nil
+}
+
+func (j jsScreens) ShowScreen(world, pkg, id string) error {
+	return j.e.screenEvent("screen-show", world, pkg, id, nil)
+}
+
+func (j jsScreens) PostScreen(world, pkg, id, data string) error {
+	return j.e.screenEvent("screen-message", world, pkg, id, json.RawMessage(data))
+}
+
+// screenEvent tells the window about one screen. A Reply: never dropped or coalesced.
+func (e *Engine) screenEvent(name, world, pkg, id string, data json.RawMessage) error {
+	if e.screens.offers[screenKey{world, pkg, id}] == nil {
+		return errors.New("no such screen")
+	}
+	payload := map[string]any{"session": e.attWin(world), "package": pkg, "id": id}
+	if data != nil {
+		payload["data"] = data
+	}
+	e.hub.Post(head.Message{Class: head.Reply, Payload: gui.Event{Name: name, Data: payload}})
+	return nil
+}
+
+func (e *Engine) screenList() []ScreenInfo {
+	out := []ScreenInfo{}
+	for k, s := range e.screens.offers {
+		f := append([]string{}, s.Families...)
+		out = append(out, ScreenInfo{Session: e.attWin(k.world), Package: k.pkg, ID: k.id, Title: s.Title, Command: s.Command, Families: f})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return strings.Compare(a.Session+"\x00"+a.Package+"\x00"+a.ID, b.Session+"\x00"+b.Package+"\x00"+b.ID) < 0
+	})
+	return out
+}
+
+func (e *Engine) emitScreens() { e.emitEvent("", "screens", "screens", e.screenList()) }
+
+// screenCommand registers /name for screens, once. A package never takes a command that is there
+// already.
+func (e *Engine) screenCommand(name string) error {
+	if e.screens.commands[name] {
+		return nil
+	}
+	if _, taken := e.in.Command(name); taken {
+		return fmt.Errorf("/%s is a command already", name)
+	}
+	e.registerScreenCommand(name)
+	return nil
+}
+
+func (e *Engine) registerScreenCommand(name string) {
+	if e.screens.commands == nil {
+		e.screens.commands = map[string]bool{}
+	}
+	e.screens.commands[name] = true
+	e.in.RegisterCommand(name, func(_ *gtfparser.Interp, args string) gtfparser.Value {
+		w := e.scriptWorld()
+		if s := e.screenByCommand(w, name); s != nil {
+			s.Open(strings.TrimSpace(args))
+			return gtfparser.Int(1)
+		}
+		e.noScreen(w, name)
+		return gtfparser.Int(0)
+	})
+}
+
+// noScreen answers a screen command in a world where no package offers it.
+func (e *Engine) noScreen(world, name string) {
+	family := ""
+	if s := e.sessions[world]; s != nil && s.gt != nil {
+		family = s.gt.Result().Family
+	}
+	if name == objeditCommand && (family == "mush" || e.attached(world) != nil) {
+		switch {
+		case !e.o.Screens:
+			e.echo("% The object editor cannot be shown here: " + errScreenIsolation.Error() + ".")
+		default:
+			e.echo("% The object editor is not installed or not switched on in this world: /package install waypointmu/object-editor, or /package -e waypointmu/object-editor.")
+		}
+		return
+	}
+	e.echo("% " + name + ": no such command")
+}
+
+func (e *Engine) screenByCommand(world, name string) *js.Screen {
+	return e.screenFind(world, func(s *js.Screen) bool { return s.Command == name })
+}
+
+// screenForGame reports whether a screen is offered for the kind of game world is: nothing before
+// the kind is known. A relay's world is judged by the window, which has its kind from the relay.
+func (e *Engine) screenForGame(world string, s *js.Screen) bool {
+	if len(s.Families) == 0 || e.attached(world) != nil {
+		return true
+	}
+	x := e.sessions[world]
+	return x != nil && x.gt != nil && slices.Contains(s.Families, x.gt.Result().Family)
+}
+
+// screenFind is world's matching screen; ours before anyone's.
+func (e *Engine) screenFind(world string, match func(*js.Screen) bool) *js.Screen {
+	var keys []screenKey
+	for k, s := range e.screens.offers {
+		if k.world == world && match(s) && e.screenForGame(world, s) {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	rank := func(k screenKey) string {
+		if strings.HasPrefix(k.pkg, "waypointmu/") {
+			return "0" + k.pkg + "/" + k.id
+		}
+		return "1" + k.pkg + "/" + k.id
+	}
+	slices.SortFunc(keys, func(a, b screenKey) int { return strings.Compare(rank(a), rank(b)) })
+	return e.screens.offers[keys[0]]
+}
+
+// ---- the window's calls
+
+// Screens lists the screens the worlds offer.
+func (e *Engine) Screens() []ScreenInfo {
+	out := []ScreenInfo{}
+	_ = e.Do(func() { out = e.screenList() })
+	return out
+}
+
+// ScreenPage is the HTML of a screen session offers. The window frames it without its own origin.
+func (e *Engine) ScreenPage(session, pkg, id string) (string, error) {
+	page, err := "", error(nil)
+	_ = e.Do(func() {
+		s := e.screens.offers[screenKey{e.attKey(session), pkg, id}]
+		if s == nil {
+			err = errors.New("that screen is not offered here any more")
+			return
+		}
+		page = s.Page
+	})
+	return page, err
+}
+
+// OpenScreen is the player asking for screen id in session (the menu, Cmd-E): false when no
+// package offers it there.
+func (e *Engine) OpenScreen(session, id, arg string) (bool, error) {
+	found := false
+	err := e.Do(func() {
+		if s := e.screenFind(e.attKey(session), func(s *js.Screen) bool { return s.ID == id }); s != nil {
+			found = true
+			s.Open(arg)
+		}
+	})
+	return found, err
+}
+
+// ScreenMessage is JSON from a screen's frame to the realm that offered it for session. The window
+// names the package and screen from the frame the message came from, never from the message.
+func (e *Engine) ScreenMessage(session, pkg, id, data string) error {
+	if len(data) > js.MaxScreenMessage {
+		return errors.New("the message is too large")
+	}
+	// posted, not waited for: the answer comes back as a screen-message event
+	e.post(func() {
+		if s := e.screens.offers[screenKey{e.attKey(session), pkg, id}]; s != nil {
+			s.Message(data)
+		}
+	})
+	return nil
+}
