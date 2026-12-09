@@ -28,6 +28,7 @@ import (
 
 	"github.com/waypointmu/gtfparser"
 	"github.com/waypointmu/waypointmu/core"
+	"github.com/waypointmu/waypointmu/defaultworlds"
 	"github.com/waypointmu/waypointmu/paths"
 	wsess "github.com/waypointmu/waypointmu/session"
 )
@@ -862,4 +863,24 @@ func validForceMudlet(v string) error {
 		}
 	}
 	return nil
+}
+
+// SeedDefaultWorlds gives a first start the worlds every new user gets (waypointmu/defaultworlds: Typhon
+// Accords, a CobraMUSH game), through SeedWorlds: only a folder with no settings and no world list is
+// seeded, and only once, so a user who deletes the world does not get it back. wpmu seeds the same
+// worlds.tf, and the shared marker keeps either client from doing it twice.
+func (s *Store) SeedDefaultWorlds() (bool, error) {
+	if defaultworlds.Marked(s.dir) {
+		return false, nil
+	}
+	var defs []World
+	for _, d := range defaultworlds.Worlds {
+		port, _ := strconv.Atoi(d.Port)
+		defs = append(defs, World{Name: d.Name, Host: d.Host, Port: port, GameType: d.GameType})
+	}
+	ok, err := s.SeedWorlds(defs)
+	if err != nil {
+		return false, err
+	}
+	return ok, defaultworlds.Mark(s.dir)
 }

@@ -367,3 +367,34 @@ func TestScriptingSettings(t *testing.T) {
 		t.Fatalf("%+v %+v", got, s2.Settings())
 	}
 }
+
+// A first start has Typhon Accords in its world list (a CobraMUSH game); an existing folder does not
+// get it, and a deleted default does not come back.
+func TestDefaultWorldOnAFirstStartOnly(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.SeedDefaultWorlds(); err != nil || !ok {
+		t.Fatalf("first start: %v %v", ok, err)
+	}
+	ws := s.Worlds()
+	if len(ws) != 1 || ws[0].Name != "Typhon Accords" || ws[0].Host != "startrekkin.net" || ws[0].Port != 1701 || ws[0].GameType != "cobramush" {
+		t.Fatalf("worlds %+v", ws)
+	}
+	if err := s.DeleteWorld(ws[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	s2, _ := Open(dir)
+	if ok, _ := s2.SeedDefaultWorlds(); ok || len(s2.Worlds()) != 0 {
+		t.Fatalf("the deleted default came back: %+v", s2.Worlds())
+	}
+	// an existing folder (settings already there) is never seeded
+	old := t.TempDir()
+	os.WriteFile(filepath.Join(old, ClientFileName), []byte(`{"version":1}`), 0o600)
+	s3, _ := Open(old)
+	if ok, _ := s3.SeedDefaultWorlds(); ok || len(s3.Worlds()) != 0 {
+		t.Fatalf("an existing folder got default worlds: %+v", s3.Worlds())
+	}
+}

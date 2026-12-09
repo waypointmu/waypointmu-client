@@ -165,6 +165,9 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		dl.Errorf("boot", "", "the settings could not be read: %v", err)
 		return nil, nil, err
 	}
+	if _, err := cfg.SeedDefaultWorlds(); err != nil { // a first start: Typhon Accords (internal/config)
+		slog.Warn("the default world could not be added", "err", err)
+	}
 	for _, w := range cfg.Worlds() {
 		dl.AddSecret(cfg.FilePassword(w.ID)) // a world's password is never written, whatever surrounds it
 	}

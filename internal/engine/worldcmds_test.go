@@ -5,6 +5,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -151,4 +152,23 @@ func TestWpmuDialog(t *testing.T) {
 		t.Fatalf("unknown name returned %q", e.Var("v"))
 	}
 	eventually(t, r, "the message for the unknown name", func() bool { return r.has("no window named nope") })
+}
+
+// With the TinyFugue library loaded (its WORLDFILE macro exists), pointing WORLDFILE at the shared
+// worlds.tf prints nothing: it used to say "% Redefined macro WORLDFILE" at every start.
+func TestSetWorldFileIsQuiet(t *testing.T) {
+	e, r := newEngine(t)
+	var path string
+	_ = e.Do(func() {
+		e.in.Exec("/undef WORLDFILE") // the engine defined its own at boot (no library): start from the library's
+		e.in.Exec("/def -i WORLDFILE = ~/tiny.world")
+		e.setWorldFile()
+		path, _ = e.WorldFile()
+	})
+	if r.has("Redefined macro") {
+		t.Fatal("setWorldFile said it redefined a macro")
+	}
+	if !strings.HasSuffix(filepath.ToSlash(path), "/worlds.tf") {
+		t.Fatalf("WORLDFILE is %q, want the shared worlds.tf", path)
+	}
 }

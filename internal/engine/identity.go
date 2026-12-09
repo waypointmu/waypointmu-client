@@ -57,8 +57,10 @@ func (e *Engine) setWorldFile() {
 		e.in.Exec("/def -i WORLDFILE=" + filepath.ToSlash(shared))
 		return
 	}
-	// /edit keeps the library's macro and its number, so /list output stays TinyFugue's
-	e.in.Exec("/edit WORLDFILE=" + filepath.ToSlash(shared))
+	// /undef and /def -i, as defineVer does: the library's macro is invisible (/def -i) too, so nothing
+	// shows in /list, and /edit would print "% Redefined macro WORLDFILE" at every start
+	e.in.Exec("/undef WORLDFILE")
+	e.in.Exec("/def -i WORLDFILE=" + filepath.ToSlash(shared))
 }
 
 // defineVer makes /ver return the TinyFugue release the language is compatible with, %TFVERSION
