@@ -86,9 +86,10 @@ func (j jsScreens) PostScreen(world, pkg, id, data string) error {
 	return j.e.screenEvent("screen-message", world, pkg, id, json.RawMessage(data))
 }
 
-// screenEvent tells the window about one screen. A Reply: never dropped or coalesced.
+// screenEvent tells the window about one screen of world (a client-level screen is offered under
+// world "" and shown for the world named: "" the client). A Reply: never dropped or coalesced.
 func (e *Engine) screenEvent(name, world, pkg, id string, data json.RawMessage) error {
-	if e.screens.offers[screenKey{world, pkg, id}] == nil {
+	if e.screens.offers[screenKey{world, pkg, id}] == nil && e.screens.offers[screenKey{"", pkg, id}] == nil {
 		return errors.New("no such screen")
 	}
 	payload := map[string]any{"session": e.attWin(world), "package": pkg, "id": id}
@@ -144,12 +145,21 @@ func (e *Engine) wrapEditCommand() {
 		}
 		w := e.scriptWorld()
 		if s := e.screenByCommand(w, objeditCommand); s != nil {
-			s.Open(a)
+			openScreenFor(s, w, a)
 			return gtfparser.Int(1)
 		}
 		e.noScreen(w, objeditCommand)
 		return gtfparser.Int(0)
 	})
+}
+
+// openScreenFor is the player asking for s in world: a client-level screen is told which world.
+func openScreenFor(s *js.Screen, world, arg string) {
+	if s.World == "" && s.OpenIn != nil {
+		s.OpenIn(world, arg)
+		return
+	}
+	s.Open(arg)
 }
 
 func (e *Engine) registerScreenCommand(name string) {
@@ -160,7 +170,7 @@ func (e *Engine) registerScreenCommand(name string) {
 	e.in.RegisterCommand(name, func(_ *gtfparser.Interp, args string) gtfparser.Value {
 		w := e.scriptWorld()
 		if s := e.screenByCommand(w, name); s != nil {
-			s.Open(strings.TrimSpace(args))
+			openScreenFor(s, w, strings.TrimSpace(args))
 			return gtfparser.Int(1)
 		}
 		e.noScreen(w, name)
@@ -204,7 +214,8 @@ func (e *Engine) screenForGame(world string, s *js.Screen) bool {
 func (e *Engine) screenFind(world string, match func(*js.Screen) bool) *js.Screen {
 	var keys []screenKey
 	for k, s := range e.screens.offers {
-		if k.world == world && match(s) && e.screenForGame(world, s) {
+		// a client-level screen (world "") is every world's, where its game families fit
+		if (k.world == world || k.world == "") && match(s) && e.screenForGame(world, s) {
 			keys = append(keys, k)
 		}
 	}
@@ -234,7 +245,7 @@ func (e *Engine) Screens() []ScreenInfo {
 func (e *Engine) ScreenPage(session, pkg, id string) (string, error) {
 	page, err := "", error(nil)
 	_ = e.Do(func() {
-		s := e.screens.offers[screenKey{e.attKey(session), pkg, id}]
+		s := e.offerFor(e.attKey(session), pkg, id)
 		if s == nil {
 			err = errors.New("that screen is not offered here any more")
 			return
@@ -249,9 +260,10 @@ func (e *Engine) ScreenPage(session, pkg, id string) (string, error) {
 func (e *Engine) OpenScreen(session, id, arg string) (bool, error) {
 	found := false
 	err := e.Do(func() {
-		if s := e.screenFind(e.attKey(session), func(s *js.Screen) bool { return s.ID == id }); s != nil {
+		w := e.attKey(session)
+		if s := e.screenFind(w, func(s *js.Screen) bool { return s.ID == id }); s != nil {
 			found = true
-			s.Open(arg)
+			openScreenFor(s, w, arg)
 		}
 	})
 	return found, err
@@ -265,9 +277,23 @@ func (e *Engine) ScreenMessage(session, pkg, id, data string) error {
 	}
 	// posted, not waited for: the answer comes back as a screen-message event
 	e.post(func() {
-		if s := e.screens.offers[screenKey{e.attKey(session), pkg, id}]; s != nil {
+		w := e.attKey(session)
+		if s := e.screens.offers[screenKey{w, pkg, id}]; s != nil {
 			s.Message(data)
+			return
+		}
+		// a client-level screen: the frame's world must be one that exists
+		if s := e.screens.offers[screenKey{"", pkg, id}]; s != nil && s.MessageFrom != nil && (e.sessions[w] != nil || e.attached(w) != nil) {
+			s.MessageFrom(w, data)
 		}
 	})
 	return nil
+}
+
+// offerFor is the screen pkg/id offered for world, or the client-level one.
+func (e *Engine) offerFor(world, pkg, id string) *js.Screen {
+	if s := e.screens.offers[screenKey{world, pkg, id}]; s != nil {
+		return s
+	}
+	return e.screens.offers[screenKey{"", pkg, id}]
 }

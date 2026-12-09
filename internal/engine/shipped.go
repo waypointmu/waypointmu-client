@@ -74,6 +74,8 @@ func (e *Engine) installShipped() {
 				case msg != "":
 					e.pkgOutput("", msg)
 				}
+				// a shipped client-level extension (the object editor) runs client-wide from here
+				e.startClientWide()
 			})
 		})
 	}

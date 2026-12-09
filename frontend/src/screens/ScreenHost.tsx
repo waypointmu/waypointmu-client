@@ -28,7 +28,11 @@ interface FrameState {
 
 const TOAST_LEVELS = ['info', 'warn', 'error'] as const;
 
-/** The live sessions that offer a screen and are of a game it is for, in tab order. */
+/**
+ * The live sessions that offer a screen and are of a game it is for, in tab order. A screen a
+ * client-level extension offers (session "") belongs to every world; the page names the world it is
+ * for in each message.
+ */
 export function screenWorlds(
   ref: ScreenRef,
   offers: ScreenInfo[],
@@ -40,7 +44,7 @@ export function screenWorlds(
     .map((id) => sessions[id])
     .filter((s) => {
       if (!s || s.state === 'ended') return false;
-      const o = mine.find((x) => x.session === s.id);
+      const o = mine.find((x) => x.session === s.id || x.session === '');
       return !!o && (o.families.length === 0 || (!!s.gameFamily && o.families.includes(s.gameFamily)));
     });
 }
@@ -145,7 +149,8 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
       .then((list) => useScreens.setState({ offers: list }))
       .catch(() => undefined);
     const show = (ref: ScreenRef, session: string): void => {
-      if (useSessions.getState().fg !== session) controllerRef.current?.switchTo(session);
+      // a client-level screen (no world named) is shown as it is, in the world in front
+      if (session && useSessions.getState().fg !== session) controllerRef.current?.switchTo(session);
       useScreens.setState({ current: ref });
       useUi.getState().setView('screen');
       elements.current.get(screenKey(ref))?.focus();

@@ -90,6 +90,40 @@ describe('the frame', () => {
   });
 });
 
+describe('a screen of a client-level extension', () => {
+  it('belongs to every world of its game family: each may send, and what comes back names the world', async () => {
+    await boot();
+    offer(''); // session "": offered by the one client-level realm
+    key('e', { metaKey: true });
+    const frame = (await screen.findByTitle('Object Editor')) as HTMLIFrameElement;
+    const got: Record<string, unknown>[] = [];
+    const win = frame.contentWindow as Window;
+    win.postMessage = ((m: Record<string, unknown>) => got.push(m)) as typeof win.postMessage;
+    const say = (m: Record<string, unknown>): void => {
+      act(() => {
+        window.dispatchEvent(new MessageEvent('message', { data: { wpmu: 1, ...m }, source: win }));
+      });
+    };
+    say({ type: 'ready' });
+    const state = got.find((m) => m.type === 'state') as { worlds: { id: string }[] };
+    const mush = Object.values(useSessions.getState().sessions).filter((s) => s.state !== 'ended' && s.gameFamily === 'mush');
+    expect(state.worlds.map((w) => w.id).sort()).toEqual(mush.map((s) => s.id).sort());
+    expect(state.worlds.map((w) => w.id)).toContain(fg());
+    // the frame says which world a message is for; the engine gets that world, and a made-up one is refused
+    say({ type: 'send', world: fg(), data: { t: 'hello' } });
+    expect(engine.screenCalls.at(-1)).toEqual(['message', fg(), PKG, 'object-editor', '{"t":"hello"}']);
+    const calls = engine.screenCalls.length;
+    say({ type: 'send', world: 'nowhere', data: {} });
+    expect(engine.screenCalls.length).toBe(calls);
+    // a message to the world "" of the client is shown without switching worlds
+    const before = fg();
+    act(() => engine.screenEvent('screen-show', { session: '', package: PKG, id: 'object-editor' }));
+    expect(fg()).toBe(before);
+    act(() => engine.screenEvent('screen-message', { session: fg(), package: PKG, id: 'object-editor', data: { t: 'result' } }));
+    expect(got.at(-1)).toEqual({ wpmu: 1, type: 'message', world: fg(), data: { t: 'result' } });
+  });
+});
+
 describe('the message bridge', () => {
   it('tells the frame its worlds and theme, and carries messages both ways', async () => {
     const { got, say } = await openFrame();

@@ -501,6 +501,10 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Input:     engineInput{e},    // wpmu.input (scriptinput.go)
 		Settings:  scriptSettings{e}, // wpmu.settings
 		Storage:   sc.stores.Open,
+		// the client's own extensions: the player's list of programs and the shared folder
+		// (waypointmu docs/design/28)
+		ExecList:  e.execList(),
+		SharedDir: e.sharedDir(),
 		Loop:      e.loop,
 		Src:       srcEngine,
 		Limits:    e.limits,
@@ -990,4 +994,20 @@ func (e *Engine) gmcpFeed(s *session, name, raw string) {
 		}
 		e.luaEvent(s.id(), "gmcp", proto.GmcpMsg{T: "gmcp", Session: s.id(), Package: name, Data: data})
 	}
+}
+
+// execList is the player's list of programs wpmu.exec may run; nil without a data folder.
+func (e *Engine) execList() js.ExecList {
+	if e.data == "" {
+		return nil
+	}
+	return js.NewFileExecList(filepath.Join(e.data, "exec-allowed.json"))
+}
+
+// sharedDir is <data>/objedit, what ~/.wpmu/objedit means to the client's own extensions.
+func (e *Engine) sharedDir() string {
+	if e.data == "" {
+		return ""
+	}
+	return filepath.Join(e.data, "objedit")
 }

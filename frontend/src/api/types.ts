@@ -722,6 +722,7 @@ export interface MenuModel {
 
 /** A screen a world's package offers (internal/engine/screens.go ScreenInfo; waypointmu docs/adr/0006). */
 export interface ScreenInfo {
+  /** the world that offers it; "" for a client-level extension's screen, which every world of its families has */
   session: string;
   package: string;
   id: string;

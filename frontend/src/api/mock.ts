@@ -552,7 +552,8 @@ export class MockEngine implements EngineAPI {
   }
   async openScreen(session: string, id: string, arg: string): Promise<boolean> {
     this.screenCalls.push(['open', session, id, arg]);
-    const o = this.offeredScreens.find((x) => x.session === session && x.id === id);
+    // a screen of a client-level extension (session "") is every world's
+    const o = this.offeredScreens.find((x) => (x.session === session || x.session === '') && x.id === id);
     if (o) this.emit('screen-show', { session, package: o.package, id });
     return !!o;
   }
