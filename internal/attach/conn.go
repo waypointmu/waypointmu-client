@@ -11,6 +11,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,8 @@ import (
 
 	"github.com/waypointmu/waypointmu-client/internal/config"
 	"github.com/waypointmu/waypointmu-client/internal/engine"
+	gnet "github.com/waypointmu/waypointmu/net"
+	wsess "github.com/waypointmu/waypointmu/session"
 )
 
 // ringMax is how many lines a session keeps for the window's scrollback (the engine's ring holds
@@ -650,10 +653,41 @@ func (c *conn) infoLocked(rid string, r *rsess) engine.SessionInfo {
 	if len(r.lines) > 0 {
 		in.FirstSeq = r.lines[0].Seq
 	}
+	// the relay's session carries neither encoding nor game type: its world record does
+	in.UTF8, in.Charset = true, "UTF-8"
+	if w, ok := c.recordLocked(rid, s); ok {
+		if !gnet.CharsetIsUTF8(w.Charset) {
+			in.UTF8, in.Charset = false, w.Charset
+		}
+		g := wsess.NewDetector(w.GameType, w.Type).Result()
+		in.GameType, in.GameFamily, in.GameTypeName, in.GameTypeSource = g.Type, g.Family, g.Name, g.Source
+	}
 	if r.info.LastText != "" && in.LastText == "" {
 		in.LastText = r.info.LastText
 	}
 	return in
+}
+
+// recordLocked is the world record a relay's session was opened from (c.mu held).
+func (c *conn) recordLocked(rid string, s proto.SessionInfo) (wire.RelayWorld, bool) {
+	for _, w := range c.worlds.book.Worlds {
+		if w.Session == rid {
+			return w, true
+		}
+	}
+	for _, w := range c.worlds.book.Worlds {
+		if strings.EqualFold(w.Name, s.Name) && strings.EqualFold(w.Host, s.Host) {
+			return w, true
+		}
+	}
+	return wire.RelayWorld{}, false
+}
+
+// emitSessions tells the window every session again: their world records changed.
+func (c *conn) emitSessions() {
+	for _, in := range c.sessionInfos() {
+		c.s.emit("session", in)
+	}
 }
 
 func (c *conn) sessionInfos() []engine.SessionInfo {

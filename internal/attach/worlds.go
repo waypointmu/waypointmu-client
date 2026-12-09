@@ -91,6 +91,7 @@ func (c *conn) worldsChanged(ch wire.WorldsChange) {
 	book := c.bookLocked()
 	c.mu.Unlock()
 	c.s.emit("relay-worlds", book)
+	c.emitSessions()
 	if ch.Op == wire.WorldsOpRename && ch.OldName != "" {
 		r := RelayWorldRenamed{Relay: c.q.ID, From: ch.OldName, To: ch.Name}
 		c.s.emit("relay-world-renamed", r)
@@ -158,6 +159,7 @@ func (c *conn) loadWorlds() {
 	book := c.bookLocked()
 	c.mu.Unlock()
 	c.s.emit("relay-worlds", book)
+	c.emitSessions()
 }
 
 func (c *conn) worldsWhy(err error) string {

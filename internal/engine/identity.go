@@ -3,18 +3,43 @@
 package engine
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 )
 
 // TFVersion is the TinyFugue release the language is compatible with (wpmu's TFVersion).
 const TFVersion = "5.0 beta 8"
 
-// VersionVar is the value of TinyFugue's %version for the WaypointMU Client: what /version prints
-// on its first line. It has wpmu's form, "<name> version <v>, compatible with TinyFugue <tf>", which
-// the library's /ver reads the version out of.
-func VersionVar(v string) string {
-	return WireName + " Client version " + v + ", compatible with TinyFugue " + TFVersion
+// VersionVar is the value of TinyFugue's %version for the WaypointMU Client, in wpmu's form.
+func VersionVar(v string) string { return WireName + " Client version " + v }
+
+// cmdVersion is /version, as wpmu prints it: the version with the branch and commit built, the
+// copyright line, then the engine.
+func (e *Engine) cmdVersion(string) {
+	line := VersionVar(e.o.Version)
+	if e.o.Source != "" {
+		line += " [" + e.o.Source + "]"
+	}
+	e.echo("% " + line + ".")
+	e.echo("% Copyright (C) 2026 Rick Bird.")
+	core := moduleVersion("github.com/waypointmu/waypointmu")
+	if core == "(devel)" || core == "" {
+		core = cmp.Or(e.o.EngineSource, "local")
+	}
+	e.echo("% Engine: waypointmu " + core + ", gtfparser " + cmp.Or(moduleVersion("github.com/waypointmu/gtfparser"), "local") + ".")
+}
+
+func moduleVersion(path string) string {
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, d := range bi.Deps {
+			if d.Path == path {
+				return d.Version
+			}
+		}
+	}
+	return ""
 }
 
 // setWorldFile makes the world list both WaypointMU clients share, worlds.tf in the data folder,

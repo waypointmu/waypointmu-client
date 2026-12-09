@@ -389,6 +389,12 @@ export function WorldManager() {
     if (w) open(w);
     useUi.getState().setEditWorld(null);
   }, [editWorldId, worlds]);
+  const editRelayWorld = useUi((s) => s.editRelayWorld);
+  useEffect(() => {
+    if (!editRelayWorld) return;
+    setRelaySel({ kind: 'world', ...editRelayWorld, seq: ++relayOpens.current });
+    useUi.getState().setEditRelayWorld(null);
+  }, [editRelayWorld]);
 
   // /addworld with no arguments: a new world in the editor (asking first when the editor has changes)
   const addWorld = (): void =>

@@ -15,6 +15,7 @@ import (
 	"github.com/waypointmu/waypointmu/swp/proto"
 	"github.com/waypointmu/waypointmu/swp/wire"
 
+	"github.com/waypointmu/waypointmu-client/internal/engine"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
 )
 
@@ -279,4 +280,36 @@ func TestPairAgainNeedsNoCode(t *testing.T) {
 	if qs := cfg.Squatters(); len(qs) != 1 || qs[0].Name != "Moved" || qs[0].ID != id {
 		t.Fatalf("%+v", qs)
 	}
+}
+
+// A relay's session takes its world's encoding and game type from the relay's book: the input bar
+// offers emoji in a UTF-8 world, and the MU* tools follow the game type.
+func TestRelaySessionTakesItsWorldsSettings(t *testing.T) {
+	r, b := worldsRelay(t)
+	b.mu.Lock()
+	w := b.worlds["trek"]
+	w.GameType = "cobramush"
+	b.worlds["trek"] = w
+	b.mu.Unlock()
+	s, _, id := pairAs(t, r, auth.RoleAdmin, nil)
+
+	session := func() (in engine.SessionInfo) {
+		for _, x := range s.Sessions() {
+			if x.Via == id {
+				in = x
+			}
+		}
+		return in
+	}
+	eventually(t, "the world's game type", func() bool { return session().GameFamily == "mush" })
+	if in := session(); !in.UTF8 || in.Charset != "UTF-8" || in.GameType != "cobramush" {
+		t.Fatalf("session %+v", in)
+	}
+
+	// a changed world record reaches the open session
+	w.Charset, w.GameType = "latin1", ""
+	if _, err := s.PutRelayWorld(id, wire.WorldsPutReq{World: w}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the new encoding", func() bool { in := session(); return !in.UTF8 && in.Charset == "latin1" && in.GameFamily == "" })
 }

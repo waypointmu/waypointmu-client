@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/waypointmu/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/gmcp/gnext"
 	"strconv"
 	"strings"
 	"time"
@@ -516,7 +517,7 @@ func (s *session) flushPartial() {
 // here; a line fed while another is being handled waits for it.
 func (e *Engine) processLine(s *session, spans []gui.Span) {
 	plain := spansText(spans)
-	if e.captureOffer(s, plain) {
+	if e.captureOffer(s, spans) {
 		return // a quiet read's line, before anything else sees it (capture.go)
 	}
 	if e.gameTypeLine(s, plain) {
@@ -607,6 +608,9 @@ func (s *session) sendLine(text string) error {
 }
 
 func (s *session) sendProto(proto, name string, value any) error {
+	if proto == "gmcp" && gnext.IsRelayName(name) { // the game's wire: reserved for a relay and its displays (SPEC.2 2.1.4)
+		return gnext.ErrRelayName
+	}
 	if s.conn == nil || !s.open() {
 		return errors.New("not connected")
 	}

@@ -51,7 +51,6 @@ import { setTfBindings } from './lib/tfkeys';
 import { setMudletBindings } from './mudlet/keys';
 import { DockFrame, hasPanels } from './model/ModelWindows';
 import { followModel, useModel } from './model/store';
-import { BeaconLoader } from './components/brand/Brand';
 import { WindowControls } from './components/window/WindowControls';
 import {
   isTitleBarDrag,
@@ -61,14 +60,13 @@ import {
   useTitleBar,
 } from './lib/titlebar';
 import { loadHintSettings } from './devtools/hints';
+import { ScreenHost } from './screens/ScreenHost';
 import './styles/app.css';
 // the WaypointMU theme's glass chrome: after app.css, so its rules win ties
 import './components/brand/theme-waypointmu.css';
 
 // The help browser and its content load on first use, keeping the main bundle small.
 const HelpBrowser = lazy(() => import('./components/help/HelpBrowser'));
-// The editor workspace (/edit) loads on first use as well.
-const EditorWorkspace = lazy(() => import('./components/editor/EditorWorkspace'));
 
 function Dialogs() {
   const d = useUi((s) => s.dialog);
@@ -339,21 +337,13 @@ export function App({ engine }: { engine: EngineAPI }) {
             <p role="alert" className="err pad">
               Failed to start: {error}
             </p>
-          ) : view === 'editor' ? (
-            <Suspense
-              fallback={
-                <main className="empty" aria-busy="true">
-                  <BeaconLoader size={48} label="Loading the editor" />
-                </main>
-              }
-            >
-              <EditorWorkspace />
-            </Suspense>
-          ) : (
+          ) : view === 'screen' ? null : (
             <DevToolsRow>
               <Workspace engine={engine} />
             </DevToolsRow>
           )}
+          {/* kept mounted so a screen keeps what it holds while the terminal shows */}
+          <ScreenHost engine={engine} />
           <AddonCommandsBar />
           <StatusBar />
           <LiveRegion />

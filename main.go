@@ -32,9 +32,11 @@ var assets embed.FS
 
 // The build stamp, set by the Makefile with -ldflags.
 var (
-	buildCommit = "unknown"
-	buildTime   = "unknown"
-	version     = "dev"
+	buildCommit  = "unknown"
+	buildTime    = "unknown"
+	version      = "dev"
+	buildSource  = "" // "main:abc1234*"
+	engineSource = "" // the same of a local engine checkout
 )
 
 // The window icon on Linux (Windows and macOS take theirs from the executable and the bundle).

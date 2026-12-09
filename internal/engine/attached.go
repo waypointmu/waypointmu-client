@@ -262,7 +262,13 @@ func (e *Engine) attMoved(world string) {
 // the tab shows. A replayed line runs Lua's display effects only.
 func (r *AttachedRunner) Line(world string, l line.Line, live bool) []line.Line {
 	e := r.e
-	if e.attached(world) == nil || e.scriptsDisabled(world) {
+	if e.attached(world) == nil {
+		return []line.Line{l}
+	}
+	if e.scriptsDisabled(world) {
+		if live && !l.Prompt {
+			e.in.RecordWorldLine(world, spansText(gui.SpansFrom(l.Spans)))
+		}
 		return []line.Line{l}
 	}
 	spans := gui.SpansFrom(l.Spans)
@@ -294,6 +300,16 @@ func (r *AttachedRunner) Line(world string, l line.Line, live bool) []line.Line 
 		}
 		l.Spans = remote.SpansOf(protoSpans(shown))
 		out = append(out, l)
+		if !l.Prompt { // /recall and /log, as a direct connection's lines (processLine)
+			attrs := ""
+			if res.NoHistory {
+				attrs += "G"
+			}
+			if res.NoLog {
+				attrs += "L"
+			}
+			e.in.RecordWorldLineAttr(world, spansText(shown), attrs)
+		}
 	}
 	for _, a := range sr.after {
 		out = append(out, line.Line{Session: l.Session, Origin: line.Script, Time: l.Time, Spans: remote.SpansOf(a)})

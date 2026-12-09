@@ -199,4 +199,4 @@ func (e *Engine) UpdateLibraries() ([]string, error) {
 }
 
 // LibFolder is the folder libraries are downloaded to (~/.wpmu/libs).
-func (e *Engine) LibFolder() string { return filepath.Join(e.data, "libs") }
+func (e *Engine) LibFolder() string { return filepath.Join(e.data, "lib") }

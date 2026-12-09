@@ -53,6 +53,8 @@ type Options struct {
 	Remote  func(tab, verb string)
 	Emit    gui.Emitter // the window's events (required)
 	Version string      // the client's version
+	// Source and EngineSource are "branch:commit" of the client and of a local engine, for /version.
+	Source, EngineSource string
 	// Home is the user's home folder (default os.UserHomeDir).
 	Home string
 	// DataDir is the data folder shared with wpmu (default waypointmu/paths: ~/.wpmu, or
@@ -67,12 +69,17 @@ type Options struct {
 	Mode boot.Mode
 	// LocalEcho shows typed lines in the output (TF's %kecho).
 	LocalEcho bool
+	// EmojiType turns typed emoticons into emoji (TF's %emojitype, as in wpmu).
+	EmojiType bool
 	// Dialer opens connections (nil: the network).
 	Dialer Dialer
 	// Scrollback is how many lines each session keeps for the window (default 20000).
 	Scrollback int
 	// Now is the clock (tests).
 	Now func() time.Time
+	// Screens says the window can keep a package's own web page apart from itself (waypointmu
+	// docs/adr/0006): its frame cannot reach the bound methods. False: no package screens.
+	Screens bool
 	// Quit is called when TF's /quit runs.
 	Quit func()
 	// Worlds are the saved worlds (~/.wpmu/worlds.tf), defined in TinyFugue at start so /connect
@@ -101,9 +108,10 @@ type Options struct {
 
 // Engine is the running assembly.
 type Engine struct {
-	kbLine   string          // the line the player is submitting at the keyboard (input.go)
-	choices  tf.Choices      // what the player let games and packages do (choices.go)
-	heldSaid map[string]bool // looser values already explained
+	emojiType bool            // %emojitype as the window was last told
+	kbLine    string          // the line the player is submitting at the keyboard (input.go)
+	choices   tf.Choices      // what the player let games and packages do (choices.go)
+	heldSaid  map[string]bool // looser values already explained
 
 	o       Options
 	loop    *core.Loop
@@ -114,7 +122,8 @@ type Engine struct {
 	gm      *gmcp.State
 	started time.Time
 	libDir  string
-	data    string // the data folder (Options.DataDir)
+	data    string      // the data folder (Options.DataDir)
+	screens screenState // packages' screens (screens.go)
 
 	// loop-owned
 	sessions    map[string]*session
@@ -301,6 +310,7 @@ func (e *Engine) nextSource() core.Source { return core.Source(e.srcNext.Add(1))
 // afterTask runs after every unit of work: /quit, the interpreter's timers.
 func (e *Engine) afterTask() {
 	e.in.PollVars() // TF's variable hooks (%wpmu_front stays read-only)
+	e.pollEmojiType()
 	if e.boot != nil {
 		e.boot.Poll() // the decisions file, when wpmu changed it
 	}
@@ -369,6 +379,8 @@ func (e *Engine) loadLibrary() {
 	if e.o.LocalEcho {
 		e.in.Exec("/set kecho=on")
 	}
+	e.in.Exec("/set emojitype=" + onOff(e.o.EmojiType)) // a startup file's /set wins
+	e.emojiType = e.o.EmojiType
 	// TF is the boot layer (boot.go): cairn-tf's stdlib.wpmu-gui.tf loads tf-lib, the saved worlds
 	// and the startup files; without it the same steps run in the fixed order
 	e.boot.Start(e.cairnDir())

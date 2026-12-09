@@ -70,7 +70,7 @@ func TestGplusScriptFeedsWidgetsAfterReconnect(t *testing.T) {
 			eventually(t, r, "closed", func() bool { v, _ := e.GplusState("hud"); return v.Model == nil })
 			go g.serve()
 		}
-		asked := len(g.messages("GNext.Subscribe"))
+		asked := len(g.supports())
 		told := len(g.messages("GNext.Package.State"))
 		if _, err := e.Connect(WorldSpec{Name: "hud", Host: "127.0.0.1", Port: g.port()}); err != nil {
 			t.Fatal(err)
@@ -81,14 +81,15 @@ func TestGplusScriptFeedsWidgetsAfterReconnect(t *testing.T) {
 			}
 			return len(g.messages("GNext.Package.State")) > told
 		})
-		g.send("Player.Place", map[string]any{"f": map[string]any{"places": []any{map[string]any{"kind": "room", "id": "bar"}}}})
+		g.send("Player.Place", map[string]any{"places": []any{map[string]any{"kind": "room", "id": "bar"}}})
 		eventually(t, r, "subscribe", func() bool {
-			return strings.Contains(strings.Join(g.messages("GNext.Subscribe")[asked:], " "), "Char.Vitals")
+			// asked for again on each connection, with Core.Supports (ADR 0009)
+			return strings.Contains(strings.Join(g.supports()[asked:], " "), `"Char.Vitals 1"`)
 		})
 		if i == 0 {
 			e.Exec("hud", "/widget view widgets")
 		}
-		g.send("Char.Vitals", map[string]any{"f": map[string]any{"hp": hp}})
+		g.send("Char.Vitals", map[string]any{"hp": hp})
 		want := `[{"name":"hp ` + stringOf(hp) + `"}]`
 		eventually(t, r, "the script's rows "+want, func() bool { return rows() == want })
 	}

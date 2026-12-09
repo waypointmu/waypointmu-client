@@ -375,7 +375,7 @@ func (e *Engine) useNewLibraries() {
 func (e *Engine) useTFLib(dir string) {
 	// the library's local.tf is the user's own, normally absent (stdlib.tf loads it): provide it
 	// empty in a library downloaded to the data folder, as wpmu does; never in $TFLIBDIR
-	if rel, err := filepath.Rel(filepath.Join(e.data, "libs"), dir); err == nil && !strings.HasPrefix(rel, "..") {
+	if rel, err := filepath.Rel(filepath.Join(e.data, "lib"), dir); err == nil && !strings.HasPrefix(rel, "..") {
 		if lt := filepath.Join(dir, "local.tf"); !fileExists(lt) {
 			_ = os.WriteFile(lt, nil, 0o644)
 		}

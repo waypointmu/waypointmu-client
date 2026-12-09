@@ -5,6 +5,7 @@
 import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
 import type {
   AddonCommand,
+  ScreenInfo,
   WorldPin,
   WorldFileInfo,
   WorldTypes,
@@ -18,24 +19,6 @@ import type {
   DiagStatus,
   DiagZipOptions,
   DiagZipResult,
-  EditAttrFlagResult,
-  EditAttrInfoResult,
-  EditAttrLockResult,
-  EditAttrOwnerResult,
-  EditAttrResult,
-  EditCatalogResult,
-  EditControlsResult,
-  EditDetails,
-  EditDetailsResult,
-  EditExamineResult,
-  EditLinesResult,
-  EditNearbyResult,
-  EditObjectResult,
-  EditReplyResult,
-  EditResolveResult,
-  EditResult,
-  EditSearchResult,
-  EditTestLockResult,
   EngineAPI,
   EngineEventName,
   EngineEvents,
@@ -145,39 +128,6 @@ function call<T>(method: string, ...args: unknown[]): Promise<T> {
   if (!fn) return Promise.reject(new Error(`${NOT_YET} (App.${method})`));
   return fn(...args) as Promise<T>;
 }
-
-/** The object editor moves into the object-editor extension (docs/design/11); until then every Edit* call reports this. */
-const editUnavailable = <T extends EditResult>(empty: Omit<T, keyof EditResult>): Promise<T> =>
-  Promise.resolve({ ...empty, ok: false, code: 'error', error: NOT_YET } as T);
-
-const emptyDetails = (dbref: string): EditDetails => ({
-  dbref,
-  name: '',
-  type: '',
-  owner: '',
-  parent: '',
-  zone: '',
-  location: '',
-  home: '',
-  destination: '',
-  pennies: null,
-  created: '',
-  modified: '',
-  flags: [],
-  flagLetters: '',
-  powers: [],
-  locks: [],
-  contents: [],
-  exits: [],
-  attrCount: -1,
-  names: {},
-  warnings: '',
-  parentChain: [],
-  extra: {},
-});
-
-const noDetails = (dbref: string): Promise<EditDetailsResult> =>
-  editUnavailable<EditDetailsResult>({ reply: '', details: emptyDetails(dbref) });
 
 /** Without the App.DiagInfo binding (an older build, or the page alone) the log is reported unavailable, so the UI hides it. */
 const NO_DIAG: DiagInfo = {
@@ -372,6 +322,11 @@ export class WailsEngine implements EngineAPI {
   speechStop = (id: string) => call<void>('SpeechStop', sid(id));
   speechCancel = (id: string) => call<void>('SpeechCancel', sid(id));
   speechConsent = (allow: boolean) => call<void>('SpeechConsent', allow);
+  screens = () => list(call<ScreenInfo[] | null>('Screens'));
+  screenPage = (id: string, pkg: string, screen: string) => call<string>('ScreenPage', sid(id), pkg, screen);
+  openScreen = (id: string, screen: string, arg: string) => call<boolean>('OpenScreen', sid(id), screen, arg);
+  screenMessage = (id: string, pkg: string, screen: string, data: string) =>
+    call<void>('ScreenMessage', sid(id), pkg, screen, data);
   addonCommands = (id: string) => list(call<AddonCommand[] | null>('AddonCommands', sid(id)));
   runAddonCommand = (id: string, cmd: number) => call<void>('RunAddonCommand', sid(id), cmd);
   removeAddonCommand = (id: string, cmd: number) => call<boolean>('RemoveAddonCommand', sid(id), cmd);
@@ -547,64 +502,6 @@ export class WailsEngine implements EngineAPI {
   readTextFile = (..._a: unknown[]) => notYet<FileResult>();
   scriptFolders = (..._a: unknown[]) => notYet<ScriptFolders>();
 
-  // ---- the object editor: the object-editor extension replaces it (never rejects: check `ok`)
-  editFetchObject = (_id: string, dbref: string) =>
-    editUnavailable<EditObjectResult>({
-      dbref,
-      name: '',
-      type: '',
-      owner: '',
-      flags: '',
-      location: '',
-      attrs: [],
-    });
-  editFetchAttr = (_id: string, dbref: string, attr: string) =>
-    editUnavailable<EditAttrResult>({ dbref, name: attr, exists: false, value: '', editable: '' });
-  editSaveAttr = (..._a: unknown[]) => editUnavailable<EditResult>({});
-  editResolve = (..._a: unknown[]) => editUnavailable<EditResolveResult>({ dbref: '', name: '' });
-  editControls = (..._a: unknown[]) => editUnavailable<EditControlsResult>({ controls: 'unknown' });
-  editAttrInfo = (..._a: unknown[]) =>
-    editUnavailable<EditAttrInfoResult>({
-      known: false,
-      flags: '',
-      flagNames: '',
-      owner: '',
-      writable: 'unknown',
-    });
-  editDetails = (_id: string, dbref: string) => noDetails(dbref);
-  editListFlags = (..._a: unknown[]) => editUnavailable<EditCatalogResult>({ known: false, items: [] });
-  editListPowers = (..._a: unknown[]) => editUnavailable<EditCatalogResult>({ known: false, items: [] });
-  editSetFlag = (_id: string, dbref: string) => noDetails(dbref);
-  editSetPower = (_id: string, dbref: string) => noDetails(dbref);
-  editSetAttrFlag = (..._a: unknown[]) =>
-    editUnavailable<EditAttrFlagResult>({ reply: '', known: false, flags: '', flagNames: '' });
-  editRename = (_id: string, dbref: string) => noDetails(dbref);
-  editChown = (_id: string, dbref: string) => noDetails(dbref);
-  editSetParent = (_id: string, dbref: string) => noDetails(dbref);
-  editSetZone = (_id: string, dbref: string) => noDetails(dbref);
-  editSetLock = (_id: string, dbref: string) => noDetails(dbref);
-  editSetHome = (_id: string, dbref: string) => noDetails(dbref);
-  editSetDestination = (_id: string, dbref: string) => noDetails(dbref);
-  editMove = (_id: string, dbref: string) => noDetails(dbref);
-  editSetLockFlag = (_id: string, dbref: string) => noDetails(dbref);
-  editTestLock = (..._a: unknown[]) => editUnavailable<EditTestLockResult>({ result: 'unknown', raw: '' });
-  editSetAttrLock = (..._a: unknown[]) =>
-    editUnavailable<EditAttrLockResult>({ locked: 'unknown', reply: '' });
-  editAttrChown = (..._a: unknown[]) => editUnavailable<EditAttrOwnerResult>({ owner: '', reply: '' });
-  editRenameAttr = (..._a: unknown[]) => editUnavailable<EditReplyResult>({ reply: '' });
-  editDeleteAttr = (..._a: unknown[]) => editUnavailable<EditReplyResult>({ reply: '' });
-  editSetWarnings = (_id: string, dbref: string) => noDetails(dbref);
-  editWCheck = (..._a: unknown[]) => editUnavailable<EditLinesResult>({ lines: [] });
-  editExamine = (..._a: unknown[]) => editUnavailable<EditExamineResult>({ lines: [] });
-  editSearchRooms = (..._a: unknown[]) =>
-    editUnavailable<EditSearchResult>({ items: [], restricted: false, truncated: false });
-  editNearby = (..._a: unknown[]) =>
-    editUnavailable<EditNearbyResult>({
-      room: { dbref: '', name: '', type: '', owner: '' },
-      desc: '',
-      exits: [],
-      contents: [],
-    });
 
   /**
    * Engine events. The Go side sends output as "lines" batches: a line of a world becomes a 'line'

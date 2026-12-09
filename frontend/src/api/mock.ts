@@ -34,6 +34,7 @@ import { GAME_TYPES } from '../lib/modules';
 import { mergeLimits, validateLimits } from '../lib/scriptLimits';
 import type {
   AddonCommand,
+  ScreenInfo,
   MenuCommand,
   MenuEntry,
   MenuModel,
@@ -55,23 +56,6 @@ import type {
   BugReportExtras,
   BugReportInfo,
   DiagLevel,
-  EditAttrFlagResult,
-  EditAttrLockResult,
-  EditAttrOwnerResult,
-  EditExamineResult,
-  EditLinesResult,
-  EditReplyResult,
-  EditTestLockResult,
-  EditAttrInfoResult,
-  EditAttrResult,
-  EditCatalogResult,
-  EditControlsResult,
-  EditDetailsResult,
-  EditNearbyResult,
-  EditObjectResult,
-  EditResolveResult,
-  EditResult,
-  EditSearchResult,
   EngineAPI,
   EngineEventName,
   EngineEvents,
@@ -106,7 +90,6 @@ import type {
   GfxOp,
 } from './types';
 import { chatterLine, roomLines, sampleGroup } from './mock-samples';
-import { MockGame } from './mock-game';
 import { MOCK_EMOJI_TSV } from './mock-emoji';
 
 /** A speech call the mock recorded. */
@@ -544,6 +527,39 @@ export class MockEngine implements EngineAPI {
     if (!c.enabled) throw new Error(`the command "${c.name}" is switched off`);
     this.addonRuns.push({ session, id });
   }
+  // ---- packages' screens: none unless a test offers one
+  readonly offeredScreens: ScreenInfo[] = [];
+  readonly screenCalls: unknown[][] = [];
+  screenHtml = '<p>screen</p>';
+  /** Test hook: a package offers a screen, as the engine would say. */
+  offerScreen(s: ScreenInfo): void {
+    this.offeredScreens.push(s);
+    this.emit('screens', [...this.offeredScreens]);
+  }
+  withdrawScreens(): void {
+    this.offeredScreens.length = 0;
+    this.emit('screens', []);
+  }
+  /** Test hook: an event of the engine's screens. */
+  screenEvent<E extends 'screen-show' | 'screen-message'>(name: E, payload: EngineEvents[E]): void {
+    this.emit(name, payload);
+  }
+  async screens(): Promise<ScreenInfo[]> {
+    return [...this.offeredScreens];
+  }
+  async screenPage(): Promise<string> {
+    return this.screenHtml;
+  }
+  async openScreen(session: string, id: string, arg: string): Promise<boolean> {
+    this.screenCalls.push(['open', session, id, arg]);
+    const o = this.offeredScreens.find((x) => x.session === session && x.id === id);
+    if (o) this.emit('screen-show', { session, package: o.package, id });
+    return !!o;
+  }
+  async screenMessage(session: string, pkg: string, id: string, data: string): Promise<void> {
+    this.screenCalls.push(['message', session, pkg, id, data]);
+  }
+
   async removeAddonCommand(session: string, id: number): Promise<boolean> {
     const before = this.addonCmds[session]?.length ?? 0;
     this.addonCmds[session] = (this.addonCmds[session] ?? []).filter((x) => x.id !== id);
@@ -1921,251 +1937,6 @@ export class MockEngine implements EngineAPI {
   }
   async clearHistory(sessionId: string): Promise<void> {
     this.hist(this.histKey(sessionId).key).list = [];
-  }
-  // ---- in-game editor (docs/EDIT.md): a fake game with objects, permissions and failure modes
-  /** The fake game behind the Edit* calls: tweak latency, rejections, objects and concurrent changes in tests/demos. */
-  readonly game = new MockGame();
-  private editGate<T extends EditResult>(sessionId: string, rest: Omit<T, keyof EditResult>): T | null {
-    const sd = this.sessions.get(sessionId);
-    if (!sd) return { ...rest, ok: false, code: 'no_session', error: 'engine: no such session' } as T;
-    if (sd.info.state === 'ended')
-      return { ...rest, ok: false, code: 'session_ended', error: 'engine: the session has ended' } as T;
-    return null;
-  }
-  async editFetchObject(sessionId: string, dbref: string): Promise<EditObjectResult> {
-    return (
-      this.editGate<EditObjectResult>(sessionId, {
-        dbref,
-        name: '',
-        type: '',
-        owner: '',
-        flags: '',
-        location: '',
-        attrs: [],
-      }) ?? this.game.fetchObject(dbref)
-    );
-  }
-  async editFetchAttr(sessionId: string, dbref: string, attr: string): Promise<EditAttrResult> {
-    return (
-      this.editGate<EditAttrResult>(sessionId, {
-        dbref,
-        name: attr,
-        exists: false,
-        value: '',
-        editable: '',
-      }) ?? this.game.fetchAttr(dbref, attr)
-    );
-  }
-  async editSaveAttr(sessionId: string, dbref: string, attr: string, value: string): Promise<EditResult> {
-    return this.editGate<EditResult>(sessionId, {}) ?? this.game.saveAttr(dbref, attr, value);
-  }
-  async editResolve(sessionId: string, target: string): Promise<EditResolveResult> {
-    return this.editGate<EditResolveResult>(sessionId, { dbref: '', name: '' }) ?? this.game.resolve(target);
-  }
-  async editControls(sessionId: string, dbref: string): Promise<EditControlsResult> {
-    return this.editGate<EditControlsResult>(sessionId, { controls: 'unknown' }) ?? this.game.controls(dbref);
-  }
-  async editAttrInfo(sessionId: string, dbref: string, attr: string): Promise<EditAttrInfoResult> {
-    return (
-      this.editGate<EditAttrInfoResult>(sessionId, {
-        known: false,
-        flags: '',
-        flagNames: '',
-        owner: '',
-        writable: 'unknown',
-      }) ?? this.game.attrInfo(dbref, attr)
-    );
-  }
-  // ---- object details (docs/EDIT.md section 11)
-  async editDetails(sessionId: string, dbref: string): Promise<EditDetailsResult> {
-    return this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.details(dbref);
-  }
-  async editListFlags(sessionId: string): Promise<EditCatalogResult> {
-    return this.editGate<EditCatalogResult>(sessionId, { known: false, items: [] }) ?? this.game.listFlags();
-  }
-  async editListPowers(sessionId: string): Promise<EditCatalogResult> {
-    return this.editGate<EditCatalogResult>(sessionId, { known: false, items: [] }) ?? this.game.listPowers();
-  }
-  async editSetFlag(sessionId: string, dbref: string, flag: string, on: boolean): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setFlag(dbref, flag, on)
-    );
-  }
-  async editSetPower(
-    sessionId: string,
-    dbref: string,
-    power: string,
-    on: boolean,
-  ): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ??
-      this.game.setPower(dbref, power, on)
-    );
-  }
-  async editSetAttrFlag(
-    sessionId: string,
-    dbref: string,
-    attr: string,
-    flag: string,
-    on: boolean,
-  ): Promise<EditAttrFlagResult> {
-    return (
-      this.editGate<EditAttrFlagResult>(sessionId, { reply: '', known: false, flags: '', flagNames: '' }) ??
-      this.game.setAttrFlag(dbref, attr, flag, on)
-    );
-  }
-  async editRename(sessionId: string, dbref: string, name: string): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.rename(dbref, name)
-    );
-  }
-  async editChown(sessionId: string, dbref: string, owner: string): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.chown(dbref, owner)
-    );
-  }
-  async editSetParent(sessionId: string, dbref: string, parent: string): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setParent(dbref, parent)
-    );
-  }
-  async editSetZone(sessionId: string, dbref: string, zone: string): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setZone(dbref, zone)
-    );
-  }
-  async editSetLock(
-    sessionId: string,
-    dbref: string,
-    lockType: string,
-    expr: string,
-  ): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ??
-      this.game.setLock(dbref, lockType, expr)
-    );
-  }
-  async editSetHome(sessionId: string, dbref: string, room: string): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setHome(dbref, room)
-    );
-  }
-  async editSetDestination(sessionId: string, dbref: string, room: string): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ??
-      this.game.setDestination(dbref, room)
-    );
-  }
-  async editMove(sessionId: string, dbref: string, dest: string): Promise<EditDetailsResult> {
-    return this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.move(dbref, dest);
-  }
-  async editSetLockFlag(
-    sessionId: string,
-    dbref: string,
-    t: string,
-    flag: string,
-    on: boolean,
-  ): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ??
-      this.game.setLockFlag(dbref, t, flag, on)
-    );
-  }
-  async editTestLock(
-    sessionId: string,
-    dbref: string,
-    t: string,
-    target: string,
-  ): Promise<EditTestLockResult> {
-    return (
-      this.editGate<EditTestLockResult>(sessionId, { result: 'unknown', raw: '' }) ??
-      this.game.testLock(dbref, t, target)
-    );
-  }
-  async editSetAttrLock(
-    sessionId: string,
-    dbref: string,
-    attr: string,
-    on: boolean,
-  ): Promise<EditAttrLockResult> {
-    return (
-      this.editGate<EditAttrLockResult>(sessionId, { locked: 'unknown', reply: '' }) ??
-      this.game.setAttrLock(dbref, attr, on)
-    );
-  }
-  async editAttrChown(
-    sessionId: string,
-    dbref: string,
-    attr: string,
-    player: string,
-  ): Promise<EditAttrOwnerResult> {
-    return (
-      this.editGate<EditAttrOwnerResult>(sessionId, { owner: '', reply: '' }) ??
-      this.game.attrChown(dbref, attr, player)
-    );
-  }
-  async editRenameAttr(sessionId: string, dbref: string, from: string, to: string): Promise<EditReplyResult> {
-    return this.editGate<EditReplyResult>(sessionId, { reply: '' }) ?? this.game.renameAttr(dbref, from, to);
-  }
-  async editDeleteAttr(sessionId: string, dbref: string, attr: string): Promise<EditReplyResult> {
-    return this.editGate<EditReplyResult>(sessionId, { reply: '' }) ?? this.game.deleteAttr(dbref, attr);
-  }
-  async editSetWarnings(sessionId: string, dbref: string, list: string): Promise<EditDetailsResult> {
-    return (
-      this.editGate<EditDetailsResult>(sessionId, this.noDetails(dbref)) ?? this.game.setWarnings(dbref, list)
-    );
-  }
-  async editWCheck(sessionId: string, dbref: string): Promise<EditLinesResult> {
-    return this.editGate<EditLinesResult>(sessionId, { lines: [] }) ?? this.game.wcheck(dbref);
-  }
-  async editExamine(sessionId: string, dbref: string, mode: string): Promise<EditExamineResult> {
-    return this.editGate<EditExamineResult>(sessionId, { lines: [] }) ?? this.game.examine(dbref, mode);
-  }
-  async editSearchRooms(sessionId: string, query: string): Promise<EditSearchResult> {
-    return (
-      this.editGate<EditSearchResult>(sessionId, { items: [], restricted: false, truncated: false }) ??
-      this.game.searchRooms(query)
-    );
-  }
-  async editNearby(sessionId: string, dbref: string): Promise<EditNearbyResult> {
-    return (
-      this.editGate<EditNearbyResult>(sessionId, {
-        room: { dbref: '', name: '', type: '', owner: '' },
-        desc: '',
-        exits: [],
-        contents: [],
-      }) ?? this.game.nearby(dbref)
-    );
-  }
-  private noDetails(dbref: string): Omit<EditDetailsResult, keyof EditResult> {
-    return {
-      reply: '',
-      details: {
-        dbref,
-        name: '',
-        type: '',
-        owner: '',
-        parent: '',
-        zone: '',
-        location: '',
-        home: '',
-        destination: '',
-        pennies: null,
-        created: '',
-        modified: '',
-        flags: [],
-        flagLetters: '',
-        powers: [],
-        locks: [],
-        contents: [],
-        exits: [],
-        attrCount: -1,
-        names: {},
-        warnings: '',
-        parentChain: [],
-        extra: {},
-      },
-    };
   }
   /** What the next `pickFile` resolves with ('' = the user cancelled). Test/demo hook. */
   nextPick = '~/demo-script.mush';

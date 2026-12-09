@@ -30,8 +30,6 @@ import { worldKey } from '../../lib/worldkey';
 import { LineProvenance, wasEntered } from '../../lib/provenance';
 import { getHistory, recordHistory, seedHistory } from '../../state/history';
 import { CONSOLE_ID, useSessions, useSettings, useUi } from '../../state/stores';
-import { parseEditCommand } from '../../lib/editor/command';
-import { runEditCommand } from '../../lib/editor/view';
 import { INSERT_EVENT, openHelp, parseHelpCommand } from '../../help/command';
 import type { InsertDetail } from '../../help/command';
 import { EditorPane, modLabel } from './EditorPane';
@@ -488,12 +486,6 @@ export function InputLine({
       const up = parseUploadCommand(l);
       if (up !== null) {
         void beginUpload(engine, sid, up);
-        return;
-      }
-      // /edit is a UI feature too: it flips to the editor view (docs/EDIT-WORKSPACE.md).
-      const edit = parseEditCommand(l);
-      if (edit !== null) {
-        void runEditCommand(edit);
         return;
       }
       // /speech is the microphone of this input bar (docs/design/18 B7): never sent.

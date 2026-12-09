@@ -114,8 +114,6 @@ describe('WailsEngine on the WaypointMU Client bindings', () => {
     await expect(e.listWorlds()).rejects.toThrow(NOT_YET);
     await expect(e.pairSquatter('h', 1, 'n', 'c')).rejects.toThrow(NOT_YET);
     await expect(e.loadLayout('x')).rejects.toThrow(NOT_YET);
-    const ed = await e.editFetchObject('s', '#1');
-    expect(ed).toMatchObject({ ok: false, code: 'error', error: NOT_YET, dbref: '#1', attrs: [] });
   });
 
   it('answers what the UI asks for at start-up without any binding', async () => {

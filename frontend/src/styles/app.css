@@ -2172,3 +2172,20 @@ h3.lay-panel-title {
     outline: 2px solid #ff4444;
   }
 }
+
+/* a package's screen (screens/ScreenHost.tsx): it takes the place of the terminal */
+.screen-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.screen-host[hidden],
+.screen-host > iframe[hidden] {
+  display: none;
+}
+.screen-host > iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: var(--bg);
+}

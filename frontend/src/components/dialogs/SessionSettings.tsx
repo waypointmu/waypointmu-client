@@ -5,7 +5,7 @@ import { useSessions, useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
 import { GAME_TYPES } from '../../lib/modules';
 import { squatterLabel } from '../../lib/tfcontrol';
-import type { LayoutInfo, WorldConfig } from '../../api/types';
+import type { LayoutInfo, RelayBook, WorldConfig } from '../../api/types';
 import { isGameTypeChoice } from '../../api/types';
 import { detectedLabel } from './WorldManager';
 import { BUILTIN_LAYOUTS } from '../../layout/builtin';
@@ -40,6 +40,19 @@ export function SessionSettings() {
       .then(setUserLayouts)
       .catch(() => undefined);
   }, [engine]);
+  // a relay's world: its record on the relay is what a game type chosen here is saved in
+  const via = s?.via && s.via !== 'direct' ? s.via : '';
+  const [book, setBook] = useState<RelayBook | null>(null);
+  useEffect(() => {
+    if (!via) return;
+    void engine
+      ?.relayWorlds(via)
+      .then(setBook)
+      .catch(() => setBook(null));
+    return engine?.on('relay-worlds', (b) => {
+      if (b.relay === via) setBook(b);
+    });
+  }, [engine, via, s?.gameType]);
   const close = (): void => useUi.getState().openDialog(null);
 
   if (!s || !engine) {
@@ -57,6 +70,16 @@ export function SessionSettings() {
   };
   const world = s.worldId ? worlds.find((w) => w.id === s.worldId) : undefined;
   const fail = (e: unknown): void => setMsg(e instanceof Error ? e.message : String(e));
+  const record = book?.worlds.find((w) => w.host === s.host && w.port === String(s.port));
+  const relayName = squatters.find((x) => x.id === via)?.name ?? via;
+  const canEdit = book?.role === 'admin';
+  const chooseGameType = (gameType: string): void => {
+    if (!record) return void engine.setGameType(s.id, gameType).catch(fail);
+    void engine
+      .putRelayWorld(via, { world: { ...record, gameType }, baseRev: record.rev ?? 0, save: true })
+      .then(() => setMsg(''))
+      .catch(fail);
+  };
 
   const saveAsWorld = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -121,7 +144,9 @@ export function SessionSettings() {
                   : 'on'
               : 'off'}
           </Row>
-          <Row label="Encoding">{s.encoding === 'latin1' ? 'Latin-1' : 'UTF-8'}</Row>
+          <Row label="Encoding">
+            {via ? (s.charset ?? 'UTF-8') : s.encoding === 'latin1' ? 'Latin-1' : 'UTF-8'}
+          </Row>
           <Row label="Route">
             {live || s.worldId ? (
               routeName(s.via || 'direct')
@@ -195,8 +220,15 @@ export function SessionSettings() {
           <Row label="Game type">
             <select
               aria-label="Game type"
-              value={s.gameTypeSource === 'user' || s.gameTypeSource === 'world' ? (s.gameType ?? '') : ''}
-              onChange={(e) => void engine.setGameType(s.id, e.target.value).catch(fail)}
+              value={
+                record
+                  ? (record.gameType ?? '')
+                  : s.gameTypeSource === 'user' || s.gameTypeSource === 'world'
+                    ? (s.gameType ?? '')
+                    : ''
+              }
+              disabled={!!record && !canEdit}
+              onChange={(e) => chooseGameType(e.target.value)}
             >
               <option value="">{detectedLabel(s)}</option>
               {GAME_TYPES.map((g) => (
@@ -208,12 +240,30 @@ export function SessionSettings() {
             </select>
           </Row>
           <p className="dim">
-            Decides which tools apply (the Object Editor is for MU* games). Changing it affects this
-            connection only; a world's own setting is in Worlds.
+            Decides which tools apply (the Object Editor is for MU* games).{' '}
+            {record
+              ? canEdit
+                ? `Saved in the world on ${relayName}, for every device and ${relayName} itself.`
+                : `Set in the world on ${relayName}; only an admin device may change it.`
+              : "Changing it affects this connection only; a world's own setting is in Worlds."}
           </p>
         </fieldset>
 
-        {!s.worldId && (
+        {record && (
+          <p>
+            <button
+              type="button"
+              onClick={() => {
+                useUi.getState().setEditRelayWorld({ relay: via, name: record.name });
+                useUi.getState().openDialog('worlds');
+              }}
+            >
+              Edit world {record.name} on {relayName}...
+            </button>
+          </p>
+        )}
+
+        {!s.worldId && !record && (
           <form onSubmit={(e) => void saveAsWorld(e)}>
             <fieldset>
               <legend>Save as world</legend>

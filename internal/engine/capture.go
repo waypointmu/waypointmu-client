@@ -11,8 +11,11 @@ package engine
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/lang/js"
 	"github.com/waypointmu/waypointmu/lang/lua"
 	wline "github.com/waypointmu/waypointmu/line"
@@ -39,12 +42,40 @@ func (e *Engine) newCapturer(s *session) *wsess.Capturer {
 }
 
 // captureOffer gives a complete game line to the session's capturer first: true when it belongs
-// to a capture and goes no further.
-func (e *Engine) captureOffer(s *session, plain string) bool {
+// to a capture and goes no further. The line keeps its style, which a capture may ask for.
+func (e *Engine) captureOffer(s *session, spans []gui.Span) bool {
 	if s.cap == nil {
 		return false
 	}
-	return s.cap.Offer(wline.Line{Spans: []wline.Span{{Text: plain}}})
+	return s.cap.Offer(wline.Line{Spans: lineSpans(spans)})
+}
+
+// lineSpans is the window's spans as the engine's line spans (links are not carried).
+func lineSpans(in []gui.Span) []wline.Span {
+	color := func(v any) wline.Color {
+		switch c := v.(type) {
+		case int:
+			return wline.IndexColor(uint8(c))
+		case string:
+			if n, err := strconv.ParseUint(strings.TrimPrefix(c, "#"), 16, 32); err == nil {
+				return wline.RGBColor(uint32(n))
+			}
+		}
+		return wline.Color{}
+	}
+	out := make([]wline.Span, len(in))
+	for i, s := range in {
+		out[i] = wline.Span{Text: s.S, Fg: color(s.Fg), Bg: color(s.Bg)}
+		for _, a := range []struct {
+			on  bool
+			bit wline.Attr
+		}{{s.B, wline.Bold}, {s.Dim, wline.Dim}, {s.I, wline.Italic}, {s.U, wline.Underline}, {s.St, wline.Strike}, {s.Blink, wline.Blink}, {s.Rev, wline.Reverse}} {
+			if a.on {
+				out[i].Attr |= a.bit
+			}
+		}
+	}
+	return out
 }
 
 // capture runs a quiet read in world: a direct connection's capturer, or the relay's for an

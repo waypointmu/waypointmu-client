@@ -72,6 +72,7 @@ func (e *Engine) gplusClient() *gplus.Client {
 	g.gn = gnext.New(e.gm, gplus.GNextOptions(caps, gnext.Options{
 		Clock:     e.loop.Clock(),
 		Integrity: o.Integrity,
+		Sound:     o.Sound,
 		MaxBody:   o.MaxBody,
 		Show:      func(session, notice string) { e.gplusSay(session, "% "+gplusPlain(notice)) },
 		OnError: func(session string, err error) {
@@ -96,6 +97,7 @@ func (e *Engine) gplusClient() *gplus.Client {
 			e.gplusSay(session, text)
 		},
 		PlayerSend: e.gplusPlayerSend,
+		SendLine:   func(session, text string) { e.Send(session, text) },
 		Relayed:    func(session string) bool { return e.attached(session) != nil },
 		Sound:      func(session string, ref gplus.SoundRef) { e.gplusCue(session, ref) },
 		Changed:    func(session string) { e.gplusChanged(session) },
@@ -136,7 +138,6 @@ func (e *Engine) gplusPresent(id, host string, port int, say func(string)) {
 	ss := &gplusSession{win: e.attWin(id), sent: map[string]bool{}, last: map[string]string{}, triggers: map[string]bool{}}
 	e.gplusListen(id, ss)
 	e.plus.open[id] = ss
-	_ = e.gm.AddSupportsAs(id, "gplus.sound", "GNext.Sound 1")
 }
 
 func (e *Engine) gplusListen(id string, ss *gplusSession) {

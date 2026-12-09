@@ -1,6 +1,6 @@
 import { GlobalMuteButton } from '../SoundButtons';
 import { openHelp } from '../../help/command';
-import { toggleEditorView } from '../../lib/editor/view';
+import { toggleObjectEditor } from '../../screens/objectEditor';
 import { useState } from 'react';
 import { CONSOLE_ID, useSessions, useUi } from '../../state/stores';
 import { TabMenu } from './TabMenu';
@@ -179,13 +179,13 @@ export function TabBar() {
       >
         &#9906;
       </button>
-      {(canEdit || view === 'editor') && (
+      {(canEdit || view === 'screen') && (
         <button
           type="button"
           className="tabadd"
           title="Object Editor (Cmd+E)"
           aria-label="Object Editor"
-          onClick={() => toggleEditorView()}
+          onClick={() => toggleObjectEditor()}
         >
           Object Editor
         </button>

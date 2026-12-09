@@ -168,14 +168,14 @@ export interface Toast {
   text: string;
 }
 
-export type AppView = 'terminal' | 'editor';
+export type AppView = 'terminal' | 'screen';
 
 /** The id the console's buffer is kept under (the console is not a session: it is the client's own screen, shown before any world and always as the first tab). */
 export const CONSOLE_ID = 'console';
 
 export interface UiState {
   engine: EngineAPI | null;
-  /** which full-window view is showing; the terminal and its connections keep running under the editor */
+  /** which full-window view is showing; the terminal and its connections keep running under a package's screen (the object editor) */
   view: AppView;
   /** the Console tab is the one showing (also whenever there is no session to show) */
   consoleOpen: boolean;
@@ -190,6 +190,8 @@ export interface UiState {
   sessionDialog: string | null;
   /** A world the Worlds dialog should select when it opens. */
   editWorldId: string | null;
+  /** a relay's world for the World manager to open on */
+  editRelayWorld: { relay: string; name: string } | null;
   /** The Worlds dialog should open on a new world (/addworld with no arguments). */
   worldsAdd: boolean;
   /**
@@ -233,6 +235,7 @@ export interface UiState {
   setAway(ids: string[]): void;
   openSessionSettings(id: string): void;
   setEditWorld(id: string | null): void;
+  setEditRelayWorld(w: { relay: string; name: string } | null): void;
   openRename(sessionId: string): void;
   toast(level: Toast['level'], text: string): void;
   dismissToast(id: number): void;
@@ -253,6 +256,7 @@ export const useUi = create<UiState>((set) => ({
   awayIds: [],
   sessionDialog: null,
   editWorldId: null,
+  editRelayWorld: null,
   worldsAdd: false,
   worldsRelay: null,
   setWorldsRelay: (worldsRelay) => set({ worldsRelay }),
@@ -304,6 +308,7 @@ export const useUi = create<UiState>((set) => ({
   setAway: (awayIds) => set({ awayIds }),
   openSessionSettings: (id) => set({ sessionDialog: id, dialog: 'session' }),
   setEditWorld: (editWorldId) => set({ editWorldId }),
+  setEditRelayWorld: (editRelayWorld) => set({ editRelayWorld }),
   openRename: (id) => set({ renameSession: id, dialog: 'rename' }),
   toast: (level, text) => {
     if (level !== 'info') recordProblem('toast', text);

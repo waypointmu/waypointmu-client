@@ -184,6 +184,8 @@ type Settings struct {
 	// emoticons such as :) into emoji (off). A world can override both (waypointmu doc 18, A).
 	Emoji     bool `json:"emoji"`
 	EmojiType bool `json:"emojiType"`
+	// EmojiTypeDefaulted records that EmojiType was switched on once, when that became the default.
+	EmojiTypeDefaulted bool `json:"emojiTypeDefaulted,omitempty"`
 	// Speech to text (doc 18, B7): where a spoken phrase goes ("input" or "send"), the talk key, the
 	// language ("" = the system's) and the player's own consent to use the microphone (asked once).
 	SpeechRoute    string `json:"speechRoute"`
@@ -279,6 +281,9 @@ func (s *Settings) migrate() {
 		}
 		s.BrandTheme = true
 	}
+	if !s.EmojiTypeDefaulted { // once: it was off by default before
+		s.EmojiType, s.EmojiTypeDefaulted = true, true
+	}
 }
 
 // DialogSize is a dialog's size in CSS pixels.
@@ -328,7 +333,7 @@ func DefaultSettings() Settings {
 		EditorHeight: DefaultEditorH, SoftcodeJoin: true, StripBlankLines: true, HistoryMax: DefaultHistoryMax, WarnUnbalanced: true, AutoReconnectSquatters: true, TFHideQueries: true, LocalEcho: false,
 		SoundVolume:  70,
 		ScriptErrors: "output", ScriptStackTraces: true,
-		Emoji: true, SpeechRoute: "input", SpeechKey: "F8",
+		Emoji: true, EmojiType: true, SpeechRoute: "input", SpeechKey: "F8",
 	}
 }
 

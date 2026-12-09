@@ -6,7 +6,7 @@ import type { OutputHandle } from './components/output/handle';
 import { useSessions, useUi } from './state/stores';
 import { openHelp } from './help/command';
 import { toggleEditor } from './lib/inputevents';
-import { toggleEditorView } from './lib/editor/view';
+import { toggleObjectEditor } from './screens/objectEditor';
 import { uploadDialogOpen } from './lib/upload/store';
 import { panelKey, toggleDevTools } from './devtools/winnav';
 import { windowCycleKey } from './lib/windowCycle';
@@ -64,11 +64,11 @@ export function useGlobalKeys(controller: Controller | null, getOutput: () => Ou
         (e.metaKey || (e.ctrlKey && !inInput && !e.defaultPrevented))
       ) {
         e.preventDefault();
-        toggleEditorView();
+        toggleObjectEditor();
         return;
       }
-      // the rest are terminal-only; the editor view has its own keys (components/editor)
-      if (ui.view === 'editor') {
+      // the rest are terminal-only; a screen has its own keys (inside its frame)
+      if (ui.view === 'screen') {
         if (e.ctrlKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === 'o') {
           e.preventDefault();
           ui.openDialog('worlds');

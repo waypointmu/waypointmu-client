@@ -1,5 +1,8 @@
 import type { Line } from '../api/types';
 
+/** How far after the newest line one without a number of its own is put: far from the next whole one. */
+const LOCAL_STEP = 1e-6;
+
 /**
  * Per-session line buffer: seq-ordered, de-duplicated by seq, capped (oldest dropped).
  * Mutable on purpose (100k+ lines); `version` changes on every mutation so views can re-render.
@@ -11,7 +14,6 @@ export class LineBuffer {
   exhausted = false;
   /** Number of lines dropped from the front because of the cap (for scroll anchoring). */
   droppedFront = 0;
-  private localCounter = 0;
 
   constructor(public cap = 20000) {}
 
@@ -30,6 +32,16 @@ export class LineBuffer {
   /** Merge lines in (live or history). Returns the number of lines actually added. */
   merge(incoming: readonly Line[]): number {
     if (incoming.length === 0) return 0;
+    // a line without a number (seq 0: what this computer prints in a relay's tab) goes after the
+    // newest line: by number it would sit at the top, and every one after the first be dropped
+    let after = this.last;
+    incoming = incoming.map((l) => {
+      if (l.seq > 0) {
+        after = Math.max(after, l.seq);
+        return l;
+      }
+      return { ...l, seq: (after += LOCAL_STEP) };
+    });
     const last = this.last;
     let added = 0;
     if (incoming[0].seq > last && isAscending(incoming)) {
@@ -51,7 +63,7 @@ export class LineBuffer {
 
   /** Add a client-side (local) system line right after the newest line, with a fractional seq. */
   addLocal(session: string, text: string, ts = Date.now()): Line {
-    const seq = Math.floor(this.last) + 0.001 * ++this.localCounter;
+    const seq = this.last + LOCAL_STEP;
     const line: Line = { session, seq, ts, kind: 'system', spans: [{ s: text }] };
     this.lines.push(line);
     this.trim();

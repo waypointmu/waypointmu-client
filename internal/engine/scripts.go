@@ -494,6 +494,7 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 	}
 	rs, err := js.New(js.Options{
 		Focus:     e.focusAPI,    // wpmu.ui.focus
+		Screens:   jsScreens{e},  // wpmu.screen (screens.go)
 		Sessions:  jsSessions{e}, // wpmu.session
 		Items:     e.itemTree,    // wpmu.items (scriptdata.go)
 		Clipboard: func(_, text string) error { return e.setClipboard(text) },

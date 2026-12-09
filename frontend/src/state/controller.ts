@@ -12,7 +12,8 @@ import { muteOf } from './soundMute';
 import type { EngineAPI, Line, SessionInfo } from '../api/types';
 import { CONSOLE_ID, getBuffer, dropBuffer, renameBuffer, setBufferCap, useSessions, useSettings, useUi } from './stores';
 import { recordProblem } from '../lib/problems';
-import { closeActiveEditorTab, toggleEditorView } from '../lib/editor/view';
+import { toggleObjectEditor } from '../screens/objectEditor';
+import { useScreens } from '../screens/store';
 import { runUndoRedo } from '../lib/editcommands';
 import { useLayoutData } from '../layout/store';
 import { setFolderThemes } from '../themes';
@@ -308,6 +309,9 @@ export async function startController(
     engine.on('menu', ({ action }) => handleMenuAction(action, controller)),
     // start-up's restore step (waypointmu docs/design/08): the worlds marked "connect at start"
     engine.on('boot-restore', () => void autoConnect(engine)),
+    engine.on('emojitype', ({ on }) => {
+      useSettings.setState((st) => ({ settings: { ...st.settings, emojiType: on } }));
+    }),
     engine.on('bell', (b) => {
       const s = useSessions.getState();
       if (b.session === s.fg && document.hasFocus()) return;
@@ -561,11 +565,13 @@ export function handleMenuAction(action: string, controller: Controller): void {
       u.setSearch(true);
       break;
     case 'editor':
-      toggleEditorView();
+      toggleObjectEditor();
       break;
     case 'undo':
     case 'redo':
-      runUndoRedo(action);
+      // a screen's frame is out of this window's reach: it is asked to do it
+      if (u.view === 'screen') useScreens.getState().command(action);
+      else runUndoRedo(action);
       break;
     case 'suspend':
       if (u.squatters.length === 0) {
@@ -601,8 +607,8 @@ export function handleMenuAction(action: string, controller: Controller): void {
       break;
     case 'close-session': {
       // in the editor view Cmd-W closes the active object tab, never the connection
-      if (u.view === 'editor') {
-        closeActiveEditorTab();
+      if (u.view === 'screen') {
+        useScreens.getState().command('close-tab');
         break;
       }
       const cur = s.fg ? s.sessions[s.fg] : undefined;

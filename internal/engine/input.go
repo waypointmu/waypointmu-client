@@ -17,12 +17,15 @@ func (e *Engine) install() {
 		"lua": e.cmdLua, "loadlua": e.cmdLoadLua, "lua_reload": e.cmdLuaReload,
 		"js": e.cmdJS, "loadjs": e.cmdLoadJS, "scripts": e.cmdScripts,
 		"fetch_libs": e.cmdFetchLibs, "winnav": e.cmdWinnav, "copy": e.cmdCopy, "widget": e.cmdWidget,
-		"remote": e.cmdRemote, // inspect.go
+		"remote":  e.cmdRemote,  // inspect.go
+		"version": e.cmdVersion, // identity.go
+		"emojitype": e.cmdEmojitype, // emojitype.go
 	}
 	e.in.RegisterCommand("devtools", e.cmdDevtools) // relays.go
 	e.in.RegisterCommand("developertools", e.cmdDevtools)
-	e.installWorldCommands()                        // worldcmds.go: /addworld, wpmu_dialog() and wpmu_typed() (cairn-worlds.tf)
-	tf.WrapConnect(e.in, e.o.Relays)                // /connect -r and -L (relays.go)
+	e.registerScreenCommand(objeditCommand) // screens.go: the object editor is a package
+	e.installWorldCommands()                // worldcmds.go: /addworld, wpmu_dialog() and wpmu_typed() (cairn-worlds.tf)
+	tf.WrapConnect(e.in, e.o.Relays)        // /connect -r and -L (relays.go)
 	for name, f := range cmds {
 		e.in.RegisterCommand(name, func(_ *gtfparser.Interp, args string) gtfparser.Value {
 			f(args)

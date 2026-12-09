@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/waypointmu/gmcpkg"
+	"github.com/waypointmu/waypointmu/gmcp/gnext"
 	"github.com/waypointmu/waypointmu/gplus"
 )
 
@@ -49,6 +51,18 @@ func (g *gplusGame) send(name string, v any) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	_, _ = g.conn.Write(append(append([]byte{255, 250, 201}, []byte(name+" "+string(b))...), 255, 240))
+}
+
+// supports is the bodies of every Core.Supports message the game was sent, in order.
+func (g *gplusGame) supports() (out []string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, m := range g.got {
+		if n, body, _ := strings.Cut(m, " "); strings.HasPrefix(n, "Core.Supports.") {
+			out = append(out, body)
+		}
+	}
+	return out
 }
 
 func (g *gplusGame) messages(name string) (out []string) {
@@ -105,7 +119,6 @@ func (g *gplusGame) serve() {
 
 func (g *gplusGame) welcome() {
 	g.send("GNext.Core.Welcome", map[string]any{"edition": 1, "limits": map[string]any{},
-		"commands": []any{map[string]any{"name": "hud.go", "mutating": true, "text": "go {hp}"}},
 		"packages": []any{map[string]any{"id": "game/hud", "version": "1.0.0", "manifest_sha256": g.manifest,
 			"size": len(g.archive), "sha256": gmcpkg.Hash(g.archive)}}})
 	g.send("GNext.Package.Chunk", map[string]any{"id": "game/hud", "version": "1.0.0", "n": 1, "of": 1,
@@ -178,9 +191,23 @@ func TestGplusConnectInstallDrawAndArrange(t *testing.T) {
 	if s := g.messages("GNext.Package.State")[0]; !strings.Contains(s, `"state":"running"`) {
 		t.Fatal(s, r.dump())
 	}
-	g.send("Player.Place", map[string]any{"f": map[string]any{"places": []any{map[string]any{"kind": "room", "id": "bar"}}}})
-	eventually(t, r, "subscribe", func() bool { return strings.Contains(strings.Join(g.messages("GNext.Subscribe"), " "), "Char.Vitals") })
-	g.send("Char.Vitals", map[string]any{"f": map[string]any{"hp": 40}})
+	g.send("Player.Place", map[string]any{"places": []any{map[string]any{"kind": "room", "id": "bar"}}})
+	// Char.Vitals is another specification's package: asked for with Core.Supports, never GNext.Subscribe,
+	// and sent as its plain document (ADR 0009)
+	eventually(t, r, "Core.Supports", func() bool { return strings.Contains(strings.Join(g.supports(), " "), `"Char.Vitals 1"`) })
+	if strings.Contains(strings.Join(g.messages("GNext.Subscribe"), " "), "Char.Vitals") {
+		t.Fatal("Char.Vitals was subscribed with GNext.Subscribe:", g.messages("GNext.Subscribe"))
+	}
+	// GNext is the whole standard (ADR 0011): the client names the parts it lacks, and sound is not one
+	if cc := g.messages("GNext.Core.Client"); len(cc) == 0 || !strings.Contains(cc[0], `"unsupported":["GNext.Package.Upload","GNext.Frame"]`) {
+		t.Fatal("GNext.Core.Client:", cc)
+	}
+	for _, s := range g.supports() {
+		if strings.Contains(s, "GNext.Cmd") || strings.Contains(s, "GNext.Sound") || strings.Contains(s, "GNext.Package") {
+			t.Fatal("a part listed as a Core.Supports entry:", s)
+		}
+	}
+	g.send("Char.Vitals", map[string]any{"hp": 40})
 
 	view := func() GplusView {
 		v, err := e.GplusState("hud")
@@ -211,7 +238,7 @@ func TestGplusConnectInstallDrawAndArrange(t *testing.T) {
 	if err := e.GplusActivate("hud", gplus.Event{Target: "main/go", Event: "click"}); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, r, "command", func() bool { return len(g.messages("GNext.Cmd")) == 1 && r.has("> go 40") })
+	eventually(t, r, "command", func() bool { return len(g.messages("GNext.Cmd")) == 1 })
 	eventually(t, r, "sound", func() bool { return len(r.named("gplus.sound")) > 0 })
 	if used, err := e.GplusKey("hud", "g"); err != nil || !used {
 		t.Fatal(used, err)
@@ -274,5 +301,18 @@ func TestWidgetCommandArguments(t *testing.T) {
 	}
 	if o, err = widgetOp("list"); err != nil || o != nil {
 		t.Fatal(o, err)
+	}
+}
+
+// SPEC.2 2.1.4, ADR 0007: a name under GNext.Relay. is never written on a connection to a game.
+func TestRelayNamesAreNeverWrittenToAGame(t *testing.T) {
+	s := &session{}
+	for _, name := range []string{"GNext.Relay.Listen", "gnext.relay.other"} {
+		if err := s.sendProto("gmcp", name, `{"names":[]}`); !errors.Is(err, gnext.ErrRelayName) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := s.sendProto("gmcp", "GNext.Cmd", `{}`); errors.Is(err, gnext.ErrRelayName) {
+		t.Errorf("an ordinary name was refused as a relay name: %v", err)
 	}
 }

@@ -18,7 +18,6 @@
     "smoke": "vitest run tests/smoke.test.tsx",
     "gen:functions": "node scripts/gen-mush-functions.mjs",
     "help:probe": "bash scripts/webkit-probe/run.sh",
-    "editor:probe": "bash scripts/webkit-probe/editor-run.sh",
     "dialogs:check": "node scripts/dialog-size-check.mjs"
   },
   "dependencies": {

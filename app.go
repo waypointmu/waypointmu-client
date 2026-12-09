@@ -151,10 +151,12 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 			a.pops.tee(name, data)   // popped-out panels follow the model stream (panelwin.go)
 			a.menusEvent(name, data) // the native menu follows the world menus (app_menus.go)
 		}),
-		Version:    version,
+		Version: version,
+		Source:  buildSource, EngineSource: engineSource,
 		TFLib:      os.Getenv("WAYPOINTMU_TFLIB"),
 		Mode:       startMode,
 		LocalEcho:  st.LocalEcho,
+		EmojiType:  st.EmojiType,
 		Quit:       func() { wailsruntime.Quit(ctx) },
 		DataDir:    dir,
 		Worlds:     func() []gtfparser.WorldInfo { return tfWorlds(cfg) },
@@ -162,6 +164,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		HistoryDir: config.HistoryDir(dir),
 		HistoryMax: func() int { return cfg.Settings().HistoryMax },
 		Clipboard:  wailsClipboard{ctx},
+		Screens:    screenIsolation(), // frameguard_darwin.m: packages' screens
 		// speech to text (internal/engine/speech.go)
 		SpeechConsent:  func() bool { return cfg.Settings().SpeechConsent },
 		SpeechLanguage: func() string { return cfg.Settings().SpeechLanguage },
@@ -915,7 +918,11 @@ func (a *App) GetSettings() (config.Settings, error) {
 	if err != nil {
 		return config.Settings{}, err
 	}
-	return cfg.Settings(), nil
+	st := cfg.Settings()
+	if e, err := a.engine(); err == nil {
+		st.EmojiType = e.EmojiTypeOn() // a startup file or /emojitype may have changed it
+	}
+	return st, nil
 }
 
 // SaveSettings stores the settings.
@@ -933,6 +940,11 @@ func (a *App) SaveSettings(s config.Settings) error {
 			kecho = "on"
 		}
 		e.Exec("", "/set kecho="+kecho)
+		emojitype := "off"
+		if s.EmojiType {
+			emojitype = "on"
+		}
+		e.Exec("", "/set emojitype="+emojitype)
 		applyEngineSettings(e, cfg)
 	}
 	return nil

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -259,4 +260,21 @@ func TestAttachedWorldNonPrimary(t *testing.T) {
 	}
 	e.AttachedTyped(id, "k orc")
 	eventually(t, "typed alias", func() bool { return slices.Contains(r.e.sentLines(), "kill orc") })
+}
+
+// /recall in an attached world has the lines that arrived while attached, with their times, as a
+// direct connection's does.
+func TestRecallInAnAttachedWorld(t *testing.T) {
+	r, e, _, w, id := localRig(t)
+	e.AttachedTyped(id, `/def -ag -t"*secret*" hide_secret`)
+	r.e.line("live", "A tribble purrs.", proto.KindGame)
+	r.e.line("live", "a secret", proto.KindGame)
+	r.e.line("live", "marker", proto.KindGame)
+	eventually(t, "lines shown", func() bool { return strings.Contains(w.text(id), "marker") })
+	e.AttachedTyped(id, "/recall -qt 40")
+	timed := regexp.MustCompile(`\[\d\d:\d\d\] A tribble purrs\.`)
+	eventually(t, "recalled with its time", func() bool { return timed.MatchString(w.text(id)) })
+	if txt := w.text(id); regexp.MustCompile(`\[\d\d:\d\d\] a secret`).MatchString(txt) {
+		t.Fatalf("a gagged line was recalled:\n%s", txt)
+	}
 }

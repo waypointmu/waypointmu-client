@@ -421,7 +421,7 @@ describe('unbalanced bracket check before sending', () => {
     const box = await screen.findByLabelText('Command input');
     await userEvent.type(box, 'say :) [[add(1{Enter}');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(sent(e).at(-1)).toBe('say :) [add(1');
+    expect(sent(e).at(-1)).toBe('say 🙂 [add(1');
   });
 });
 
