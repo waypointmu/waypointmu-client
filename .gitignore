@@ -10,3 +10,5 @@ go.work.sum
 .claude/
 .tools/
 /version/VERSION
+build/windows/libs/
+build/windows/installer/tmp/

@@ -38,13 +38,13 @@ Unicode true
 ## The toast identity the app registers on first notification (native_windows.go toastAUMID).
 !define WPMU_AUMID_KEY "Software\Classes\AppUserModelId\WaypointMU"
 ####
-## Libraries (cairn-tf, tf-lib, help, mudlet-lua) are never compiled into the program
-## and this installer does not carry or fetch them: the app's first start offers cairn-tf, the TF
-## start-up library, which then offers the others; all are signed and downloaded from the WaypointMU
-## registry into the data folder (%APPDATA%\WaypointMU, or
-## $WPMU_HOME), and checks their signatures. The installer runs elevated, so a fetch from here would
-## write as the wrong user; the first-run dialog also covers portable copies and updates. The
-## uninstaller leaves the data folder (worlds, settings, libraries, logs) alone.
+## Libraries: the signed base packages (tf-lib, cairn-tf, help, object-editor; the Makefile's SHIPPED list)
+## are installed into $INSTDIR\libs. The program finds them there (pkg.ShippedDirs) and installs the ones the
+## user's data folder (%APPDATA%\WaypointMU) lacks at its first start, with no network. The installer does not
+## write to the data folder itself (it runs elevated, so that would be the wrong user). The Makefile stages them in
+## build\windows\libs; with none there the installer carries no libs.
+## The uninstaller removes $INSTDIR (and so libs) and leaves the data folder alone.
+####
 ####
 ## Include the wails tools
 ####
@@ -104,6 +104,11 @@ Section
 
     !insertmacro wails.files
 
+    # build/windows/libs is staged by `make installer-windows`; empty (no SHIPPED) is fine: /nonfatal.
+    SetOutPath "$INSTDIR\libs"
+    File /nonfatal "..\libs\*.mudcpk"
+    SetOutPath $INSTDIR
+
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
 
@@ -118,6 +123,7 @@ Section "uninstall"
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
 
+    RMDir /r "$INSTDIR\libs"
     RMDir /r $INSTDIR
 
     Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"

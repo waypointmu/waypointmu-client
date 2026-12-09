@@ -6,7 +6,7 @@ require (
 	github.com/evanw/esbuild v0.28.2
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/wailsapp/go-webview2 v1.0.23
+	github.com/wailsapp/go-webview2 v1.0.19
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/waypointmu/gmcpkg v0.1.0-beta1.0.20261209204738-5911aab87924
 	github.com/waypointmu/gtfparser v0.0.22

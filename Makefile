@@ -53,7 +53,10 @@ build: frontend $(WAILS)
 # Packages (squatClient built these in CI; there is no CI here, so they are made locally).
 # Windows: the NSIS installer build/bin/waypointmu-client-amd64-installer.exe (needs makensis on
 # PATH; build/windows/installer/project.nsi says why the libraries are left to the first start).
+# The SHIPPED packages are staged in build/windows/libs and the installer puts them in $$INSTDIR\libs.
 installer-windows: frontend $(WAILS)
+	rm -rf build/windows/libs && mkdir -p build/windows/libs
+	@if [ -n "$(SHIPPED)" ]; then cp $(SHIPPED) build/windows/libs/; fi
 	$(WAILS) build -trimpath -s -skipbindings -platform windows/amd64 -nsis -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
 
 # Linux: waypointmu-client-<version>-linux-amd64.tar.gz with the program, install.sh, the .desktop
