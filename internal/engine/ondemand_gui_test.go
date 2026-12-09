@@ -12,16 +12,16 @@ import (
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
-// JavaScript is never offered wpmu-ui (waypointmu 25 4.5: it comes as a dependency of a package
-// that declares it), and a script that reaches for its classes is told how to install it.
-func TestJavaScriptDoesNotOfferWpmuUI(t *testing.T) {
+// wpmu.ui's classes are cairn's, compiled in: a script reaches them with nothing installed, and no
+// library is offered.
+func TestJavaScriptHasUIClassesAndOffersNothing(t *testing.T) {
 	t.Setenv("WPMU_SCRIPTLIBS", t.TempDir())
 	got := withLibOffers(t, func(string) string { return boot.OfferDeclined })
 	e, r := connectTwo(t)
 	e.Exec("a", `/js wpmu.log.info("js one")`)
 	eventually(t, r, "first js", func() bool { return r.has("js one") })
-	e.Exec("a", `/js new wpmu.ui.Window({})`)
-	eventually(t, r, "the error", func() bool { return r.has("the wpmu-ui library is not installed (/lib install wpmu-ui installs it)") })
+	e.Exec("a", `/js wpmu.log.info("kind " + typeof wpmu.ui.Window)`)
+	eventually(t, r, "the class", func() bool { return r.has("kind function") })
 	if got.list() != "" {
 		t.Fatalf("offered %q", got.list())
 	}

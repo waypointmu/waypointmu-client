@@ -1,6 +1,6 @@
 // The browser mock of Mudlet mode and packages (api/mudlet.ts): one package library with
 // activations per world (waypointmu docs/design/25), install questions answered through the
-// consent dialog, the client extensions (the built-in wpmu-ui), and a small
+// consent dialog, the client extensions (the built-in demo-ext), and a small
 // Mudlet repository. Attached worlds ("@relay/...") are this computer's like any other; their
 // activations wait for local relayed scripts, as in the real engine.
 import type {
@@ -112,7 +112,7 @@ export class MockMudlet {
   readonly relay = new Map<string, PackageInfo[]>();
 
   constructor(private readonly emit: Emit) {
-    this.lib.set('wpmu-ui', extension('wpmu-ui', '0.1.0', true));
+    this.lib.set('demo-ext', extension('demo-ext', '0.1.0', true));
     this.lib.set('notes-ext', extension('notes-ext', '0.4.1', false));
   }
 

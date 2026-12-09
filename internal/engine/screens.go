@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -124,6 +125,31 @@ func (e *Engine) screenCommand(name string) error {
 	}
 	e.registerScreenCommand(name)
 	return nil
+}
+
+// objectRef is what /edit takes to the object editor: a dbref (#123), me or here, with an attribute after a slash.
+var objectRef = regexp.MustCompile(`(?i)^(#-?[0-9]+|me|here)(/\S+)?$`)
+
+// wrapEditCommand makes /edit #123 and /edit #123/ATTRIBUTE open the object editor, as they did in
+// squatClient. TinyFugue's /edit (macros) keeps everything else.
+func (e *Engine) wrapEditCommand() {
+	prev, had := e.in.Command("edit")
+	e.in.RegisterCommand("edit", func(in *gtfparser.Interp, args string) gtfparser.Value {
+		a := strings.TrimSpace(args)
+		if !objectRef.MatchString(a) {
+			if had {
+				return prev(in, args)
+			}
+			return gtfparser.Int(0)
+		}
+		w := e.scriptWorld()
+		if s := e.screenByCommand(w, objeditCommand); s != nil {
+			s.Open(a)
+			return gtfparser.Int(1)
+		}
+		e.noScreen(w, objeditCommand)
+		return gtfparser.Int(0)
+	})
 }
 
 func (e *Engine) registerScreenCommand(name string) {

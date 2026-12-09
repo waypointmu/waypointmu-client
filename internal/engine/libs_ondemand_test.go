@@ -19,7 +19,7 @@ func needIDs(ns []pkg.Need) string {
 	return strings.Join(ids, " ")
 }
 
-// tf-lib, cairn-tf and the help are offered at start; wpmu-ui and mudlet-lua are on demand.
+// tf-lib, cairn-tf and the help are offered at start; mudlet-lua is on demand.
 func TestStartNeedsAreTFLibCairnAndHelp(t *testing.T) {
 	t.Setenv("WPMU_HELP", "")
 	if got := needIDs(startNeeds()); got != "tf-lib cairn-tf help" {
@@ -34,7 +34,7 @@ func TestStartNeedsAreTFLibCairnAndHelp(t *testing.T) {
 			onDemand = append(onDemand, n)
 		}
 	}
-	if got := needIDs(onDemand); got != "wpmu-ui mudlet-lua" {
+	if got := needIDs(onDemand); got != "mudlet-lua" {
 		t.Fatalf("on-demand needs %q", got)
 	}
 	e := &Engine{data: data}
@@ -64,7 +64,7 @@ func startOnlyCairn(t *testing.T) string {
 	return dev
 }
 
-// The owner's case: tf-lib, cairn-tf and the help in place, wpmu-ui and mudlet-lua missing: the
+// The owner's case: tf-lib, cairn-tf and the help in place, mudlet-lua missing: the
 // start-up asks nothing.
 func TestStartAsksNothingForOnDemandLibraries(t *testing.T) {
 	tf := t.TempDir()
@@ -87,7 +87,7 @@ func TestStartAsksNothingForOnDemandLibraries(t *testing.T) {
 	}
 	// the boot manages every library (/lib list, /lib install, decisions); the on-demand ones are
 	// pkg.Need.OnDemand, so lib_missing() above leaves them out
-	if needs != "tf-lib cairn-tf wpmu-ui mudlet-lua help" {
+	if needs != "tf-lib cairn-tf mudlet-lua help" {
 		t.Fatalf("lib_needs() %q", needs)
 	}
 	_ = e.Do(func() { e.in.Exec("/lib list") })

@@ -189,9 +189,7 @@ func (e *Engine) UpdateLibraries() ([]string, error) {
 		}
 		e.useNewLibraries()
 		for _, id := range reload {
-			if id == "wpmu-ui" {
-				_ = extHost{e}.ReloadExtension("", id)
-			}
+			_ = extHost{e}.ReloadExtension("", id) // an error for an id this client does not start: nothing to reload
 		}
 		e.emitOnce("", "extensions", map[string]any{})
 	})

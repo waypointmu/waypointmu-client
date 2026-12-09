@@ -47,11 +47,11 @@ func TestLibraryAppWide(t *testing.T) {
 		it.Where != "Achaea" || len(it.Worlds) != 1 || !it.CanWorld || !it.CanGlobal {
 		t.Fatalf("item %+v", it)
 	}
-	// the built-in extension is on client-wide unless switched off
-	const ext = "wpmu-ui"
+	// an extension the client starts is on client-wide unless switched off
+	const ext = "demo-ext"
 	ui := libItem(t, l, ext)
-	if ui.Kind != mpkg.KindExtension || !ui.Builtin || ui.Trust != mpkg.TrustOfficial || ui.Global == nil || !ui.Global.On || !strings.HasPrefix(ui.Where, "client-wide") {
-		t.Fatalf("wpmu-ui %+v", ui)
+	if ui.Kind != mpkg.KindExtension || ui.Global == nil || !ui.Global.On || !strings.HasPrefix(ui.Where, "client-wide") {
+		t.Fatalf("demo-ext %+v", ui)
 	}
 
 	// activate in Nexus and in an attached world, from the library

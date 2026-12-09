@@ -33,15 +33,15 @@ func newPrefsEngine(t *testing.T) (*Engine, *recorder, string) {
 	return e, r, data
 }
 
-// fakeLibs is a $WPMU_SCRIPTLIBS checkout holding wpmu-ui (manifest and entry file).
+// fakeLibs is a $WPMU_SCRIPTLIBS checkout holding demo-ext (manifest and entry file).
 func fakeLibs(t *testing.T) string {
 	t.Helper()
 	d := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(d, "wpmu-ui", "files"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(d, "demo-ext", "files"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.WriteFile(filepath.Join(d, "wpmu-ui", "files", "wpmu-ui.js"), []byte("export function start() {}\n"), 0o644)
-	_ = os.WriteFile(filepath.Join(d, "wpmu-ui", "extension.json"), []byte(`{"id":"wpmu-ui","version":"0.1.2","kind":"extension","title":"T","summary":"S","permissions":["gmcp:Char","ui:world"]}`), 0o644)
+	_ = os.WriteFile(filepath.Join(d, "demo-ext", "files", "demo-ext.js"), []byte("export function start() {}\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(d, "demo-ext", "extension.json"), []byte(`{"id":"demo-ext","version":"0.1.2","kind":"extension","title":"T","summary":"S","permissions":["gmcp:Char","ui:world"]}`), 0o644)
 	t.Setenv("WPMU_SCRIPTLIBS", d)
 	return d
 }
@@ -133,7 +133,7 @@ func TestStripStack(t *testing.T) {
 func TestExtensionSwitches(t *testing.T) {
 	libs := fakeLibs(t)
 	e, r, data := newPrefsEngine(t)
-	const id = "wpmu-ui"
+	const id = "demo-ext"
 
 	exts := e.Extensions("game")
 	if len(exts) < 1 || exts[0].ID != id {
@@ -142,12 +142,12 @@ func TestExtensionSwitches(t *testing.T) {
 	c := exts[0]
 	if !c.Enabled || !c.Global || c.Version != "0.1.2" || c.Signed || !strings.Contains(c.Source, "WPMU_SCRIPTLIBS") ||
 		len(c.Permissions) != 2 || !c.Starts || c.Override != nil {
-		t.Fatalf("wpmu-ui %+v", c)
+		t.Fatalf("demo-ext %+v", c)
 	}
 
 	// /extensions in TinyFugue: off for this world
-	e.PlayerSend("game", "/extensions off wpmu-ui")
-	eventually(t, r, "switched", func() bool { return r.has("wpmu-ui is off in game.") })
+	e.PlayerSend("game", "/extensions off demo-ext")
+	eventually(t, r, "switched", func() bool { return r.has("demo-ext is off in game.") })
 	sw := mpkg.LoadExtSwitches(data) // the file wpmu reads
 	if sw.Enabled("game", id) || !sw.GlobalOn(id) {
 		t.Fatalf("switches %+v", sw)
@@ -178,7 +178,7 @@ func TestExtensionSwitches(t *testing.T) {
 	// developer mode: a folder in place of the installed copy
 	dev := t.TempDir()
 	if err := e.SetExtensionDev(id, dev); err == nil {
-		t.Fatal("a folder without wpmu-ui.js was accepted")
+		t.Fatal("a folder without demo-ext.js was accepted")
 	}
 	_ = os.WriteFile(filepath.Join(dev, id+".js"), []byte("export function start() {}\n"), 0o644)
 	if err := e.SetExtensionDev(id, dev); err != nil {
@@ -224,8 +224,8 @@ func TestLibraryEntries(t *testing.T) {
 	for _, l := range ls {
 		by[l.ID] = l
 	}
-	if c := by["wpmu-ui"]; !c.Installed || c.Version != "0.1.2" || c.Source != "DEVELOPER folder, unchecked ($WPMU_SCRIPTLIBS)" || c.Signed || c.Range == "" {
-		t.Fatalf("wpmu-ui %+v", c)
+	if c, ok := by["demo-ext"]; ok {
+		t.Fatalf("an extension is not a library: %+v", c)
 	}
 	if m := by[mudletLuaID]; m.Installed {
 		t.Fatalf("mudlet-lua %+v", m)
@@ -234,3 +234,7 @@ func TestLibraryEntries(t *testing.T) {
 		t.Fatal("newer")
 	}
 }
+
+// The client starts no extension of its own; these tests need one it does start, so "demo-ext" is declared
+// as one (its folder is made by fakeLibs).
+func init() { extensionIDs = []string{"demo-ext"} }

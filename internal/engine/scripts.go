@@ -526,13 +526,6 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		MenuTarget: e.jsMenuTarget,
 		// wpmu.pkg.settings: a package's own settings over the package manager (pkgsettings.go)
 		PkgSettings: e.jsPkgSettings,
-		Libraries: func(id string) (fs.FS, bool) {
-			d, ok := e.scriptLib(id)
-			if !ok {
-				return nil, false
-			}
-			return os.DirFS(d), true
-		},
 	})
 	if rs != nil {
 		rs.SetContexts(e.ctx.cs) // each world's realms in its context (contexts.go)
@@ -617,7 +610,7 @@ func (e *Engine) cmdLoadJS(args string) {
 		e.offNote("JS", w)
 		return
 	}
-	e.loadJS(w, name) // wpmu-ui is not offered here (25 4.5): a script that needs it is told how to install it
+	e.loadJS(w, name)
 }
 
 // loadJS is /loadjs <name> in world w.

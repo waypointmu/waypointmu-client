@@ -83,7 +83,7 @@ func TestBootSafeMode(t *testing.T) {
 	if entry != "" || e.BootMode() != "safe" || len(r.named("wp-ask")) != 0 {
 		t.Fatalf("entry %q mode %q", entry, e.BootMode())
 	}
-	if _, ok := e.scriptLib("wpmu-ui"); ok {
+	if _, ok := e.scriptLib("demo-ext"); ok {
 		t.Fatal("a library is used in safe mode")
 	}
 }

@@ -36,8 +36,8 @@ BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -
 # checkout beside this one into the app's libs folder. A newer file there wins; the player's data folder
 # overrides them all. SHIPPED= builds without any.
 # The base set: the libraries both clients need at every start (tf-lib, cairn-tf, help) and the object editor.
-# Left out: mudlet-lua (only Mudlet mode uses it, downloaded when a world needs it), wpmu-ui (the older JS UI
-# library; cairn's JS is compiled in) and cairn-lua/cairn-js (compiled in).
+# Left out: mudlet-lua (only Mudlet mode uses it, downloaded when a world needs it) and cairn-lua/cairn-js
+# (cairn is compiled in).
 SHIPPED_NAMES ?= tf-lib cairn-tf help object-editor
 SHIPPED ?= $(foreach n,$(SHIPPED_NAMES),$(wildcard ../waypointmu-packages/packages/$(n)-[0-9]*.mudcpk))
 

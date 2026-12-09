@@ -24,7 +24,7 @@ Speech to text is a compile-time opt-in (waypointmu `docs/design/18-input-emoji-
 
 ## Libraries
 
-Script libraries are never compiled into the binary (waypointmu ruling R6). The client needs the same libraries as wpmu and shares its library folder (`~/.wpmu/libs`, recorded in `libs.lock`): **tf-lib** (TinyFugue's library), **wpmu-ui** (the widget toolkit script windows draw with) and **mudlet-lua** (Mudlet's Lua library). Each is a signed release in waypointmu-libs, listed in the WaypointMU registry.
+Script libraries are never compiled into the binary (waypointmu ruling R6). The client needs the same libraries as wpmu and shares its library folder (`~/.wpmu/libs`, recorded in `libs.lock`): **tf-lib** (TinyFugue's library), **cairn-tf** and **help**, which come with the app and install at the first start, and **mudlet-lua** (Mudlet's Lua library, downloaded when a world needs it). Each is a signed release in waypointmu-libs, listed in the WaypointMU registry.
 
 No environment variable is needed. On the first start with a library missing, the window shows the **Libraries** dialog, wpmu's first-run prompt: what would be downloaded (version, size, licence, source), with Download and Not now. It is a notice and a consent to download, not a licence agreement. "Not now" is remembered in `~/.wpmu/libs.declined` (shared with wpmu); Tools > Libraries and `/fetch_libs` offer it again. Each download is checked against the registry's signature and its sha256; what is installed is used at once (TF's library loads). For development, `$TFLIBDIR` and `$WPMU_SCRIPTLIBS` (a waypointmu-libs checkout) are still looked at first.
 

@@ -1,4 +1,4 @@
-// Preferences > Extensions: every client extension the engine loads (wpmu-ui and any other
+// Preferences > Extensions: every client extension the engine loads (any other
 // in the library folders), with its version, where it comes from, its signature, the permissions it
 // declares and holds, whether it runs in the current world, an on/off switch in every world or in
 // this one, Reload, Check for updates, Show folder, and developer mode (a local folder in place of
@@ -310,9 +310,8 @@ export function extensionsSections(c: PrefsCtx): SectionDef[] {
         {
           id: 'installed',
           label: inWorld && c.world ? `Extensions in ${c.world.name}` : 'Extensions',
-          hint: 'Client extensions run beside every world: wpmu-ui is the toolkit JavaScript draws with. The switches are shared with wpmu (/extensions).',
+          hint: 'Client extensions run beside every world. The switches are shared with wpmu (/extensions).',
           keys: [
-            'wpmu-ui',
             'extension',
             'enable',
             'disable',

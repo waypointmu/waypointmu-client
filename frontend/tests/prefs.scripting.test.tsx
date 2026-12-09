@@ -139,7 +139,7 @@ describe('Preferences > Scripting', () => {
   it('lists the installed libraries with versions and sources, and checks for updates', async () => {
     openTab('Scripting');
     const table = await screen.findByRole('table', { name: 'Built-in libraries' });
-    await waitFor(() => expect(within(table).getByText('wpmu-ui')).toBeTruthy());
+    await waitFor(() => expect(within(table).getByText('demo-ext')).toBeTruthy());
     expect(within(table).getByText('mudlet-lua')).toBeTruthy();
     expect(within(table).getAllByText('registry-signed').length).toBe(2);
     expect(within(table).getByText('not installed')).toBeTruthy();
@@ -147,15 +147,15 @@ describe('Preferences > Scripting', () => {
     await waitFor(() => expect(within(table).getByText('0.1.1')).toBeTruthy());
     const install = await screen.findByRole('button', { name: /Install \d update/ });
     fireEvent.click(install);
-    expect(await screen.findByText(/Installed wpmu-ui 0.1.1/)).toBeTruthy();
+    expect(await screen.findByText(/Installed demo-ext 0.1.1/)).toBeTruthy();
   });
 });
 
 describe('Preferences > Extensions', () => {
-  it('lists wpmu-ui with version, source, signature and permissions', async () => {
+  it('lists demo-ext with version, source, signature and permissions', async () => {
     const panel = openTab('Extensions');
     expect(within(panel).queryByText(/Not available yet/)).toBeNull();
-    const card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
+    const card = await screen.findByRole('listitem', { name: 'demo-ext' });
     expect(within(card).getByText('0.1.0')).toBeTruthy();
     expect(within(card).getByText('signed')).toBeTruthy();
     expect(within(card).getByText(/gmcp:Char, ui:world/)).toBeTruthy();
@@ -167,51 +167,51 @@ describe('Preferences > Extensions', () => {
     const set = vi.spyOn(engine, 'setExtension');
     render(<SettingsDialog />);
     fireEvent.click(screen.getByRole('tab', { name: 'Extensions' }));
-    let card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
+    let card = await screen.findByRole('listitem', { name: 'demo-ext' });
     expect(within(card).getByText('running in Nexus')).toBeTruthy();
     fireEvent.click(within(card).getByLabelText('In every world:'));
-    await waitFor(() => expect(set).toHaveBeenLastCalledWith('', 'wpmu-ui', 'off'));
-    await act(() => engine.setExtension('', 'wpmu-ui', 'on'));
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('', 'demo-ext', 'off'));
+    await act(() => engine.setExtension('', 'demo-ext', 'on'));
 
     // this world
     fireEvent.click(screen.getByRole('button', { name: 'This world: Nexus' }));
-    card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
+    card = await screen.findByRole('listitem', { name: 'demo-ext' });
     const sel = within(card).getByLabelText('In Nexus:') as HTMLSelectElement;
     expect(sel.value).toBe('');
     fireEvent.change(sel, { target: { value: 'off' } });
-    await waitFor(() => expect(set).toHaveBeenLastCalledWith('w7', 'wpmu-ui', 'off'));
-    card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('w7', 'demo-ext', 'off'));
+    card = await screen.findByRole('listitem', { name: 'demo-ext' });
     await waitFor(() => expect(within(card).getByText('Overridden')).toBeTruthy());
     expect(within(card).getByText('not running in Nexus')).toBeTruthy();
     fireEvent.change(within(card).getByLabelText('In Nexus:'), { target: { value: '' } });
-    await waitFor(() => expect(set).toHaveBeenLastCalledWith('w7', 'wpmu-ui', 'default'));
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('w7', 'demo-ext', 'default'));
   });
 
   it('developer mode asks first, shows the unsigned / development badge, and goes back', async () => {
-    vi.spyOn(engine, 'pickFolder').mockResolvedValue('/src/wpmu-ui/files');
+    vi.spyOn(engine, 'pickFolder').mockResolvedValue('/src/demo-ext/files');
     const dev = vi.spyOn(engine, 'setExtensionDev');
     openTab('Extensions');
-    let card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
+    let card = await screen.findByRole('listitem', { name: 'demo-ext' });
     fireEvent.click(within(card).getByRole('button', { name: 'Load from a folder...' }));
     const ask = await within(card).findByRole('alertdialog');
     expect(within(ask).getByText(/unsigned and unchecked/)).toBeTruthy();
     expect(dev).not.toHaveBeenCalled();
     fireEvent.click(within(ask).getByRole('button', { name: 'Load the development copy' }));
-    await waitFor(() => expect(dev).toHaveBeenCalledWith('wpmu-ui', '/src/wpmu-ui/files'));
-    card = await screen.findByRole('listitem', { name: 'wpmu-ui' });
+    await waitFor(() => expect(dev).toHaveBeenCalledWith('demo-ext', '/src/demo-ext/files'));
+    card = await screen.findByRole('listitem', { name: 'demo-ext' });
     await waitFor(() => expect(within(card).getByText('unsigned / development')).toBeTruthy());
     const reload = vi.spyOn(engine, 'reloadExtension');
     fireEvent.click(within(card).getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(reload).toHaveBeenCalledWith('', 'wpmu-ui'));
+    await waitFor(() => expect(reload).toHaveBeenCalledWith('', 'demo-ext'));
     fireEvent.click(within(card).getByRole('button', { name: 'Use the installed copy' }));
-    await waitFor(() => expect(dev).toHaveBeenLastCalledWith('wpmu-ui', ''));
+    await waitFor(() => expect(dev).toHaveBeenLastCalledWith('demo-ext', ''));
   });
 
   it('checks for updates and offers the install', async () => {
     openTab('Extensions');
-    await screen.findByRole('listitem', { name: 'wpmu-ui' });
+    await screen.findByRole('listitem', { name: 'demo-ext' });
     fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
-    expect(await screen.findByRole('button', { name: 'Install wpmu-ui 0.1.1' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Install demo-ext 0.1.1' })).toBeTruthy();
   });
 });
 
@@ -222,7 +222,7 @@ describe('Script log window', () => {
     render(<ScriptLogDialog />);
     expect(await screen.findByText(/boom/)).toBeTruthy();
     act(() =>
-      engine.scriptError({ world: 'Nexus', lang: 'js', source: 'wpmu-ui', level: 'warn', text: 'slow' }),
+      engine.scriptError({ world: 'Nexus', lang: 'js', source: 'demo-ext', level: 'warn', text: 'slow' }),
     );
     expect(await screen.findByText(/slow/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));

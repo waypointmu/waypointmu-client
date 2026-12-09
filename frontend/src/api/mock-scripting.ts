@@ -1,5 +1,5 @@
 // The mock engine's libraries, extensions and Script log (Preferences > Scripting and Extensions),
-// as app_scripting.go answers them: wpmu-ui installed from ~/.wpmu/libs, switches
+// as app_scripting.go answers them: demo-ext installed from ~/.wpmu/libs, switches
 // global and per world, a development folder, and a Script log the tests can add to.
 import type { ExtView, LibEntry, ScriptLogEntry, ScriptingAPI } from './scripting';
 
@@ -14,10 +14,10 @@ const LIBS: LibEntry[] = [
     installed: true,
   },
   {
-    id: 'wpmu-ui',
+    id: 'demo-ext',
     range: '^0.1.0',
     version: '0.1.0',
-    dir: '~/.wpmu/libs/wpmu-ui/0.1.0',
+    dir: '~/.wpmu/libs/demo-ext/0.1.0',
     source: '~/.wpmu/libs',
     signed: true,
     installed: true,
@@ -26,7 +26,7 @@ const LIBS: LibEntry[] = [
 ];
 
 const ABOUT: Record<string, string> = {
-  'wpmu-ui': 'The widget toolkit JavaScript draws with',
+  'demo-ext': 'The widget toolkit JavaScript draws with',
 };
 
 export class MockScripting implements ScriptingAPI {
@@ -38,7 +38,7 @@ export class MockScripting implements ScriptingAPI {
   /** the worlds where the extension runs (tests) */
   running = new Set<string>();
   /** the registry's newest releases (tests) */
-  latest: Record<string, string> = { 'wpmu-ui': '0.1.1' };
+  latest: Record<string, string> = { 'demo-ext': '0.1.1' };
 
   constructor(private onChange: (id: string) => void = () => undefined) {}
 
@@ -84,7 +84,7 @@ export class MockScripting implements ScriptingAPI {
     this.log = [];
   }
   async extensions(worldId: string): Promise<ExtView[]> {
-    return ['wpmu-ui'].map((id) => {
+    return ['demo-ext'].map((id) => {
       const lib = this.libs.find((l) => l.id === id);
       const dev = this.dev[id];
       const enabled = this.enabled(worldId, id);
@@ -122,7 +122,7 @@ export class MockScripting implements ScriptingAPI {
     this.onChange(id);
   }
   async reloadExtension(_worldId: string, id: string): Promise<void> {
-    if (id !== 'wpmu-ui') throw new Error(`no extension ${id}`);
+    if (id !== 'demo-ext') throw new Error(`no extension ${id}`);
     this.onChange(id);
   }
   async setExtensionDev(id: string, dir: string): Promise<void> {

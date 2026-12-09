@@ -554,7 +554,7 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
           id: 'builtin-libs',
           label: 'Installed libraries',
           hint: 'Downloaded from the WaypointMU registry and shared with wpmu (wpmu --libs shows the same).',
-          keys: ['library', 'tf-lib', 'wpmu-ui', 'mudlet-lua', 'update'],
+          keys: ['library', 'tf-lib', 'mudlet-lua', 'update'],
           group: true,
           wide: true,
           control: () => <LibrariesTable openFolder={c.openFolder} />,

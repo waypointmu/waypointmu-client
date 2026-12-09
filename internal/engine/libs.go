@@ -37,14 +37,13 @@ const mudletLuaID = "mudlet-lua"
 // libNeeds are the libraries the client works with, as wpmu's (tf-lib first): the TinyFugue
 // library and cairn-tf, needed at start, and the on-demand ones (pkg.Need.OnDemand; waypointmu
 // docs/design/25 4.5), fetched only when a feature first needs them, never offered at start:
-// wpmu-ui comes only as a dependency of a package that declares it, never on a bare /js; mudlet-lua when a Mudlet
+// mudlet-lua when a Mudlet
 // package chooses it (mpkg's lualib.go, through libsHost) or a world in Mudlet mode starts its Lua
 // (mudlet.go offerMudletLua). The boot manages every one: /lib list, /lib install, the update
 // check of the installed ones and the decisions Preferences shows.
 var libNeeds = []pkg.Need{
 	{ID: "tf-lib", Range: "^5.0.8"},
 	{ID: boot.LibID, Range: "^0.1.3"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go); 0.1.2: /lconnect, /rconnect; 0.1.3: /addworld and /listworlds open the World manager (cairn-worlds.tf)
-	{ID: "wpmu-ui", Range: "^0.1.0", OnDemand: true},
 	{ID: mudletLuaID, Range: "^5.1.2", OnDemand: true}, // 5.1.2: Mudlet 5.1.2 with its translations
 	// help: the help topics (helppkg.go). A floor, never a ceiling: the first help that documents every command of this client.
 	{ID: HelpLibID, Range: ">=" + HelpMinVersion},

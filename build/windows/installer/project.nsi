@@ -38,7 +38,7 @@ Unicode true
 ## The toast identity the app registers on first notification (native_windows.go toastAUMID).
 !define WPMU_AUMID_KEY "Software\Classes\AppUserModelId\WaypointMU"
 ####
-## Libraries (cairn-tf, tf-lib, wpmu-ui, mudlet-lua) are never compiled into the program
+## Libraries (cairn-tf, tf-lib, help, mudlet-lua) are never compiled into the program
 ## and this installer does not carry or fetch them: the app's first start offers cairn-tf, the TF
 ## start-up library, which then offers the others; all are signed and downloaded from the WaypointMU
 ## registry into the data folder (%APPDATA%\WaypointMU, or

@@ -18,7 +18,6 @@ The client's script libraries are not built into the program. On the first start
 | Library    | What it gives you                                                 |
 | ---------- | ----------------------------------------------------------------- |
 | tf-lib     | TinyFugue's standard library                                      |
-| wpmu-ui    | the widget toolkit script windows are drawn with                  |
 | mudlet-lua | Mudlet's Lua library, for Mudlet-style Lua scripts                |
 
 The dialog shows each library's version, size, licence and source. It asks your consent to download; it is not a licence agreement.

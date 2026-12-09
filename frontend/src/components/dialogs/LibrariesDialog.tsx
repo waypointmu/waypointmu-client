@@ -9,7 +9,6 @@ const PURPOSE: Record<string, string> = {
   'cairn-tf': "WaypointMU's own TF library: the client's start-up (it offers tf-lib with it)",
   'tf-lib': "TinyFugue's own library: its standard macros, key bindings and help",
   // the on-demand ones (waypointmu 25 4.5) are offered when a feature first needs them, never at start
-  'wpmu-ui': "JavaScript's wpmu.ui window and widget classes (offered when JavaScript first runs)",
   'mudlet-lua': "Mudlet's Lua library, for Mudlet packages (offered when one chooses it)",
 };
 

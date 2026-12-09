@@ -52,7 +52,7 @@ export interface ExtView {
   note?: string;
   /** the permissions its manifest declares */
   permissions: string[];
-  /** this client starts it (wpmu-ui); false = listed only */
+  /** this client starts it (demo-ext); false = listed only */
   starts: boolean;
 }
 

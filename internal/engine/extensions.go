@@ -2,14 +2,13 @@
 
 package engine
 
-// extensions.go: the client extensions (Preferences > Extensions, /extensions): wpmu-ui
-// and any other extension in the library folders, each switched on or off in every world or per
+// extensions.go: the client extensions (Preferences > Extensions, /extensions): any extension
+// in the library folders, each switched on or off in every world or per
 // world, reloaded, or loaded from a development folder in place of the installed copy. The
 // switches live in <data>/extensions.json (waypointmu pkg/mpkg), the file wpmu uses, so a switch
 // set in either client holds in both.
 //
-// wpmu-ui is a library JavaScript packages import, so it runs wherever they do. Any other extension
-// found is listed, but this client does not start it.
+// An extension found is listed; this client starts only those in extensionIDs (none today).
 
 import (
 	"errors"
@@ -24,11 +23,9 @@ import (
 )
 
 // extensionIDs are the client extensions this client knows how to run.
-var extensionIDs = []string{"wpmu-ui"}
+var extensionIDs []string
 
-var extensionAbout = map[string]string{
-	"wpmu-ui": "The widget toolkit JavaScript draws with",
-}
+var extensionAbout = map[string]string{}
 
 // notExtensions are libraries, not extensions.
 var notExtensions = map[string]bool{"tf-lib": true, mudletLuaID: true}
@@ -38,7 +35,7 @@ var notExtensions = map[string]bool{"tf-lib": true, mudletLuaID: true}
 type ExtView struct {
 	mpkg.ExtInfo
 	Permissions []string `json:"permissions"`
-	Starts      bool     `json:"starts"` // this client starts it (wpmu-ui); false: listed only
+	Starts      bool     `json:"starts"` // this client starts it; false: listed only
 	// Scopes are the scopes its manifest allows, the default first (mpkg.ExtManifest.Scopes; none
 	// read: global).
 	Scopes []string `json:"scopes,omitempty"`
@@ -224,7 +221,7 @@ func (e *Engine) extRuntime(world string, v *ExtView) {
 	if world == "" || sc == nil {
 		return
 	}
-	if v.ID == "wpmu-ui" {
+	if v.Starts {
 		v.Running = v.Dir != "" && !jsOff && sc.rs != nil && (sc.console[world] != nil || len(sc.files[world]) > 0)
 	}
 	for _, g := range sc.pm.Remembered() {
@@ -244,8 +241,7 @@ func (h extHost) Extensions(world string) []mpkg.ExtInfo {
 	return out
 }
 
-// ReloadExtension: wpmu-ui is the one extension this client knows, and whatever imports it reads it
-// again when it next loads.
+// ReloadExtension: an extension this client starts is read again when it next loads.
 func (h extHost) ReloadExtension(_, id string) error {
 	for _, k := range extensionIDs {
 		if k == id {

@@ -413,7 +413,7 @@ describe('packages', () => {
     expect(row.textContent).toContain('world');
     expect(row.textContent).toContain(W);
     expect(row.textContent).toContain('Running');
-    const ui = screen.getByTestId('pkg-row-wpmu-ui');
+    const ui = screen.getByTestId('pkg-row-demo-ext');
     expect(ui.textContent).toContain('built-in');
     expect(ui.textContent).toContain('client-wide');
     expect(screen.getByTestId('pkg-row-notes-ext').textContent).toMatch(/CLIENT.*client-wide/);
@@ -572,7 +572,7 @@ describe('packages', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move GUIFlex up' }));
     expect(op).toHaveBeenCalledWith({ op: 'order', id: 'GUIFlex', pos: 1, world: W });
     await waitFor(() => expect(within(sec).getAllByRole('row')[1].textContent).toContain('GUIFlex'));
-    expect(screen.getByTestId('wm-shared-wpmu-ui').textContent).toContain('wpmu-ui');
+    expect(screen.getByTestId('wm-shared-demo-ext').textContent).toContain('demo-ext');
     await userEvent.click(
       within(screen.getByTestId('wm-shared-notes-ext')).getByRole('button', { name: 'Exclude this world' }),
     );

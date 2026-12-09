@@ -291,3 +291,38 @@ func TestObjectEditorPackage(t *testing.T) {
 		t.Fatalf("the quiet read showed:\n%s", s.r.dump())
 	}
 }
+
+// /edit #123 and /edit #123/ATTRIBUTE open the object editor (as in squatClient); anything else stays
+// TinyFugue's /edit.
+func TestEditOpensTheObjectEditor(t *testing.T) {
+	dir := t.TempDir()
+	main := strings.ReplaceAll(testScreenMain, `command: "viewer"`, `command: "objedit"`)
+	for name, text := range map[string]string{"mudpackage.json": testScreenManifest, "main.js": main, "page.html": "<p>editor</p>"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	s.link("mush", dir)
+	eventually(t, s.r, "the offer", func() bool { return len(s.e.Screens()) == 1 })
+	s.e.PlayerSend("mush", "/edit #12/DESC")
+	s.allow()
+	if o := s.answer("open", 0); o["arg"] != "#12/DESC" {
+		t.Fatalf("open %v", o)
+	}
+	// a macro name is TinyFugue's: the object editor is not opened and nothing is said about it
+	s.e.PlayerSend("mush", "/edit somemacro")
+	time.Sleep(200 * time.Millisecond)
+	if strings.Contains(s.r.dump(), "object editor") {
+		t.Fatalf("/edit somemacro reached the object editor: %s", s.r.dump())
+	}
+}
+
+// Without the package, /edit #12 says how to get the editor.
+func TestEditWithoutThePackage(t *testing.T) {
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	s.e.PlayerSend("mush", "/edit #12")
+	eventually(t, s.r, "not installed", func() bool { return strings.Contains(s.r.dump(), "not installed or not switched on") })
+}

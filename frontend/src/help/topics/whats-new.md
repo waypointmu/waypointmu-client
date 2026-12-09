@@ -15,7 +15,7 @@ The WaypointMU Client is the desktop client of WaypointMU. This release puts the
 
 ## Shared with wpmu
 
-- **Libraries on first run**: tf-lib, wpmu-ui and mudlet-lua are downloaded once, signed and checked, from the Libraries dialog (later: Tools > Libraries or `/fetch_libs`). See [Getting started](help:getting-started#the-libraries).
+- **Libraries**: tf-lib, cairn-tf and the help come with the app and are installed at the first start; mudlet-lua is downloaded when a world needs it, signed and checked, from the Libraries dialog (later: Tools > Libraries or `/fetch_libs`). See [Getting started](help:getting-started#the-libraries).
 - **One data folder**, `~/.wpmu`: the world list `worlds.tf`, the libraries and your scripts are the same in both clients. Startup files: the shared `~/.wpmurc`, then the client's own `~/.wpmu/clientrc`. See [Startup files](help:startup).
 
 ## Relays

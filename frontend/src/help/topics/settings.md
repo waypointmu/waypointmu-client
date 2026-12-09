@@ -21,7 +21,7 @@ The window has a search box and twelve tabs in four groups. At the top you can s
 | Play   | Sound & media   | volume, a volume per category, test sound, game media                               |
 | Code   | Scripting       | scripts folder, extra library folders, Lua and JavaScript on or off, the Lua dialect, **script limits**, script errors, the installed libraries |
 | Code   | Packages        | installed packages, sources and updates                                                                            |
-| Code   | Extensions      | the client extensions (wpmu-ui and others): on or off per world, reload, updates, developer mode                     |
+| Code   | Extensions      | the client extensions: on or off per world, reload, updates, developer mode                     |
 | Safety | Security        | **granted permissions** (revoke them here), code the game sends, signatures and keys, disabled packages             |
 | Safety | Accessibility   | screen reader mode, motion, minimum contrast                                                                       |
 | Safety | Advanced        | local development game                                                                                             |
@@ -52,7 +52,7 @@ Scripting > Errors chooses where Lua and JavaScript errors show: in the output, 
 
 ## Extensions
 
-Extensions lists the client extensions, such as wpmu-ui (the toolkit script windows are drawn with), with their version, where they are loaded from, whether the release is signed, the permissions they ask for and hold, and whether they run in the current world. Switch one off in every world or in one. **Load from a folder** runs a development copy in place of the installed one (unsigned: it asks first); **Reload** picks up your edits. The switches are shared with wpmu, and `/extensions` does the same from the input line.
+Extensions lists the client extensions, with their version, where they are loaded from, whether the release is signed, the permissions they ask for and hold, and whether they run in the current world. Switch one off in every world or in one. **Load from a folder** runs a development copy in place of the installed one (unsigned: it asks first); **Reload** picks up your edits. The switches are shared with wpmu, and `/extensions` does the same from the input line.
 
 ## Other places that hold settings
 

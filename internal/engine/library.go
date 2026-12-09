@@ -5,7 +5,7 @@ package engine
 // library.go: the app-wide Package Manager (waypointmu docs/design/25 5.1) and the World
 // manager's Packages section (5.2). The package library is one per machine (pkg/mpkg library.json,
 // activations.json, each world's index.json); this file turns it, with the client extensions this
-// window runs (extensions.go: wpmu-ui and the other JS and Lua extensions), into one list
+// window runs (extensions.go: the JS and Lua extensions), into one list
 // with each package's kind, scope, trust, where it is active and its state (25 1.2), and runs the
 // library operations: activate and deactivate per world, suspend and resume, auto-add rules
 // (1.1a), uninstall here only or everywhere (D8), scope changes (2.1, 7.2), client-wide
@@ -330,9 +330,6 @@ func (e *Engine) extItem(v ExtView, worlds []string) LibItem {
 		CanGlobal: true, Starts: v.Starts, Note: v.Note}
 	if v.Version != "" {
 		li.Versions = []string{v.Version}
-	}
-	if v.ID == "wpmu-ui" {
-		li.Builtin, li.Trust = true, mpkg.TrustOfficial
 	}
 	li.ClientCaps = clientCapLines(v.Permissions)
 	if len(v.Scopes) > 0 { // its manifest's scopes (25 2.1; mpkg.ExtManifest.Scopes)

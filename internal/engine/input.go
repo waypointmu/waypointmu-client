@@ -17,13 +17,14 @@ func (e *Engine) install() {
 		"lua": e.cmdLua, "loadlua": e.cmdLoadLua, "lua_reload": e.cmdLuaReload,
 		"js": e.cmdJS, "loadjs": e.cmdLoadJS, "scripts": e.cmdScripts,
 		"fetch_libs": e.cmdFetchLibs, "winnav": e.cmdWinnav, "copy": e.cmdCopy, "widget": e.cmdWidget,
-		"remote":  e.cmdRemote,  // inspect.go
-		"version": e.cmdVersion, // identity.go
+		"remote":    e.cmdRemote,    // inspect.go
+		"version":   e.cmdVersion,   // identity.go
 		"emojitype": e.cmdEmojitype, // emojitype.go
 	}
 	e.in.RegisterCommand("devtools", e.cmdDevtools) // relays.go
 	e.in.RegisterCommand("developertools", e.cmdDevtools)
 	e.registerScreenCommand(objeditCommand) // screens.go: the object editor is a package
+	e.wrapEditCommand()                     // screens.go: /edit #123 and /edit #123/ATTRIBUTE open it too
 	e.installWorldCommands()                // worldcmds.go: /addworld, wpmu_dialog() and wpmu_typed() (cairn-worlds.tf)
 	tf.WrapConnect(e.in, e.o.Relays)        // /connect -r and -L (relays.go)
 	for name, f := range cmds {
