@@ -80,6 +80,9 @@ type Options struct {
 	// Screens says the window can keep a package's own web page apart from itself (waypointmu
 	// docs/adr/0006): its frame cannot reach the bound methods. False: no package screens.
 	Screens bool
+	// Dialogs shows the system's file panels for the client's own extensions (wpmu.dialog, waypointmu
+	// docs/design/28); nil: none (the editor then falls back to what a web page can do).
+	Dialogs js.DialogHost
 	// Quit is called when TF's /quit runs.
 	Quit func()
 	// Worlds are the saved worlds (~/.wpmu/worlds.tf), defined in TinyFugue at start so /connect

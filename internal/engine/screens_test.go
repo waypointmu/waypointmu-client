@@ -53,8 +53,18 @@ type screenTest struct {
 
 func newScreenEngine(t *testing.T, isolation bool) screenTest {
 	t.Helper()
+	return newScreenEngineWith(t, isolation, nil)
+}
+
+// newScreenEngineWith is newScreenEngine with mod changing the options first.
+func newScreenEngineWith(t *testing.T, isolation bool, mod func(*Options)) screenTest {
+	t.Helper()
 	r := &recorder{}
-	e, err := New(Options{Emit: r, Version: "test", Home: t.TempDir(), DataDir: t.TempDir(), NoRC: true, Screens: isolation})
+	o := Options{Emit: r, Version: "test", Home: t.TempDir(), DataDir: t.TempDir(), NoRC: true, Screens: isolation}
+	if mod != nil {
+		mod(&o)
+	}
+	e, err := New(o)
 	if err != nil {
 		t.Fatal(err)
 	}
