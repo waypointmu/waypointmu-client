@@ -35,17 +35,17 @@ const openInput = (): void => {
 };
 
 describe('Preferences: emoji', () => {
-  it('Emoji shortcodes (on) and typed emoticons (off) are in Input & editor and save at once', () => {
+  it('Emoji shortcodes (on) and typed emoticons (on) are in Input & editor and save at once', () => {
     const save = vi.spyOn(engine, 'saveSettings');
     openInput();
     const emoji = screen.getByLabelText('Emoji shortcodes and picker') as HTMLInputElement;
     const type = screen.getByLabelText('Turn typed emoticons into emoji') as HTMLInputElement;
     expect(emoji.checked).toBe(true);
-    expect(type.checked).toBe(false);
+    expect(type.checked).toBe(true);
     fireEvent.click(type);
-    expect(useSettings.getState().settings.emojiType).toBe(true);
+    expect(useSettings.getState().settings.emojiType).toBe(false);
     fireEvent.click(emoji);
-    expect(save.mock.calls.at(-1)?.[0]).toMatchObject({ emoji: false, emojiType: true });
+    expect(save.mock.calls.at(-1)?.[0]).toMatchObject({ emoji: false, emojiType: false });
   });
 
   it('a world overrides them (on, off, follow)', async () => {

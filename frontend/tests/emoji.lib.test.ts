@@ -224,13 +224,19 @@ describe('emojiFlags (the effective settings)', () => {
   const sess = (p: Partial<SessionInfo> = {}): SessionInfo => ({ id: 'w', name: 'w', ...p }) as SessionInfo;
   const world = (p: Partial<WorldConfig>): WorldConfig => p as WorldConfig;
 
-  it('defaults: emoji on, emoticons off, the Home tab is UTF-8', () => {
+  it('defaults: emoji on, emoticons on, the Home tab is UTF-8', () => {
     expect(emojiFlags(s, undefined, undefined)).toMatchObject({
       setting: true,
       emoji: true,
-      emojiType: false,
+      emojiType: true,
       utf8: true,
     });
+  });
+  it('MUSH building code and commands are never converted', () => {
+    for (const line of ['@desc me=hi :)', '&greet me=hi :)', '/echo hi :)']) {
+      expect(emoticonAt(line, line.length)).toBeNull();
+    }
+    expect(emoticonAt('say hi :)', 9)).not.toBeNull();
   });
   it('a missing utf8 is UTF-8', () => {
     expect(emojiFlags(s, undefined, sess()).emoji).toBe(true);

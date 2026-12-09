@@ -265,7 +265,8 @@ const isBlank = (c: string | undefined): boolean => c === ' ' || c === '\t' || c
 
 /**
  * The emoticon that ends at `end`, when it stands alone (whitespace or the line's edge on both
- * sides), does not start the line and the line does not start with '/'. Lines are the input's lines.
+ * sides), does not start the line, and the line is not a command or MUSH building code (it does not
+ * start with '/', '&' or '@'). Lines are the input's lines.
  */
 export function emoticonAt(
   text: string,
@@ -280,13 +281,7 @@ export function emoticonAt(
   if (!emoji) return null;
   const lineStart = text.lastIndexOf('\n', s - 1) + 1;
   if (s === lineStart) return null; // the line's very start: ':' poses, ';' semiposes
-  if (
-    text
-      .slice(lineStart)
-      .replace(/^[ \t]+/, '')
-      .startsWith('/')
-  )
-    return null;
+  if (/^[ \t]*[/&@]/.test(text.slice(lineStart))) return null;
   return { start: s, end, text: token, emoji };
 }
 

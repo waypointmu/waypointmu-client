@@ -152,11 +152,14 @@ describe('emoji shortcodes in the input bar', () => {
 });
 
 describe('typed emoticons', () => {
-  it('are off by default', async () => {
+  it('are on by default, and can be turned off', async () => {
     await boot();
     await userEvent.click(input());
     await userEvent.type(input(), 'hi :) ');
-    expect(input()).toHaveValue('hi :) ');
+    expect(input()).toHaveValue('hi 🙂 ');
+    setSettings({ emojiType: false });
+    await userEvent.type(input(), ':( ');
+    expect(input()).toHaveValue('hi 🙂 :( ');
   });
 
   it('convert on the space after them; Backspace gives the face and the space back', async () => {
@@ -249,12 +252,12 @@ describe('the emoji picker (roomy, Auto tab, grid hygiene)', () => {
   it('the header says whether typed emoticons are on in this world', async () => {
     await boot();
     let dlg = await openPicker();
-    expect(dlg).toHaveTextContent('Typed emoticons: off');
+    expect(dlg).toHaveTextContent('Typed emoticons: on');
     await userEvent.keyboard('{Escape}');
-    setSettings({ emojiType: true });
+    setSettings({ emojiType: false });
     await userEvent.click(screen.getByRole('button', { name: 'Emoji' }));
     dlg = await screen.findByRole('dialog', { name: 'Emoji picker' });
-    expect(dlg).toHaveTextContent('Typed emoticons: on');
+    expect(dlg).toHaveTextContent('Typed emoticons: off');
   });
 
   it('the Auto tab lists every typed emoticon with its emoji and name, and explains the closing colon', async () => {
