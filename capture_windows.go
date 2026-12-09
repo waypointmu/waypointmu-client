@@ -13,15 +13,15 @@ import (
 )
 
 var (
-	procGetClientRect          = user32.NewProc("GetClientRect")
-	procGetDC                  = user32.NewProc("GetDC")
-	procReleaseDC              = user32.NewProc("ReleaseDC")
-	procPrintWindow            = user32.NewProc("PrintWindow")
-	procCreateCompatibleDC     = gdi32.NewProc("CreateCompatibleDC")
-	procCreateCompatibleBitmap = gdi32.NewProc("CreateCompatibleBitmap")
-	procSelectObject           = gdi32.NewProc("SelectObject")
-	procDeleteDC               = gdi32.NewProc("DeleteDC")
-	procGetDIBits              = gdi32.NewProc("GetDIBits")
+	procGetClientRect      = user32.NewProc("GetClientRect")
+	procGetDC              = user32.NewProc("GetDC")
+	procReleaseDC          = user32.NewProc("ReleaseDC")
+	procPrintWindow        = user32.NewProc("PrintWindow")
+	procCreateCompatibleDC = gdi32.NewProc("CreateCompatibleDC")
+	procCreateDIBSection   = gdi32.NewProc("CreateDIBSection")
+	procGdiFlush           = gdi32.NewProc("GdiFlush")
+	procSelectObject       = gdi32.NewProc("SelectObject")
+	procDeleteDC           = gdi32.NewProc("DeleteDC")
 )
 
 const (
@@ -71,28 +71,24 @@ func captureWindowPNG() ([]byte, error) {
 		return nil, errors.New("CreateCompatibleDC failed")
 	}
 	defer procDeleteDC.Call(mem)
-	bmp, _, _ := procCreateCompatibleBitmap.Call(screen, uintptr(w), uintptr(h))
-	if bmp == 0 {
-		return nil, errors.New("CreateCompatibleBitmap failed")
+	// A DIB section (not a compatible bitmap read back with GetDIBits, which failed on the Windows
+	// Server 2022 / RDP session this was tried on): PrintWindow draws straight into memory we can read.
+	hdr := bitmapInfoHeader{Width: int32(w), Height: -int32(h), Planes: 1, BitCount: 32} // negative height: top-down rows
+	hdr.Size = uint32(unsafe.Sizeof(hdr))
+	var bits unsafe.Pointer
+	bmp, _, _ := procCreateDIBSection.Call(screen, uintptr(unsafe.Pointer(&hdr)), dibRGBColors, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if bmp == 0 || bits == nil {
+		return nil, errors.New("CreateDIBSection failed")
 	}
 	defer procDeleteObject.Call(bmp)
 	old, _, _ := procSelectObject.Call(mem, bmp)
-	if ok, _, _ := procPrintWindow.Call(hwnd, mem, pwClientOnly|pwRenderFullContent); ok == 0 {
-		procSelectObject.Call(mem, old)
+	ok, _, _ := procPrintWindow.Call(hwnd, mem, pwClientOnly|pwRenderFullContent)
+	procGdiFlush.Call()
+	procSelectObject.Call(mem, old)
+	if ok == 0 {
 		return nil, errors.New("PrintWindow failed")
 	}
-	procSelectObject.Call(mem, old) // GetDIBits wants the bitmap not selected into a DC
-	hdr := bitmapInfoHeader{Width: int32(w), Height: -int32(h), Planes: 1, BitCount: 32} // negative height: top-down rows
-	hdr.Size = uint32(unsafe.Sizeof(hdr))
-	buf := make([]byte, w*h*4)
-	// a BITMAPINFO is the header followed by colour masks; for 32-bit BI_RGB none are read, but leave room
-	bmi := struct {
-		H     bitmapInfoHeader
-		Masks [4]uint32
-	}{H: hdr}
-	if n, _, _ := procGetDIBits.Call(mem, bmp, 0, uintptr(h), uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&bmi)), dibRGBColors); n == 0 {
-		return nil, errors.New("GetDIBits failed")
-	}
+	buf := unsafe.Slice((*byte)(bits), w*h*4)
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	for i := 0; i < w*h; i++ { // BGRA (alpha undefined) to RGBA, opaque
 		img.Pix[i*4+0] = buf[i*4+2]
