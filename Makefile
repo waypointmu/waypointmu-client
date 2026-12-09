@@ -23,12 +23,14 @@ dev: $(FRONTEND)/node_modules $(WAILS)
 
 BUILD_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)$(shell git diff --quiet 2>/dev/null || echo -dirty)
 BUILD_TIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-# The version comes from the newest git tag (v0.1.0 -> 0.1.0); override with make build VERSION=1.2.3
-VERSION ?= $(shell git describe --tags --dirty 2>/dev/null | sed 's/^v//' || echo dev)
+# The version comes from version/ and git (scripts/version.sh); override with make build VERSION=1.2.3
+VERSION ?= $(shell ./scripts/version.sh 2>/dev/null || echo dev)
 ifeq ($(VERSION),)
 VERSION := dev
 endif
-BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -X main.buildTime=$(BUILD_TIME)
+BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -X main.buildTime=$(BUILD_TIME) \
+  -X main.buildSource=$(shell ./scripts/version.sh source) \
+  -X main.engineSource=$(if $(filter off,$(GOWORK)),,$(shell ./scripts/version.sh source ../waypointmu))
 
 # The frontend first (so //go:embed all:frontend/dist is real), then the app. On macOS the bundle
 # is build/bin/WaypointMU.app.
