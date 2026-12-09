@@ -505,6 +505,7 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		// (waypointmu docs/design/28)
 		ExecList:  e.execList(),
 		SharedDir: e.sharedDir(),
+		Dialogs:   e.dialogs(),
 		Loop:      e.loop,
 		Src:       srcEngine,
 		Limits:    e.limits,
@@ -1002,6 +1003,18 @@ func (e *Engine) execList() js.ExecList {
 		return nil
 	}
 	return js.NewFileExecList(filepath.Join(e.data, "exec-allowed.json"))
+}
+
+// dialogs is the file panels with their memory (<data>/dialog-state.json); nil without a host.
+func (e *Engine) dialogs() *js.Dialogs {
+	if e.o.Dialogs == nil {
+		return nil
+	}
+	file := ""
+	if e.data != "" {
+		file = filepath.Join(e.data, "dialog-state.json")
+	}
+	return js.NewDialogs(e.o.Dialogs, file)
 }
 
 // sharedDir is <data>/objedit, what ~/.wpmu/objedit means to the client's own extensions.

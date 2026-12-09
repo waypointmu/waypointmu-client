@@ -198,6 +198,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		HistoryMax: func() int { return cfg.Settings().HistoryMax },
 		Clipboard:  wailsClipboard{ctx},
 		Screens:    screenIsolation(), // frameguard_darwin.m: packages' screens
+		Dialogs:    newWailsDialogs(a.windowContext), // wpmu.dialog: the file panels (app_dialogs.go)
 		// speech to text (internal/engine/speech.go)
 		SpeechConsent:  func() bool { return cfg.Settings().SpeechConsent },
 		SpeechLanguage: func() string { return cfg.Settings().SpeechLanguage },
