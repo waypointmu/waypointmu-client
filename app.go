@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/waypointmu/gtfparser"
 	"github.com/waypointmu/waypointmu/core"
@@ -45,6 +46,10 @@ type App struct {
 	sec     secrets.Store
 	initErr error
 	dlog    *diaglog.Log // the diagnostics log (app_dlog.go)
+	// starting is open while startup builds the engine, and closed once the engine (or its error) is
+	// stored: a call the window makes meanwhile waits for it instead of failing as "not running"
+	// (the first start installs the bundled packages, which can take seconds on a slow disk).
+	starting chan struct{}
 
 	layOnce sync.Once
 	lay     *layouts.Manager
@@ -67,7 +72,26 @@ func NewApp() *App {
 
 var errNotReady = errors.New("the WaypointMU engine is not running")
 
+// startWait is how long a call waits for a startup that is still building the engine.
+const startWait = 2 * time.Minute
+
+// waitStarted blocks while startup is still building the engine; it returns at once when startup
+// has finished, or has not begun.
+func (a *App) waitStarted() {
+	a.mu.RLock()
+	ch := a.starting
+	a.mu.RUnlock()
+	if ch == nil {
+		return
+	}
+	select {
+	case <-ch:
+	case <-time.After(startWait):
+	}
+}
+
 func (a *App) engine() (*engine.Engine, error) {
+	a.waitStarted()
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	if a.eng == nil {
@@ -80,6 +104,7 @@ func (a *App) engine() (*engine.Engine, error) {
 }
 
 func (a *App) config() (*config.Store, error) {
+	a.waitStarted()
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	if a.cfg == nil {
@@ -90,10 +115,15 @@ func (a *App) config() (*config.Store, error) {
 
 // startup is called by Wails before the window loads.
 func (a *App) startup(ctx context.Context) {
+	starting := make(chan struct{})
+	a.mu.Lock()
+	a.starting = starting
+	a.mu.Unlock()
 	cfg, eng, err := a.build(ctx)
 	a.mu.Lock()
 	a.ctx, a.cfg, a.eng, a.initErr = ctx, cfg, eng, err
 	a.mu.Unlock()
+	close(starting)         // calls the window made while the engine was being built go on
 	fixEditMenu(a.emitMenu) // macOS: let Cmd+Z / Shift+Cmd+Z reach the code editor
 	a.startWindowList()     // the Window menu and Cmd-` know every window of the app (winlist.go)
 	if err != nil {
