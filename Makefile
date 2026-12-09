@@ -5,6 +5,7 @@
 # with an older Go cannot load Go 1.27 packages. WAILS=... uses another one.
 WAILS       ?= .tools/wails
 FRONTEND    := frontend
+# -m below: wails would run `go mod tidy`, which cannot see unpublished packages of a workspace engine
 export GOWORK := off
 
 # Speech to text is opt-in at compile time (waypointmu docs/design/18, B4): every build here sets it.
@@ -44,7 +45,7 @@ SHIPPED ?= $(foreach n,$(SHIPPED_NAMES),$(wildcard ../waypointmu-packages/packag
 # The frontend first (so //go:embed all:frontend/dist is real), then the app. On macOS the bundle
 # is build/bin/WaypointMU.app.
 build: frontend $(WAILS)
-	$(WAILS) build -trimpath -s -skipbindings -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
+	$(WAILS) build -m -trimpath -s -skipbindings -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
 	@if [ -d build/bin/waypointmu-client.app ]; then rm -rf build/bin/WaypointMU.app; mv build/bin/waypointmu-client.app build/bin/WaypointMU.app; echo "built build/bin/WaypointMU.app"; fi
 	@if [ -d build/bin/WaypointMU.app ] && [ -n "$(SHIPPED)" ]; then mkdir -p build/bin/WaypointMU.app/Contents/Resources/libs && cp $(SHIPPED) build/bin/WaypointMU.app/Contents/Resources/libs/; fi
 	@# Wails makes the bundle's icon by scaling appicon.png; the iconutil set has the simpler 16/32 px drawings
@@ -57,7 +58,7 @@ build: frontend $(WAILS)
 installer-windows: frontend $(WAILS)
 	rm -rf build/windows/libs && mkdir -p build/windows/libs
 	@if [ -n "$(SHIPPED)" ]; then cp $(SHIPPED) build/windows/libs/; fi
-	$(WAILS) build -trimpath -s -skipbindings -platform windows/amd64 -nsis -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
+	$(WAILS) build -m -trimpath -s -skipbindings -platform windows/amd64 -nsis -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
 
 # Linux: waypointmu-client-<version>-linux-amd64.tar.gz with the program, install.sh, the .desktop
 # entry and the icon (install.sh puts them in ~/.local). Build it on Linux with libgtk-3-dev and
@@ -65,7 +66,7 @@ installer-windows: frontend $(WAILS)
 WAILS_TAGS ?=
 LINUX_PKG = waypointmu-client-$(VERSION)-linux-amd64
 package-linux: frontend $(WAILS)
-	$(WAILS) build -trimpath -s -skipbindings -platform linux/amd64 -tags "$(SPEECH_TAGS)$(if $(WAILS_TAGS), $(WAILS_TAGS))" -ldflags "$(BUILD_LDFLAGS)"
+	$(WAILS) build -m -trimpath -s -skipbindings -platform linux/amd64 -tags "$(SPEECH_TAGS)$(if $(WAILS_TAGS), $(WAILS_TAGS))" -ldflags "$(BUILD_LDFLAGS)"
 	rm -rf build/bin/$(LINUX_PKG) && mkdir -p build/bin/$(LINUX_PKG)
 	cp build/bin/waypointmu-client build/linux/install.sh build/linux/waypointmu-client.desktop build/bin/$(LINUX_PKG)/
 	cp build/appicon.png build/bin/$(LINUX_PKG)/waypointmu-client.png
