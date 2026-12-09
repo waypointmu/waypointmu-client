@@ -133,6 +133,11 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
           startedAt: 0, firstSeq: 0, lastSeq: 0, unread: 0, attached: 1, remoteEcho: false,
         }),
       ),
+      // the other live worlds: the page lists them so the player can go to them from the screen
+      others: x.order
+        .map((id) => x.sessions[id])
+        .filter((w) => w && w.state !== 'ended' && !screenWorlds(ref, s.offers, x.order, x.sessions).some((o) => o.id === w.id))
+        .map(({ id, name, host, port }) => ({ id, name, host, port })),
       fg: x.fg,
       settings: { theme: theme.id, fontFamily, fontSize, boldAsBright, minContrast, linkify },
       theme,
@@ -229,6 +234,11 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
           break;
         case 'switch':
           if (visible && offered(m.world)) controllerRef.current?.switchTo(m.world);
+          else if (visible && typeof m.world === 'string' && useSessions.getState().sessions[m.world]) {
+            // a world this screen is not for: leave the screen and show that world
+            controllerRef.current?.switchTo(m.world);
+            ui.setView('terminal');
+          }
           break;
         case 'toast': {
           const level = TOAST_LEVELS.find((l) => l === m.level);
