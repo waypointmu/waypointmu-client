@@ -242,7 +242,8 @@ func New(o Options) (*Engine, error) {
 	e.in.Warn = func(s string) { e.echo("% " + s) }
 	e.in.EnableHookEvents("GMCP", "GMCP_LOGIN", "MSDP", "WORLD_RENAMED")
 	e.install()
-	e.newBoot() // /lib, /wpask, /wpstate, %wpstate_*
+	e.seedShippedLibs() // shipped.go: the libraries that came with the client, before anything looks for them
+	e.newBoot()         // /lib, /wpask, /wpstate, %wpstate_*
 	// the loop is not running yet: New is still the only goroutine touching the interpreter
 	if err := e.hub.Attach(e.gh, head.Info{Role: head.Local, Display: e.caps}); err != nil {
 		return nil, err
@@ -265,6 +266,7 @@ func (e *Engine) Start() {
 	go func() {
 		_ = e.loop.Run(context.Background())
 	}()
+	go e.installShipped() // shipped.go: the packages that came with the client
 }
 
 // Done is closed when /quit ran or the engine closed.

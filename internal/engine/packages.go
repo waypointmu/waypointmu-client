@@ -25,6 +25,7 @@ import (
 	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
 	"github.com/waypointmu/waypointmu/lang/tf"
 	"github.com/waypointmu/waypointmu/perm"
+	"github.com/waypointmu/waypointmu/pkg"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
 
@@ -65,7 +66,7 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		JS:         e.jsPackageTarget,
 		TF:         engineTF{e},
 		Forget:     e.forgetPackageGrant,
-		Std:        mpkg.StdOptions{Platform: "waypointmu-client", Version: e.o.Version},
+		Std:        mpkg.StdOptions{Platform: "waypointmu-client", Version: e.o.Version, Shipped: pkg.ShippedIDs()},
 		Asker:      pkgAsker{e},
 		Output:     e.pkgOutput,
 		PushPolicy: e.mudletPush,

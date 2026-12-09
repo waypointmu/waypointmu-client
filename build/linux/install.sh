@@ -16,6 +16,11 @@ if [ -d "$here/icons" ]; then
     install -m 644 "$f" "$HOME/.local/share/icons/hicolor/$n/apps/waypointmu-client.png"
   done
 fi
+# the signed packages that come with the program (the editor): the program reads ../share/waypointmu/libs
+if [ -d "$here/libs" ]; then
+  mkdir -p "$HOME/.local/share/waypointmu/libs"
+  cp "$here"/libs/*.mudcpk "$HOME/.local/share/waypointmu/libs/"
+fi
 sed "s|^Exec=.*|Exec=$bin/waypointmu-client|" "$here/waypointmu-client.desktop" > "$apps/waypointmu-client.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps" || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" || true

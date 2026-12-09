@@ -32,11 +32,20 @@ BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -
   -X main.buildSource=$(shell ./scripts/version.sh source) \
   -X main.engineSource=$(if $(filter off,$(GOWORK)),,$(shell ./scripts/version.sh source ../waypointmu))
 
+# The signed packages that come with the client (engine/shipped.go): copied from the package repository
+# checkout beside this one into the app's libs folder. A newer file there wins; the player's data folder
+# overrides them all. SHIPPED= builds without any.
+# The base set: the libraries both clients use (tf-lib, cairn-tf, help; wpmu-ui and mudlet-lua on demand) and the
+# object editor. cairn itself is compiled in, so cairn-lua and cairn-js are not shipped.
+SHIPPED_NAMES ?= tf-lib cairn-tf help wpmu-ui mudlet-lua object-editor
+SHIPPED ?= $(foreach n,$(SHIPPED_NAMES),$(wildcard ../waypointmu-packages/packages/$(n)-[0-9]*.mudcpk))
+
 # The frontend first (so //go:embed all:frontend/dist is real), then the app. On macOS the bundle
 # is build/bin/WaypointMU.app.
 build: frontend $(WAILS)
 	$(WAILS) build -trimpath -s -skipbindings -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
 	@if [ -d build/bin/waypointmu-client.app ]; then rm -rf build/bin/WaypointMU.app; mv build/bin/waypointmu-client.app build/bin/WaypointMU.app; echo "built build/bin/WaypointMU.app"; fi
+	@if [ -d build/bin/WaypointMU.app ] && [ -n "$(SHIPPED)" ]; then mkdir -p build/bin/WaypointMU.app/Contents/Resources/libs && cp $(SHIPPED) build/bin/WaypointMU.app/Contents/Resources/libs/; fi
 	@# Wails makes the bundle's icon by scaling appicon.png; the iconutil set has the simpler 16/32 px drawings
 	@if [ -d build/bin/WaypointMU.app ] && [ -f build/darwin/iconfile.icns ]; then cp build/darwin/iconfile.icns build/bin/WaypointMU.app/Contents/Resources/iconfile.icns; fi
 
@@ -57,6 +66,7 @@ package-linux: frontend $(WAILS)
 	cp build/bin/waypointmu-client build/linux/install.sh build/linux/waypointmu-client.desktop build/bin/$(LINUX_PKG)/
 	cp build/appicon.png build/bin/$(LINUX_PKG)/waypointmu-client.png
 	cp -R build/linux/icons build/bin/$(LINUX_PKG)/icons
+	@if [ -n "$(SHIPPED)" ]; then mkdir -p build/bin/$(LINUX_PKG)/libs && cp $(SHIPPED) build/bin/$(LINUX_PKG)/libs/; fi
 	tar -C build/bin -czf build/bin/$(LINUX_PKG).tar.gz $(LINUX_PKG)
 
 frontend: $(FRONTEND)/node_modules
