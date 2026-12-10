@@ -58,7 +58,11 @@ build: frontend $(WAILS)
 installer-windows: frontend $(WAILS)
 	rm -rf build/windows/libs && mkdir -p build/windows/libs
 	@if [ -n "$(SHIPPED)" ]; then cp $(SHIPPED) build/windows/libs/; fi
-	$(WAILS) build -m -trimpath -s -skipbindings -platform windows/amd64 -nsis -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
+	# The installer and Add/Remove Programs show wails.json's productVersion: set it to this build's version for the
+	# build (0.2.0-alpha.24 shows as 0.2.24: three numeric parts are all Windows takes) and put the file back after.
+	cp wails.json wails.json.keep
+	python3 -c 'import json,re,sys;v=sys.argv[1];m=re.match(r"(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?",v);a,b,c,n=m.groups();p=json.load(open("wails.json"));p["info"]["productVersion"]=f"{a}.{b}.{n or c}";json.dump(p,open("wails.json","w"),indent=2)' "$(VERSION)"
+	$(WAILS) build -m -trimpath -s -skipbindings -platform windows/amd64 -nsis -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"; r=$$?; mv wails.json.keep wails.json; exit $$r
 
 # Linux: waypointmu-client-<version>-linux-amd64.tar.gz with the program, install.sh, the .desktop
 # entry and the icon (install.sh puts them in ~/.local). Build it on Linux with libgtk-3-dev and
