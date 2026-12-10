@@ -114,6 +114,6 @@ here. The Studio checkout must sit beside this one:
 <folder>/waypointmu-studio      frontend/packages/wp-mudart-render/
 ```
 
-The worktree pair `globe-client` and `globe-studio` also works. The folders are listed once, in
+The folders are listed once, in
 `frontend/tsconfig.json` under `compilerOptions.paths`; `vite.config.ts` reads them from there and uses the first that
 exists. To keep the Studio somewhere else, add its folder to that list.
