@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { GpScreenView, type GpModel, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
 import { useSessions, useSettings, useUi } from '../state/stores';
 import { activate, arrange, isHidden, placeKey, undoRemove, useGplus, type WorldScreens } from './store';
+import { DockSlot } from './dockSlot';
 import { dockSize, groups, inTextport, indexAt, playerPlaces, snap, textMinimum, textPlacement, tooSmall, zoneAt, type Box } from './geometry';
 import { inputPixels } from '../lib/inputsize';
 import { worldKey } from '../lib/worldkey';
@@ -450,13 +451,14 @@ const BAR = 31;
 export function GplusFrame({ session, children }: { session: string; children: ReactNode }) {
   const screens = useGplus((s) => s.by[session]);
   const away = useGplus((s) => isHidden(s, session));
-  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [port, setPort] = useState<HTMLElement | null>(null);
-  const size = useSize(frame);
-  const found = useRect(frame, port, !!screens);
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const size = useSize(body);
+  const found = useRect(body, port, !!screens);
   const settings = useSettings((s) => s.settings);
   const [textEl, setText] = useState<HTMLDivElement | null>(null);
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
   const input = useInputHeight(textEl);
   useKeys(session, !!screens, stage);
 
@@ -487,12 +489,11 @@ export function GplusFrame({ session, children }: { session: string; children: R
   const placed = !!screens && !!rect && rect.w > 0 && rect.h > 0;
   return (
     <div
-      ref={setFrame}
       className={`gpf${screens ? ' gpf-on' : ''}`}
       // a click anywhere in a screen or widget leaves the keyboard where the player types
       onMouseDown={(e) => {
         const t = e.target as Element;
-        if (!screens || t.closest('.gpf-text')) return;
+        if (!screens || t.closest('.gpf-text,.gpf-dock')) return;
         if (t.closest('input:not([type="checkbox"]),select,textarea,[role="application"],[role="menu"],[role="dialog"]')) return;
         e.preventDefault();
       }}
@@ -503,14 +504,18 @@ export function GplusFrame({ session, children }: { session: string; children: R
         }
       }}
     >
-      {screens && <Stage session={session} screens={screens} size={size} port={port} setPort={setPort} setStage={setStage} />}
-      <div
-        ref={setText}
-        className={`gpf-text${placed ? ' gpf-placed' : ''}${moving ? ' gpf-moving' : ''}`}
-        style={placed ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, transitionDuration: moving ? `${ms}ms` : undefined } : undefined}
-      >
-        {children}
+      <div ref={setBody} className="gpf-body">
+        {screens && <Stage session={session} screens={screens} size={size} port={port} setPort={setPort} setStage={setStage} />}
+        <div
+          ref={setText}
+          className={`gpf-text${placed ? ' gpf-placed' : ''}${moving ? ' gpf-moving' : ''}`}
+          style={placed ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, transitionDuration: moving ? `${ms}ms` : undefined } : undefined}
+        >
+          <DockSlot.Provider value={screens ? dock : null}>{children}</DockSlot.Provider>
+        </div>
       </div>
+      {/* the input line while a package screen is shown: the window's full width, below the screen */}
+      <div ref={setDock} className="gpf-dock" />
     </div>
   );
 }

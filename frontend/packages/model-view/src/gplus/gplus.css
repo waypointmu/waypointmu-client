@@ -34,6 +34,11 @@
   flex: 0 0 auto !important;
   font-size: max(9px, calc(min(100cqw, 100cqh * var(--gp-aspect, 1)) * 0.0105));
 }
+.gp-art.gp-fill > .mw-canvas {
+  width: 100cqw !important;
+  height: 100cqh !important;
+  aspect-ratio: auto !important;
+}
 .gp-art .mw-anchor {
   display: flex;
   flex-direction: column;

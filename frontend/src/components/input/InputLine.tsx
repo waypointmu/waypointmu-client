@@ -59,6 +59,7 @@ import type { SpeechInsertDetail } from '../../state/speech';
 import { EmojiPicker, loadRecent, loadTone } from './EmojiPicker';
 import { MicIcon, SmileyIcon } from './icons';
 import './emoji-speech.css';
+import { DockHome } from '../../gplus/dockSlot';
 
 const NATIVE_DELETE = new Set(['Backspace', 'Delete', 'C-h', 'C-d']);
 const DEFAULT_EDITOR_H = 240;
@@ -916,6 +917,7 @@ export function InputLine({
 
   if (remoteEcho) {
     return (
+      <DockHome>
       <div className="inputdock">
         <PasswordInput
           disabled={disabled}
@@ -928,11 +930,13 @@ export function InputLine({
           }}
         />
       </div>
+      </DockHome>
     );
   }
 
   if (editor) {
     return (
+      <DockHome>
       <div className="inputdock">
         {handle}
         <div className="inputline editor">
@@ -982,10 +986,12 @@ export function InputLine({
           )}
         </div>
       </div>
+      </DockHome>
     );
   }
 
   return (
+    <DockHome>
     <div className="inputdock">
       {handle}
       <div className="inputline">
@@ -1138,5 +1144,6 @@ export function InputLine({
         />
       )}
     </div>
+    </DockHome>
   );
 }

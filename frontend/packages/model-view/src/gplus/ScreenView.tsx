@@ -216,6 +216,18 @@ export function GpScreenView(props: GpViewProps & { screen: GpScreen }): ReactNo
     return () => o.disconnect();
   }, []);
   useAnimations(ref, screen, props, reduced);
+  // the frame art's box, so that the frame can fill it
+  const [artEl, setArtEl] = useState<HTMLDivElement | null>(null);
+  const [box, setBox] = useState(0);
+  useLayoutEffect(() => {
+    if (!artEl) return undefined;
+    const measure = (): void => setBox(artEl.clientHeight > 0 ? artEl.clientWidth / artEl.clientHeight : 0);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const o = new ResizeObserver(measure);
+    o.observe(artEl);
+    return () => o.disconnect();
+  }, [artEl]);
 
   const scale = props.scale ?? (width > 0 ? Math.max(0.5, Math.min(1.5, width / 1200)) : 1);
   const ctx: ConvertContext = { frames, scale };
@@ -262,7 +274,7 @@ export function GpScreenView(props: GpViewProps & { screen: GpScreen }): ReactNo
           </p>
         )}
         {art && (
-          <div className="gp-art" style={{ '--gp-aspect': aspect } as CSSProperties}>
+          <div ref={setArtEl} className={fills(box, aspect) ? 'gp-art gp-fill' : 'gp-art'} style={{ '--gp-aspect': aspect } as CSSProperties}>
             {node(art)}
           </div>
         )}
@@ -277,6 +289,14 @@ export function GpScreenView(props: GpViewProps & { screen: GpScreen }): ReactNo
       </TextportContext.Provider>
     </SurfaceContext.Provider>
   );
+}
+
+/** Whether a screen's frame art is drawn to the whole of its box: when the box's shape is near
+ * enough the art's that its layers can be stretched without being seen to be. Further off, the art
+ * keeps its shape, with margins. The drawings placed on the frame keep their own shapes. */
+export function fills(box: number, art: number): boolean {
+  const off = box / art;
+  return off > 0.7 && off < 1.6;
 }
 
 /** Registers the screen's packaged typefaces, as a drawing's are, and says what they are called. */
