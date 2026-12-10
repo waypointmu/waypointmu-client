@@ -103,3 +103,17 @@ the issue form `.github/ISSUE_TEMPLATE/bug-report.yml`; the app never posts anyt
 both together.
 
 Licence: GPL-3.0-or-later.
+
+## The 3D renderer (wp-mudart-render)
+
+The window draws 3D `mud3d` views with `wp-mudart-render`, which lives in a WaypointMU Studio checkout and is not copied
+here. The Studio checkout must sit beside this one:
+
+```
+<folder>/waypointmu-client      this repository
+<folder>/waypointmu-studio      frontend/packages/wp-mudart-render/
+```
+
+The worktree pair `globe-client` and `globe-studio` also works. The folders are listed once, in
+`frontend/tsconfig.json` under `compilerOptions.paths`; `vite.config.ts` reads them from there and uses the first that
+exists. To keep the Studio somewhere else, add its folder to that list.

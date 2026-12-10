@@ -11,11 +11,20 @@ function Canvas({ scene }: { scene: NodeScene }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const mount = useRef<NodeSceneMount | null>(null);
   useEffect(() => {
-    mount.current = mountNodeScene(ref.current!);
+    if (!ref.current) return;
+    mount.current = mountNodeScene(ref.current);
     return () => { mount.current?.dispose(); mount.current = null; };
   }, []);
   useEffect(() => { mount.current?.update(scene); }, [scene]);
   return <canvas ref={ref} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />;
+}
+
+/** The URL of the engine's picture of a node, at a given width: "mud3d/<picture>" with w set, whether or not the
+ * picture already carries a query. */
+export function pictureSrc(picture: string, width = 1280): string {
+  const url = new URL(`mud3d/${picture}`, 'http://app/');
+  url.searchParams.set('w', String(width));
+  return url.pathname.slice(1) + url.search;
 }
 
 export const renderScene3d: NonNullable<ModelHost['renderWidget']> = ({ node }, base) => {
@@ -26,7 +35,7 @@ export const renderScene3d: NonNullable<ModelHost['renderWidget']> = ({ node }, 
   return (
     <div {...base} key={node.id} style={style} role="img" aria-label={base['aria-label'] ?? String(node.props?.alt ?? '3D view')}>
       {Mud3deGL.supported() ? <Canvas scene={scene} />
-        : <img src={`mud3d/${picture}&w=1280`} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />}
+        : <img src={pictureSrc(picture)} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />}
     </div>
   );
 };
