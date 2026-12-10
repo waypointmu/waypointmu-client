@@ -62,3 +62,6 @@ require (
 	modernc.org/quickjs v0.28.0 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
 )
+
+// go-webview2 v1.0.19 with Focus() not exiting on an error (third_party/go-webview2/WAYPOINTMU-CHANGES.md)
+replace github.com/wailsapp/go-webview2 => ./third_party/go-webview2
