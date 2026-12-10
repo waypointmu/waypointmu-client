@@ -88,7 +88,7 @@ func (j jsScreens) OfferScreen(s js.Screen) (func(), error) {
 // screenMenuAdd puts the menu item a client-level screen asked for in the app menu (Tools) and returns
 // what takes it away again. It is an ordinary app-wide command, so the native menu and the menu bar both
 // show it, and it goes with the screen when the package is removed, switched off or unloaded. Clicking it
-// opens the screen for the world in front.
+// opens the screen for the world in front, or for the client when no world is open.
 func (e *Engine) screenMenuAdd(s *js.Screen) func() {
 	if s.Menu == nil || s.World != "" {
 		return func() {}
@@ -100,11 +100,8 @@ func (e *Engine) screenMenuAdd(s *js.Screen) func() {
 		Owner: owner, Package: pkg, Name: s.Menu.Label, Shortcut: s.Menu.Accelerator, Menu: true,
 		Tooltip: "package " + pkg,
 		OnRun: func(session string) {
+			// no world is fine: a client-level screen opens for the client ("") when none is in front
 			w := e.attKey(session)
-			if w == "" {
-				e.echo("% Open a world first: " + s.Menu.Label + " works with the world in front.")
-				return
-			}
 			if o := e.offerFor(w, pkg, id); o != nil {
 				openScreenFor(o, w, "")
 			}
