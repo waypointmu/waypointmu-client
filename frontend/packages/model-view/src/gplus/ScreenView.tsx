@@ -72,8 +72,10 @@ function Provide({ ix, activate, natural, children }: { ix: Index; activate: GpV
         const aspect = box?.[2] && box[3] ? box[2] / box[3] : 0;
         // a wide one (a heading) with a height of its own keeps that height
         const high = aspect >= 2 && !node.layout?.weight ? node.layout?.h : undefined;
-        // in a widget every drawing is fitted to the width and the height of its box
-        if (node.widget === 'canvas' && !node.children?.length && aspect > 0 && (natural || high || node.layout?.weight)) {
+        // in a widget every drawing is fitted to the width and the height of its box, with whatever is
+        // anchored on it (a room with a live screen), so that it stays where the art puts it
+        const onArt = !!node.children?.every((c) => c.layout?.anchor);
+        if (node.widget === 'canvas' && (!node.children?.length || onArt) && aspect > 0 && (natural || high || node.layout?.weight)) {
           const fire = (event: string, value?: unknown): void =>
             props.activate(props.session, { tree: props.tree, node: node.id, event, value });
           return (
@@ -81,7 +83,7 @@ function Provide({ ix, activate, natural, children }: { ix: Index; activate: GpV
               className={`gp-art ${high ? 'gp-high' : natural ? `gp-in${aspect >= 2 ? ' gp-strip' : ''}` : 'gp-fit'}`}
               style={{ ...base.style, ...(high ? { height: high, flex: '0 0 auto' } : {}), '--gp-aspect': aspect } as CSSProperties}
             >
-              <CanvasView node={node} kids={[]} fire={fire} />
+              <CanvasView node={node} kids={(node.children ?? []).map((c) => <NodeView {...props} key={c.id} node={c} parentDir="col" />)} fire={fire} />
             </div>
           );
         }
@@ -186,7 +188,8 @@ function useAnimations(ref: React.RefObject<HTMLDivElement>, screen: GpScreen, p
 function anchored(nodes: GpNode[], boxes: Record<string, number[]>, at: GpNode[], flow: GpNode[]): void {
   for (const n of nodes) {
     if (n.anchor && boxes[n.anchor]) at.push(n);
-    else if (n.children?.some((c) => allNodes([c]).some((x) => x.anchor && boxes[x.anchor]))) anchored(n.children, boxes, at, flow);
+    // (a drawing's children are anchored to its own layers, not the screen's)
+    else if (n.widget !== 'drawing' && n.children?.some((c) => allNodes([c]).some((x) => x.anchor && boxes[x.anchor]))) anchored(n.children, boxes, at, flow);
     else flow.push(n);
   }
 }

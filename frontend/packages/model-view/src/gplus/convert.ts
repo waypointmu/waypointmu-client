@@ -144,7 +144,9 @@ export function convert(n: GpNode, ctx: ConvertContext, ix: Index, parentDir = '
     case 'drawing': {
       if (!n.drawing) return { ...out, widget: 'label', props: { ...props, text: label || n.asked || '' } };
       const d = drawingNode(n.drawing, n.id, n.name || label || text(src.title) || n.asked || '', ctx, ix);
-      return { ...d, layout, props: { ...props, ...d.props } };
+      // children anchored to the drawing's layers are placed over them by the canvas
+      const over = n.children?.map((c) => convert(c, ctx, ix, 'col'));
+      return { ...d, layout, props: { ...props, ...d.props }, ...(over?.length ? { children: over } : {}) };
     }
     case 'label':
       props.text = text(src.text);
