@@ -180,8 +180,13 @@ describe('the message bridge', () => {
 describe('object editor entry points', () => {
   it('says it is not installed on a MU* world, and what it is for on another game', async () => {
     await boot();
-    await userEvent.click(screen.getByRole('button', { name: 'Object Editor' }));
+    // not installed: no button; Cmd-E still says why
+    expect(screen.queryByRole('button', { name: 'Object Editor' })).toBeNull();
+    key('e', { metaKey: true });
     await waitFor(() => expect(toasts()).toContain(NOT_INSTALLED));
+    // installed and on for this world: the button is there
+    offer(fg());
+    await screen.findByRole('button', { name: 'Object Editor' });
     await act(async () => engine.setGameType(fg(), 'other'));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Object Editor' })).toBeNull());
     key('e', { metaKey: true });

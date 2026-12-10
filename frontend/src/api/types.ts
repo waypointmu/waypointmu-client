@@ -730,6 +730,8 @@ export interface ScreenInfo {
   command: string;
   /** game families it is for; none: every game */
   families: string[];
+  /** the menu item the package asked for ("" none): the engine adds it to Tools itself */
+  menu?: string;
 }
 
 export interface EngineEvents extends MudletEvents, GplusEvents {

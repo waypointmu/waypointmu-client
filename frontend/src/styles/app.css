@@ -2086,6 +2086,11 @@ h3.lay-panel-title {
   min-width: 0;
   flex: 1 1 auto;
 }
+/* inside a column, the row rule above (flex: 1 1 120px) would be a HEIGHT: the script limit boxes grew to 240px */
+.pref-buttons .pref-stack > input[type='text'] {
+  flex: 0 0 auto;
+  width: 100%;
+}
 .pref-table {
   width: 100%;
   border-collapse: collapse;

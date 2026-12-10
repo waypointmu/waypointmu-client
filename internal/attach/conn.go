@@ -653,19 +653,36 @@ func (c *conn) infoLocked(rid string, r *rsess) engine.SessionInfo {
 	if len(r.lines) > 0 {
 		in.FirstSeq = r.lines[0].Seq
 	}
-	// the relay's session carries neither encoding nor game type: its world record does
+	// the relay's session carries no encoding (its world record does); its game type is the record's own
+	// setting first, else what the relay detected for the connection
 	in.UTF8, in.Charset = true, "UTF-8"
+	var recGame, recTF string
 	if w, ok := c.recordLocked(rid, s); ok {
 		if !gnet.CharsetIsUTF8(w.Charset) {
 			in.UTF8, in.Charset = false, w.Charset
 		}
-		g := wsess.NewDetector(w.GameType, w.Type).Result()
-		in.GameType, in.GameFamily, in.GameTypeName, in.GameTypeSource = g.Type, g.Family, g.Name, g.Source
+		recGame, recTF = w.GameType, w.Type
 	}
+	g := relayGameType(recGame, recTF, s)
+	in.GameType, in.GameFamily, in.GameTypeName, in.GameTypeSource = g.Type, g.Family, g.Name, g.Source
 	if r.info.LastText != "" && in.LastText == "" {
 		in.LastText = r.info.LastText
 	}
 	return in
+}
+
+// relayGameType is the game type of a relayed connection: the world record's setting (an override the player
+// made, or a TF type hint) when it names one, else the type the relay detected and sent with the session. The
+// relay sends the type, not the family; the family and the menu name come from the engine's own table.
+func relayGameType(recordGameType, recordTFType string, s proto.SessionInfo) wsess.GameType {
+	g := wsess.NewDetector(recordGameType, recordTFType).Result()
+	if g.Type == "" && s.GameType != "" {
+		g = wsess.GameType{Type: s.GameType, Family: wsess.GameTypeFamily(s.GameType), Name: wsess.GameTypeName(s.GameType), Source: s.GameTypeSource, Confidence: 1}
+		if g.Source == "" {
+			g.Source = "relay"
+		}
+	}
+	return g
 }
 
 // recordLocked is the world record a relay's session was opened from (c.mu held).

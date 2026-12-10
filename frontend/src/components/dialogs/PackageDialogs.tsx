@@ -641,7 +641,7 @@ function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: str
   };
   const link = async (): Promise<void> => {
     if (!engine) return;
-    const p = await engine.pickFolder('Link a package folder', '').catch((e: unknown) => {
+    const p = await engine.pickFolder('Link a package folder: choose the folder that holds mudpackage.json (or a Mudlet package\'s config.lua)', '').catch((e: unknown) => {
       setErr(errText(e));
       return '';
     });
@@ -682,7 +682,12 @@ function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: str
         >
           Mudlet repository…
         </button>
-        <button type="button" disabled={!!busy || none} onClick={() => void link()}>
+        <button
+          type="button"
+          disabled={!!busy || none}
+          title="Run a package from a folder on this computer, unsigned, for development. Choose the folder that holds mudpackage.json (your build's dist folder) or a Mudlet package. Developer mode must be on."
+          onClick={() => void link()}
+        >
           Link a folder…
         </button>
       </div>

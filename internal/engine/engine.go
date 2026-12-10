@@ -245,6 +245,7 @@ func New(o Options) (*Engine, error) {
 	e.in.Warn = func(s string) { e.echo("% " + s) }
 	e.in.EnableHookEvents("GMCP", "GMCP_LOGIN", "MSDP", "WORLD_RENAMED")
 	e.install()
+	e.retireLibs()      // extensions.go: libraries that no longer exist
 	e.seedShippedLibs() // shipped.go: the libraries that came with the client, before anything looks for them
 	e.newBoot()         // /lib, /wpask, /wpstate, %wpstate_*
 	// the loop is not running yet: New is still the only goroutine touching the interpreter

@@ -2,14 +2,17 @@
 // itself is a package (waypointmu/object-editor) with its own screen; the client only knows where
 // to ask for it, and says what is wrong while it is not there. /objedit is the engine's.
 import { OBJECT_EDITOR, sessionHasModule } from '../lib/modules';
+import type { ScreenInfo, SessionInfo } from '../api/types';
 import { useSessions, useUi } from '../state/stores';
+import { useScreens } from './store';
 
 export const NOT_A_MUSH =
   'The Object Editor is for MU* games (PennMUSH, CobraMUSH, TinyMUX, TinyMUSH...). The foreground world is not one, or its type is not known yet.';
 export const NOT_INSTALLED =
   'The Object Editor is not installed or not switched on in this world: /package install waypointmu/object-editor, or /package -e waypointmu/object-editor.';
 
-export function openObjectEditor(): void {
+/** `arg` is what /objedit would be given. */
+export function openObjectEditor(arg = ''): void {
   const ui = useUi.getState();
   const fg = useSessions.getState().fg;
   if (!fg || !sessionHasModule(OBJECT_EDITOR, fg)) {
@@ -17,7 +20,7 @@ export function openObjectEditor(): void {
     return;
   }
   void ui.engine
-    ?.openScreen(fg, OBJECT_EDITOR.id, '')
+    ?.openScreen(fg, OBJECT_EDITOR.id, arg)
     .then((found) => {
       if (!found) useUi.getState().toast('info', NOT_INSTALLED);
     })
@@ -31,3 +34,20 @@ export function toggleObjectEditor(): void {
   if (useUi.getState().view === 'screen') closeScreen();
   else openObjectEditor();
 }
+
+export const NOT_OFFERED = 'The Object Editor package is not installed or not switched on in this world.';
+
+/** Does a screen offered by the editor package reach this world? (a client-level one, session "", reaches every world of its families) */
+export function editorOffered(offers: ScreenInfo[], s: Pick<SessionInfo, 'id' | 'state' | 'gameFamily'> | undefined): boolean {
+  if (!s || s.state === 'ended') return false;
+  return offers.some(
+    (o) => o.id === OBJECT_EDITOR.id && (o.session === s.id || o.session === '') && (o.families.length === 0 || (!!s.gameFamily && o.families.includes(s.gameFamily))),
+  );
+}
+
+/** The foreground world has the editor's screen: the package is installed and on, and the game is one it is for. */
+export const useEditorOffered = (): boolean => {
+  const offers = useScreens((s) => s.offers);
+  const fg = useSessions((s) => (s.fg ? s.sessions[s.fg] : undefined));
+  return editorOffered(offers, fg);
+};

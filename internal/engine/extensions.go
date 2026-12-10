@@ -14,6 +14,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -29,6 +30,21 @@ var extensionAbout = map[string]string{}
 
 // notExtensions are libraries, not extensions.
 var notExtensions = map[string]bool{"tf-lib": true, mudletLuaID: true}
+
+// retiredLibs are libraries that no longer exist (wpmu-ui: cairn replaced it). A copy an older client
+// left in the data folder is removed at start (retireLibs) and is never listed.
+var retiredLibs = []string{"wpmu-ui"}
+
+func isRetired(id string) bool { return slices.Contains(retiredLibs, id) }
+
+// retireLibs removes what the retired libraries left in the data folder: lib/<id> and the libs.lock entry.
+func (e *Engine) retireLibs() {
+	if gone, err := newLibs(e.data, "").Retire(retiredLibs...); err != nil {
+		e.echo("% Could not remove the retired libraries " + strings.Join(retiredLibs, ", ") + ": " + err.Error())
+	} else if len(gone) > 0 {
+		e.echo("% Removed the retired libraries: " + strings.Join(gone, ", ") + ".")
+	}
+}
 
 // ExtView is one extension as Preferences > Extensions shows it (frontend contract: ExtView):
 // mpkg.ExtInfo, the permissions its manifest declares, and whether this client starts it.
@@ -103,7 +119,7 @@ func (e *Engine) extensionList(lock pkg.LockFile) []string {
 	}
 	var more []string
 	add := func(id, dir string) {
-		if seen[id] || notExtensions[id] {
+		if seen[id] || notExtensions[id] || isRetired(id) {
 			return
 		}
 		if fileExists(filepath.Join(dir, id+".js")) || fileExists(filepath.Join(dir, "files", id+".js")) {
@@ -112,7 +128,10 @@ func (e *Engine) extensionList(lock pkg.LockFile) []string {
 		}
 	}
 	for id, le := range lock.Libs {
-		add(id, le.Dir)
+		// a library (cairn-js, tf-lib...) is not an extension: only a release that carries extension.json is
+		if _, ok := readExtManifest(le.Dir); ok {
+			add(id, le.Dir)
+		}
 	}
 	for id := range e.extSwitches().DevDir {
 		if d := e.extSwitches().Dev(id); d != "" {

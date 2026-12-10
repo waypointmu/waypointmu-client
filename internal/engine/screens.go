@@ -21,6 +21,8 @@ import (
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/head"
 	"github.com/waypointmu/waypointmu/lang/js"
+	"github.com/waypointmu/waypointmu/ui"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 // The object editor is a package (waypointmu/object-editor). The client knows only its command and
@@ -38,6 +40,9 @@ type ScreenInfo struct {
 	Title    string   `json:"title"`
 	Command  string   `json:"command"`
 	Families []string `json:"families"`
+	// Menu is the item the package put in the menu bar for it ("" none); the menu itself is built from the
+	// offers (screenMenuAdd), so the client names no package here.
+	Menu string `json:"menu,omitempty"`
 }
 
 type screenKey struct{ world, pkg, id string }
@@ -69,13 +74,47 @@ func (j jsScreens) OfferScreen(s js.Screen) (func(), error) {
 	}
 	k := screenKey{s.World, s.Package, s.ID}
 	e.screens.offers[k] = &s
+	unmenu := e.screenMenuAdd(&s)
 	e.emitScreens()
 	return func() {
 		if e.screens.offers[k] == &s {
 			delete(e.screens.offers, k)
+			unmenu()
 			e.emitScreens()
 		}
 	}, nil
+}
+
+// screenMenuAdd puts the menu item a client-level screen asked for in the app menu (Tools) and returns
+// what takes it away again. It is an ordinary app-wide command, so the native menu and the menu bar both
+// show it, and it goes with the screen when the package is removed, switched off or unloaded. Clicking it
+// opens the screen for the world in front.
+func (e *Engine) screenMenuAdd(s *js.Screen) func() {
+	if s.Menu == nil || s.World != "" {
+		return func() {}
+	}
+	owner := ui.Owner("screen:" + s.Package + "/" + s.ID)
+	pkg, id := s.Package, s.ID
+	set := e.menuReg().App()
+	cid, _, err := set.Append(wm.Command{
+		Owner: owner, Package: pkg, Name: s.Menu.Label, Shortcut: s.Menu.Accelerator, Menu: true,
+		Tooltip: "package " + pkg,
+		OnRun: func(session string) {
+			w := e.attKey(session)
+			if w == "" {
+				e.echo("% Open a world first: " + s.Menu.Label + " works with the world in front.")
+				return
+			}
+			if o := e.offerFor(w, pkg, id); o != nil {
+				openScreenFor(o, w, "")
+			}
+		},
+	})
+	if err != nil {
+		e.echo("% The menu item " + s.Menu.Label + " of " + pkg + " was not added: " + err.Error())
+		return func() {}
+	}
+	return func() { set.Remove(owner, cid) }
 }
 
 func (j jsScreens) ShowScreen(world, pkg, id string) error {
@@ -104,7 +143,11 @@ func (e *Engine) screenList() []ScreenInfo {
 	out := []ScreenInfo{}
 	for k, s := range e.screens.offers {
 		f := append([]string{}, s.Families...)
-		out = append(out, ScreenInfo{Session: e.attWin(k.world), Package: k.pkg, ID: k.id, Title: s.Title, Command: s.Command, Families: f})
+		info := ScreenInfo{Session: e.attWin(k.world), Package: k.pkg, ID: k.id, Title: s.Title, Command: s.Command, Families: f}
+		if s.Menu != nil {
+			info.Menu = s.Menu.Label
+		}
+		out = append(out, info)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/waypointmu/waypointmu/lang/js"
 	wline "github.com/waypointmu/waypointmu/line"
 	wsess "github.com/waypointmu/waypointmu/session"
 )
@@ -335,4 +336,40 @@ func TestEditWithoutThePackage(t *testing.T) {
 	s.connect(screenGame(t))
 	s.e.PlayerSend("mush", "/edit #12")
 	eventually(t, s.r, "not installed", func() bool { return strings.Contains(s.r.dump(), "not installed or not switched on") })
+}
+
+// A client-level screen that asks for a menu item gets one in Tools while it is offered, named after
+// its label, and loses it when the package withdraws the screen. The client names no package.
+func TestScreenMenuItemFollowsTheOffer(t *testing.T) {
+	s := newScreenEngine(t, true)
+	labels := func() []string {
+		var out []string
+		_ = s.e.Do(func() {
+			for _, c := range s.e.menuReg().App().List() {
+				out = append(out, c.Name)
+			}
+		})
+		return out
+	}
+	var withdraw func()
+	var err error
+	_ = s.e.Do(func() {
+		withdraw, err = jsScreens{s.e}.OfferScreen(js.Screen{
+			Package: "someone/tool", ID: "main", Title: "A Tool", Menu: &js.ScreenMenu{Path: "Tools", Label: "My Tool"},
+			Open: func(string) {}, OpenIn: func(string, string) {},
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := labels(); len(got) != 1 || got[0] != "My Tool" {
+		t.Fatalf("app menu items after the offer: %v", got)
+	}
+	if infos := s.e.Screens(); len(infos) != 1 || infos[0].Menu != "My Tool" {
+		t.Fatalf("the window is told %+v", infos)
+	}
+	_ = s.e.Do(func() { withdraw() })
+	if got := labels(); len(got) != 0 {
+		t.Fatalf("the item stayed after the screen went: %v", got)
+	}
 }

@@ -3,6 +3,7 @@ import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { handleMenuAction } from '../../state/controller';
 import { useControllerRef } from '../../state/controller-context';
 import { useSessions, useUi } from '../../state/stores';
+import { NOT_OFFERED, useEditorOffered } from '../../screens/objectEditor';
 import type { Platform } from '../../lib/platform';
 import type { EngineAPI as Engine, MenuEntry, MenuModel, WindowEntry } from '../../api/types';
 import { ownerOf, useMenuModel } from './worldMenus';
@@ -240,6 +241,13 @@ export function composeMenus(base: readonly Menu[], m: MenuModel, engine: Engine
  * The menus with the Window menu before Help: Next and Previous Window (Ctrl-`, Ctrl-Shift-`), then
  * every window of the app (winlist.go), this one (the main window) checked.
  */
+/** The editor's menu item is off, with a hint, while its package does not offer a screen to the foreground world. */
+export function gateEditorItems(menus: Menu[], offered: boolean): Menu[] {
+  if (offered) return menus;
+  const gate = (it: Entry): Entry => (it !== 'sep' && it.action === 'editor' ? { ...it, disabled: true, hover: NOT_OFFERED } : it);
+  return menus.map((m) => ({ ...m, items: m.items.map(gate) }));
+}
+
 export function withWindowMenu(menus: Menu[], list: WindowEntry[], engine: Engine | null): Menu[] {
   const titles = windowTitles(list);
   const win: Menu = {
@@ -379,11 +387,12 @@ export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
   const controller = useControllerRef();
   const engine = useUi((s) => s.engine);
   const hasSession = useSessions((s) => s.order.length > 0);
+  const editorOffered = useEditorOffered();
   const model = useMenuModel();
   const windows = useWindowList();
   const menus = useMemo(
-    () => withWindowMenu(composeMenus(MENUS, model, engine), windows, engine),
-    [model, windows, engine],
+    () => gateEditorItems(withWindowMenu(composeMenus(MENUS, model, engine), windows, engine), editorOffered),
+    [model, windows, engine, editorOffered],
   );
   const [open, setOpen] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);

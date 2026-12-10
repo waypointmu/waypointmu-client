@@ -1,6 +1,6 @@
 import { GlobalMuteButton } from '../SoundButtons';
 import { openHelp } from '../../help/command';
-import { toggleObjectEditor } from '../../screens/objectEditor';
+import { toggleObjectEditor, useEditorOffered } from '../../screens/objectEditor';
 import { useState } from 'react';
 import { CONSOLE_ID, useSessions, useUi } from '../../state/stores';
 import { TabMenu } from './TabMenu';
@@ -28,8 +28,9 @@ export function TabBar() {
   const order = useSessions((s) => s.order);
   const sessions = useSessions((s) => s.sessions);
   const fg = useSessions((s) => s.fg);
+  const editorOffered = useEditorOffered();
   const engine = useUi((s) => s.engine);
-  const canEdit = useSessions(fgHasModule(OBJECT_EDITOR));
+  const canEdit = useSessions(fgHasModule(OBJECT_EDITOR)) && editorOffered;
   const view = useUi((s) => s.view);
   const controller = useControllerRef();
   const squatters = useUi((s) => s.squatters);

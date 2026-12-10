@@ -593,12 +593,18 @@ func (e *Engine) PackageInstallData(world, name, b64 string) (string, error) {
 	return e.PackageInstall(world, p, mpkg.OriginFile)
 }
 
-// PackageLink runs a folder or .xml in place as a package of a world (edits show at its reload).
+// PackageLink runs a folder or .xml in place as a package of a world (edits show at its reload). A folder
+// that holds the standard's mudpackage.json is a developer's package (an extension runs client-wide, the
+// way "/package link <folder>" does it, with developer mode on); any other folder is a Mudlet package.
 func (e *Engine) PackageLink(world, p string) (string, error) {
 	if strings.TrimSpace(world) == "" {
 		return "", errors.New("open a world first: packages are linked into a world")
 	}
-	msg, err := e.pkgWait(func(done mpkg.Done) { e.pkgManager().Link(world, p, done) })
+	msg, err := e.pkgWait(func(done mpkg.Done) {
+		if !e.pkgManager().LinkStdFolder(world, p, done) {
+			e.pkgManager().Link(world, p, done)
+		}
+	})
 	e.emitEvent(world, "packages:"+world, "packages", map[string]any{"world": world})
 	return msg, err
 }
