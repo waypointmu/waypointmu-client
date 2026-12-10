@@ -16,6 +16,8 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": { "wp-mudart-render/*": ["../../waypointmu-studio/frontend/packages/wp-mudart-render/src/*"] },
     "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"]
   },
   "include": ["src", "tests", "packages/*/src", "vite.config.ts"]
