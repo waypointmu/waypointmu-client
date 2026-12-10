@@ -125,6 +125,18 @@ func (e *Engine) focus(session string) {
 	}
 	if s := e.sessions[session]; s != nil && s != e.fg {
 		e.foreground(s, false)
+	} else if s != nil {
+		e.syncWorld(s)
+	}
+}
+
+// syncWorld makes TF's current world the session a line was typed in, when that session is
+// already in front: foreground() does nothing then, and TF's current world may have moved since
+// (a hook or an attached world's line ran, a connect started from another tab), so the typed
+// line went to a world that is not this one: "% Not connected." in a tab that is connected.
+func (e *Engine) syncWorld(s *session) {
+	if e.xworld == "" && e.in.CurrentWorld() != s.id() {
+		e.in.SetWorld(s.id())
 	}
 }
 

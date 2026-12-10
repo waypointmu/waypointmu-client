@@ -248,6 +248,9 @@ func (e *Engine) ExecPlayer(tab, code string) { e.execTyped(tab, code, true) }
 
 func (e *Engine) execTyped(tab, code string, byPlayer bool) {
 	_ = e.Do(func() {
+		if s := e.sessions[tab]; s != nil && s == e.fg {
+			e.syncWorld(s)
+		}
 		e.typedIn(tab, func() {
 			e.in.Input().Set(code, len(code))
 			e.keyboard(mine(code, byPlayer), func() { e.in.SubmitInput() })
