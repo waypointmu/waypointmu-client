@@ -63,7 +63,7 @@ jobs:
           - name: windows-amd64
             os: windows-latest
           - name: macos-universal
-            os: macos-14
+            os: macos-latest
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -93,7 +93,9 @@ jobs:
       - name: make and NSIS (Windows installer)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: choco install make nsis -y --no-progress
+        run: |
+          choco install make nsis -y --no-progress
+          echo "C:/Program Files (x86)/NSIS" >> "$GITHUB_PATH"   # makensis is not on the PATH after the install
       - name: Version
         id: v
         working-directory: waypointmu-client
