@@ -1,7 +1,7 @@
-# Release of the WaypointMU Client. Runs on a version tag (v0.3.0-beta.1 and the like) or by hand.
-# The frontend imports wp-mudart-render from the engine (waypointmu/frontend/wp-mudart-render). The three
-# repositories are checked out side by side, the layout the client's paths expect (../waypointmu,
-# ../waypointmu-packages). Everything is public: no secrets are needed.
+# Release of the WaypointMU Client. Runs on a version tag (v0.3.1-beta.1 and the like) or by hand.
+# The three repositories are checked out side by side, the layout the client's paths expect
+# (../waypointmu for wp-mudart-render, ../waypointmu-packages for the shipped packages). All public.
+# Not signed yet: no certificates are configured for Windows or macOS.
 name: release
 
 on:
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: system libraries for the Linux build
+      - name: system libraries
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: package
         working-directory: waypointmu-client
@@ -45,3 +45,70 @@ jobs:
         with:
           name: waypointmu-client-linux-amd64
           path: waypointmu-client/build/bin/*.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    env:
+      GOWORK: off
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: waypointmu-client
+      - uses: actions/checkout@v4
+        with:
+          repository: waypointmu/waypointmu-packages
+          path: waypointmu-packages
+      - uses: actions/checkout@v4
+        with:
+          repository: waypointmu/waypointmu
+          path: waypointmu
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: waypointmu-client/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: make and NSIS
+        shell: pwsh
+        run: choco install make nsis -y --no-progress
+      - name: installer
+        shell: bash
+        working-directory: waypointmu-client
+        run: make installer-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waypointmu-client-windows-amd64
+          path: waypointmu-client/build/bin/*-installer.exe
+
+  macos:
+    runs-on: macos-14
+    env:
+      GOWORK: off
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: waypointmu-client
+      - uses: actions/checkout@v4
+        with:
+          repository: waypointmu/waypointmu-packages
+          path: waypointmu-packages
+      - uses: actions/checkout@v4
+        with:
+          repository: waypointmu/waypointmu
+          path: waypointmu
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: waypointmu-client/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: app
+        working-directory: waypointmu-client
+        run: make build
+      - name: zip the app
+        working-directory: waypointmu-client/build/bin
+        run: ditto -c -k --keepParent WaypointMU.app WaypointMU-macos-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waypointmu-client-macos-arm64
+          path: waypointmu-client/build/bin/WaypointMU-macos-arm64.zip
