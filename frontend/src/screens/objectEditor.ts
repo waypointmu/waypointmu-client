@@ -1,5 +1,5 @@
 // The object editor's entry points (View > Object Editor, the top bar, Cmd/Ctrl-E). The editor
-// itself is a package (waypointmu/object-editor) with its own screen; the client only knows where
+// itself is a package (waypointmu/object-editor-client) with its own screen; the client only knows where
 // to ask for it, and says what is wrong while it is not there. /objedit is the engine's.
 import { OBJECT_EDITOR, sessionHasModule } from '../lib/modules';
 import type { ScreenInfo, SessionInfo } from '../api/types';
@@ -9,7 +9,7 @@ import { useScreens } from './store';
 export const NOT_A_MUSH =
   'The Object Editor is for MU* games (PennMUSH, CobraMUSH, TinyMUX, TinyMUSH...). The foreground world is not one, or its type is not known yet.';
 export const NOT_INSTALLED =
-  'The Object Editor is not installed or not switched on in this world: /package install waypointmu/object-editor, or /package -e waypointmu/object-editor.';
+  'The Object Editor is not installed or not switched on in this world: /package install waypointmu/object-editor-client, or /package -e waypointmu/object-editor-client.';
 
 /** `arg` is what /objedit would be given. */
 export function openObjectEditor(arg = ''): void {

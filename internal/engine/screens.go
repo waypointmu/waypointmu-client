@@ -25,7 +25,7 @@ import (
 	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
-// The object editor is a package (waypointmu/object-editor). The client knows only its command and
+// The object editor is a package (waypointmu/object-editor-client). The client knows only its command and
 // screen names, so that Cmd-E, the menu and /objedit can say what to do while it is not there.
 const (
 	objeditCommand = "objedit"
@@ -229,7 +229,7 @@ func (e *Engine) noScreen(world, name string) {
 		case !e.o.Screens:
 			e.echo("% The object editor cannot be shown here: " + errScreenIsolation.Error() + ".")
 		default:
-			e.echo("% The object editor is not installed or not switched on in this world: /package install waypointmu/object-editor, or /package -e waypointmu/object-editor.")
+			e.echo("% The object editor is not installed or not switched on in this world: /package install waypointmu/object-editor-client, or /package -e waypointmu/object-editor-client.")
 		}
 		return
 	}
