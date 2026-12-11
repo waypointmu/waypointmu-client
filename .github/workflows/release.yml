@@ -117,7 +117,7 @@ jobs:
         working-directory: waypointmu-client
         run: |
           make installer-windows
-          cp build/bin/waypointmu-client-amd64-installer.exe "$GITHUB_WORKSPACE/waypointmu-client-${{ steps.v.outputs.version }}-windows-amd64-setup.exe"
+          cp build/bin/WaypointMU-amd64-installer.exe "$GITHUB_WORKSPACE/WaypointMU-${{ steps.v.outputs.version }}-windows-amd64-setup.exe"
       - name: macOS app
         if: runner.os == 'macOS'
         working-directory: waypointmu-client
@@ -126,11 +126,11 @@ jobs:
           ditto -c -k --keepParent build/bin/WaypointMU.app "$GITHUB_WORKSPACE/WaypointMU-${{ steps.v.outputs.version }}-macos-universal.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: waypointmu-client-${{ matrix.name }}
+          name: WaypointMU-${{ matrix.name }}
           path: |
-            waypointmu-client-*.tar.gz
+            WaypointMU-*.tar.gz
             WaypointMU-*.zip
-            waypointmu-client-*-setup.exe
+            WaypointMU-*-setup.exe
           if-no-files-found: error
 
   release:

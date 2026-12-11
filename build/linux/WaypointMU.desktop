@@ -2,8 +2,8 @@
 Type=Application
 Name=WaypointMU
 Comment=A graphical MU*/MUSH client
-Exec=waypointmu-client
-Icon=waypointmu-client
+Exec=WaypointMU
+Icon=WaypointMU
 Terminal=false
 Categories=Network;Game;
-StartupWMClass=waypointmu-client
+StartupWMClass=WaypointMU
