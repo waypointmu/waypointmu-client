@@ -484,7 +484,7 @@ export function GplusFrame({ session, children }: { session: string; children: R
   // in a screen's own textport the text is that rectangle, grown only as the player asks
   const rect =
     found && port?.classList.contains('gp-textport')
-      ? inTextport(found, settings, size.h - BAR, input, Math.round(settings.fontSize * 1.4), raised, BAR)
+      ? inTextport(found, settings, size.h - BAR, input, Math.round(settings.fontSize * 1.4), raised, BAR, size.w)
       : found;
   const placed = !!screens && !!rect && rect.w > 0 && rect.h > 0;
   return (
@@ -508,11 +508,22 @@ export function GplusFrame({ session, children }: { session: string; children: R
         {screens && <Stage session={session} screens={screens} size={size} port={port} setPort={setPort} setStage={setStage} />}
         <div
           ref={setText}
-          className={`gpf-text${placed ? ' gpf-placed' : ''}${moving ? ' gpf-moving' : ''}`}
+          className={`gpf-text${placed ? ' gpf-placed' : ''}${moving ? ' gpf-moving' : ''}${placed && raised && !away ? ' gpf-raised' : ''}`}
           style={placed ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, transitionDuration: moving ? `${ms}ms` : undefined } : undefined}
         >
           <DockSlot.Provider value={screens ? dock : null}>{children}</DockSlot.Provider>
         </div>
+        {/* raised text lies over the screen and its controls: the way back is the client's, so no screen can strand it */}
+        {placed && raised && !away && (
+          <button
+            type="button"
+            className="gpf-shrink"
+            style={{ left: rect.x + rect.w, top: rect.y }}
+            onClick={() => void arrange(session, { op: 'shrink' })}
+          >
+            Shrink text
+          </button>
+        )}
       </div>
       {/* the input line while a package screen is shown: the window's full width, below the screen */}
       <div ref={setDock} className="gpf-dock" />

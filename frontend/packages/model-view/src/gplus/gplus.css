@@ -408,3 +408,11 @@
     transition: none;
   }
 }
+
+/* a screen's lines are read whole: a long one wraps, it is not cut off */
+.gp-screen-root .mw-w-label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}

@@ -397,6 +397,9 @@ func gplusApply(w *gplus.World, o GplusOp) error {
 		return nil
 	case "show":
 		return w.ShowView(o.Value, o.Region, o.View)
+	case "shrink":
+		w.RaiseTextport(false) // the client's own control for text a screen raised
+		return nil
 	}
 	return fmt.Errorf("unknown layout operation %q", o.Op)
 }

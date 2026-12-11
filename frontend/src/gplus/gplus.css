@@ -534,3 +534,20 @@
 body:has(.gpf-popped) {
   min-width: 0;
 }
+
+/* text a screen raised: framed as its own pane (the screen's frame art does not move), with the way back on it */
+.gpf-text.gpf-raised {
+  border: 2px solid var(--accent, #4aa3ff);
+}
+.gpf-shrink {
+  position: absolute;
+  z-index: 3;
+  transform: translate(calc(-100% - 8px), 6px);
+  padding: 4px 12px;
+  font: 600 12px/1.4 var(--font-ui, system-ui);
+  color: var(--bg, #000);
+  background: var(--accent, #4aa3ff);
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}

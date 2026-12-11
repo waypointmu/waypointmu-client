@@ -51,7 +51,8 @@ export interface GplusOp {
     | 'dismiss'
     | 'editKind'
     | 'show'
-    | 'raise';
+    | 'raise'
+    | 'shrink';
   id?: string;
   zone?: string;
   x?: number;

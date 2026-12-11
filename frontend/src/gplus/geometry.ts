@@ -64,12 +64,17 @@ export const tooSmall = (w: number, h: number): boolean => w < 300 || h < 80;
  * and grows upwards from it only for what the player (or the screen's own raise) asks: an input line
  * needing the room, a text size the player chose, or the raised state. top is as high as it may go.
  */
-export function inTextport(port: Box, s: Settings, room: number, input: number, lineHeight: number, raised: boolean, top: number): Box {
+export function inTextport(port: Box, s: Settings, room: number, input: number, lineHeight: number, raised: boolean, top: number, width = 0): Box {
   const need = Math.max(
     input + 4 * lineHeight,
     s.gplusTextSize ? Math.round(STACKED[s.gplusTextSize] * room) : 0,
     raised ? Math.round(0.72 * room) : 0,
   );
+  // text that already stands tall at one side is raised across the screen instead
+  if (raised && need <= port.h && width > 0 && port.w < 0.7 * width) {
+    const w = Math.round(0.7 * width);
+    return { ...port, x: port.x + port.w / 2 < width / 2 ? port.x : port.x + port.w - w, w };
+  }
   if (need <= port.h) return port;
   const bottom = port.y + port.h;
   const y = Math.max(top, bottom - need);
