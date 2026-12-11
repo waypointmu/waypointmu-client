@@ -97,7 +97,11 @@ jobs:
       - name: Version
         id: v
         working-directory: waypointmu-client
-        run: echo "version=$(sh scripts/version.sh 2>/dev/null || echo 0.0.0-${GITHUB_SHA::7})" >> "$GITHUB_OUTPUT"
+        run: |
+          # a tag names the release (v0.3.1-beta.1 -> 0.3.1-beta.1); a run by hand uses the version script
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(sh scripts/version.sh 2>/dev/null || echo 0.0.0-${GITHUB_SHA::7})"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
       - name: Linux package
         if: runner.os == 'Linux'
         working-directory: waypointmu-client
