@@ -1,27 +1,29 @@
-# Release of the WaypointMU Client. Runs on a version tag (v0.3.1-beta.1 and the like) or by hand.
-# The three repositories are checked out side by side, the layout the client's paths expect
-# (../waypointmu for wp-mudart-render, ../waypointmu-packages for the shipped packages). All public.
-# Not signed yet: no certificates are configured for Windows or macOS.
+# WaypointMU Client: tests, then the Linux, Windows and macOS builds, then the GitHub release for a tag.
+# Tags: v0.3.1-alpha1, v0.3.1-beta1 (pre-releases), v0.3.1-rel (the release; the only tag without a dash
+# is the one that will be signed). The three repositories are checked out side by side, the layout the
+# client's paths expect (../waypointmu, ../waypointmu-packages). All public; no secrets are needed.
 name: release
 
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+-alpha*', 'v[0-9]+.[0-9]+.[0-9]+-beta*', 'v[0-9]+.[0-9]+.[0-9]+-rel', 'v[0-9]+.[0-9]+.[0-9]+-r.*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+-alpha*', 'v[0-9]+.[0-9]+.[0-9]+-beta*', 'v[0-9]+.[0-9]+.[0-9]+-rel']
+  pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  GOWORK: "off"
 
 jobs:
-  linux:
+  test:
     runs-on: ubuntu-22.04
-    env:
-      GOWORK: off
-      WAILS_TAGS: webkit2_41
     steps:
       - uses: actions/checkout@v4
         with:
           path: waypointmu-client
+          fetch-depth: 0
       - uses: actions/checkout@v4
         with:
           repository: waypointmu/waypointmu-packages
@@ -36,24 +38,41 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: system libraries
+          cache: npm
+          cache-dependency-path: waypointmu-client/frontend/package-lock.json
+      - name: Linux libraries
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
-      - name: package
+      - name: Go tests
         working-directory: waypointmu-client
-        run: make package-linux
-      - uses: actions/upload-artifact@v4
-        with:
-          name: waypointmu-client-linux-amd64
-          path: waypointmu-client/build/bin/*.tar.gz
+        run: go test -count=1 ./...
+      - name: Frontend checks
+        working-directory: waypointmu-client/frontend
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vitest run
 
-  windows:
-    runs-on: windows-latest
-    env:
-      GOWORK: off
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-amd64
+            os: ubuntu-22.04
+          - name: windows-amd64
+            os: windows-latest
+          - name: macos-universal
+            os: macos-14
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
           path: waypointmu-client
+          fetch-depth: 0
       - uses: actions/checkout@v4
         with:
           repository: waypointmu/waypointmu-packages
@@ -68,66 +87,63 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: make and NSIS
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: make and NSIS (Windows installer)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: choco install make nsis -y --no-progress
-      - name: installer
-        shell: bash
+      - name: Version
+        id: v
         working-directory: waypointmu-client
-        run: make installer-windows
+        run: echo "version=$(sh scripts/version.sh 2>/dev/null || echo 0.0.0-${GITHUB_SHA::7})" >> "$GITHUB_OUTPUT"
+      - name: Linux package
+        if: runner.os == 'Linux'
+        working-directory: waypointmu-client
+        env:
+          WAILS_TAGS: webkit2_41
+        run: |
+          make package-linux
+          cp build/bin/*-linux-amd64.tar.gz "$GITHUB_WORKSPACE/"
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        working-directory: waypointmu-client
+        run: |
+          make installer-windows
+          cp build/bin/waypointmu-client-amd64-installer.exe "$GITHUB_WORKSPACE/waypointmu-client-${{ steps.v.outputs.version }}-windows-amd64-setup.exe"
+      - name: macOS app
+        if: runner.os == 'macOS'
+        working-directory: waypointmu-client
+        run: |
+          make build
+          ditto -c -k --keepParent build/bin/WaypointMU.app "$GITHUB_WORKSPACE/WaypointMU-${{ steps.v.outputs.version }}-macos-universal.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: waypointmu-client-windows-amd64
-          path: waypointmu-client/build/bin/*-installer.exe
+          name: waypointmu-client-${{ matrix.name }}
+          path: |
+            waypointmu-client-*.tar.gz
+            WaypointMU-*.zip
+            waypointmu-client-*-setup.exe
+          if-no-files-found: error
 
-  macos:
-    runs-on: macos-14
-    env:
-      GOWORK: off
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: waypointmu-client
-      - uses: actions/checkout@v4
-        with:
-          repository: waypointmu/waypointmu-packages
-          path: waypointmu-packages
-      - uses: actions/checkout@v4
-        with:
-          repository: waypointmu/waypointmu
-          path: waypointmu
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: waypointmu-client/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: app
-        working-directory: waypointmu-client
-        run: make build
-      - name: zip the app
-        working-directory: waypointmu-client/build/bin
-        run: ditto -c -k --keepParent WaypointMU.app WaypointMU-macos-arm64.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: waypointmu-client-macos-arm64
-          path: waypointmu-client/build/bin/WaypointMU-macos-arm64.zip
-
-  publish:
-    # Attaches the three builds to the GitHub release for the tag (created if it does not exist yet).
-    # Runs only for a tag, not for a run started by hand.
-    needs: [linux, windows, macos]
-    if: startsWith(github.ref, 'refs/tags/')
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
     runs-on: ubuntu-22.04
-    env:
-      GH_TOKEN: ${{ github.token }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: attach to the release
+      - name: release notes
         run: |
-          tag="$GITHUB_REF_NAME"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --title "WaypointMU GUI $tag" --notes "Test build. Not signed yet."
-          gh release upload "$tag" dist/* --clobber
+          if [[ "$GITHUB_REF_NAME" == *-rel ]]; then : > notes.md; else cp waypointmu-client/.github/release-notice.md notes.md; fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body_path: notes.md
+          prerelease: ${{ !endsWith(github.ref_name, '-rel') }}
