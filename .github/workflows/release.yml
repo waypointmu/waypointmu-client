@@ -92,7 +92,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: make and NSIS (Windows installer)
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: bash
         run: |
           choco install make nsis -y --no-progress
           echo "C:/Program Files (x86)/NSIS" >> "$GITHUB_PATH"   # makensis is not on the PATH after the install
