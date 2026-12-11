@@ -1,0 +1,48 @@
+# Release of the WaypointMU Client. Runs on a version tag (v0.3.0-beta.1 and the like) or by hand.
+# The frontend imports wp-mudart-render from the private waypointmu-studio repository, so this job needs
+# the secret STUDIO_TOKEN: a token that can read waypointmu/waypointmu-studio. The three repositories are
+# checked out side by side, the layout the client's paths expect (../waypointmu-packages, ../waypointmu-studio).
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+-alpha*', 'v[0-9]+.[0-9]+.[0-9]+-beta*', 'v[0-9]+.[0-9]+.[0-9]+-rel', 'v[0-9]+.[0-9]+.[0-9]+-r.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    env:
+      GOWORK: off
+      WAILS_TAGS: webkit2_41
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: waypointmu-client
+      - uses: actions/checkout@v4
+        with:
+          repository: waypointmu/waypointmu-packages
+          path: waypointmu-packages
+      - uses: actions/checkout@v4
+        with:
+          repository: waypointmu/waypointmu-studio
+          path: waypointmu-studio
+          token: ${{ secrets.STUDIO_TOKEN }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: waypointmu-client/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: system libraries for the Linux build
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: package
+        working-directory: waypointmu-client
+        run: make package-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waypointmu-client-linux-amd64
+          path: waypointmu-client/build/bin/*.tar.gz
