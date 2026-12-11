@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// The one codebase for 3D drawing, kept in the Studio's checkout beside this one (its SPEC.md, section 5). Where it is
+// The one codebase for 3D drawing, in the engine's checkout (waypointmu/frontend/wp-mudart-render). Where it is
 // is written once, in tsconfig.json's "paths": the first of those folders that exists is used (README.md).
 const tsconfig = JSON.parse(readFileSync(new URL('./tsconfig.json', import.meta.url), 'utf8'));
 const folders: string[] = tsconfig.compilerOptions.paths['wp-mudart-render/*'];
