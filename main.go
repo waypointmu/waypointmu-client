@@ -66,6 +66,9 @@ func engineVersion() string {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--remote-bridge" { // what Claude Code starts: no window
+		os.Exit(remotecontrol.BridgeMain(remoteSocket()))
+	}
 	if d, ok := parseDevtoolsArgs(os.Args[1:]); ok {
 		runDevtoolsWindow(d) // the popped-out Developer Tools window's own process (devtoolswin.go)
 		return

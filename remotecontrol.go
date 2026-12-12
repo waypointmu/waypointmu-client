@@ -16,12 +16,15 @@ import (
 	"image/draw"
 	"image/png"
 	"net"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/waypointmu/waypointmu/paths"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -55,8 +58,10 @@ func (a *App) startRemote(o remotecontrol.Options) {
 	if _, err := a.engine(); err != nil {
 		return
 	}
+	exe, _ := os.Executable()
 	ctl := remotecontrol.NewControl(remotecontrol.Config{Options: o, App: "waypointmu-client", Version: version, Dir: dir,
-		DefaultPort: remotePort, Host: remoteHost{a}, Changed: a.remoteChanged})
+		DefaultPort: remotePort, Host: remoteHost{a}, Changed: a.remoteChanged,
+		Socket: remoteSocket(), Bridge: exe + " --remote-bridge"})
 	a.remoteCtl.mu.Lock()
 	a.remoteCtl.ctl = ctl
 	a.remoteCtl.mu.Unlock()
@@ -521,4 +526,10 @@ func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
 			}
 			return remotecontrol.Done("done")
 		})
+}
+
+// remoteSocket is the client's remote-control socket, in this user's own run folder, used with
+// --remote-socket (the default is the loopback port).
+func remoteSocket() string {
+	return remotecontrol.SocketPath(paths.RunDirFor(paths.System(), "remote-waypointmu-client.sock"), "waypointmu-client")
 }
