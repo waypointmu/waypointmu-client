@@ -8,9 +8,9 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/wailsapp/go-webview2 v1.0.19
 	github.com/wailsapp/wails/v2 v2.10.2
-	github.com/waypointmu/gmcpkg v0.1.0-beta1.0.20261212034310-856bf311de97
+	github.com/waypointmu/gmcpkg v0.1.0-beta1.0.20261212211609-de7cd8d6a69e
 	github.com/waypointmu/gtfparser v0.0.24
-	github.com/waypointmu/waypointmu v0.0.0-20261212184711-2bd2737e4e81
+	github.com/waypointmu/waypointmu v0.0.0-20261212211647-ed265a6b3f29
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.50.0
 )

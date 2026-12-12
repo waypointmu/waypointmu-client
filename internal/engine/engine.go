@@ -279,7 +279,10 @@ func (e *Engine) Start() {
 	go func() {
 		_ = e.loop.Run(context.Background())
 	}()
-	go e.installShipped() // shipped.go: the packages that came with the client
+	go func() {
+		e.installShipped() // shipped.go: the packages that came with the client
+		e.adoptShared()    // shipped.go: the packages installed for everyone, read in place
+	}()
 }
 
 // Done is closed when /quit ran or the engine closed.

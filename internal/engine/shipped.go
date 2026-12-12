@@ -80,3 +80,27 @@ func (e *Engine) installShipped() {
 		})
 	}
 }
+
+// adoptShared takes what an installer put in the shared folders (the administrator's, or the data
+// folder's own) and is for this client: the object editor and any other package the person chose, read
+// where it is, nothing copied. A package for another program (the terminal client's) is not this
+// client's and is passed over. It runs once, after the loop starts, like installShipped.
+func (e *Engine) adoptShared() {
+	_ = e.Do(func() {
+		if e.boot != nil {
+			if mode := e.boot.Mode(); mode.Safe || mode.NoExt {
+				return
+			}
+		}
+		e.pkgManager().AdoptShared(func(msg string, err error) {
+			switch {
+			case err != nil:
+				e.pkgOutput("", "% "+err.Error())
+			case msg != "":
+				e.pkgOutput("", msg)
+			}
+			// a client-level extension (the object editor) runs client-wide from here
+			e.startClientWide()
+		})
+	})
+}
