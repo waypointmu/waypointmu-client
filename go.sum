@@ -100,12 +100,16 @@ github.com/waypointmu/gtfparser v0.0.22 h1:n/q2bsGzqJ9a4gYQsl0MnOgJXVx55PITfJG+d
 github.com/waypointmu/gtfparser v0.0.22/go.mod h1:i13VXr3GDtOu4+Wrqmi3Wwc2uKkx2UtwwEevvdkpsLY=
 github.com/waypointmu/gtfparser v0.0.23 h1:6TaY4tDmEcs8+gZ/VpcuY5Jn5w6XYbU4/d65CZObWtQ=
 github.com/waypointmu/gtfparser v0.0.23/go.mod h1:i13VXr3GDtOu4+Wrqmi3Wwc2uKkx2UtwwEevvdkpsLY=
+github.com/waypointmu/gtfparser v0.0.24 h1:FkRgQGKhZKpuncacm23iYmn1bciBWTz5ASzIYqcp3MY=
+github.com/waypointmu/gtfparser v0.0.24/go.mod h1:i13VXr3GDtOu4+Wrqmi3Wwc2uKkx2UtwwEevvdkpsLY=
 github.com/waypointmu/waypointmu v0.0.0-20261210234552-3994c941c9eb h1:2/PXv+8OUaiQSUFl9aF2ZBPQX/EJN6Hu16WTdZ+2tvo=
 github.com/waypointmu/waypointmu v0.0.0-20261210234552-3994c941c9eb/go.mod h1:i+yQCSkpPDWVTbNkXRkwLB5cCbq1fFO0o7TcksJQXgs=
 github.com/waypointmu/waypointmu v0.0.0-20261212042847-4325d8443e86 h1:rQDTKfUR/Ge3CaZDJkfAxPWBWRvBHez9GUQcEZH/6a0=
 github.com/waypointmu/waypointmu v0.0.0-20261212042847-4325d8443e86/go.mod h1:jnVArZtsKlUlil3Il271LiTdPNp6VwIEirt5Wy+oKoc=
 github.com/waypointmu/waypointmu v0.0.0-20261212181601-204853213322 h1:H0wadAIBufMJ8ThhkzD0smQ5BdEcr5WNShdwlN6Gi2k=
 github.com/waypointmu/waypointmu v0.0.0-20261212181601-204853213322/go.mod h1:jnVArZtsKlUlil3Il271LiTdPNp6VwIEirt5Wy+oKoc=
+github.com/waypointmu/waypointmu v0.0.0-20261212184016-2f0a8018a9eb h1:qEIrucTHWQVPjike2KcOm6i12Z1DGG46PhLu5fsbPec=
+github.com/waypointmu/waypointmu v0.0.0-20261212184016-2f0a8018a9eb/go.mod h1:uHAb4alXQtpokIvkcA454poPdsihb3TRRk6HtG8U6mQ=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
 github.com/zalando/go-keyring v0.2.8 h1:6sD/Ucpl7jNq10rM2pgqTs0sZ9V3qMrqfIIy5YPccHs=
