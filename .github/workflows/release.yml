@@ -147,6 +147,9 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum WaypointMU-* | sort -k2 > SHA256SUMS && cat SHA256SUMS
       - name: release notes
         run: |
           if [[ "$GITHUB_REF_NAME" == *-rel ]]; then : > notes.md; else cp waypointmu-client/.github/release-notice.md notes.md; fi
