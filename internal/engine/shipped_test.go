@@ -45,7 +45,7 @@ func TestShippedPackagesAreInstalled(t *testing.T) {
 			found := false
 			_ = e.Do(func() {
 				for _, it := range e.pkgManager().LibraryItems() {
-					found = found || it.ID == "waypointmu/object-editor"
+					found = found || it.ID == "waypointmu/object-editor-client"
 				}
 			})
 			if found {

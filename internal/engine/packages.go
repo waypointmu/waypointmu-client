@@ -160,6 +160,9 @@ func (e *Engine) packageCommand(world, text string, byPlayer bool) {
 		}
 		c := e.Packages()
 		if strings.EqualFold(cmd, "/mudletrepo") {
+			if strings.TrimSpace(args) == "" && e.OpenMudletRepo(world) {
+				return
+			}
 			c.MudletRepo(world, strings.TrimSpace(args))
 			return
 		}
@@ -188,6 +191,13 @@ func DataURL(b []byte) string {
 		typ = "image/svg+xml"
 	}
 	return "data:" + typ + ";base64," + base64.StdEncoding.EncodeToString(b)
+}
+
+// OpenMudletRepo implements tf.RepoBrowser: bare /mudletrepo opens the window that browses Mudlet's
+// package repository (the Tools menu no longer has an entry for it), for the world typed in.
+func (e *Engine) OpenMudletRepo(world string) bool {
+	e.emitOnce("", "dialog", map[string]any{"name": "mudletrepo"})
+	return true
 }
 
 // Packages implements tf.Packager: /package and /mudletrepo.

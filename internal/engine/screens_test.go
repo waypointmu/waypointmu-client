@@ -373,3 +373,30 @@ func TestScreenMenuItemFollowsTheOffer(t *testing.T) {
 		t.Fatalf("the item stayed after the screen went: %v", got)
 	}
 }
+
+// The Tools menu has no entry for Mudlet's repository: /mudletrepo typed with nothing after it opens
+// the repository window; with a subcommand it stays text.
+func TestMudletRepoOpensItsWindow(t *testing.T) {
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	s.e.PlayerSend("mush", "/mudletrepo search")
+	eventually(t, s.r, "the usage", func() bool { return strings.Contains(s.r.dump(), "mudletrepo") })
+	if got := dialogNamesSeen(s.r); len(got) != 0 {
+		t.Fatalf("a subcommand opened a window: %v", got)
+	}
+	s.e.PlayerSend("mush", "/mudletrepo")
+	eventually(t, s.r, "the window", func() bool { return len(dialogNamesSeen(s.r)) == 1 })
+	if got := dialogNamesSeen(s.r); got[0] != "mudletrepo" {
+		t.Fatalf("opened %v", got)
+	}
+}
+
+// With no world open (the console tab) the Tools menu item still opens the window, as the menu entry did.
+func TestMudletRepoOpensItsWindowWithNoWorld(t *testing.T) {
+	s := newScreenEngine(t, true)
+	typeLine(s.e, "/mudletrepo")
+	eventually(t, s.r, "the window", func() bool { return len(dialogNamesSeen(s.r)) == 1 })
+	if s.r.has("works on a world") {
+		t.Fatalf("it refused: %s", s.r.dump())
+	}
+}

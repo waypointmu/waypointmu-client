@@ -26,6 +26,7 @@ func (e *Engine) install() {
 	e.registerScreenCommand(objeditCommand) // screens.go: the object editor is a package
 	e.wrapEditCommand()                     // screens.go: /edit #123 and /edit #123/ATTRIBUTE open it too
 	e.installWorldCommands()                // worldcmds.go: /addworld, wpmu_dialog() and wpmu_typed() (cairn-worlds.tf)
+	e.installMenuCommand()                  // menucmd.go: /wpmu_menu
 	tf.WrapConnect(e.in, e.o.Relays)        // /connect -r and -L (relays.go)
 	for name, f := range cmds {
 		e.in.RegisterCommand(name, func(_ *gtfparser.Interp, args string) gtfparser.Value {

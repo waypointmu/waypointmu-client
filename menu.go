@@ -5,10 +5,10 @@ package main
 import (
 	"runtime"
 
-	"github.com/waypointmu/waypointmu/ui/wm"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 // buildMenu returns the native application menu. Items emit a `menu` event {action} which the
@@ -72,9 +72,8 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 	tools.AddText("Developer Tools", keys.Combo("i", keys.CmdOrCtrlKey, keys.OptionOrAltKey), act("devtools"))
 	tools.AddSeparator()
 	// packages and libraries: what runs in the worlds (View keeps what shows or hides)
-	tools.AddText("Packages...", nil, act("packages"))            // the foreground world's Package Manager
-	tools.AddText("Mudlet Repository...", nil, act("mudletrepo")) // Mudlet's package repository
-	tools.AddText("Libraries...", nil, act("libraries"))          // the script libraries dialog (download, status)
+	tools.AddText("Packages...", nil, act("packages"))               // the foreground world's Package Manager
+	tools.AddText("Libraries...", nil, act("libraries"))             // the script libraries dialog (download, status)
 	tools.AddText("Layout Settings...", nil, act("layout-settings")) // GMCP+ screens
 	tools.AddSeparator()
 	tools.AddText("Report a Bug...", nil, act("bugreport")) // BugReportDialog.tsx; bugreport.go

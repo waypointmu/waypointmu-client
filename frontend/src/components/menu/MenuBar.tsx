@@ -115,7 +115,6 @@ export const MENUS: readonly Menu[] = [
       'sep',
       // packages and libraries: what runs in the worlds (View keeps what shows or hides)
       { label: 'Package Manager...', key: 'P', action: 'packages' },
-      { label: 'Mudlet Repository...', key: 'M', action: 'mudletrepo' },
       { label: 'Libraries...', key: 'L', action: 'libraries' },
       { label: 'Layout Settings...', key: 'y', action: 'layout-settings' },
       'sep',

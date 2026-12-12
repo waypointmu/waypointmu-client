@@ -219,3 +219,49 @@ func TestAttachedTabMenuFocus(t *testing.T) {
 		t.Fatalf("a relay tab whose scripts do not run here: %+v", m)
 	}
 }
+
+// /wpmu_menu in the player's own startup file (the lines run before any world is open) puts an item in
+// Tools, replaces it when the file is loaded again, and clicking it runs the command in the world in
+// front. This is how to have "Mudlet Repository..." in the Tools menu (the client no longer has it).
+func TestWpmuMenuAddsAToolsItem(t *testing.T) {
+	e, r := newEngine(t)
+	e.Exec("", `/wpmu_menu add Tools/Mudlet Repository... = /mudletrepo`)
+	e.Exec("", `/wpmu_menu add Mudlet Repository... = /mudletrepo`) // loaded twice, spelled either way: still one
+	e.Exec("", `/wpmu_menu add Tests/Other = /echo hi`)
+	e.Exec("", `/wpmu_menu list`)
+	eventually(t, r, "the list", func() bool { return r.has("% Tests/Other") })
+	g := newFakeGame(t)
+	if _, err := e.Connect(WorldSpec{Name: "a", Host: "127.0.0.1", Port: g.port()}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, r, "greeting", func() bool { return r.has("a|game|Welcome to the test game.") })
+	e.Foreground("a")
+	m := e.MenuModel()
+	var item *wm.Command
+	for _, a := range m.App {
+		if a.Command != nil && a.Command.Name == "Mudlet Repository..." {
+			if item != nil {
+				t.Fatalf("two items: %+v", m.App)
+			}
+			item = a.Command
+		}
+	}
+	if item == nil || item.World != "" || item.MenuPath != "" {
+		t.Fatalf("app items %+v", m.App)
+	}
+	if err := e.RunMenuItem("", item.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, r, "the repository window", func() bool { return len(dialogNamesSeen(r)) == 1 })
+	if got := dialogNamesSeen(r); got[0] != "mudletrepo" {
+		t.Fatalf("opened %v", got)
+	}
+	e.Exec("", `/wpmu_menu del Tools/Mudlet Repository...`)
+	e.Exec("", `/wpmu_menu del Nothing/Here`)
+	eventually(t, r, "no such item", func() bool { return r.has("no item Nothing/Here") })
+	for _, a := range e.MenuModel().App {
+		if a.Command != nil && a.Command.Name == "Mudlet Repository..." {
+			t.Fatalf("the item is still there: %+v", a)
+		}
+	}
+}
