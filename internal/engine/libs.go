@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/waypointmu/waypointmu/core"
+	"github.com/waypointmu/waypointmu/paths"
 	"github.com/waypointmu/waypointmu/pkg"
 )
 
@@ -43,7 +44,7 @@ const mudletLuaID = "mudlet-lua"
 // check of the installed ones and the decisions Preferences shows.
 var libNeeds = []pkg.Need{
 	{ID: "tf-lib", Range: "^5.0.8"},
-	{ID: boot.LibID, Range: "^0.1.3"}, // cairn-tf: WaypointMU's TF library, the boot layer (boot.go); 0.1.2: /lconnect, /rconnect; 0.1.3: /addworld and /listworlds open the World manager (cairn-worlds.tf)
+	{ID: boot.LibID, Range: "^0.1.3"},                  // cairn-tf: WaypointMU's TF library, the boot layer (boot.go); 0.1.2: /lconnect, /rconnect; 0.1.3: /addworld and /listworlds open the World manager (cairn-worlds.tf)
 	{ID: mudletLuaID, Range: "^5.1.2", OnDemand: true}, // 5.1.2: Mudlet 5.1.2 with its translations
 	// help: the help topics (helppkg.go). A floor, never a ceiling: the first help that documents every command of this client.
 	{ID: HelpLibID, Range: ">=" + HelpMinVersion},
@@ -128,7 +129,7 @@ func libProbe(id string) string {
 
 // newLibs is the library store in the data folder.
 func newLibs(data, version string) *pkg.Libs {
-	return &pkg.Libs{Home: data}
+	return &pkg.Libs{Home: data, Layers: paths.System().SystemShares()}
 }
 
 // devLib is a library in $WPMU_SCRIPTLIBS: <dir>/<id> or a waypointmu-libs checkout's <dir>/<id>/files.
@@ -370,17 +371,26 @@ func (e *Engine) useNewLibraries() {
 	}
 }
 
-// useTFLib makes dir TinyFugue's library folder.
+// useTFLib makes dir TinyFugue's library folder. A person's own files of the library (~/.wpmu/lib/tf-lib/)
+// are looked for before the installed ones, file by file; %TFLIBDIR stays the installed library.
 func (e *Engine) useTFLib(dir string) {
-	// the library's local.tf is the user's own, normally absent (stdlib.tf loads it): provide it
-	// empty in a library downloaded to the data folder, as wpmu does; never in $TFLIBDIR
-	if rel, err := filepath.Rel(filepath.Join(e.data, "lib"), dir); err == nil && !strings.HasPrefix(rel, "..") {
-		if lt := filepath.Join(dir, "local.tf"); !fileExists(lt) {
-			_ = os.WriteFile(lt, nil, 0o644)
+	l := newLibs(e.data, e.o.Version)
+	search := []string{dir}
+	if f, ok := l.Find(pkg.Need{ID: "tf-lib", Range: "*"}); ok && f.Dir == dir {
+		// the library's local.tf is the user's own, normally absent (stdlib.tf loads it): provide it
+		// empty in a library installed in the user's own account, as wpmu does; never in $TFLIBDIR,
+		// an administrator's or a packaged copy
+		if f.Layer == paths.LayerUser {
+			if lt := filepath.Join(dir, "local.tf"); !fileExists(lt) {
+				_ = os.WriteFile(lt, nil, 0o644)
+			}
 		}
+		search = l.SearchDirs("tf-lib", f)
+		e.libFound, e.libShadows = f, l.Shadowed("tf-lib", f)
 	}
 	e.libDir = dir
-	e.in.LibDirs = append([]string{dir}, e.in.LibDirs...)
+	e.in.LibDirs = append(search, e.in.LibDirs...)
+	e.in.LibHome = dir
 	e.in.SetVar("TFLIBDIR", dir)
 	e.in.SetVar("TFHELP", filepath.Join(dir, "tf-help"))
 }

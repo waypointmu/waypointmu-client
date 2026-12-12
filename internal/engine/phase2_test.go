@@ -232,7 +232,7 @@ func TestPermissionPrompt(t *testing.T) {
 	}
 }
 
-// The GUI's startup files: ~/.wpmurc then ~/.wpmu/clientrc, created as commented starters, with
+// The GUI's startup files: ~/.wpmurc then ~/.wpmu/gui.rc (clientrc before), created as commented starters, with
 // %wpmu_front set first; ~/.tfrc is never read.
 func TestStartupFiles(t *testing.T) {
 	home := t.TempDir()
@@ -247,7 +247,7 @@ func TestStartupFiles(t *testing.T) {
 	}
 	e.Start()
 	defer e.Close()
-	for _, p := range []string{filepath.Join(home, ".wpmurc"), filepath.Join(home, ".wpmu", "clientrc")} {
+	for _, p := range []string{filepath.Join(home, ".wpmurc"), filepath.Join(home, ".wpmu", "gui.rc")} {
 		if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), `wpmu_front =~ "gui"`) {
 			t.Fatalf("%s: %v", p, err)
 		}

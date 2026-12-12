@@ -98,6 +98,13 @@ func (e *Engine) newBoot() {
 		Legacy:      boot.Legacy{Declined: declinedFile(e.data)},
 		Now:         e.o.Now,
 		Diag:        e.o.Diag,
+		CairnSearch: func(dir string) []string {
+			l := newLibs(e.data, e.o.Version)
+			if f, ok := l.Find(pkg.Need{ID: boot.LibID, Range: "*"}); ok && f.Dir == dir {
+				return l.SearchDirs(boot.LibID, f)
+			}
+			return []string{dir}
+		},
 	})
 }
 
@@ -130,6 +137,10 @@ func (e *Engine) bootStep(name string) {
 	case boot.StepStartup:
 		if e.boot.Cairn() && e.libDir == "" && !mode.Safe {
 			e.echo("% The TinyFugue library (tf-lib) is not installed, so TF compatibility is limited. /lib install tf-lib downloads it.")
+		}
+		e.loadSystemRC()
+		for _, n := range pkg.ShadowNotes(e.libShadows, e.libFound.Version) {
+			e.echo("% " + n)
 		}
 		if !e.o.NoRC && !mode.NoRC {
 			e.loadRC()

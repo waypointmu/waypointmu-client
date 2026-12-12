@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	wsession "github.com/waypointmu/waypointmu/session"
-	"github.com/waypointmu/waypointmu/world"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -16,6 +14,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	wsession "github.com/waypointmu/waypointmu/session"
+	"github.com/waypointmu/waypointmu/world"
 
 	"github.com/waypointmu/gtfparser"
 	"github.com/waypointmu/waypointmu/core"
@@ -188,6 +189,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		Source:  buildSource, EngineSource: engineSource,
 		TFLib:      os.Getenv("WAYPOINTMU_TFLIB"),
 		Mode:       startMode,
+		NoSystemRC: noSystemRC(), // app_boot.go: only root or developer mode
 		LocalEcho:  st.LocalEcho,
 		EmojiType:  st.EmojiType,
 		Quit:       func() { wailsruntime.Quit(ctx) },
@@ -197,7 +199,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		HistoryDir: config.HistoryDir(dir),
 		HistoryMax: func() int { return cfg.Settings().HistoryMax },
 		Clipboard:  wailsClipboard{ctx},
-		Screens:    screenIsolation(), // frameguard_darwin.m: packages' screens
+		Screens:    screenIsolation(),                // frameguard_darwin.m: packages' screens
 		Dialogs:    newWailsDialogs(a.windowContext), // wpmu.dialog: the file panels (app_dialogs.go)
 		// speech to text (internal/engine/speech.go)
 		SpeechConsent:  func() bool { return cfg.Settings().SpeechConsent },

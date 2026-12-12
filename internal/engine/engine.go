@@ -37,6 +37,7 @@ import (
 	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
 	"github.com/waypointmu/waypointmu/lang/tf"
 	"github.com/waypointmu/waypointmu/paths"
+	"github.com/waypointmu/waypointmu/pkg"
 	"github.com/waypointmu/waypointmu/pkg/itemtree"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 	"github.com/waypointmu/waypointmu/ui"
@@ -53,6 +54,11 @@ type Options struct {
 	Remote  func(tab, verb string)
 	Emit    gui.Emitter // the window's events (required)
 	Version string      // the client's version
+	// NoSystemRC skips the administrator's startup files (root or developer mode only); SystemDir and
+	// SystemOwner move that folder and say who may own its files (tests): /etc/wpmu and root by default.
+	NoSystemRC  bool
+	SystemDir   string
+	SystemOwner int
 	// Source and EngineSource are "branch:commit" of the client and of a local engine, for /version.
 	Source, EngineSource string
 	// Home is the user's home folder (default os.UserHomeDir).
@@ -125,8 +131,11 @@ type Engine struct {
 	gm      *gmcp.State
 	started time.Time
 	libDir  string
-	data    string      // the data folder (Options.DataDir)
-	screens screenState // packages' screens (screens.go)
+	// the installed tf-lib in use and the person's own files that shadow it
+	libFound   pkg.Found
+	libShadows []pkg.Shadow
+	data       string      // the data folder (Options.DataDir)
+	screens    screenState // packages' screens (screens.go)
 
 	// loop-owned
 	sessions    map[string]*session
@@ -403,37 +412,79 @@ func (e *Engine) banner() {
 	}
 }
 
-// loadRC runs the GUI's startup files (waypointmu/paths): the shared WaypointMU file (~/.wpmurc;
-// wpmurc.tf in the data folder on Windows), then the client's own clientrc. TinyFugue's ~/.tfrc is
-// wpmu's and never read here. A missing file is created as a commented starter.
-func (e *Engine) loadRC() {
+// existingRC are the files of a startup slot that run: with All every one that exists, else the first.
+func existingRC(rc paths.RC) []string {
+	var out []string
+	for _, p := range rc.Paths {
+		if fileExists(p) {
+			out = append(out, p)
+			if !rc.All {
+				break
+			}
+		}
+	}
+	return out
+}
+
+func (e *Engine) rcEnv() paths.Env {
 	env := paths.Env{GOOS: runtime.GOOS, Home: e.o.Home, Getenv: func(k string) string {
 		if k == "WPMU_HOME" {
 			return e.data
 		}
 		return os.Getenv(k)
 	}}
-	for _, rc := range paths.RCFilesFor(env, paths.GUI) {
-		p := ""
-		for _, c := range rc.Paths {
-			if fileExists(c) {
-				p = c
-				break
-			}
+	env.SystemDir = e.o.SystemDir
+	return env
+}
+
+func (e *Engine) loadRCFile(p string) {
+	e.echo("% Loading commands from " + p + ".")
+	if err := e.in.LoadFile(p); err != nil {
+		e.echo("% " + err.Error())
+	}
+}
+
+// loadSystemRC runs the administrator's startup files (/etc/wpmu/common.rc, then gui.rc;
+// %ProgramData%\WaypointMU on Windows) before everything of the user's. They run whatever the start
+// mode, so a /restrict there stays in force (a restriction can be raised, never lowered). A file anyone
+// but root could have changed is not run, and says so.
+func (e *Engine) loadSystemRC() {
+	if e.o.NoSystemRC {
+		return
+	}
+	for _, rc := range paths.RCFilesFor(e.rcEnv(), paths.GUI) {
+		if !rc.System() {
+			continue
 		}
-		if p == "" && rc.Starter != "" && len(rc.Paths) > 0 {
+		for _, p := range existingRC(rc) {
+			if err := paths.SafeSystemFileOwnedBy(p, e.o.SystemOwner); err != nil {
+				e.echo("% " + p + " is not run: " + err.Error() + ".")
+				continue
+			}
+			e.loadRCFile(p)
+		}
+	}
+}
+
+// loadRC runs the user's startup files in the order waypointmu/paths gives: the files both clients
+// share (~/.wpmurc, ~/.wpmu/common.rc; wpmurc.tf in the data folder on Windows), then the client's own
+// (~/.wpmu/gui.rc, or clientrc from before). TinyFugue's ~/.tfrc is wpmu's and never read here. When
+// there is none, the shared file is created as a commented starter.
+func (e *Engine) loadRC() {
+	for _, rc := range paths.RCFilesFor(e.rcEnv(), paths.GUI) {
+		if rc.System() {
+			continue
+		}
+		files := existingRC(rc)
+		if len(files) == 0 && rc.Starter != "" && len(rc.Paths) > 0 {
 			if err := os.MkdirAll(filepath.Dir(rc.Paths[0]), 0o755); err == nil {
 				if err := os.WriteFile(rc.Paths[0], []byte(paths.Starter(rc.Starter)), 0o644); err == nil {
-					p = rc.Paths[0]
+					files = []string{rc.Paths[0]}
 				}
 			}
 		}
-		if p == "" {
-			continue
-		}
-		e.echo("% Loading commands from " + p + ".")
-		if err := e.in.LoadFile(p); err != nil {
-			e.echo("% " + err.Error())
+		for _, p := range files {
+			e.loadRCFile(p)
 		}
 	}
 }

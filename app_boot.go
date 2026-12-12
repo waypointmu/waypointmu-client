@@ -10,9 +10,12 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/waypointmu/waypointmu/paths"
+	"github.com/waypointmu/waypointmu/pkg"
+
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"github.com/waypointmu/waypointmu-client/internal/engine"
 	"github.com/waypointmu/waypointmu/lang/tf/boot"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // startMode is the start mode from the command line (--safe, --no-stdlib, --no-rc, --no-ext,
@@ -31,6 +34,17 @@ func parseStartMode(args []string) boot.Mode {
 		}
 	}
 	return m.Over(boot.FromEnv(os.Getenv))
+}
+
+// noSystemRC is --no-system-rc: skip the administrator's startup files. Only root or developer mode may,
+// since those files may restrict what the client does.
+func noSystemRC() bool {
+	for _, a := range os.Args[1:] {
+		if a == "--no-system-rc" {
+			return os.Geteuid() == 0 || pkg.Developer(paths.DataDir())
+		}
+	}
+	return false
 }
 
 // PendingQuestions lists the start-up and script questions (/lib offer, /wpask) waiting for an answer.
