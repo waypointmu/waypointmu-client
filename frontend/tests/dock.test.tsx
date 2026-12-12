@@ -170,6 +170,36 @@ describe('dock frame', () => {
     expect(engine.places.at(-1)?.op).toBe('float'); // the mock refuses: the window placed it
   });
 
+  it('a float let go at an edge docks there, unless Ctrl (or Alt) is held: then it floats where it is dropped', async () => {
+    const { container } = render(<DockFrame session="w" activate={() => undefined} main={null} />);
+    const title = container.querySelector('[data-window="map"] .mw-window-title') as HTMLElement;
+    const frame = container.querySelector('.dock-frame') as HTMLElement;
+    frame.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 400, right: 1000, bottom: 400, x: 0, y: 0, toJSON: () => ({}) });
+    const dragTo = async (mods: { ctrlKey?: boolean; altKey?: boolean }): Promise<void> => {
+      await act(async () => {
+        title.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 300, clientY: 60, button: 0 }));
+      });
+      await act(async () => {
+        window.dispatchEvent(new MouseEvent('pointermove', { clientX: 980, clientY: 200, ...mods }));
+      });
+      await act(async () => {
+        window.dispatchEvent(new MouseEvent('pointerup', { clientX: 980, clientY: 200, ...mods }));
+      });
+    };
+    engine.places.length = 0;
+    engine.drags.length = 0;
+    await dragTo({});
+    expect(engine.places.at(-1)).toMatchObject({ window: 'map', op: 'dock', arg: 'right' });
+    for (const mods of [{ ctrlKey: true }, { altKey: true }]) {
+      engine.places.length = 0;
+      engine.drags.length = 0;
+      await dragTo(mods);
+      await act(async () => undefined);
+      expect(engine.places.some((p) => p.op === 'dock' || p.op === 'tab')).toBe(false);
+      expect(engine.drags.at(-1)).toMatchObject({ window: 'map', zone: 'title' }); // moved, as a float
+    }
+  });
+
   it('marks attention after titles and puts the oldest in the hint strip', () => {
     act(() =>
       useModel.getState().setPanels({

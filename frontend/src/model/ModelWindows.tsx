@@ -69,7 +69,7 @@ export function attentionMark(v: PanelView | undefined): { mark: string; cls: st
 }
 
 type Drag =
-  | { kind: 'title'; window: string; float: boolean; x0: number; y0: number; x: number; y: number; moved: boolean; from: Rect }
+  | { kind: 'title'; window: string; float: boolean; x0: number; y0: number; x: number; y: number; moved: boolean; from: Rect; free?: boolean }
   | { kind: 'edge'; edge: Edge; window: string; px0: number; x0: number; y0: number; px: number }
   | { kind: 'resize'; window: string; handle: Handle; x0: number; y0: number; x: number; y: number; from: Rect };
 
@@ -133,7 +133,7 @@ export function DockFrame({
         setDrag({ ...d, px });
       } else {
         const moved = d.kind === 'resize' || d.moved || Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) > 4;
-        setDrag({ ...d, x: e.clientX, y: e.clientY, ...(d.kind === 'title' ? { moved } : {}) } as Drag);
+        setDrag({ ...d, x: e.clientX, y: e.clientY, ...(d.kind === 'title' ? { moved, free: e.ctrlKey || e.altKey } : {}) } as Drag);
       }
     };
     const up = (e: PointerEvent): void => {
@@ -161,14 +161,16 @@ export function DockFrame({
         return;
       }
       if (!d.moved) return;
-      const drop = dropAt(fr, e.clientX, e.clientY, titleRects(frame.current, d.window));
+      // Ctrl or Alt (Option) held as it is let go: nothing docks and no tabs join, it floats where it is dropped
+      const free = e.ctrlKey || e.altKey;
+      const drop = free ? null : dropAt(fr, e.clientX, e.clientY, titleRects(frame.current, d.window));
       if (drop?.op === 'dock') placePanel(d.window, 'dock', drop.edge);
       else if (drop?.op === 'tab') placePanel(d.window, 'tab', drop.window);
       else if (d.float) {
         const box = fracArg(dragBox(d.from, dx, dy));
         viaWM(d.window, 'title', dx * g.w, dy * g.h, () => placePanel(d.window, 'float', box));
       }
-      else if (drop?.op === 'float') {
+      else if (drop?.op === 'float' || free) {
         const w = 0.4;
         const h = 0.4;
         const x = (e.clientX - fr.left) / fr.width - w / 2;
@@ -384,7 +386,7 @@ export function DockFrame({
 
   const titleDrag = drag?.kind === 'title' && drag.moved ? drag : null;
   let target: Drop = null;
-  if (titleDrag && frame.current) target = dropAt(frame.current.getBoundingClientRect(), titleDrag.x, titleDrag.y, titleRects(frame.current, titleDrag.window));
+  if (titleDrag && frame.current && !titleDrag.free) target = dropAt(frame.current.getBoundingClientRect(), titleDrag.x, titleDrag.y, titleRects(frame.current, titleDrag.window));
 
   return (
     <div className={`dock-frame${reduced() ? ' mw-instant' : ''}${drag ? ' mw-busy' : ''}`} ref={frame}>
@@ -406,7 +408,7 @@ export function DockFrame({
               {e}
             </div>
           ))}
-          <div className={`mw-drop mw-drop-float${target?.op === 'float' ? ' on' : ''}`}>{titleDrag.float ? 'move' : 'float'}</div>
+          <div className={`mw-drop mw-drop-float${target?.op === 'float' || titleDrag.free ? ' on' : ''}`}>{titleDrag.float ? 'move' : 'float'}</div>
         </div>
       )}
     </div>

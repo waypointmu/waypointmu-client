@@ -299,23 +299,28 @@ function Stage({
     const from = { x: e.clientX, y: e.clientY };
     let moved = false;
     let last: Drag | null = null;
-    const move = (m: PointerEvent): void => {
-      moved ||= Math.abs(m.clientX - from.x) + Math.abs(m.clientY - from.y) > 4;
-      if (!moved) return;
-      const zone = zoneAt({ x: box.left, y: box.top, w: box.width, h: box.height }, m.clientX, m.clientY);
-      last = {
+    // Ctrl or Alt (Option) held: it floats where it is let go, whatever edge it is near
+    const place = (m: { clientX: number; clientY: number; ctrlKey: boolean; altKey: boolean }): Drag => {
+      const zone = m.ctrlKey || m.altKey ? 'float' : zoneAt({ x: box.left, y: box.top, w: box.width, h: box.height }, m.clientX, m.clientY);
+      return {
         w,
         zone,
         x: zone === 'float' ? snap(m.clientX - box.left - grab.x) : m.clientX,
         y: zone === 'float' ? snap(m.clientY - box.top - grab.y) : m.clientY,
       };
+    };
+    const move = (m: PointerEvent): void => {
+      moved ||= Math.abs(m.clientX - from.x) + Math.abs(m.clientY - from.y) > 4;
+      if (!moved) return;
+      last = place(m);
       setDragging(last);
     };
-    const up = (): void => {
+    const up = (u: PointerEvent): void => {
       document.removeEventListener('pointermove', move);
       document.removeEventListener('pointerup', up);
       setDragging(null);
       if (!last) return;
+      last = place(u); // the keys held as it is let go
       let index: number | undefined;
       if (last.zone !== 'float') {
         const vertical = last.zone === 'left' || last.zone === 'right';
