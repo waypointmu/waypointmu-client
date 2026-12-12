@@ -5,6 +5,7 @@ package engine
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/waypointmu/gtfparser"
 	"net"
 	"os"
 	"path/filepath"
@@ -327,6 +328,64 @@ func TestEditOpensTheObjectEditor(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if strings.Contains(s.r.dump(), "object editor") {
 		t.Fatalf("/edit somemacro reached the object editor: %s", s.r.dump())
+	}
+}
+
+// A macro that has the name of an object reference is TinyFugue's: /edit here edits it and the object
+// editor is not opened; /edit me with no such macro still opens the editor.
+func TestEditKeepsAMacroOfThatName(t *testing.T) {
+	dir := t.TempDir()
+	main := strings.ReplaceAll(testScreenMain, `command: "viewer"`, `command: "objedit"`)
+	for name, text := range map[string]string{"mudpackage.json": testScreenManifest, "main.js": main, "page.html": "<p>editor</p>"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	s.link("mush", dir)
+	eventually(t, s.r, "the offer", func() bool { return len(s.e.Screens()) == 1 })
+	s.e.PlayerSend("mush", "/def here = /echo i am a macro")
+	s.e.PlayerSend("mush", "/edit here") // TinyFugue's: the editor is not opened
+	s.e.PlayerSend("mush", "/edit me")   // no macro of that name: the object editor, for me
+	s.allow()
+	if o := s.answer("open", 0); o["arg"] != "me" {
+		t.Fatalf("the first thing the object editor was asked to open: %v (want me, not here)", o)
+	}
+}
+
+// What a peer or a script typed is not the player: its /edit is TinyFugue's, the editor is not opened
+// for it.
+func TestEditByAnOriginIsTinyFugues(t *testing.T) {
+	dir := t.TempDir()
+	main := strings.ReplaceAll(testScreenMain, `command: "viewer"`, `command: "objedit"`)
+	for name, text := range map[string]string{"mudpackage.json": testScreenManifest, "main.js": main, "page.html": "<p>editor</p>"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	s.link("mush", dir)
+	eventually(t, s.r, "the offer", func() bool { return len(s.e.Screens()) == 1 })
+	s.e.in.SetOriginRestriction("peer:p", gtfparser.RestrictFile)
+	s.e.in.ExecAs("peer:p", "/edit #99") // not opened
+	s.e.PlayerSend("mush", "/edit #12")
+	s.allow()
+	if o := s.answer("open", 0); o["arg"] != "#12" {
+		t.Fatalf("the first thing the object editor was asked to open: %v (want #12, not the peer's #99)", o)
+	}
+}
+
+// Where there is no editor to open, /edit me is TinyFugue's and says nothing of an object editor; a
+// plain dbref still says how to get it.
+func TestEditMeWithoutThePackage(t *testing.T) {
+	s := newScreenEngine(t, true)
+	s.connect(screenGame(t))
+	s.e.PlayerSend("mush", "/edit me")
+	time.Sleep(300 * time.Millisecond)
+	if strings.Contains(s.r.dump(), "not installed or not switched on") {
+		t.Fatalf("/edit me was taken for the object editor:\n%s", s.r.dump())
 	}
 }
 

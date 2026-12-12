@@ -172,25 +172,44 @@ func (e *Engine) screenCommand(name string) error {
 var objectRef = regexp.MustCompile(`(?i)^(#-?[0-9]+|me|here)(/\S+)?$`)
 
 // wrapEditCommand makes /edit #123 and /edit #123/ATTRIBUTE open the object editor, as they did in
-// squatClient. TinyFugue's /edit (macros) keeps everything else.
+// squatClient. TinyFugue's /edit (macros) keeps everything else, and also what only looks like an
+// object: a macro that has that very name (a macro called "here"), a line typed by a script or a
+// peer (an origin: the editor is the player's), and what is typed where the editor would not be
+// offered (not a MUSH, or no editor installed) unless it is plainly a dbref, which says how to get it.
 func (e *Engine) wrapEditCommand() {
 	prev, had := e.in.Command("edit")
+	tf := func(in *gtfparser.Interp, args string) gtfparser.Value {
+		if had {
+			return prev(in, args)
+		}
+		return gtfparser.Int(0)
+	}
 	e.in.RegisterCommand("edit", func(in *gtfparser.Interp, args string) gtfparser.Value {
 		a := strings.TrimSpace(args)
-		if !objectRef.MatchString(a) {
-			if had {
-				return prev(in, args)
-			}
-			return gtfparser.Int(0)
+		if !objectRef.MatchString(a) || in.FindMacro(a) != nil || in.CurrentOrigin() != "" {
+			return tf(in, args)
 		}
 		w := e.scriptWorld()
 		if s := e.screenByCommand(w, objeditCommand); s != nil {
 			openScreenFor(s, w, a)
 			return gtfparser.Int(1)
 		}
+		if !e.objectEditorExpected(w) || !strings.HasPrefix(a, "#") {
+			return tf(in, args) // me and here may be anything of TinyFugue's where there is no editor to open
+		}
 		e.noScreen(w, objeditCommand)
 		return gtfparser.Int(0)
 	})
+}
+
+// objectEditorExpected reports whether the object editor is something this world could have: a MUSH
+// (by what the game said it is), or a relay's world.
+func (e *Engine) objectEditorExpected(world string) bool {
+	family := ""
+	if s := e.sessions[world]; s != nil && s.gt != nil {
+		family = s.gt.Result().Family
+	}
+	return family == "mush" || e.attached(world) != nil
 }
 
 // openScreenFor is the player asking for s in world: a client-level screen is told which world.
@@ -220,11 +239,7 @@ func (e *Engine) registerScreenCommand(name string) {
 
 // noScreen answers a screen command in a world where no package offers it.
 func (e *Engine) noScreen(world, name string) {
-	family := ""
-	if s := e.sessions[world]; s != nil && s.gt != nil {
-		family = s.gt.Result().Family
-	}
-	if name == objeditCommand && (family == "mush" || e.attached(world) != nil) {
+	if name == objeditCommand && e.objectEditorExpected(world) {
 		switch {
 		case !e.o.Screens:
 			e.echo("% The object editor cannot be shown here: " + errScreenIsolation.Error() + ".")
