@@ -511,6 +511,18 @@
 .gpf-drop-bottom {
   bottom: 0;
 }
+.gpf-chip {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--ui-bg, #10141c);
+  background: var(--ui-accent, #4c8dff);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
+}
 .gpf-checkline {
   display: flex;
   align-items: center;

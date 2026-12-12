@@ -227,6 +227,9 @@ interface Drag {
   zone: GpZone;
   x: number;
   y: number;
+  /** The pointer, for the chip that follows it. */
+  px: number;
+  py: number;
 }
 
 function Stage({
@@ -307,6 +310,8 @@ function Stage({
         zone,
         x: zone === 'float' ? snap(m.clientX - box.left - grab.x) : m.clientX,
         y: zone === 'float' ? snap(m.clientY - box.top - grab.y) : m.clientY,
+        px: m.clientX,
+        py: m.clientY,
       };
     };
     const move = (m: PointerEvent): void => {
@@ -442,6 +447,11 @@ function Stage({
             style={dragging.zone === 'float' ? { left: dragging.x, top: dragging.y, width: dragging.w.w || 264, height: dragging.w.h || 176 } : undefined}
             aria-hidden="true"
           />
+        )}
+        {dragging && (
+          <div className="gpf-chip" style={{ left: dragging.px + 10, top: dragging.py + 10 }} aria-hidden="true">
+            {dragging.w.name || dragging.w.id}
+          </div>
         )}
       </div>
     </div>
