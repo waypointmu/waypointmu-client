@@ -1,3 +1,5 @@
+//go:build linux && desktop
+
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // WebKitGTK gives a script message handler to every frame of a page and does not say which frame
