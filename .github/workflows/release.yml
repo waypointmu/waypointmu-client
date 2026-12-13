@@ -45,6 +45,11 @@ jobs:
       - name: Go tests
         working-directory: waypointmu-client
         run: go test -count=1 ./...
+      - name: Frame guard (a hostile frame against a real Wails app; waypointmu docs/adr/0006)
+        working-directory: waypointmu-client
+        run: |
+          sudo apt-get install -y xvfb
+          xvfb-run -a go test -count=1 -tags webkit2_41 -v ./internal/frameguard/...
       - name: Frontend checks
         working-directory: waypointmu-client/frontend
         run: |
