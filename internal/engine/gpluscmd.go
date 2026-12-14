@@ -6,6 +6,7 @@ package engine
 
 import (
 	"fmt"
+	"github.com/waypointmu/waypointmu/gplus/window"
 	"strconv"
 	"strings"
 
@@ -163,10 +164,10 @@ func (e *Engine) cmdWidget(args string) {
 	}
 	o, err := widgetOp(args)
 	if err == nil && o != nil {
-		err = gplusApply(w, *o)
+		err = window.Apply(w, *o)
 	}
 	if err != nil {
-		e.echo("% /widget: " + gplusPlain(err.Error()))
+		e.echo("% /widget: " + window.Plain(err.Error()))
 		return
 	}
 	if o != nil {
@@ -196,7 +197,7 @@ func widgetLines(list []gplus.WidgetInfo) []string {
 		for n, s := range i.Styles {
 			styles[n] = s.ID
 		}
-		out = append(out, gplusPlain(fmt.Sprintf("%%  [%s] %-16s %s  (%s; styles %s)", mark, i.ID, i.Name, i.Zone, strings.Join(styles, " "))))
+		out = append(out, window.Plain(fmt.Sprintf("%%  [%s] %-16s %s  (%s; styles %s)", mark, i.ID, i.Name, i.Zone, strings.Join(styles, " "))))
 	}
 	return out
 }

@@ -30,7 +30,9 @@ type attachedGPlus interface {
 var _ remote.LocalGPlus = (*AttachedRunner)(nil)
 
 // gnextOptions are the protocol options of this engine's GNext client.
-func gnextOptions() gnext.Options { return gnext.Options{Integrity: true, Sound: true, MaxBody: mux.MaxMessage} }
+func gnextOptions() gnext.Options {
+	return gnext.Options{Integrity: true, Sound: true, MaxBody: mux.MaxMessage}
+}
 
 // gplusAttachedSession asks the relay for a world's GMCP+ when its session is there, and takes the
 // screens down when it ended. On the loop.

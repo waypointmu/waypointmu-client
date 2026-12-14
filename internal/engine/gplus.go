@@ -9,12 +9,8 @@ package engine
 
 import (
 	"encoding/json"
-	"encoding/xml"
 	"errors"
-	"io/fs"
-	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +19,7 @@ import (
 	"github.com/waypointmu/waypointmu/diaglog"
 	"github.com/waypointmu/waypointmu/gmcp/gnext"
 	"github.com/waypointmu/waypointmu/gplus"
+	"github.com/waypointmu/waypointmu/gplus/window"
 	"github.com/waypointmu/waypointmu/lang/lua"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 )
@@ -41,17 +38,12 @@ type gplusState struct {
 
 type gplusSession struct {
 	win      string            // the window's session: the world, or a relayed world's tab
-	sent     map[string]bool   // frames the window holds, by hash
+	view     window.State      // what the window has, and what its screens wait for
 	last     map[string]string // package id -> folder, as presented from the library
 	pending  bool              // a draw is queued
 	offSound []func()
-	triggers map[string]bool // the message names screens' gmcp: triggers wait for
-	soundAt  time.Time
-	sounds   int
-	// the game's packages that were not installed: the output's last reason, and what the window
-	// is told
-	reason  string
-	refused *GplusRefused
+	// why the game's packages were not installed: the output's last reason
+	reason string
 }
 
 func (e *Engine) gplusCaps() gplus.Caps {
@@ -74,7 +66,7 @@ func (e *Engine) gplusClient() *gplus.Client {
 		Integrity: o.Integrity,
 		Sound:     o.Sound,
 		MaxBody:   o.MaxBody,
-		Show:      func(session, notice string) { e.gplusSay(session, "% "+gplusPlain(notice)) },
+		Show:      func(session, notice string) { e.gplusSay(session, "% "+window.Plain(notice)) },
 		OnError: func(session string, err error) {
 			if l := e.o.Diag; l.Keeps(diaglog.Warn) {
 				l.Warnf("gmcp", session, "%v", err)
@@ -135,7 +127,7 @@ func (e *Engine) gplusPresent(id, host string, port int, say func(string)) {
 		say("% GMCP+: " + err.Error())
 		return
 	}
-	ss := &gplusSession{win: e.attWin(id), sent: map[string]bool{}, last: map[string]string{}, triggers: map[string]bool{}}
+	ss := &gplusSession{win: e.attWin(id), last: map[string]string{}}
 	e.gplusListen(id, ss)
 	e.plus.open[id] = ss
 }
@@ -169,7 +161,8 @@ func (e *Engine) gplusRename(old, name string) error {
 	if ss != nil {
 		delete(e.plus.open, old)
 		e.plus.open[name] = ss
-		ss.win, ss.pending, ss.sent = e.attWin(name), false, map[string]bool{}
+		ss.win, ss.pending = e.attWin(name), false
+		ss.view.Forget()
 		e.gplusListen(name, ss)
 		e.emitEvent(old, "gplus:"+old, "gplus.model", GplusView{Session: old})
 		e.gplusChanged(name)
@@ -190,7 +183,7 @@ func (e *Engine) gplusClose(id string) {
 	e.plus.gn.Suspend(id)
 	delete(e.plus.open, id)
 	e.emitEvent(ss.win, "gplus:"+ss.win, "gplus.model", GplusView{Session: ss.win})
-	e.emitOnce(ss.win, "gplus.sound", gplusSound{Session: ss.win, Op: "stopall"})
+	e.emitOnce(ss.win, "gplus.sound", window.Sound{Session: ss.win, Op: "stopall"})
 }
 
 // gplusChanged queues one draw: changes that come together are drawn together.
@@ -207,7 +200,8 @@ func (e *Engine) gplusChanged(id string) {
 		ss.pending = false
 		if w := e.attWin(id); w != ss.win { // a relayed world connected again: a new tab
 			e.emitEvent(ss.win, "gplus:"+ss.win, "gplus.model", GplusView{Session: ss.win})
-			ss.win, ss.sent = w, map[string]bool{}
+			ss.win = w
+			ss.view.Forget()
 		}
 		if v, ok := e.gplusView(id, false); ok {
 			e.emitEvent(ss.win, "gplus:"+ss.win, "gplus.model", v)
@@ -267,7 +261,7 @@ func (e *Engine) gplusFollowLibrary(id string) {
 		}
 		if err := w.AddPackage(gplus.PackageSpec{ID: pid, Version: l.Manifest.Version, Dir: l.Dir,
 			Profile: l.Manifest.Profiles[gmcpplus.Profile].File, Skin: l.Manifest.Kind == "skin"}); err != nil {
-			e.gplusSay(id, "% "+gplusPlain(err.Error()))
+			e.gplusSay(id, "% "+window.Plain(err.Error()))
 		}
 	}
 	for pid := range ss.last {
@@ -283,134 +277,18 @@ func (e *Engine) gplusFollowLibrary(id string) {
 func (e *Engine) gplusNotInstalled(id string, data []byte) {
 	var m struct{ State string }
 	ss := e.plus.open[id]
-	if ss == nil || ss.refused != nil || json.Unmarshal(data, &m) != nil || m.State == "" || m.State == mpkg.OfferRunning {
+	if ss == nil || ss.view.Refused != nil || json.Unmarshal(data, &m) != nil || m.State == "" || m.State == mpkg.OfferRunning {
 		return
 	}
-	r := &GplusRefused{Why: "other", Text: gplusPlain(ss.reason)}
-	switch {
-	case strings.Contains(ss.reason, "not an https address") && !e.pkgManager().Developer():
-		r.Why = "http"
-	case strings.Contains(ss.reason, "declined"):
-		r.Why = "declined"
-	case strings.Contains(ss.reason, "switched it off"):
-		r.Why = "off"
-	}
-	ss.refused = r
+	ss.view.Refused = window.Refusal(ss.reason, e.pkgManager().Developer())
 	e.gplusChanged(id)
-}
-
-// gplusPlain keeps a game's or package's text from carrying controls into the output.
-func gplusPlain(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if r < 0x20 || r >= 0x7f && r < 0xa0 || r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 {
-			return ' '
-		}
-		return r
-	}, s)
-	if len(s) > 500 {
-		s = strings.ToValidUTF8(s[:500], "") + "..."
-	}
-	return s
 }
 
 // ---- sound ----
 
-// gplusSound is a sound for the window's audio engine (frontend audio/engine.ts SoundMsg).
-type gplusSound struct {
-	Session  string      `json:"session"`
-	Op       string      `json:"op"` // play | stop | stopall
-	Key      string      `json:"key,omitempty"`
-	Event    string      `json:"event,omitempty"`
-	Volume   float64     `json:"volume"`
-	Pan      float64     `json:"pan,omitempty"`
-	Priority int         `json:"priority"`
-	Loop     bool        `json:"loop,omitempty"`
-	FadeMs   int         `json:"fadeMs,omitempty"`
-	Res      *gplusInstr `json:"res,omitempty"`
-}
-
-type gplusInstr struct {
-	Kind   string      `json:"kind"`
-	URL    string      `json:"url,omitempty"`
-	OnStop *gplusInstr `json:"onStop,omitempty"`
-}
-
-const (
-	maxSoundFile  = 2 << 20
-	soundsPerTick = 20 // a second (SPEC.2 2.6.3)
-)
-
-type soundEntry struct {
-	Name     string `xml:"name,attr"`
-	File     string `xml:"file,attr"`
-	Volume   string `xml:"volume,attr"`
-	Priority string `xml:"priority,attr"`
-	OnStop   string `xml:"on_stop,attr"`
-}
-
-func soundMap(w *gplus.World, pkg string) []soundEntry {
-	b, err := w.File(pkg, "sounds/map.xml")
-	if err != nil || len(b) > 1<<20 {
-		return nil
-	}
-	var m struct {
-		Events []soundEntry `xml:"event"`
-	}
-	if xml.Unmarshal(b, &m) != nil {
-		return nil
-	}
-	return m.Events
-}
-
-func soundURL(w *gplus.World, pkg, file string) string {
-	if !fs.ValidPath(file) || !strings.HasPrefix(file, "sounds/") {
-		return ""
-	}
-	typ := ""
-	switch strings.ToLower(path.Ext(file)) {
-	case ".ogg":
-		typ = "audio/ogg"
-	case ".wav":
-		typ = "audio/wav"
-	default:
-		return ""
-	}
-	b, err := w.File(pkg, file)
-	if err != nil || len(b) > maxSoundFile {
-		return ""
-	}
-	return dataURL(typ, b)
-}
-
-func volumeOf(s string, or float64) float64 {
-	if f, err := strconv.ParseFloat(s, 64); err == nil && f >= 0 && f <= 1 {
-		return f
-	}
-	return or
-}
-
-// gplusFind resolves an event name through the presented packages' sound maps.
-func gplusFind(w *gplus.World, name string) (string, soundEntry, bool) {
-	for _, p := range w.Packages() {
-		for _, s := range soundMap(w, p) {
-			if s.Name == name {
-				return p, s, true
-			}
-		}
-	}
-	return "", soundEntry{}, false
-}
-
-func (e *Engine) gplusPlay(id string, m gplusSound) {
+func (e *Engine) gplusPlay(id string, m window.Sound) {
 	ss := e.plus.open[id]
-	if ss == nil {
-		return
-	}
-	now := e.o.Now()
-	if now.Sub(ss.soundAt) >= time.Second {
-		ss.soundAt, ss.sounds = now, 0
-	}
-	if ss.sounds++; ss.sounds > soundsPerTick {
+	if ss == nil || !ss.view.MaySound(e.o.Now()) {
 		return
 	}
 	m.Session = ss.win
@@ -419,83 +297,24 @@ func (e *Engine) gplusPlay(id string, m gplusSound) {
 
 // gplusCue is a layout's own sound (an <on sound="...">).
 func (e *Engine) gplusCue(id string, ref gplus.SoundRef) {
-	w, _, err := e.gplusWorld(id)
-	if err != nil || ref.File == "" {
-		return
+	if w, _, err := e.gplusWorld(id); err == nil {
+		if m, ok := window.Cue(w, id, ref); ok {
+			e.gplusPlay(id, m)
+		}
 	}
-	url := soundURL(w, ref.Package, ref.File)
-	if url == "" {
-		return
-	}
-	p, _ := strconv.Atoi(ref.Priority)
-	e.gplusPlay(id, gplusSound{Session: id, Op: "play", Event: ref.Cue, Volume: volumeOf(ref.Volume, 1), Priority: p,
-		Res: &gplusInstr{Kind: "url", URL: url}})
 }
 
 func (e *Engine) gplusSoundPlay(id string, raw json.RawMessage) {
-	var m struct {
-		Event    string   `json:"event"`
-		Sound    string   `json:"sound"`
-		Key      string   `json:"key"`
-		Volume   *float64 `json:"volume"`
-		Pan      float64  `json:"pan"`
-		Priority *int     `json:"priority"`
-		Loop     bool     `json:"loop"`
-		FadeMs   int      `json:"fade_ms"`
-	}
-	if json.Unmarshal(raw, &m) != nil {
-		return
-	}
-	w, _, err := e.gplusWorld(id)
-	if err != nil {
-		return
-	}
-	name := m.Event
-	if name == "" {
-		name = m.Sound
-	}
-	pkg, entry, ok := gplusFind(w, name)
-	if !ok {
-		return
-	}
-	url := soundURL(w, pkg, entry.File)
-	if url == "" {
-		return
-	}
-	prio, _ := strconv.Atoi(entry.Priority)
-	if m.Priority != nil {
-		prio = *m.Priority
-	}
-	vol := volumeOf(entry.Volume, 1)
-	if m.Volume != nil {
-		vol *= max(0, min(*m.Volume, 1))
-	}
-	res := &gplusInstr{Kind: "url", URL: url}
-	if entry.OnStop != "" {
-		if p, s, ok := gplusFind(w, entry.OnStop); ok {
-			if u := soundURL(w, p, s.File); u != "" {
-				res.OnStop = &gplusInstr{Kind: "url", URL: u}
-			}
+	if w, _, err := e.gplusWorld(id); err == nil {
+		if m, ok := window.Play(w, id, raw); ok {
+			e.gplusPlay(id, m)
 		}
 	}
-	e.gplusPlay(id, gplusSound{Session: id, Op: "play", Key: m.Key, Event: name, Volume: vol,
-		Pan: max(-1, min(m.Pan, 1)), Priority: max(0, min(prio, 10)), Loop: m.Loop, FadeMs: max(0, min(m.FadeMs, 10000)), Res: res})
 }
 
 func (e *Engine) gplusSoundStop(id string, raw json.RawMessage) {
-	var m struct {
-		Key    string `json:"key"`
-		Event  string `json:"event"`
-		All    bool   `json:"all"`
-		FadeMs int    `json:"fade_ms"`
-	}
-	if json.Unmarshal(raw, &m) != nil {
-		return
-	}
 	win := e.attWin(id)
-	out := gplusSound{Session: win, Op: "stop", Key: m.Key, Event: m.Event, FadeMs: max(0, min(m.FadeMs, 10000))}
-	if m.All {
-		out.Op = "stopall"
+	if m, ok := window.Stop(win, raw); ok {
+		e.emitOnce(win, "gplus.sound", m)
 	}
-	e.emitOnce(win, "gplus.sound", out)
 }

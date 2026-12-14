@@ -4,6 +4,7 @@ package engine
 
 import (
 	"errors"
+	"github.com/waypointmu/waypointmu/gplus/window"
 
 	"github.com/waypointmu/waypointmu/net/certpin"
 	wsess "github.com/waypointmu/waypointmu/session"
@@ -35,7 +36,7 @@ func (e *Engine) SetSessionWorld(id, worldID, gameType, name string) error {
 		s.worldID = worldID
 		if e.plus.c != nil && name != "" {
 			if kerr := e.plus.c.KeepAs(id, WorldName(WorldSpec{Name: name})); kerr != nil {
-				e.echoTo(s, "", "% "+gplusPlain(kerr.Error()))
+				e.echoTo(s, "", "% "+window.Plain(kerr.Error()))
 			}
 		}
 		if gameType != s.gameTypeOwn && s.gt != nil {

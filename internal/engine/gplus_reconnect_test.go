@@ -4,6 +4,7 @@ package engine
 
 import (
 	"encoding/json"
+	"github.com/waypointmu/waypointmu/gplus/window"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,7 +63,7 @@ func TestGplusScriptFeedsWidgetsAfterReconnect(t *testing.T) {
 		if err != nil || v.Model == nil || len(v.Model.Widgets) != 1 || v.Model.Widgets[0].Content == nil {
 			return ""
 		}
-		return gplusPlain(strings.TrimSpace(stringOf(v.Model.Widgets[0].Content.Props["rows"])))
+		return window.Plain(strings.TrimSpace(stringOf(v.Model.Widgets[0].Content.Props["rows"])))
 	}
 	for i, hp := range []int{40, 55} {
 		if i > 0 {

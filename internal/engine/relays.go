@@ -93,7 +93,7 @@ func (e *Engine) cmdDevtools(_ *gtfparser.Interp, args string) gtfparser.Value {
 			if e.dt.Recording() {
 				state = "on"
 			}
-			e.echo("% devtools: record is "+state+".")
+			e.echo("% devtools: record is " + state + ".")
 		default:
 			e.echo("% usage: /devtools record on|off")
 			return gtfparser.Int(0)
