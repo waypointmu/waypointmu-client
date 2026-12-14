@@ -86,18 +86,15 @@ describe('world manager: validation helpers', () => {
 describe('world manager dialog', () => {
   beforeEach(() => useUi.setState({ editWorldId: null }));
 
-  it('saves every per-world setting: game type, Lua mode, protocols, sound, macro file, script limits', async () => {
+  it('saves every per-world setting: game type, protocols, sound, script limits', async () => {
     const { saved } = setup([w('a', 'Typhon')]);
     render(<WorldManager />);
     await userEvent.click(screen.getByRole('button', { name: /^Typhon/ }));
     const f = form();
     await userEvent.selectOptions(f.getByLabelText('Game type'), 'cobramush');
-    await userEvent.selectOptions(f.getByLabelText('Lua mode'), 'mudlet');
     await userEvent.selectOptions(f.getByLabelText('MXP'), 'on');
     await userEvent.selectOptions(f.getByLabelText('Pueblo'), 'off');
-    await userEvent.selectOptions(f.getByLabelText('Mudlet interfaces from the game'), 'ask');
     await userEvent.click(f.getByLabelText('Sounds off in this world'));
-    await userEvent.type(f.getByLabelText(/^Macro file/), '~/typhon.tf');
     await userEvent.clear(f.getByLabelText(/^Login delay/));
     await userEvent.type(f.getByLabelText(/^Login delay/), '500');
     await userEvent.type(f.getByLabelText(/^Notes/), 'the ship game');
@@ -107,12 +104,9 @@ describe('world manager dialog', () => {
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]).toMatchObject({
       gameType: 'cobramush',
-      luaMode: 'mudlet',
       mxp: 'on',
       pueblo: 'off',
-      mudletPush: 'ask',
       soundMuted: true,
-      macrosFile: '~/typhon.tf',
       notes: 'the ship game',
       login: { delayMs: 500 },
       scriptLimits: { script_memory: '128M' },

@@ -22,6 +22,8 @@ import { TabBar } from './components/tabs/TabBar';
 import { MenuBar } from './components/menu/MenuBar';
 import { useMenuShortcuts } from './components/menu/worldMenus';
 import { detectPlatform } from './lib/platform';
+import { isWebApp } from './lib/host';
+import { uiOverrides } from './lib/ui';
 import { QuickConnect } from './components/dialogs/QuickConnect';
 import { SettingsDialog } from './components/dialogs/SettingsDialog';
 import { WorldManager } from './components/dialogs/WorldManager';
@@ -75,8 +77,10 @@ function Dialogs() {
       return <WorldManager />;
     case 'quick':
       return <QuickConnect />;
-    case 'settings':
-      return <SettingsDialog />;
+    case 'settings': {
+      const Prefs = uiOverrides().Preferences;
+      return Prefs ? <Prefs /> : <SettingsDialog />;
+    }
     case 'rename':
       return <RenameDialog />;
     case 'help':
@@ -268,6 +272,8 @@ export function App({ engine }: { engine: EngineAPI }) {
   }, [theme]);
   const tb = useTitleBar();
   const integratedRow = tb.known && tb.mode === 'integrated' && tb.os !== 'darwin';
+  // the browser build supplies its own top chrome (brand button + drawer) via the web package
+  const TopChrome = uiOverrides().TopChrome;
   // an empty part of the title bar: double-click does what the system does, right-click (Windows) opens the system menu
   const onTitleBarDouble = (e: React.MouseEvent): void => {
     if (isTitleBarDrag(e.target as Element)) titleBarDoubleClick();
@@ -285,6 +291,11 @@ export function App({ engine }: { engine: EngineAPI }) {
   }, [engine, unread, badgeOn]);
   useGlobalKeys(controller, getOutput);
   const platform = useMemo(() => detectPlatform(), []);
+  // macOS uses the native menu bar; the browser build has none, so it draws the in-window one.
+  const menuPlatform = useMemo<Exclude<ReturnType<typeof detectPlatform>, 'mac'>>(
+    () => (platform === 'mac' ? 'linux' : platform),
+    [platform],
+  );
   useMenuShortcuts(platform === 'mac'); // the world menus' shortcuts (waypointmu 25 3.6)
 
   return (
@@ -315,13 +326,15 @@ export function App({ engine }: { engine: EngineAPI }) {
             // Windows and Linux, integrated: one frameless title row with the menus, the tabs and the window buttons
             <header className="titlebar-row" onDoubleClick={onTitleBarDouble} onContextMenu={onTitleBarMenu}>
               {tb.buttons === 'left' && <WindowControls />}
-              {platform !== 'mac' && <MenuBar platform={platform} />}
+              {(platform !== 'mac' || isWebApp()) && <MenuBar platform={menuPlatform} />}
               {view === 'terminal' ? <TabBar /> : <span className="tbspace" />}
               {tb.buttons !== 'left' && <WindowControls />}
             </header>
+          ) : TopChrome ? (
+            <TopChrome />
           ) : (
             <>
-              {platform !== 'mac' && <MenuBar platform={platform} />}
+              {(platform !== 'mac' || isWebApp()) && <MenuBar platform={menuPlatform} />}
               {view === 'terminal' && (
                 <header
                   onDoubleClick={

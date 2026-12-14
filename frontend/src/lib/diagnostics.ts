@@ -547,7 +547,7 @@ function gatherDisplay(settings: Settings): DisplayInfo {
 
 export function summariseSquatters(list: readonly SquatterConfig[]): SquatterSummary[] {
   return list.map((s) => ({
-    kind: s.kind ?? 'squatterd',
+    kind: s.kind ?? 'wpmu',
     paired: s.paired,
     state: s.state ?? 'unknown',
     problem: s.problem,

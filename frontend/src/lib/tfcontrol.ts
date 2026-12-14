@@ -60,8 +60,7 @@ export const PRESETS: { id: TFPreset; label: string; hint: string }[] = [
   { id: 'full', label: 'Take over fully', hint: 'Only this client types and runs triggers' },
 ];
 
-/** How a squatter is named in a "Connect via" list: its kind first, so the two kinds are never confused. */
-export function squatterLabel(s: { name: string; kind?: string; flavor?: string }): string {
-  if (s.flavor === 'gtf') return `gtf: ${s.name}`;
-  return s.kind === 'tf-squatterd' ? `TinyFugue: ${s.name}` : `Relay: ${s.name}`;
+/** How a relay is named in a "Connect via" list. */
+export function squatterLabel(s: { name: string }): string {
+  return `Relay: ${s.name}`;
 }

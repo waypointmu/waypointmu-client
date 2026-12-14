@@ -23,7 +23,7 @@ export function filterFrontEnd(body, frontEnd) {
   const out = [];
   let cur = '';
   for (const ln of body.split('\n')) {
-    const m = /^\s*<!--\s*(tui|gui|end)\s*-->\s*$/i.exec(ln);
+    const m = /^\s*<!--\s*(tui|gui|web|end)\s*-->\s*$/i.exec(ln);
     if (m) {
       cur = m[1].toLowerCase() === 'end' ? '' : m[1].toLowerCase();
       continue;
@@ -53,8 +53,8 @@ export function compareVersions(a, b) {
 }
 
 /** A topic is for this client when it is not only: tui and since <= version < until for this client's name. */
-function forThisClient(meta, clientVersion) {
-  if (meta.only && meta.only.toLowerCase() !== FRONT_END) return false;
+function forThisClient(meta, clientVersion, frontEnd) {
+  if (meta.only && meta.only.toLowerCase() !== frontEnd) return false;
   if (!clientVersion || !versionParts(clientVersion)) return true; // a development build shows every version's topics
   const mine = (v) => {
     for (const part of (v ?? '').split(',')) {
@@ -227,14 +227,14 @@ export const sectionId = (section) => `section/${slugify(section)}`;
 const nameKind = (n) => (n.startsWith('/') ? 'command' : n.endsWith('()') ? 'function' : 'name');
 
 /** Parse a help package topic file (the help package's format), for this client: null when it is not for it. */
-function parseShared(file, text, clientVersion) {
+function parseShared(file, text, clientVersion, frontEnd) {
   const { meta, body: raw } = parseFrontMatter(text, `shared/${file}`);
   const id = file.replace(/\.md$/, '');
   if (!meta.title) fail(`shared/${file}: title is required`);
   if (!meta.section) fail(`shared/${file}: section is required`);
   if (meta.help && /^(no|false|off|0)$/i.test(meta.help)) return null;
-  if (!forThisClient(meta, clientVersion)) return null;
-  const body = filterFrontEnd(raw, FRONT_END);
+  if (!forThisClient(meta, clientVersion, frontEnd)) return null;
+  const body = filterFrontEnd(raw, frontEnd);
   // the body starts with "# Title": the window shows the title itself
   const lines = body.replace(/^\n+/, '').split('\n');
   if (/^# /.test(lines[0] ?? '')) lines.shift();
@@ -291,7 +291,7 @@ export function convertLinks(body, lookup, where) {
 
 // ---------------------------------------------------------------- main
 
-export function buildHelp({ authoredFiles, sharedFiles, extra = {}, clientVersion = '' }) {
+export function buildHelp({ authoredFiles, sharedFiles, extra = {}, clientVersion = '', frontEnd = 'gui' }) {
   const topics = [];
   for (const [f, raw] of [...authoredFiles].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
     const { meta, body } = parseFrontMatter(raw.replace(/\r\n/g, '\n'), f);
@@ -308,14 +308,14 @@ export function buildHelp({ authoredFiles, sharedFiles, extra = {}, clientVersio
       aliases: list(meta.aliases).map(normalizeKey),
       rawAliases: meta.aliases ?? '',
       source: 'authored',
-      body: body.trim(),
+      body: filterFrontEnd(body.trim(), frontEnd),
     });
   }
 
   const authoredIds = new Set(topics.map((t) => t.id));
   let shared = [...sharedFiles]
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .map(([f, raw]) => parseShared(f, raw.replace(/\r\n/g, '\n'), clientVersion))
+    .map(([f, raw]) => parseShared(f, raw.replace(/\r\n/g, '\n'), clientVersion, frontEnd))
     .filter(Boolean);
   // a topic of this client with the same id replaces the shared one
   shared = shared.filter((t) => !authoredIds.has(t.id));

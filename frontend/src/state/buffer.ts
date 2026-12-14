@@ -40,6 +40,8 @@ export class LineBuffer {
         after = Math.max(after, l.seq);
         return l;
       }
+      // restored scrollback carries negative numbers: history sits before the live lines
+      if (l.seq < 0) return l;
       return { ...l, seq: (after += LOCAL_STEP) };
     });
     const last = this.last;

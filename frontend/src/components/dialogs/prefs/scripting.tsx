@@ -340,7 +340,7 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
     {
       scope: 'world',
       label: 'Packages a game delivered',
-      hint: 'Mudlet packages a game offered; Ask: once per package (commands_world).',
+      hint: 'Packages a game offered; Ask: once per package (commands_world).',
       def: 'ask',
     },
   ];
@@ -485,7 +485,7 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
         {
           id: 'commands-about',
           label: 'Who may add commands',
-          hint: 'Scripts and packages can add buttons to the toolbar above the status bar and items to the menu (Mudlet’s addCommand). Each shows who added it; right-click a button to remove it. Deny always wins. In wpmu: /set commands_installed=ask, /worldset <world> commands_world=deny.',
+          hint: 'Scripts and packages can add buttons to the toolbar above the status bar and items to the menu (a game’s addCommand). Each shows who added it; right-click a button to remove it. Deny always wins. In wpmu: /set commands_installed=ask, /worldset <world> commands_world=deny.',
           keys: ['addon commands', 'addCommand', 'toolbar', 'commands'],
         },
         ...cmdRows,

@@ -301,7 +301,7 @@ func Probe(ctx context.Context, host string, port int) (string, error) {
 // pairing code is not sent; it is kept in memory until Confirm(id, true). replace names a relay
 // already paired that this pairing replaces (re-pairing: a new code, address or name); "" pairs a
 // new one.
-func (s *Service) Pair(host string, port int, name, code, kind, replace string) (PairResult, error) {
+func (s *Service) Pair(host string, port int, name, code, replace string) (PairResult, error) {
 	host, code, name = strings.TrimSpace(host), strings.TrimSpace(code), strings.TrimSpace(name)
 	if port == 0 {
 		port = DefaultPort
@@ -315,7 +315,7 @@ func (s *Service) Pair(host string, port int, name, code, kind, replace string) 
 	if name == "" {
 		name = host
 	}
-	q := config.Squatter{ID: "sq" + config.NewID(), Name: name, Host: host, Port: port, Kind: kindOf(kind)}
+	q := config.Squatter{ID: "sq" + config.NewID(), Name: name, Host: host, Port: port, Kind: config.KindWPMU}
 	var old *config.Squatter
 	if replace != "" {
 		for _, x := range s.o.Config.Squatters() {
@@ -327,7 +327,7 @@ func (s *Service) Pair(host string, port int, name, code, kind, replace string) 
 		if old == nil {
 			return PairResult{}, fmt.Errorf("no paired relay %s to pair again", replace)
 		}
-		q.ID, q.Kind, q.Automation, q.Flavor = old.ID, old.Kind, old.Automation, old.Flavor
+		q.ID = old.ID
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
 	defer cancel()
@@ -345,14 +345,6 @@ func (s *Service) Pair(host string, port int, name, code, kind, replace string) 
 	}
 	s.pending[q.ID] = pendingPair{q: q, code: code, at: time.Now(), replaces: old}
 	return PairResult{ID: q.ID, Fingerprint: fp}, nil
-}
-
-func kindOf(k string) string {
-	switch k {
-	case config.KindSquatterd, config.KindTFSquatterd:
-		return k
-	}
-	return config.KindWPMU
 }
 
 // Confirm is step 2: with accept the fingerprint is pinned, the device key is made if needed and

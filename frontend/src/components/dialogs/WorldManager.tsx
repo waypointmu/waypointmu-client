@@ -18,6 +18,8 @@ import { useSessions, useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
 import { squatterLabel } from '../../lib/tfcontrol';
 import { Dialog, Field } from './Dialog';
+import { host, hostSupport } from '../../lib/host';
+import { SHOW_MUDLET } from '../../lib/features';
 import { EmptyArt } from '../brand/Brand';
 import {
   RELAY_NO_GROUP,
@@ -226,7 +228,7 @@ function TypeField({
   const listed = types.types.find((t) => t.type.toLowerCase() === value.toLowerCase());
   const custom = other || !listed;
   const summary = custom
-    ? "A type of your own (TinyFugue allows any): tf-lib's hooks match it as a pattern, so tiny.anything is a tiny world."
+    ? "A type of your own: tf-lib's hooks match it as a pattern, so tiny.anything is a tiny world."
     : listed.summary;
   return (
     <Field label="Type" hint={summary}>
@@ -259,6 +261,8 @@ function TypeField({
 }
 
 export function WorldManager() {
+  const hidden = (id: string): boolean => host()?.hideWorldField?.(id) ?? false;
+  const relayConfig = hostSupport('relay-config');
   const engine = useUi((s) => s.engine);
   const worlds = useUi((s) => s.worlds);
   const squatters = useUi((s) => s.squatters);
@@ -303,6 +307,10 @@ export function WorldManager() {
   const [extraGroups, setExtraGroups] = useState<string[]>([]);
   const [newGroup, setNewGroup] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
+  const [qcHost, setQcHost] = useState('');
+  const [qcPort, setQcPort] = useState('');
+  const [qcTls, setQcTls] = useState(false);
+  const [qcErr, setQcErr] = useState('');
   const groups = useMemo(() => groupWorlds(worlds, filter, extraGroups), [worlds, filter, extraGroups]);
   const groupNames = useMemo(() => groups.map(([g]) => g), [groups]);
   const close = (): void => useUi.getState().openDialog(null);
@@ -327,13 +335,15 @@ export function WorldManager() {
         .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per set of relays
   }, [engine, relayIds]);
-  // the Relays menu item, the cloud button: open on a relay group ('' pairs a new one)
+  // the Relays menu item, the cloud button: open on a relay group ('' pairs a new one).
+  // The browser build has no relay configuration (its relay is start config), so it ignores this.
   useEffect(() => {
     if (worldsRelay === null) return;
     useUi.getState().setWorldsRelay(null);
+    if (!relayConfig) return;
     setDraft(null);
     setRelaySel(worldsRelay ? { kind: 'group', relay: worldsRelay } : { kind: 'pair' });
-  }, [worldsRelay]);
+  }, [worldsRelay, relayConfig]);
   // a relay renamed the world being shown: follow it
   useEffect(
     () =>
@@ -579,6 +589,23 @@ export function WorldManager() {
     });
   };
 
+  const quickConnect = async (): Promise<void> => {
+    if (!engine) return;
+    const h = qcHost.trim();
+    const p = Number(qcPort);
+    if (!h || !p) {
+      setQcErr('A host and a port are required.');
+      return;
+    }
+    try {
+      const info = await engine.connect({ host: h, port: p, tls: qcTls });
+      close();
+      showConnected(engine, info);
+    } catch (x) {
+      setQcErr(x instanceof Error ? x.message : String(x));
+    }
+  };
+
   const connect = async (w: WorldConfig): Promise<void> => {
     if (!engine || !w.id) return;
     try {
@@ -603,6 +630,33 @@ export function WorldManager() {
 
   return (
     <Dialog title="Worlds" onClose={close} wide>
+      <div className="wm-quickbar" role="group" aria-label="Quick Connect">
+        <span className="wm-quickbar-title">Quick Connect</span>
+        <input
+          aria-label="Quick connect host"
+          placeholder="host"
+          value={qcHost}
+          onChange={(e) => setQcHost(e.target.value)}
+        />
+        <input
+          aria-label="Quick connect port"
+          placeholder="port"
+          inputMode="numeric"
+          value={qcPort}
+          onChange={(e) => setQcPort(e.target.value.replace(/\D/g, ''))}
+        />
+        <label className="check">
+          <input type="checkbox" checked={qcTls} onChange={(e) => setQcTls(e.target.checked)} /> TLS
+        </label>
+        <button type="button" className="primary" onClick={() => void quickConnect()}>
+          Connect now
+        </button>
+        {qcErr && (
+          <span role="alert" className="err">
+            {qcErr}
+          </span>
+        )}
+      </div>
       <div className="worlds">
         <nav aria-label="World list" className="worldlist">
           <input
@@ -794,16 +848,18 @@ export function WorldManager() {
               >
                 Local
               </button>{' '}
-              <button
-                type="button"
-                title="Pair a relay: its worlds are a group here"
-                onClick={() => {
-                  setGroupKind(false);
-                  pickRelay({ kind: 'pair' }, 'pair a relay');
-                }}
-              >
-                Relay
-              </button>{' '}
+              {relayConfig && (
+                <button
+                  type="button"
+                  title="Pair a relay: its worlds are a group here"
+                  onClick={() => {
+                    setGroupKind(false);
+                    pickRelay({ kind: 'pair' }, 'pair a relay');
+                  }}
+                >
+                  Relay
+                </button>
+              )}{' '}
               <button type="button" onClick={() => setGroupKind(false)}>
                 Cancel
               </button>
@@ -923,23 +979,25 @@ export function WorldManager() {
                     onChange={(e) => set('port', Number(e.target.value))}
                   />
                 </Field>
-                <Field
-                  label="Connect via"
-                  hint="Direct, or through a relay (a relay group in this list, paired with New group... then Relay): the relay keeps the world connected while this window is closed."
-                >
-                  <select
-                    aria-label="Connect via"
-                    value={draft.via}
-                    onChange={(e) => set('via', e.target.value)}
+                {!hidden('via') && (
+                  <Field
+                    label="Connect via"
+                    hint="Direct, or through a relay (a relay group in this list, paired with New group... then Relay): the relay keeps the world connected while this window is closed."
                   >
-                    <option value="direct">Direct</option>
-                    {squatters.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {squatterLabel(s)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                    <select
+                      aria-label="Connect via"
+                      value={draft.via}
+                      onChange={(e) => set('via', e.target.value)}
+                    >
+                      <option value="direct">Direct</option>
+                      {squatters.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {squatterLabel(s)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
                 <Field
                   label="Encoding"
                   hint="How the game's text is decoded, unless the game says otherwise."
@@ -961,24 +1019,26 @@ export function WorldManager() {
                     />{' '}
                     TLS (an encrypted connection)
                   </label>
-                  <label className="check">
-                    Certificate{' '}
-                    <select
-                      aria-label="Certificate"
-                      disabled={!draft.tls}
-                      value={
-                        draft.tlsVerify === 'pin' || draft.tlsVerify === 'insecure'
-                          ? draft.tlsVerify
-                          : 'strict'
-                      }
-                      onChange={(e) => set('tlsVerify', e.target.value as WorldConfig['tlsVerify'])}
-                      title="verify: the certificate must be valid for the host; pin: remember the first certificate and refuse a different one; insecure: no check"
-                    >
-                      <option value="strict">verify</option>
-                      <option value="pin">pin (trust on first use)</option>
-                      <option value="insecure">insecure (no check)</option>
-                    </select>
-                  </label>
+                  {!hidden('tlsVerify') && (
+                    <label className="check">
+                      Certificate{' '}
+                      <select
+                        aria-label="Certificate"
+                        disabled={!draft.tls}
+                        value={
+                          draft.tlsVerify === 'pin' || draft.tlsVerify === 'insecure'
+                            ? draft.tlsVerify
+                            : 'strict'
+                        }
+                        onChange={(e) => set('tlsVerify', e.target.value as WorldConfig['tlsVerify'])}
+                        title="verify: the certificate must be valid for the host; pin: remember the first certificate and refuse a different one; insecure: no check"
+                      >
+                        <option value="strict">verify</option>
+                        <option value="pin">pin (trust on first use)</option>
+                        <option value="insecure">insecure (no check)</option>
+                      </select>
+                    </label>
+                  )}
                   <label className="check">
                     <input
                       type="checkbox"
@@ -988,7 +1048,7 @@ export function WorldManager() {
                     Auto-connect at startup
                   </label>
                 </div>
-                {pinMode && (
+                {!hidden('tlsVerify') && pinMode && (
                   <p className="hint wide" aria-label="Pinned certificate">
                     {pin ? (
                       <>
@@ -1003,7 +1063,7 @@ export function WorldManager() {
                     )}
                   </p>
                 )}
-                {draft.tls && draft.tlsVerify === 'insecure' && (
+                {!hidden('tlsVerify') && draft.tls && draft.tlsVerify === 'insecure' && (
                   <p className="hint wide warn">
                     The certificate is not checked: anyone between you and the game could read what you send.
                   </p>
@@ -1135,6 +1195,7 @@ export function WorldManager() {
                   onChange={(v) => set('pueblo', v || undefined)}
                   hint="The older HTML-like markup some MU*s send."
                 />
+                {!hidden('devHttp') && (
                 <Field
                   label="Local development game"
                   hint="For a game on this computer (localhost / 127.0.0.1) whose packages download over plain http. Only works when the host is local."
@@ -1149,6 +1210,7 @@ export function WorldManager() {
                     Allow plain http from this game&apos;s own local server
                   </label>
                 </Field>
+                )}
               </Section>
 
               <Section title="Display and sound">
@@ -1191,6 +1253,7 @@ export function WorldManager() {
               </Section>
 
               <Section title="Scripting">
+                {SHOW_MUDLET && !hidden('luaMode') && (<>
                 <Choice
                   label="Lua mode"
                   value={draft.luaMode}
@@ -1212,6 +1275,7 @@ export function WorldManager() {
                     onChange={(e) => set('luaForceMudlet', e.target.value)}
                   />
                 </Field>
+                </>)}
                 <Choice
                   label="Lua"
                   value={draft.lua}
@@ -1225,6 +1289,7 @@ export function WorldManager() {
                   options={FOLLOW_ON_OFF}
                   onChange={(v) => set('js', v)}
                 />
+                {SHOW_MUDLET && !hidden('mudletPush') && (
                 <Choice
                   label="Mudlet interfaces from the game"
                   value={draft.mudletPush}
@@ -1236,6 +1301,7 @@ export function WorldManager() {
                   ]}
                   onChange={(v) => set('mudletPush', v)}
                 />
+                )}
                 <Choice
                   label="New panels from the game"
                   value={draft.uiPlace}
@@ -1247,6 +1313,7 @@ export function WorldManager() {
                   ]}
                   onChange={(v) => set('uiPlace', v)}
                 />
+                {!hidden('macrosFile') && (
                 <Field
                   label="Macro file"
                   hint="A TinyFugue file kept with the world (its /addworld file). Not loaded by itself: a CONNECT hook can /load it."
@@ -1258,6 +1325,7 @@ export function WorldManager() {
                     onChange={(e) => set('macrosFile', e.target.value || undefined)}
                   />
                 </Field>
+                )}
                 <details className="wide wm-limits">
                   <summary>Script limits for this world</summary>
                   <p className="hint">Blank follows the limits in Preferences &gt; Scripting.</p>

@@ -8,7 +8,7 @@ export const FRAME_SANDBOX = 'allow-scripts allow-forms'; // forms: submit event
 
 export const FRAME_CSP = [
   "default-src 'none'",
-  "script-src 'unsafe-inline'",
+  "script-src 'unsafe-inline' 'wasm-unsafe-eval'",
   "style-src 'unsafe-inline'",
   'img-src data:',
   'font-src data:',
@@ -21,5 +21,10 @@ export const FRAME_CSP = [
   "base-uri 'none'",
 ].join('; ');
 
+// A package page may bring its own CSP meta written for a served origin; inside the frame the policy
+// above is the boundary, so drop the page's meta (it would otherwise block the page's own inline UI).
+const withoutPageCSP = (page: string): string =>
+  page.replace(/<meta[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, '');
+
 export const frameDocument = (page: string): string =>
-  `<!doctype html><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><meta name="referrer" content="no-referrer">\n${page}`;
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><meta name="referrer" content="no-referrer">\n${withoutPageCSP(page)}`;

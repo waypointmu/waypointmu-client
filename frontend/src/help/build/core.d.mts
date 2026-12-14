@@ -14,4 +14,6 @@ export function buildHelp(o: {
   sharedFiles: ReadonlyArray<readonly [string, string]>;
   extra?: Record<string, string>;
   clientVersion?: string;
+  /** 'gui' (desktop) or 'web': selects <!-- gui -->/<!-- web --> blocks and only: topics. */
+  frontEnd?: string;
 }): { topicsFile: unknown; indexFile: unknown };

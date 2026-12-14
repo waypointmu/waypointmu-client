@@ -5,6 +5,7 @@ import { buildHelp } from './build/core.mjs';
 import extra from './build/extra-aliases.json';
 import { HOME_ID } from './home';
 import { setHelpData } from './data';
+import { isWebApp } from '../lib/host';
 import type { HelpTopicsFile, SearchIndexFile } from './types';
 
 /** What the Go side returns (engine.HelpPackage). */
@@ -26,8 +27,15 @@ const own = import.meta.glob('./topics/*.md', { query: '?raw', import: 'default'
 /** The line shown when the package is missing, as wpmu says it. */
 export const HELP_NOT_INSTALLED = 'Help is not installed: /lib install help';
 
-/** Whether a Go side serves the help package (not in the tests or the browser preview). */
-export const helpBound = (): boolean => !!bound()?.HelpPackage;
+/** A host build's own help inputs (the web package ships the help topics and its web-only overrides). */
+let hostHelp: { pkg: HelpPackage; authored: [string, string][] } | null = null;
+export function setHelpInputs(pkg: HelpPackage, authored: [string, string][] = []): void {
+  hostHelp = { pkg, authored };
+  loading = null;
+}
+
+/** Whether a Go side (or the host build) serves the help package (not in the tests or the browser preview). */
+export const helpBound = (): boolean => !!hostHelp || !!bound()?.HelpPackage;
 
 function bound(): Bound | undefined {
   const main = (window as unknown as { go?: { main?: { HelpApp?: Bound; App?: Bound } } }).go?.main;
@@ -59,21 +67,23 @@ function missing(why: string): { topicsFile: HelpTopicsFile; indexFile: SearchIn
 }
 
 /** Build the help from a package and install it; a missing package or a build problem installs the "not installed" page. */
-export function installHelp(pkg: HelpPackage | undefined): boolean {
+export function installHelp(pkg: HelpPackage | undefined, extraAuthored: [string, string][] = []): boolean {
   if (!pkg?.found || !pkg.topics) {
     const m = missing('');
     setHelpData(m.topicsFile, m.indexFile);
     return false;
   }
   try {
-    const authoredFiles = Object.entries(own).map(
-      ([p, text]) => [p.replace(/^.*\//, ''), text] as [string, string],
-    );
+    const authoredFiles: [string, string][] = [
+      ...Object.entries(own).map(([p, text]) => [p.replace(/^.*\//, ''), text] as [string, string]),
+      ...extraAuthored,
+    ];
     const out = buildHelp({
       authoredFiles,
       sharedFiles: Object.entries(pkg.topics),
       extra,
       clientVersion: pkg.client,
+      frontEnd: isWebApp() ? 'web' : 'gui',
     });
     setHelpData(out.topicsFile as HelpTopicsFile, out.indexFile as SearchIndexFile);
     return true;
@@ -88,8 +98,20 @@ export function installHelp(pkg: HelpPackage | undefined): boolean {
 
 let loading: Promise<boolean> | null = null;
 
+/**
+ * A host build's own help inputs (the web package ships the help topics and its web-only overrides).
+ * When set, it replaces the Go-side package lookup. Authored files with the same id as a shared topic
+ * replace it, so a web file can override or cancel a shared page.
+ */
+
+
 /** Load the help once from the Go side (no binding, as in the tests and the browser preview: keep what is installed). */
 export function loadHelp(): Promise<boolean> {
+  if (hostHelp) {
+    const h = hostHelp;
+    loading ??= Promise.resolve(installHelp(h.pkg, h.authored));
+    return loading;
+  }
   const b = bound();
   if (!b?.HelpPackage) return Promise.resolve(false);
   loading ??= b

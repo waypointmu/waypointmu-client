@@ -88,7 +88,7 @@ func TestGplusThroughALiveRelay(t *testing.T) {
 		t.Log("shown: " + b.String())
 		s.Show(win, spans)
 	})
-	pr, err := s.Pair(host, port, "Testrelay", code, "wpmu", "")
+	pr, err := s.Pair(host, port, "Testrelay", code, "")
 	if err != nil {
 		t.Fatal(err)
 	}

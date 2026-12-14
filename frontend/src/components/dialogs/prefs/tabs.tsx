@@ -25,6 +25,7 @@ import type { LimitName } from '../../../lib/scriptLimits';
 import { scriptingSections } from './scripting';
 import { extensionsSections } from './extensions';
 import { describeCap } from '../PermissionPrompt';
+import { SHOW_MUDLET } from '../../../lib/features';
 import type { RowDef, SectionDef, TabDef } from './model';
 import type { MudletPush } from '../../../api/mudlet';
 import type { UIPlace } from '../../../api/types';
@@ -851,7 +852,7 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
               {
                 id: 'speech-key',
                 label: 'Talk key',
-                hint: 'Hold it to talk, tap it to start or stop listening. A key your TinyFugue or Mudlet bindings use keeps working for them.',
+                hint: 'Hold it to talk, tap it to start or stop listening. A key your TinyFugue bindings use keeps working for them.',
                 keys: ['speechKey', 'speech', 'hotkey', 'push to talk', 'F8'],
                 control: (cid: string) => (
                   <KeyCapture id={cid} value={s.speechKey || 'F8'} onChange={(k) => c.update({ speechKey: k })} />
@@ -1060,7 +1061,7 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
           // the Package Manager and Mudlet's repository, per world (the foreground one)
           notYet: false,
           label: 'Installed packages',
-          hint: 'Mudlet packages (.mpackage, .zip, .xml) and WaypointMU packages, per world: install, enable, disable, reload, update and uninstall them. Dropping a package file on the window installs it in the world in front.',
+          hint: 'Packages (.mpackage, .zip, .xml, .wpk), per world: install, enable, disable, reload, update and uninstall them. Dropping a package file on the window installs it in the world in front.',
           group: true,
           wide: true,
           control: () => (
@@ -1068,9 +1069,11 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
               <button type="button" onClick={() => useUi.getState().openDialog('packages')}>
                 Package Manager...
               </button>
-              <button type="button" onClick={() => useUi.getState().openDialog('mudletrepo')}>
-                Mudlet repository...
-              </button>
+              {SHOW_MUDLET && (
+                <button type="button" onClick={() => useUi.getState().openDialog('mudletrepo')}>
+                  Mudlet repository...
+                </button>
+              )}
             </span>
           ),
         },

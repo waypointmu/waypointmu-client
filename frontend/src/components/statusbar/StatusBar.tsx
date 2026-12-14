@@ -1,15 +1,6 @@
 import { useSessions, useSettings, useUi } from '../../state/stores';
 import { WorldMuteButton } from '../SoundButtons';
 import { formatClock } from '../../lib/humanize';
-import {
-  PRESETS,
-  automationLabel,
-  clientActive,
-  currentPreset,
-  describeControl,
-  inputLabel,
-} from '../../lib/tfcontrol';
-import type { TFPreset } from '../../api/types';
 import { BeaconLoader, StatusGlyph } from '../brand/Brand';
 
 const STATE_LABEL = { connecting: 'Connecting', connected: 'Connected', ended: 'Ended' } as const;
@@ -35,13 +26,6 @@ export function StatusBar() {
     const next = { ...useSettings.getState().settings, timestamps: !timestamps };
     useSettings.getState().set(next);
     void engine?.saveSettings(next).catch((e: unknown) => useUi.getState().toast('error', String(e instanceof Error ? e.message : e)));
-  };
-  const gtf = !!cur && squatters.some((q) => q.id === cur.via && q.flavor === 'gtf');
-  const preset = (p: TFPreset): void => {
-    if (!cur || !engine) return;
-    void engine
-      .controlPreset(cur.id, p)
-      .catch((e: unknown) => useUi.getState().toast('error', String(e instanceof Error ? e.message : e)));
   };
   const activity = Object.values(sessions).filter((s) => s.id !== fg && s.unread > 0).length;
 
@@ -69,36 +53,6 @@ export function StatusBar() {
           {squatters.find((q) => q.id === cur.via)
             ? ` ${cur.link === 'attached' ? 'to' : 'from'} ${squatters.find((q) => q.id === cur.via)?.name}`
             : ''}
-        </span>
-      )}
-      {cur?.tf && cur.state !== 'ended' && (
-        <span
-          className={`seg control ${clientActive(cur.tf) ? 'mine' : 'theirs'}`}
-          title={describeControl(cur.tf)}
-          data-testid="tf-control"
-        >
-          {gtf ? (
-            <>
-              gtf: <strong>you and gtf both type</strong>, gtf runs the triggers
-            </>
-          ) : (
-            <>
-              Keyboard: <strong>{inputLabel(cur.tf)}</strong> · Triggers:{' '}
-              <strong>{automationLabel(cur.tf)}</strong>{' '}
-              <select
-                aria-label="Control of this TinyFugue connection"
-                value={currentPreset(cur.tf) ?? ''}
-                onChange={(e) => e.target.value && preset(e.target.value as TFPreset)}
-              >
-                {currentPreset(cur.tf) === undefined && <option value="">Custom</option>}
-                {PRESETS.map((p) => (
-                  <option key={p.id} value={p.id} title={p.hint}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
         </span>
       )}
       {suspended && (

@@ -2194,3 +2194,29 @@ h3.lay-panel-title {
   border: 0;
   background: var(--bg);
 }
+
+/* Worlds dialog: the Quick Connect top bar */
+.wm-quickbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-panel-alt);
+}
+.wm-quickbar-title {
+  font-weight: 600;
+}
+.wm-quickbar input[aria-label='Quick connect host'] {
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+.wm-quickbar input[aria-label='Quick connect port'] {
+  width: 90px;
+}
+.wm-quickbar .err {
+  flex-basis: 100%;
+}

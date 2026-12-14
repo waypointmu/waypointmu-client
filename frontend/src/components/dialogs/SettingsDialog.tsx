@@ -17,6 +17,8 @@ import { GROUPS, countMatches, filterTab, parseLink, rowDomId } from './prefs/mo
 import type { RowDef, TabDef } from './prefs/model';
 import { buildTabs, withLimit } from './prefs/tabs';
 import type { PrefsCtx, Scope } from './prefs/tabs';
+import { applyWebProfile } from './prefs/webProfile';
+import { applyHiddenFeatures } from './prefs/features';
 
 /** How long Undo stays offered after a change. */
 const UNDO_MS = 10_000;
@@ -320,7 +322,7 @@ export function SettingsDialog() {
     limitErr,
     saveLimit,
   };
-  const tabs: TabDef[] = buildTabs(ctx);
+  const tabs: TabDef[] = applyWebProfile(applyHiddenFeatures(buildTabs(ctx)));
   const q = query.trim();
   const counts = new Map(tabs.map((t) => [t.id, countMatches(t, q)]));
   const visible = tabs.filter((t) => !q || (counts.get(t.id) ?? 0) > 0);

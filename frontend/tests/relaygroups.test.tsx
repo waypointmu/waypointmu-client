@@ -29,7 +29,7 @@ async function worlds(): Promise<HTMLElement> {
   await waitFor(() => expect(useUi.getState().squatters.length).toBeGreaterThan(0));
   act(() => useUi.getState().openDialog('worlds'));
   const dlg = await screen.findByRole('dialog', { name: 'Worlds' });
-  await within(dlg).findByRole('button', { name: /startrekkin/ });
+  await within(dlg).findByRole('button', { name: /Typhon/ });
   return dlg;
 }
 
@@ -42,14 +42,14 @@ describe('one tree: Local groups and relay groups', () => {
     expect(within(nav).getByRole('heading', { name: 'Local' })).toBeInTheDocument();
     const relay = within(nav).getByRole('group', { name: 'Relay Home server' });
     const trek = within(relay).getByRole('region', { name: 'Star Trek on Home server' });
-    expect(within(trek).getByRole('button', { name: /startrekkin/ })).toHaveTextContent(
-      'startrekkin.net:1791',
+    expect(within(trek).getByRole('button', { name: /Typhon/ })).toHaveTextContent(
+      'startrekkin.net:1701',
     );
     const rest = within(relay).getByRole('region', { name: 'Ungrouped on Home server' });
     expect(within(rest).getByRole('button', { name: /dune/ })).toBeInTheDocument();
     // the local worlds are not in the relay's group, nor the relay's in a local one
     expect(within(relay).queryByRole('button', { name: /Hogwarts/ })).toBeNull();
-    expect(within(nav).getByRole('region', { name: 'Fantasy' })).not.toHaveTextContent('startrekkin');
+    expect(within(nav).getByRole('region', { name: 'Fantasy' })).not.toHaveTextContent('Typhon Accords');
   });
 
   it("follows the relay's changes live: a world renamed there is renamed here", async () => {
@@ -118,7 +118,7 @@ describe("a relay group's editor", () => {
 describe("a relay's world", () => {
   it('an admin edits it on the relay: a rename there first, then the rest', async () => {
     const dlg = await worlds();
-    await userEvent.click(within(tree(dlg)).getByRole('button', { name: /startrekkin/ }));
+    await userEvent.click(within(tree(dlg)).getByRole('button', { name: /Typhon/ }));
     const ed = within(dlg).getByRole('form', { name: 'Edit relay world' });
     expect(within(ed).getByLabelText('Host')).toHaveValue('startrekkin.net');
     expect(
@@ -168,18 +168,18 @@ describe("a relay's world", () => {
 
   it('a local group can hold a shortcut to it, which follows its rename', async () => {
     const dlg = await worlds();
-    await userEvent.click(within(tree(dlg)).getByRole('button', { name: /startrekkin/ }));
+    await userEvent.click(within(tree(dlg)).getByRole('button', { name: /Typhon/ }));
     const ed = within(dlg).getByRole('form', { name: 'Edit relay world' });
     await userEvent.selectOptions(within(ed).getByLabelText('Shortcut group'), 'Sci-Fi');
     await userEvent.click(within(ed).getByRole('button', { name: 'Add a shortcut' }));
     const scifi = within(tree(dlg)).getByRole('region', { name: 'Sci-Fi' });
-    await within(scifi).findByText(/startrekkin @Home server/);
-    const sc = (await engine.listWorlds()).find((w) => w.relayWorld === 'startrekkin');
+    await within(scifi).findByText(/Typhon Accords @Home server/);
+    const sc = (await engine.listWorlds()).find((w) => w.relayWorld === 'Typhon Accords');
     expect(sc?.via).toBe('sq-home');
     // connecting the shortcut opens the relay's world
     const info = await engine.connect({ worldId: sc!.id });
     expect(info.via).toBe('sq-home');
-    expect(info.name).toBe('startrekkin');
+    expect(info.name).toBe('Typhon Accords');
   });
 });
 

@@ -7,6 +7,7 @@ import type { EngineAPI, ScreenInfo, SessionInfo } from '../api/types';
 import { toggleDevTools } from '../devtools/winnav';
 import { openHelp } from '../help/command';
 import { useControllerRef } from '../state/controller-context';
+import { isWebApp } from '../lib/host';
 import type { Controller } from '../state/controller';
 import { useTheme } from '../state/hooks';
 import { useSessions, useSettings, useUi } from '../state/stores';
@@ -127,6 +128,7 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
     const { fontFamily, fontSize, boldAsBright, minContrast, linkify } = useSettings.getState().settings;
     return {
       type: 'state',
+      platform: isWebApp() ? ('web' as const) : ('desktop' as const),
       worlds: screenWorlds(ref, s.offers, x.order, x.sessions).map(
         ({ id, name, host, port, tls, state, worldId, gameType, gameFamily, gameTypeName, via }) => ({
           id, name, host, port, tls, state, worldId, gameType, gameFamily, gameTypeName, via,
@@ -320,3 +322,4 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
     </main>
   );
 }
+

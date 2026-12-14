@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { GAME_TYPES } from '../../lib/modules';
-import type { RelayBook, RelayWorld, SquatterConfig, SquatterKind, WorldConfig } from '../../api/types';
+import type { RelayBook, RelayWorld, SquatterConfig, WorldConfig } from '../../api/types';
 import { useSettings, useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
 import { Field } from './Dialog';
@@ -59,10 +59,7 @@ export async function openRelayWorld(relay: string, name: string): Promise<void>
 
 // ---------------------------------------------------------------- pairing
 
-/** What the user picks in "Type": wpmu (the default) is what the WaypointMU Client attaches to; gtf is a tf-squatterd with its own wording. */
-type SquatterChoice = SquatterKind | 'gtf';
-
-const defaultPort = (k: SquatterChoice): string => (k === 'squatterd' ? '10327' : '10328');
+/** Pairing a wpmu relay: the only kind the WaypointMU Client attaches to now. */
 
 /**
  * Pairing a relay: "New group... > Relay", or pairing a relay again from its group (`again`: a new code,
@@ -78,9 +75,6 @@ export function RelayPairForm({
   onCancel: () => void;
 }) {
   const engine = useUi((s) => s.engine);
-  const [kind, setKind] = useState<SquatterChoice>(
-    again ? (again.flavor === 'gtf' ? 'gtf' : (again.kind ?? 'wpmu')) : 'wpmu',
-  );
   const [host, setHost] = useState(again?.host ?? '');
   const [port, setPort] = useState(again ? String(again.port) : '10328');
   const [name, setName] = useState(again?.name ?? '');
@@ -88,12 +82,6 @@ export function RelayPairForm({
   const [pending, setPending] = useState<{ id: string; fingerprint: string } | null>(null);
   const [err, setErr] = useState('');
 
-  const pickKind = (k: SquatterChoice): void => {
-    // keep a port the user typed; only swap the default of the other kind
-    if (port === defaultPort(kind)) setPort(defaultPort(k));
-    if ((k === 'gtf' || k === 'wpmu') && host.trim() === '') setHost('localhost');
-    setKind(k);
-  };
   const pair = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     if (!engine) return;
@@ -104,7 +92,6 @@ export function RelayPairForm({
           Number(port),
           name.trim() || host.trim(),
           code.trim(),
-          kind,
           again?.id ?? '',
         ),
       );
@@ -143,11 +130,8 @@ export function RelayPairForm({
       {pending ? (
         <div role="group" aria-label="Confirm fingerprint" className="wide">
           <p>
-            {kind === 'wpmu'
-              ? 'Compare this with the TLS fingerprint wpmu printed with the pairing code (/pair, or wpmu --pair). Trust it only if they are identical:'
-              : kind === 'gtf'
-                ? 'Compare this with the TLS fingerprint gtf printed with the pairing code (/pair, or /squatter fingerprint). Trust it only if they are identical:'
-                : 'Confirm this is the fingerprint shown by your relay (trust on first use):'}
+            Compare this with the TLS fingerprint wpmu printed with the pairing code (/pair, or wpmu
+            --pair). Trust it only if they are identical:
           </p>
           <code className="fp big" data-testid="fingerprint">
             {pending.fingerprint}
@@ -163,34 +147,16 @@ export function RelayPairForm({
         </div>
       ) : (
         <form className="form grid wide" onSubmit={(e) => void pair(e)} aria-label="Pairing">
-          {!again && (
-            <Field label="Type">
-              <select
-                aria-label="Type"
-                value={kind}
-                onChange={(e) => pickKind(e.target.value as SquatterChoice)}
-              >
-                <option value="wpmu">wpmu (headless, or with squatter=on)</option>
-                <option value="squatterd">squatterd (stand-alone daemon)</option>
-                <option value="gtf">gtf (GoTinyFugue)</option>
-                <option value="tf-squatterd">TinyFugue (/squat pair)</option>
-              </select>
-            </Field>
-          )}
           <p className="hint wide">
-            {kind === 'wpmu'
-              ? 'On the machine running wpmu: headless, run wpmu --pair there (it prints a one-time code and the fingerprint); in a wpmu terminal, run /pair (squatter=on). Enter the code. Port 10328 unless you changed squatter_port.'
-              : kind === 'gtf'
-                ? 'In gtf put /set squatter=on in your .tfrc (or type it), then run /pair and enter the code it shows. You then see all of gtf\u2019s connections and can type and run commands in them. Port 10328 unless you changed squatter_port.'
-                : kind === 'tf-squatterd'
-                  ? 'In TinyFugue run /squat pair and enter the code it shows. You then see and control all of its connections.'
-                  : 'On the machine running squatterd, run squatterd pair and enter the code it shows.'}
+            On the machine running wpmu: headless, run wpmu --pair there (it prints a one-time code and
+            the fingerprint); in a wpmu terminal, run /pair (squatter=on). Enter the code. Port 10328
+            unless you changed squatter_port.
           </p>
           <Field label="Name">
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={kind === 'gtf' ? 'My gtf' : kind === 'wpmu' ? 'My wpmu' : 'Home server'}
+              placeholder="My wpmu"
             />
           </Field>
           <Field label="Host">
@@ -306,8 +272,6 @@ export function RelayGroupEditor({
     setVia(v);
     void engine?.setConnectVia(v).catch((x: unknown) => setErr(errText(x)));
   };
-  const tf = relay.kind === 'tf-squatterd';
-
   if (again)
     return (
       <RelayPairForm
@@ -329,12 +293,6 @@ export function RelayGroupEditor({
         {relay.state && (
           <span className={`badge sqstate ${relay.state}`} data-testid={`sqstate-${relay.id}`}>
             {relay.state}
-          </span>
-        )}
-        {tf && (
-          <span className="badge" data-testid={`sqkind-${relay.id}`}>
-            {relay.flavor === 'gtf' ? 'gtf' : 'TinyFugue'}
-            {relay.role ? ` · ${relay.role}` : ''}
           </span>
         )}
       </h3>
@@ -360,39 +318,12 @@ export function RelayGroupEditor({
           choose for one connection.
         </span>
       </label>
-      {tf && relay.flavor !== 'gtf' && relay.paired && (
-        <Field label="Triggers run in">
-          <select
-            aria-label={`Automation for ${relay.name}`}
-            value={relay.automation ?? 'tf'}
-            onChange={(e) =>
-              void engine
-                ?.setSquatterAutomation(relay.id, e.target.value as 'tf' | 'client')
-                .then(refresh)
-                .catch((x: unknown) => setErr(errText(x)))
-            }
-          >
-            <option value="tf">TinyFugue (this app only shows)</option>
-            <option value="client">this app (while connected)</option>
-          </select>
-        </Field>
-      )}
       <fieldset className="wm-sec wide">
         <legend>Every relay</legend>
         <SharedCheck
           name="autoReconnectSquatters"
           label="Reconnect to relays automatically"
           hint="After sleep or a network drop."
-        />
-        <SharedCheck
-          name="showGagged"
-          label="Show lines TinyFugue gagged"
-          hint="Relays that run TinyFugue; the lines are marked, not removed."
-        />
-        <SharedCheck
-          name="tfHideQueries"
-          label="Keep the client's own queries off TinyFugue's screen"
-          hint="Sends TinyFugue a small script when an admin device connects (needs squat_scripts)."
         />
       </fieldset>
       {ask && (
@@ -485,7 +416,7 @@ export function validateRelayWorld(w: RelayWorld, others: readonly RelayWorld[],
   if (/[\s"'\\;%]/.test(name) || name.startsWith('(') || name.startsWith('/'))
     return 'A relay world name has no spaces, quotes, ; % \\ and does not start with ( or /.';
   if (name.toLowerCase() === 'default')
-    return '"default" is the name TinyFugue keeps for the defaults of every world.';
+    return '"default" is reserved for the settings every world inherits.';
   if (
     others.some(
       (o) => o.name.toLowerCase() === name.toLowerCase() && o.name.toLowerCase() !== was.toLowerCase(),
@@ -695,7 +626,7 @@ export function RelayWorldEditor({
               onChange={(e) => setPassword(e.target.value)}
             />
           </Field>
-          <Field label="Type" hint="TinyFugue's world type (/addworld -T), as the relay keeps it.">
+          <Field label="Type" hint="The world type (/addworld -T), as the relay keeps it.">
             <input
               value={draft.type ?? ''}
               spellCheck={false}

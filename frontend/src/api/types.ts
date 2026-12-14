@@ -1140,8 +1140,6 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
     port: number,
     name: string,
     pairCode: string,
-    /** "squatterd" (default), "tf-squatterd", or "gtf" (stored as a tf-squatterd with flavor "gtf"). */
-    kind?: SquatterKind | 'gtf',
     /** A relay already paired that this pairs again (a new code, address or name): it keeps its id. */
     replace?: string,
   ): Promise<{ id: string; fingerprint: string }>;

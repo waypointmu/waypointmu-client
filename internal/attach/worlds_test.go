@@ -94,7 +94,7 @@ func pairAs(t *testing.T, r *rig, role string, onRenamed func(RelayWorldRenamed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pr, err := s.Pair(r.host, r.port, "Nexus", code, "wpmu", "")
+	pr, err := s.Pair(r.host, r.port, "Nexus", code, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestPairAgainKeepsTheRelay(t *testing.T) {
 	cfg := &memConfig{}
 	w := &window{}
 	s := newService(t, cfg, w)
-	pr, err := s.Pair(r.host, r.port, "Nexus", r.code(t), "wpmu", "")
+	pr, err := s.Pair(r.host, r.port, "Nexus", r.code(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,14 +236,14 @@ func TestPairAgainKeepsTheRelay(t *testing.T) {
 	id := cfg.Squatters()[0].ID
 
 	// an address that does not answer: refused, and the relay is still paired as it was
-	if _, err := s.Pair("127.0.0.1", 1, "Home", r.code(t), "wpmu", id); err == nil {
+	if _, err := s.Pair("127.0.0.1", 1, "Home", r.code(t), id); err == nil {
 		t.Fatal("paired again at an address that does not answer")
 	}
 	if qs := cfg.Squatters(); len(qs) != 1 || qs[0].ID != id || qs[0].Name != "Nexus" || !qs[0].Paired {
 		t.Fatalf("after a failed attempt: %+v", qs)
 	}
 
-	pr, err = s.Pair(r.host, r.port, "Home", r.code(t), "wpmu", id)
+	pr, err = s.Pair(r.host, r.port, "Home", r.code(t), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestPairAgainKeepsTheRelay(t *testing.T) {
 	if qs := cfg.Squatters(); len(qs) != 1 || qs[0].ID != id || qs[0].Name != "Home" || !qs[0].Paired {
 		t.Fatalf("paired again: %+v", qs)
 	}
-	if _, err := s.Pair(r.host, r.port, "x", "code", "wpmu", "nope"); err == nil {
+	if _, err := s.Pair(r.host, r.port, "x", "code", "nope"); err == nil {
 		t.Fatal("pairing again a relay that is not paired")
 	}
 }
@@ -262,7 +262,7 @@ func TestPairAgainNeedsNoCode(t *testing.T) {
 	r, _ := worldsRelay(t)
 	cfg := &memConfig{}
 	s := newService(t, cfg, &window{})
-	pr, err := s.Pair(r.host, r.port, "Nexus", r.code(t), "wpmu", "")
+	pr, err := s.Pair(r.host, r.port, "Nexus", r.code(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestPairAgainNeedsNoCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := cfg.Squatters()[0].ID
-	pr, err = s.Pair(r.host, r.port, "Moved", "", "wpmu", id)
+	pr, err = s.Pair(r.host, r.port, "Moved", "", id)
 	if err != nil {
 		t.Fatal(err)
 	}

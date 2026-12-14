@@ -142,7 +142,7 @@ func TestEndedWorldsOnALiveRelay(t *testing.T) {
 	}
 
 	s, _ := window1()
-	pr, err := s.Pair("127.0.0.1", rport, "Testrelay", code, "wpmu", "")
+	pr, err := s.Pair("127.0.0.1", rport, "Testrelay", code, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestFiftyEndedWorldsAndALiveOne(t *testing.T) {
 	}
 
 	s := New(Options{Config: cfg, Secrets: sec, Emit: (&window{}).emit})
-	pr, err := s.Pair("127.0.0.1", rport, "Testrelay", code, "wpmu", "")
+	pr, err := s.Pair("127.0.0.1", rport, "Testrelay", code, "")
 	if err != nil {
 		t.Fatal(err)
 	}

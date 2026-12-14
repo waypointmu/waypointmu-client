@@ -44,7 +44,6 @@ import type {
   SpeechRoute,
   SpeechStatus,
   SquatterConfig,
-  SquatterKind,
   TFExecResult,
   TFKeyResult,
   TFScript,
@@ -77,6 +76,7 @@ import type {
   WindowEntry,
 } from './types';
 import type { ExtView, LibEntry, ScriptLogEntry } from './scripting';
+import { hostOpenExternal } from '../lib/host';
 
 interface WailsApp {
   [method: string]: ((...args: unknown[]) => Promise<unknown>) | undefined;
@@ -96,8 +96,9 @@ export function hasWails(): boolean {
   return !!(w().go?.main?.App && w().runtime?.EventsOn);
 }
 
-/** Open a URL externally through the Wails runtime when present, else window.open. */
+/** Open a URL externally: the host (web) first, else the Wails runtime, else window.open. */
 export function openExternal(url: string): void {
+  if (hostOpenExternal(url)) return;
   const rt = w().runtime;
   if (rt?.BrowserOpenURL) rt.BrowserOpenURL(url);
   else window.open(url, '_blank', 'noopener,noreferrer');
@@ -406,21 +407,13 @@ export class WailsEngine implements EngineAPI {
   listSquatters = () =>
     list(call<SquatterConfig[] | null>('ListSquatters')).catch(() => [] as SquatterConfig[]);
   nudgeSquatters = () => call<number>('NudgeSquatters').catch(() => 0);
-  pairSquatter = (
-    host: string,
-    port: number,
-    name: string,
-    pairCode: string,
-    kind?: SquatterKind | 'gtf',
-    replace?: string,
-  ) =>
+  pairSquatter = (host: string, port: number, name: string, pairCode: string, replace?: string) =>
     call<{ id: string; fingerprint: string }>(
       'PairSquatter',
       host,
       port,
       name,
       pairCode,
-      kind ?? 'wpmu',
       replace ?? '',
     );
   // a relay's worlds (app_relayworlds.go)

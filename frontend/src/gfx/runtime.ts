@@ -298,7 +298,7 @@ export class GfxRuntime {
     // watchdog: a scene whose frames keep taking over a second is dropped, so the text and input stay usable
     slot.slowFrames = ft > 1000 ? slot.slowFrames + 1 : 0;
     if (slot.slowFrames >= 3) {
-      this.onMessage?.('error', `gfx ${sc.id}: frames take over a second; the graphics were closed (/lcars or /gfxdemo reopens them)`);
+      this.onMessage?.('error', `gfx ${sc.id}: frames take over a second; the graphics were closed (reopen them to continue)`);
       this.closeScene(sc.id);
       return false;
     }

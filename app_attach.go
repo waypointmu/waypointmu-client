@@ -80,12 +80,12 @@ func (a *App) ListSquatters() ([]attach.Squatter, error) {
 // to compare with what wpmu printed; the code is not sent yet. replace is the id of a relay
 // already paired that this pairs again (the World manager's relay group: a new code, address or
 // name; it keeps its id), "" for a new relay.
-func (a *App) PairSquatter(host string, port int, name, code, kind, replace string) (attach.PairResult, error) {
+func (a *App) PairSquatter(host string, port int, name, code, replace string) (attach.PairResult, error) {
 	s, err := a.attachSvc()
 	if err != nil {
 		return attach.PairResult{}, err
 	}
-	return s.Pair(host, port, name, code, kind, replace)
+	return s.Pair(host, port, name, code, replace)
 }
 
 // ConfirmSquatter is step 2: trust the fingerprint and pair (accept), or forget the pairing.

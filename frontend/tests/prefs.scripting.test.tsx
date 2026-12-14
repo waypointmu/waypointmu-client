@@ -65,7 +65,7 @@ describe('Preferences > Scripting', () => {
     expect(screen.queryByLabelText('Lua dialect')).toBeNull();
   });
 
-  it('in world scope Lua follows, overrides and resets; lua_mode saves on the world', async () => {
+  it('in world scope Lua follows, overrides and resets', async () => {
     await withNexus();
     useSettings.setState({ settings: { ...DEFAULT_SETTINGS, luaOff: true }, loaded: true });
     const saveWorld = vi.spyOn(engine, 'saveWorld');
@@ -82,29 +82,28 @@ describe('Preferences > Scripting', () => {
     expect(within(row).getByText('Overridden')).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: 'Reset to global' }));
     await waitFor(() => expect(useUi.getState().worlds[0].lua).toBe(''));
-
-    fireEvent.change(screen.getByLabelText('Lua dialect'), { target: { value: 'mudlet' } });
-    await waitFor(() => expect(useUi.getState().worlds[0].luaMode).toBe('mudlet'));
+    // Mudlet is hidden until tested: no Lua dialect control.
+    expect(screen.queryByLabelText('Lua dialect')).toBeNull();
   });
 
   it('every script limit is here (none under Advanced), with its default and a reset button', async () => {
     const panel = openTab('Scripting');
     for (const n of [
-      'Mudlet windows per world',
-      'Mudlet UI elements per world',
-      'Mudlet window changes per second',
+      'Windows per world',
+      'UI elements per world',
+      'Window changes per second',
     ])
       expect(screen.getByLabelText(n)).toBeTruthy();
-    expect((screen.getByLabelText('Mudlet windows per world') as HTMLInputElement).placeholder).toBe('1000');
+    expect((screen.getByLabelText('Windows per world') as HTMLInputElement).placeholder).toBe('1000');
     expect(within(panel).getByText(/TinyFugue is exempt/)).toBeTruthy();
     expect(within(panel).getByText(/Default 3 \(script_breach_max\)/)).toBeTruthy();
-    const win = screen.getByLabelText('Mudlet windows per world');
+    const win = screen.getByLabelText('Windows per world');
     fireEvent.change(win, { target: { value: '200' } });
     fireEvent.blur(win);
     await waitFor(() =>
       expect(useSettings.getState().settings.scriptLimits).toEqual({ mudlet_max_windows: 200 }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Reset Mudlet windows per world to the default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Windows per world to the default' }));
     await waitFor(() => expect(useSettings.getState().settings.scriptLimits).toEqual({}));
     // Advanced keeps no limits
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }));

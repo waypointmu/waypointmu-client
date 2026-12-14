@@ -11,15 +11,15 @@ import { clientActive, describeControl, inputShort } from '../../lib/tfcontrol';
 import { BeaconLoader } from '../brand/Brand';
 import { MicMark } from '../input/icons';
 import { listeningAnywhere, useSpeech } from '../../state/speech';
+import { hostSupport } from '../../lib/host';
 
 /** The hover text of a tab: the world, its address and where it lives (this computer, or the relay that holds it). */
 export function tabTitle(s: SessionInfo, i: number, squatters: SquatterConfig[]): string {
   if (s.via && s.via !== 'direct') {
     const q = squatters.find((x) => x.id === s.via);
     const relay = q?.name ?? s.viaName ?? s.via;
-    const kind = q?.kind === 'tf-squatterd' ? 'TinyFugue on ' : '';
     const where = q ? ` (${q.host}:${q.port})` : '';
-    return `${s.name} \u2022 runs on the relay ${kind}${relay}${where}, connected from there to ${s.host}:${s.port} - Alt-${i + 1}`;
+    return `${s.name} \u2022 runs on the relay ${relay}${where}, connected from there to ${s.host}:${s.port} - Alt-${i + 1}`;
   }
   return `${s.name} (${s.host}:${s.port}) \u2022 on this computer - Alt-${i + 1}`;
 }
@@ -162,15 +162,17 @@ export function TabBar() {
       >
         &#9889;
       </button>
-      <button
-        type="button"
-        className="tabadd"
-        title="Relays (World manager)"
-        aria-label="Relays"
-        onClick={() => useUi.getState().openRelays()}
-      >
-        &#9729;
-      </button>
+      {hostSupport('relay-config') && (
+        <button
+          type="button"
+          className="tabadd"
+          title="Relays (World manager)"
+          aria-label="Relays"
+          onClick={() => useUi.getState().openRelays()}
+        >
+          &#9729;
+        </button>
+      )}
       <button
         type="button"
         className="tabadd"

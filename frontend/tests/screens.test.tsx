@@ -72,7 +72,9 @@ describe('the frame', () => {
     for (const d of ["default-src 'none'", "connect-src 'none'", "frame-src 'none'", "form-action 'none'", "base-uri 'none'"]) {
       expect(FRAME_CSP).toContain(d);
     }
-    expect(FRAME_CSP).not.toMatch(/https?:|\*|unsafe-eval/);
+    // no JS eval, network or wildcard; 'wasm-unsafe-eval' is deliberate: extension UIs may compile
+    // WebAssembly, and the frame has no origin, network or reach into the app either way.
+    expect(FRAME_CSP).not.toMatch(/https?:|\*|'unsafe-eval'/);
     // the policy comes before anything of the package's
     const doc = frameDocument('<script>evil()</script>');
     expect(doc.indexOf('Content-Security-Policy')).toBeLessThan(doc.indexOf('<script>'));

@@ -18,6 +18,7 @@ import { runUndoRedo } from '../lib/editcommands';
 import { useLayoutData } from '../layout/store';
 import { setFolderThemes } from '../themes';
 import { lineText } from '../lib/runs';
+import { SHOW_MUDLET } from '../lib/features';
 
 const nullToUndefined = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v ?? undefined]));
@@ -556,7 +557,7 @@ export function handleMenuAction(action: string, controller: Controller): void {
       u.openDialog('packages');
       break;
     case 'mudletrepo':
-      u.openDialog('mudletrepo');
+      if (SHOW_MUDLET) u.openDialog('mudletrepo');
       break;
     case 'layouts':
       u.openDialog('layouts');

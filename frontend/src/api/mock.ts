@@ -1,3 +1,4 @@
+import { ansiSpans } from './ansi';
 import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
 import type { Activation, ModelState } from '../model/types';
 import { MockMudlet } from './mock-mudlet';
@@ -76,7 +77,6 @@ import type {
   SpeechStatus,
   SessionData as TFSessionData,
   SquatterConfig,
-  SquatterKind,
   TFAutomation,
   TFExecResult,
   TFKeyResult,
@@ -108,6 +108,8 @@ export interface MockOptions {
   connectDelayMs?: number;
   /** "demo": seeded sessions incl. an ended one and unread backlog. "empty": nothing. */
   scenario?: 'demo' | 'empty' | 'tf';
+  /** Seed the demo worlds, squatters and their relay groups (default true; the web build turns it off). */
+  demoWorlds?: boolean;
 }
 
 /** Canned text the mock returns for any path it has not been given (see MockEngine.setFile). */
@@ -169,6 +171,7 @@ export class MockEngine implements EngineAPI {
       streamIntervalMs: opts.streamIntervalMs ?? 900,
       connectDelayMs: opts.connectDelayMs ?? 0,
       scenario: opts.scenario ?? 'demo',
+      demoWorlds: opts.demoWorlds ?? true,
     };
     this.worlds = [
       this.world('w-hogwarts', 'Hogwarts MUSH', 'mush.example.com', 4201, true, 'Fantasy'),
@@ -192,19 +195,25 @@ export class MockEngine implements EngineAPI {
       worlds: [
         { name: 'dune', host: 'dune.example.org', port: '2000', passSet: false, rev: 3 },
         {
-          name: 'startrekkin',
+          name: 'Typhon Accords',
           host: 'startrekkin.net',
-          port: '1791',
+          port: '1701',
           passSet: true,
           rev: 2,
           group: 'Star Trek',
-          gameType: 'pennmush',
+          gameType: 'cobramush',
         },
       ],
       groups: ['Star Trek'],
       rev: 4,
       role: 'admin',
     });
+    if (!this.opts.demoWorlds) {
+      // The web build starts from the engine's own state, not the mock's demo worlds.
+      this.worlds = [];
+      this.squatters = [];
+      this.relayBooks.clear();
+    }
     if (this.opts.scenario === 'demo') this.seedDemo();
     if (this.opts.scenario === 'tf') this.seedTF();
   }
@@ -427,6 +436,63 @@ export class MockEngine implements EngineAPI {
   /** Test/demo hook: inject a game line into a session as if the server sent it. */
   pushLine(sessionId: string, spans: Span[], kind: LineKind = 'game'): Line {
     return this.appendLine(this.must(sessionId), spans, kind);
+  }
+
+  /** Web bridge: open a session for the wasm engine, with no mock game text. */
+  wasmOpenSession(
+    host: string,
+    port: number,
+    tls: boolean,
+    name?: string,
+    worldId?: string,
+    via = 'direct',
+    viaName?: string,
+    gameType?: string,
+    gameFamily?: string,
+  ): SessionInfo {
+    const sd = this.makeSession('', name || `${host}:${port}`, host, port, tls, 'connecting');
+    if (worldId) sd.info.worldId = worldId;
+    sd.info.via = via;
+    if (viaName) sd.info.viaName = viaName;
+    if (gameType) sd.info.gameType = gameType;
+    if (gameFamily) sd.info.gameFamily = gameFamily;
+    const info = this.snapshot(sd);
+    this.fg = sd.info.id;
+    setTimeout(() => {
+      this.emit('session', info);
+      this.emit('foreground', { session: sd.info.id });
+    }, 0);
+    return info;
+  }
+
+  /** Web bridge: a line from the wasm engine (or the player's own echo). */
+  wasmLine(sessionId: string, text: string, kind: LineKind = 'game'): void {
+    if (!this.sessions.has(sessionId)) return;
+    const clean = text.replace(/\r/g, '');
+    let wall = false;
+    if (typeof window !== 'undefined') {
+      for (const ln of clean.split('\n')) {
+        const m = /^\s*\*\*\* RELAY: (.*) \*\*\*\s*$/.exec(ln);
+        if (!m) continue;
+        wall = true;
+        try {
+          window.dispatchEvent(new CustomEvent('wpmu-wall-received', { detail: m[1] }));
+        } catch {
+          /* no listener */
+        }
+      }
+    }
+    const spans = clean.includes('\x1b[') ? ansiSpans(clean) : [{ s: clean }];
+    this.appendLine(this.must(sessionId), spans, wall ? 'system' : kind);
+  }
+
+  /** Web bridge: a session state change from the wasm engine. */
+  wasmState(sessionId: string, state: SessionInfo['state'], reason = ''): void {
+    if (!this.sessions.has(sessionId)) return;
+    const sd = this.must(sessionId);
+    sd.info.state = state;
+    if (reason) sd.info.endReason = reason;
+    this.emit('session', this.snapshot(sd));
   }
 
   /** Test/demo hook: end a session. */
@@ -950,7 +1016,6 @@ export class MockEngine implements EngineAPI {
     port: number,
     name: string,
     pairCode: string,
-    kind: SquatterKind | 'gtf' = 'squatterd',
     replace = '',
   ): Promise<{ id: string; fingerprint: string }> {
     if (!pairCode.trim() && !replace) throw new Error('pair code required');
@@ -964,8 +1029,7 @@ export class MockEngine implements EngineAPI {
       port,
       fingerprint: MOCK_FINGERPRINT,
       paired: false,
-      ...(kind === 'tf-squatterd' ? { kind } : {}),
-      ...(kind === 'gtf' ? { kind: 'tf-squatterd' as const, flavor: 'gtf' as const } : {}),
+      kind: 'wpmu',
     });
     return { id, fingerprint: MOCK_FINGERPRINT };
   }

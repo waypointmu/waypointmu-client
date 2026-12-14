@@ -5,6 +5,7 @@ import { showConnected } from '../../state/controller';
 import { useControllerRef } from '../../state/controller-context';
 import { formatTime, humanizeReason } from '../../lib/humanize';
 import { isLoopback } from '../../lib/loopback';
+import { hostSupport } from '../../lib/host';
 import { StatusGlyph } from '../brand/Brand';
 
 /**
@@ -21,8 +22,9 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   const endedCount = useSessions((s) => s.order.filter((id) => s.sessions[id]?.state === 'ended').length);
-  // a relay's "localhost" is the relay's own computer: offer this one too
-  const hereToo = !!session.via && isLoopback(session.host);
+  // a relay's "localhost" is the relay's own computer: offer this one too (a browser cannot dial
+  // raw TCP itself, so the web host has no 'direct' feature)
+  const hereToo = !!session.via && isLoopback(session.host) && hostSupport('direct');
 
   // a new disconnect shows the strip again
   useEffect(() => {

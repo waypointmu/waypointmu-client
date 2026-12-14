@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { Dialog } from './Dialog';
 import { useSessions, useUi } from '../../state/stores';
 import { openExternal } from '../../api/wails';
+import { SHOW_MUDLET } from '../../lib/features';
 import type {
   LibraryItem,
   LibraryOp,
@@ -672,16 +673,18 @@ function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: str
         <button type="button" disabled={!!busy || none} onClick={() => void fromFile()}>
           Install from file…
         </button>
-        <button
-          type="button"
-          disabled={!!busy}
-          onClick={() => {
-            if (world) useSessions.setState({ fg: world });
-            useUi.getState().openDialog('mudletrepo');
-          }}
-        >
-          Mudlet repository…
-        </button>
+        {SHOW_MUDLET && (
+          <button
+            type="button"
+            disabled={!!busy}
+            onClick={() => {
+              if (world) useSessions.setState({ fg: world });
+              useUi.getState().openDialog('mudletrepo');
+            }}
+          >
+            Mudlet repository…
+          </button>
+        )}
         <button
           type="button"
           disabled={!!busy || none}

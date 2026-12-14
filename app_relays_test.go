@@ -151,7 +151,7 @@ func relayAppEmit(t *testing.T, emit func(string, any)) (*App, *fakeRelay, strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	pr, err := s.Pair(host, port, "Nexus", code, "wpmu", "")
+	pr, err := s.Pair(host, port, "Nexus", code, "")
 	if err != nil {
 		t.Fatal(err)
 	}
