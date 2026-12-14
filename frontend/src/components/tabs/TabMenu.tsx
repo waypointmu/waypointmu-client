@@ -4,6 +4,7 @@ import type { SessionInfo } from '../../api/types';
 import { useUi, useSessions } from '../../state/stores';
 import { setWorldMuted, useSoundMute } from '../../state/soundMute';
 import { useControllerRef } from '../../state/controller-context';
+import { reconnectTarget, replaceEnded } from './reconnect';
 
 export interface TabMenuProps {
   session: SessionInfo;
@@ -24,7 +25,15 @@ export function TabMenu({ session: s, x, y, onClose, onCloseSession }: TabMenuPr
   const ui = useUi.getState();
   const ended = s.state === 'ended';
   const controller = useControllerRef();
+  const reconnect = (): void => {
+    const engine = ui.engine;
+    if (!engine) return;
+    void replaceEnded(engine, controller, s, () => reconnectTarget(engine, s)).catch((e) =>
+      ui.toast('error', String(e).replace(/^Error: /, '')),
+    );
+  };
   const items: (Item | 'sep')[] = [
+    ...(ended ? [{ label: 'Reconnect', run: reconnect }, 'sep' as const] : []),
     { label: 'Connection settings...', run: () => ui.openSessionSettings(s.id) },
     {
       label: 'Rename...',

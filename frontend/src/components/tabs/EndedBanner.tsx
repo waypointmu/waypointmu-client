@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { SessionInfo } from '../../api/types';
 import { useSessions, useUi } from '../../state/stores';
-import { showConnected } from '../../state/controller';
 import { useControllerRef } from '../../state/controller-context';
 import { formatTime, humanizeReason } from '../../lib/humanize';
 import { isLoopback } from '../../lib/loopback';
 import { hostSupport } from '../../lib/host';
 import { StatusGlyph } from '../brand/Brand';
+import { reconnectTarget, replaceEnded } from './reconnect';
 
 /**
  * The slim strip across the top of an ended world's output: "Disconnected · 10:51 PM · [Reconnect] [Close tab]".
@@ -15,7 +15,6 @@ import { StatusGlyph } from '../brand/Brand';
  */
 export function EndedBanner({ session }: { session: SessionInfo }) {
   const engine = useUi((s) => s.engine);
-  const worlds = useUi((s) => s.worlds);
   const controller = useControllerRef();
   const [hidden, setHidden] = useState(false);
   // why the last Reconnect failed, shown in the strip (a relay too old to reconnect from here says so)
@@ -44,9 +43,7 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
     setBusy(true);
     setWhy('');
     try {
-      const fresh = await connect();
-      showConnected(engine, fresh);
-      if (fresh.id !== session.id) await controller?.closeEnded(session.id); // the same tab when the world name is the same
+      await replaceEnded(engine, controller, session, connect);
     } catch (e) {
       setWhy(String(e).replace(/^Error: /, ''));
     } finally {
@@ -54,15 +51,7 @@ export function EndedBanner({ session }: { session: SessionInfo }) {
     }
   };
 
-  const reconnect = (): Promise<void> =>
-    open(() => {
-      // a saved world connects as saved now (edits and the keychain password apply); anything else
-      // (a quick connect, a /addworld world) reconnects as the world it was, so it logs in again
-      const world = session.worldId ? worlds.find((w) => w.id === session.worldId) : undefined;
-      return world
-        ? engine!.connect({ worldId: world.id, via: session.via || 'direct' })
-        : engine!.reconnect(session.id);
-    });
+  const reconnect = (): Promise<void> => open(() => reconnectTarget(engine!, session));
 
   const connectHere = (): Promise<void> =>
     open(() => engine!.connect({ host: session.host, port: session.port, tls: session.tls, via: 'direct' }));
