@@ -24,8 +24,6 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 600,
-    // the app, plus the standalone graphics page (docs/GFX.md)
-    rollupOptions: { input: { index: 'index.html', 'gfx-demo': 'gfx-demo.html' } },
   },
   test: {
     environment: 'jsdom',
