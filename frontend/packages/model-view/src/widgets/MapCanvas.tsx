@@ -30,6 +30,8 @@ import {
   buildScene,
   clampZoom,
   fit,
+  frame as frameMap,
+  ghosts,
   hitTest,
   visible,
   ROOM,
@@ -170,6 +172,9 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
     cell: number;
     cam: Camera;
     placed: boolean;
+    /** The package asked the map to frame itself (view.fit), and it is doing so: until the player moves it. */
+    fitting: boolean;
+    autofit: boolean;
     follow: string;
     viewKey: string;
     highlight: { ids: Set<string>; color: unknown; symbol: string };
@@ -201,6 +206,8 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
     cell,
     cam: { x: 0, y: 0, z: 0, zoom: 1 },
     placed: false,
+    fitting: false,
+    autofit: false,
     follow: '',
     viewKey: '',
     highlight: { ids: new Set(), color: undefined, symbol: '' },
@@ -241,9 +248,10 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let last = 0;
     const themeColours = (): Colours => ({
-      bg: colour('@color.bg') ?? colour('background') ?? '#0b0f18',
-      panel: colour('@color.panel') ?? '#141a26',
-      border: colour('@color.border') ?? '#2a3444',
+      // roles with their fallbacks: a bare token a theme leaves unset would compute to the text colour
+      bg: colour('background') ?? '#0b0f18',
+      panel: colour('panel') ?? '#141a26',
+      border: colour('border') ?? '#2a3444',
       text: colour('text') ?? '#c8ccd4',
       accent: colour('accent') ?? '#4c8dff',
       warn: colour('warn') ?? '#e5a13b',
@@ -309,7 +317,16 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       const animate = s.effects.animate && !still?.matches;
       const { figs: placed, gliding } = figures(now);
       let chasing = false;
-      if (s.follow) {
+      let framed = false;
+      if (s.autofit) {
+        const me = placed.find((f) => f.m.kind === 'you') ?? null;
+        const to = frameMap(s.scene, s.cam.z, w, h, s.cell, me);
+        if (to) {
+          framed = true;
+          s.cam = to;
+        }
+      }
+      if (s.follow && !framed) {
         const f = placed.find((f) => f.m.id === s.follow);
         if (f) {
           const dx = f.x - s.cam.x;
@@ -356,6 +373,24 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
           tiles.paint(g, grid, s.pack, view, th);
         }
       }
+      if (!lod) {
+        // exits to rooms that are not on the map: a dim cell, so the map says where it goes on
+        g.save();
+        g.strokeStyle = ink;
+        g.fillStyle = ink;
+        g.lineWidth = 1.25;
+        g.setLineDash([k * 0.1, k * 0.08]);
+        for (const q of ghosts(s.scene, cam.z)) {
+          const side = k * (cells ? 0.84 : ROOM);
+          g.beginPath();
+          g.roundRect(px(q.x) - side / 2, py(q.y) - side / 2, side, side, k * 0.14);
+          g.globalAlpha = 0.07;
+          g.fill();
+          g.globalAlpha = 0.28;
+          g.stroke();
+        }
+        g.restore();
+      }
       g.lineWidth = Math.max(1, k * 0.06);
       g.strokeStyle = ink;
       g.globalAlpha = 0.45;
@@ -363,7 +398,8 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       const painted: typeof seen.links = [];
       for (const l of seen.links) {
         if (l.slots.stroke) {
-          painted.push(l);
+          // over cells the walls and openings say it already; only a door's colour is drawn
+          if (!cells || l.slots.door) painted.push(l);
           continue;
         }
         if (cells) continue;
@@ -530,8 +566,12 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
         y: s.cam.y + (e.clientY - b.top - b.height / 2) / k,
       };
     };
-    s.zoomBy = (f: number) => zoomTo(s.cam.zoom * f, s.cam);
+    s.zoomBy = (f: number) => {
+      s.autofit = false;
+      zoomTo(s.cam.zoom * f, s.cam);
+    };
     s.recentre = () => {
+      s.autofit = s.fitting;
       const m = s.scene.markers.find((m) => m.kind === 'you') ?? s.scene.markers[0];
       if (m) {
         s.follow = m.id;
@@ -543,6 +583,7 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       s.moved();
     };
     const zoomTo = (zoom: number, at: { x: number; y: number }) => {
+      s.autofit = false;
       const next = clampZoom(zoom);
       const f = s.cam.zoom / next;
       s.cam = { ...s.cam, zoom: next, x: at.x + (s.cam.x - at.x) * f, y: at.y + (s.cam.y - at.y) * f };
@@ -582,6 +623,7 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
         if (!drag.moved && Math.hypot(dx, dy) < DRAG) return;
         drag.moved = true;
         s.follow = '';
+        s.autofit = false;
         cv.style.cursor = 'grabbing';
         const k = s.cell * s.cam.zoom;
         s.cam = { ...s.cam, x: drag.cam.x - dx / k, y: drag.cam.y - dy / k };
@@ -768,6 +810,7 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       const v = isObj(p.view) ? p.view : null;
       if (v) {
         s.follow = text(v.follow);
+        s.fitting = s.autofit = v.fit === true;
         s.cam = { x: num(v.x, s.cam.x), y: num(v.y, s.cam.y), z: Math.round(num(v.z, s.cam.z)), zoom: clampZoom(num(v.zoom, s.cam.zoom)) };
         s.placed = true;
       }

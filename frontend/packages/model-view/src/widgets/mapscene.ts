@@ -231,3 +231,48 @@ export function fit(s: Scene, z: number, w: number, h: number, cell: number): Ca
   const zoom = Math.min(w / ((x1 - x0 + 2) * cell), h / ((y1 - y0 + 2) * cell));
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z, zoom: clampZoom(Math.min(zoom || 1, 1.5)) };
 }
+
+/** The largest and the smallest a room is drawn, in px, while a map frames itself. */
+export const FRAME_MAX = 72;
+export const FRAME_MIN = 48;
+const FRAME_FOLLOW = 56;
+
+/**
+ * The camera of a map that frames itself (view.fit): all of floor z when its rooms can be drawn
+ * at FRAME_MIN or more, else rooms at a readable size around `at`.
+ */
+export function frame(s: Scene, z: number, w: number, h: number, cell: number, at: { x: number; y: number } | null): Camera | null {
+  const f = s.floors.get(z);
+  if (!f || f.bounds[0] > f.bounds[2]) return null;
+  const [x0, y0, x1, y1] = f.bounds;
+  const k = Math.min(w / (x1 - x0 + 1.6), h / (y1 - y0 + 1.6));
+  // a large window draws a small map larger, up to half as much again
+  const most = Math.min(FRAME_MAX * 1.55, Math.max(FRAME_MAX, Math.min(w, h) / 7));
+  if (k >= FRAME_MIN || !at) return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z, zoom: clampZoom(Math.min(k, most) / cell) };
+  return { x: at.x, y: at.y, z, zoom: clampZoom(FRAME_FOLLOW / cell) };
+}
+
+const STEP: Record<string, [number, number]> = {
+  n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0], ne: [1, -1], nw: [-1, -1], se: [1, 1], sw: [-1, 1],
+};
+
+/** Cells an exit of a known room leads to where nothing is drawn: a room not seen yet, or another area. */
+export function ghosts(s: Scene, z: number): { x: number; y: number; fx: number; fy: number }[] {
+  const rooms: Room[] = [];
+  const f = s.floors.get(z);
+  for (const b of f?.rooms.values() ?? []) rooms.push(...b);
+  const taken = new Set(rooms.map((r) => `${Math.round(r.x)},${Math.round(r.y)}`));
+  const out: { x: number; y: number; fx: number; fy: number }[] = [];
+  for (const r of rooms) {
+    for (const [dir, to] of Object.entries(r.exits)) {
+      const d = STEP[dir];
+      if (!d || (typeof to === 'string' && s.byId.has(to))) continue;
+      const x = Math.round(r.x) + d[0];
+      const y = Math.round(r.y) + d[1];
+      if (taken.has(`${x},${y}`)) continue;
+      taken.add(`${x},${y}`);
+      out.push({ x, y, fx: r.x, fy: r.y });
+    }
+  }
+  return out;
+}

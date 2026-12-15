@@ -990,9 +990,31 @@ img.mw-w-image {
   flex-grow: 1 !important;
 }
 
+/* a map laid out with other controls over it has the whole window too */
+.mw-body > .mw-root:has(> .mw-w > .mw-w-mapview) {
+  flex: 1 1 auto;
+}
+
 /* mapview chrome: title, mode switch, zoom and area label over the map */
 .mw-w-mapview {
   position: relative;
+  container-type: inline-size;
+  background: var(--mw-background, var(--mwd-background));
+}
+@container (max-width: 500px) {
+  .mw-mapview-modes button {
+    padding: 5px 8px !important;
+    font-size: 11px !important;
+  }
+}
+@container (max-width: 330px) {
+  .mw-mapview-modes button {
+    padding: 4px 5px !important;
+    font-size: 10px !important;
+  }
+  .mw-mapview-title span {
+    display: none;
+  }
 }
 .mw-mapview-bar {
   position: absolute;
