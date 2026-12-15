@@ -50,11 +50,18 @@
   min-width: 0;
 }
 .wm-screen button,
-.wm-screen input,
-.wm-screen select,
-.wm-screen textarea {
-  min-height: 44px;
+.wm-screen select {
+  min-height: 48px;
   font-size: 16px; /* 16px stops iOS zooming into a field */
+}
+.wm-screen input:not([type='checkbox']),
+.wm-screen textarea {
+  min-height: 52px;
+  font-size: 16px;
+  padding: 8px 12px;
+}
+.wm-screen select {
+  min-height: 52px;
 }
 .wm-screen input[type='checkbox'] {
   min-height: 0;
@@ -75,11 +82,13 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  gap: 12px;
+  padding: 12px max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--ui-border);
 }
 .wm-quick-toggle {
+  min-height: 56px;
+  font-size: 17px;
   display: flex;
   width: 100%;
   align-items: center;
@@ -108,7 +117,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
+  min-height: 52px;
+  font-size: 16px;
 }
 .wm-quick-form .primary {
   margin-left: auto;
@@ -122,8 +132,8 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  padding: 4px max(12px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom))
-    max(12px, env(safe-area-inset-left));
+  padding: 4px max(14px, env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
 }
 .wm-cards {
   display: flex;
@@ -131,8 +141,8 @@
   gap: 4px;
 }
 .wm-ghead {
-  margin: 10px 0 4px;
-  font-size: 13px;
+  margin: 12px 0 6px;
+  font-size: 20px;
 }
 .wm-ghead button {
   display: flex;
@@ -144,6 +154,8 @@
   border-color: transparent;
   color: var(--ui-text-dim);
   font-weight: 600;
+  font-size: 20px;
+  min-height: 48px;
 }
 .wm-count {
   margin-left: auto;
@@ -172,13 +184,14 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
 }
 .wm-wcard {
   display: flex;
   align-items: stretch;
-  gap: 8px;
-  padding: 6px;
+  gap: 10px;
+  padding: 16px 14px;
+  min-height: 96px;
   border: 1px solid var(--ui-border);
   border-radius: 12px;
   background: var(--ui-panel-alt);
@@ -194,35 +207,37 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 2px;
-  min-height: 56px;
+  gap: 5px;
+  min-height: 64px;
   text-align: left;
   background: none;
   border-color: transparent;
-  padding: 4px 8px;
+  padding: 2px 8px;
   touch-action: manipulation;
 }
 .wm-wname {
+  font-size: 19px;
+  line-height: 1.25;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .wm-wsub {
   color: var(--ui-text-dim);
-  font-size: 13px;
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
 .wm-wbody .wm-kind {
-  padding: 0 7px;
+  padding: 1px 10px;
   border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  font-size: 11px;
+  border-radius: 10px;
+  font-size: 14px;
   color: var(--ui-text-dim);
 }
 .wm-wbody .wm-live {
   display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 6px;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
   border-radius: 50%;
   background: var(--ui-accent);
 }
@@ -232,13 +247,15 @@
   border-radius: 9px;
   background: var(--ui-accent);
   color: var(--ui-accent-text, #fff);
-  font-size: 11px;
+  font-size: 14px;
 }
 .wm-wconnect {
   flex: none;
   align-self: center;
-  min-width: 88px;
-  border-radius: 10px;
+  min-width: 104px;
+  min-height: 52px;
+  font-size: 17px;
+  border-radius: 12px;
 }
 .wm-sr {
   position: absolute;
@@ -263,13 +280,14 @@
   position: absolute;
   right: calc(18px + env(safe-area-inset-right));
   bottom: calc(18px + env(safe-area-inset-bottom));
-  width: 60px;
-  height: 60px;
-  min-height: 60px;
+  width: 56px;
+  height: 56px;
+  min-height: 56px;
   padding: 0;
   border-radius: 50%;
-  font-size: 32px;
+  font-size: 40px;
   line-height: 1;
+  padding-bottom: 4px;
   background: var(--ui-accent);
   color: var(--ui-accent-text, #fff);
   border: 0;
@@ -321,7 +339,7 @@
 .wm-sheettitle {
   flex: 1 1 auto;
   margin: 0;
-  font-size: 17px;
+  font-size: 19px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -348,8 +366,8 @@
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  gap: 14px;
+  padding: 14px max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
 }
 .wm-m-portrait .wm-sheetform {
   width: min(100%, 720px);
@@ -396,12 +414,14 @@
   text-align: left;
   background: none;
   border-color: transparent;
-  font-size: 16px;
+  min-height: 56px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--ui-text);
 }
 .wm-card-body {
-  padding: 4px 12px 12px;
+  padding: 4px 14px 16px;
+  font-size: 15px;
 }
 .wm-card-body .form.grid {
   grid-template-columns: minmax(0, 1fr);
@@ -517,4 +537,24 @@
 .wm-m-portrait .wm-cards {
   width: min(100%, 760px);
   margin: 0 auto;
+}
+
+.wm-sheetform .field .lbl {
+  font-size: 15px;
+  margin-bottom: 2px;
+}
+.wm-sheetform .field {
+  gap: 4px;
+}
+.wm-card-body .form.grid {
+  gap: 16px;
+}
+.wm-card-body .hint,
+.wm-listscroll .hint {
+  font-size: 15px;
+}
+.wm-back,
+.wm-more {
+  min-width: 52px;
+  min-height: 52px;
 }
