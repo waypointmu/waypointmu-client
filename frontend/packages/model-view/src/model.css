@@ -1,3 +1,4 @@
+@import './parts.css';
 /* The widgets of waypointmu's UI model. Colours come from the world's theme (--mw-*, theme.ts) and
  * fall back to the application's variables (--ui-*, --fg, --bg) or plain defaults. Widgets are
  * styled by .mw-w-<widget>, so they do not meet the application's own classes. */
