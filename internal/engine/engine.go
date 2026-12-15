@@ -121,6 +121,8 @@ type Options struct {
 
 // Engine is the running assembly.
 type Engine struct {
+	clientTheme clientThemes // the window's theme, for the worlds' packages (clienttheme.go)
+
 	emojiType bool            // %emojitype as the window was last told
 	kbLine    string          // the line the player is submitting at the keyboard (input.go)
 	choices   tf.Choices      // what the player let games and packages do (choices.go)

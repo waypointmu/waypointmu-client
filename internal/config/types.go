@@ -39,6 +39,8 @@ type World struct {
 	MacrosFile  string `json:"macrosFile,omitempty"`
 	// Layout is the layout this world uses (a built-in or user layout id); empty = the default.
 	Layout string `json:"layout,omitempty"`
+	// Theme is the theme this world is shown in (a built-in or themes-folder id); empty = the All worlds theme.
+	Theme string `json:"theme,omitempty"`
 	// GameType overrides detection of the kind of game (see engine.GameKinds: pennmush, cobramush,
 	// circlemud, evennia, lambdamoo...; "other" = something else). Empty means detect.
 	GameType string `json:"gameType,omitempty"`
