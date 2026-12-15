@@ -56,6 +56,10 @@ html.win-maximised .dh-row.dh-frameless {
 .dh-row.dh-lights .dh-main {
   padding-left: var(--mac-lights-inset, 78px);
 }
+/* the traffic lights are native, 28px tall: keep the row close to them */
+.dh-row.dh-lights .dh-main {
+  height: 44px;
+}
 html.win-fullscreen .dh-row.dh-lights .dh-main {
   padding-left: 8px;
 }
@@ -239,6 +243,9 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   font-weight: 600;
 }
 .dh-row .dh-main .tabbar .tabadd {
+  position: sticky; /* the + stays in view when the tabs scroll */
+  right: 0;
+  z-index: 1;
   display: grid;
   place-items: center;
   flex: none;
@@ -424,9 +431,11 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   text-align: left;
   cursor: pointer;
 }
-.dh-dd button:hover:not(:disabled),
-.dh-dd button:focus,
-.dh-dd .dh-menus button.on {
+.dh-dd .dh-menus button:hover:not(:disabled),
+.dh-dd .dh-menus button:focus,
+.dh-dd .dh-menus button.on,
+.dh-dd .mb-drop button:hover:not(:disabled),
+.dh-dd .mb-drop button:focus {
   background: var(--ui-panel-alt);
   color: inherit;
   outline: none;
@@ -477,4 +486,27 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   height: 30px;
   padding: 0 12px;
   border-radius: 999px;
+}
+
+/* narrow windows: the pills keep their icons and give up their words so the tabs keep their room */
+@media (max-width: 1280px) {
+  .dh-row .dh-main .dh-worlds,
+  .dh-row .dh-main .dh-tool {
+    width: 40px;
+    padding: 0;
+    gap: 0;
+  }
+  .dh-row .dh-worlds span,
+  .dh-row .dh-tool span {
+    display: none;
+  }
+  .dh-row .dh-status-tls {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .dh-row .dh-brand-name,
+  .dh-row .dh-chev {
+    display: none;
+  }
 }

@@ -61,7 +61,8 @@ export function StatusPill() {
         onClick={() => setOpen((v) => !v)}
       >
         <i className="dh-dot" aria-hidden="true" />
-        {LABEL[cur.state]} · {cur.tls ? 'TLS' : 'plain'}
+        {LABEL[cur.state]}
+        <span className="dh-status-tls"> · {cur.tls ? 'TLS' : 'plain'}</span>
       </button>
       {open && (
         <div className="dh-inspect" role="dialog" aria-label="Connection">
