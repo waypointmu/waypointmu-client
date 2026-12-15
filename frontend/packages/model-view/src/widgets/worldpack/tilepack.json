@@ -19,7 +19,12 @@
     "wall-h": "walls/edge-h.png",
     "wall-v": "walls/edge-v.png",
     "door-h": "walls/door-h.png",
-    "door-v": "walls/door-v.png"
+    "door-v": "walls/door-v.png",
+    "door-front": "walls/door-front.png",
+    "face-0": "walls/face-frame.png",
+    "face-1": "walls/face-stone.png",
+    "face-2": "walls/face-plaster.png",
+    "face-3": "walls/face-board.png"
   },
   "sprites": {
     "you": "tokens/ranger.png",

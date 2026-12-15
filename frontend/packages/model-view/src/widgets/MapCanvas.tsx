@@ -461,8 +461,8 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       if (you) paintHere(g, view, you.x, you.y, th, t);
       const world = s.mode === 'rpg' && !!s.pack && k >= 6;
       const { shown, more } = arrange(figs);
-      if (world) paintWorld(g, grid!, s.pack!, view, shown, th, t, s.effects.hour);
-      for (const f of shown) {
+      const visibleFigs = world ? paintWorld(g, grid!, s.pack!, view, shown, th, t, s.effects.hour, s.order) : shown;
+      for (const f of visibleFigs) {
         const m = f.m;
         const x = px(f.x);
         const y = py(f.y);
@@ -505,7 +505,7 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
         }
       if (s.effects.rain) paintRain(g, view, t);
       const pk = s.pack;
-      paintPlates(g, view, shown, th, (f) => {
+      paintPlates(g, view, visibleFigs, th, (f) => {
         const sp = world ? (pk!.sprites[f.m.token] ?? pk!.sprites[f.m.kind]) : null;
         return sp ? (sp.ay * k) / pk!.cell - k * 0.16 : Math.min(16, k * 0.135) + 3;
       });
