@@ -20,6 +20,25 @@ function find(root: Node, id: string, parent: Node | null = null): [Node | null,
   return [null, null];
 }
 
+/** merge_prop (waypointmu ui/mapview.go mergeKeyed): removals first, then each set entry replaces
+ * the entry with its id in place, or is appended. */
+function mergeKeyed(cur: unknown, change: unknown): unknown[] {
+  const c = (change ?? {}) as { set?: unknown; remove?: unknown };
+  const id = (v: unknown): unknown => (v as { id?: unknown } | null)?.id;
+  const gone = new Set(Array.isArray(c.remove) ? c.remove : []);
+  const out = (Array.isArray(cur) ? cur : []).filter((v) => !gone.has(id(v)));
+  const at = new Map(out.map((v, i) => [id(v), i]));
+  for (const v of Array.isArray(c.set) ? c.set : []) {
+    const i = at.get(id(v));
+    if (i !== undefined) out[i] = clone(v);
+    else {
+      at.set(id(v), out.length);
+      out.push(clone(v));
+    }
+  }
+  return out;
+}
+
 /** Applies one in-tree patch to root (mutating it) and returns the new root. */
 function applyPatch(root: Node, p: Patch): Node {
   const [n, parent] = find(root, p.node ?? '');
@@ -31,6 +50,9 @@ function applyPatch(root: Node, p: Patch): Node {
       } else {
         n.props = { ...(n.props ?? {}), [p.prop ?? '']: clone(p.value) };
       }
+      return root;
+    case 'merge_prop':
+      n.props = { ...(n.props ?? {}), [p.prop ?? '']: mergeKeyed(n.props?.[p.prop ?? ''], p.value) };
       return root;
     case 'set_layout':
       if (!p.layout) throw new Error(`ui: set_layout on ${n.id} without a layout`);
