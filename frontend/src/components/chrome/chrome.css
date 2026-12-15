@@ -1,0 +1,480 @@
+/*
+ * The desktop's single-row header (DesktopHeader.tsx). The pill look follows the browser client's
+ * header: 36px pills (999px radius), 40px hit boxes with 18px icons, 8px gaps. Every colour comes
+ * from the theme's variables (--ui-panel, --ui-panel-alt, --ui-border, --ui-text, --ui-accent,
+ * --ui-ok, --ui-warn, --ui-danger); the active, hover and state tints are mixes of those, so a custom
+ * theme needs nothing new. Selectors start with .dh-row .dh-main to win ties against app.css and
+ * the WaypointMU theme's rules for the old tab bar.
+ */
+
+.dh-row {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  background: var(--ui-panel);
+  border-bottom: 1px solid var(--ui-border);
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* the row is the window's title bar (integrated): its empty parts drag; everything that does something does not */
+.dh-row.dh-integrated {
+  --wails-draggable: drag;
+}
+.dh-row .dh-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 8px;
+  min-width: 0;
+}
+.dh-row .dh-main > :not(.dh-grow) {
+  --wails-draggable: no-drag;
+}
+.dh-row .dh-main > .dh-grow {
+  flex: 1 1 0;
+  min-width: 24px;
+  align-self: stretch;
+}
+/* the frameless window's top resize edge (Windows and Linux, integrated) */
+.dh-row.dh-frameless {
+  padding-top: 1px;
+}
+html.win-maximised .dh-row.dh-frameless {
+  padding-top: 0;
+}
+.dh-row.dh-frameless .dh-main {
+  padding-right: 0;
+}
+.dh-row.dh-frameless .wincontrols {
+  align-self: flex-start;
+  margin-left: 4px;
+}
+/* macOS integrated: the room the native traffic lights need, gone in full screen */
+.dh-row.dh-lights .dh-main {
+  padding-left: var(--mac-lights-inset, 78px);
+}
+html.win-fullscreen .dh-row.dh-lights .dh-main {
+  padding-left: 8px;
+}
+
+/* ---- shared button feel ---- */
+.dh-row .dh-main button {
+  font: inherit;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+.dh-row .dh-main button:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+
+/* ---- the WaypointMU pill ---- */
+.dh-row .dh-main .dh-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-panel-alt);
+  font-weight: 600;
+}
+.dh-row .dh-main .dh-brand:hover:not(:disabled),
+.dh-row .dh-main .dh-brand[aria-expanded='true'] {
+  border-color: var(--ui-accent);
+}
+.dh-row .dh-mark {
+  width: 20px;
+  height: 20px;
+  color: var(--ui-accent);
+  flex: none;
+}
+.dh-row .dh-brand-name {
+  white-space: nowrap;
+}
+.dh-row .dh-chev {
+  opacity: 0.55;
+  font-size: 0.8em;
+}
+
+/* ---- icons: 18px in 40px boxes ---- */
+.dh-row .dh-main .dh-icon,
+.dh-row .dh-main .dh-tool,
+.dh-row .dh-main .dh-worlds {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+}
+.dh-row .dh-main .dh-icon {
+  width: 40px;
+}
+.dh-row .dh-icon svg,
+.dh-row .dh-tool svg,
+.dh-row .dh-worlds svg {
+  width: 18px;
+  height: 18px;
+}
+.dh-row .dh-main .dh-icon:hover:not(:disabled),
+.dh-row .dh-main .dh-tool:hover:not(:disabled) {
+  border-color: var(--ui-border);
+  background: var(--ui-panel-alt);
+}
+.dh-row .dh-main .dh-icon.is-on {
+  color: var(--ui-danger);
+}
+/* a tool pill: icon and name in a 36px pill, like the tabs */
+.dh-row .dh-main .dh-tool {
+  height: 36px;
+  padding: 0 13px;
+  border-color: var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-panel-alt);
+}
+.dh-row .dh-main .dh-tool.is-active {
+  border-color: var(--ui-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-panel-alt));
+}
+/* Worlds: the accent pill */
+.dh-row .dh-main .dh-worlds {
+  padding: 0 14px;
+  border-color: var(--ui-accent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-panel-alt));
+  color: var(--ui-accent);
+  font-weight: 600;
+}
+.dh-row .dh-main .dh-worlds:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-accent) 24%, var(--ui-panel-alt));
+}
+
+/* ---- the world tabs as pills in a scrolling track ---- */
+.dh-row .dh-main .dh-track {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.dh-row .dh-main .tabbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-image: none;
+  background: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.dh-row .dh-main .tabbar::-webkit-scrollbar {
+  display: none;
+}
+.dh-row .dh-main .tabbar > * {
+  --wails-draggable: no-drag;
+}
+.dh-row .dh-main .tabbar .tab {
+  flex: none;
+  align-items: stretch;
+  height: 36px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-panel-alt);
+  box-shadow: none;
+  color: var(--ui-text);
+  overflow: hidden;
+}
+.dh-row .dh-main .tabbar .tab:hover {
+  border-color: var(--ui-accent);
+  background: var(--ui-panel-alt);
+}
+.dh-row .dh-main .tabbar .tab.active {
+  border-color: var(--ui-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-panel-alt));
+}
+.dh-row .dh-main .tabbar .tab button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  white-space: nowrap;
+}
+.dh-row .dh-main .tabbar .tab .tabmain {
+  max-width: 220px;
+}
+.dh-row .dh-main .tabbar .tab .tabclose {
+  justify-content: center;
+  width: 34px;
+  padding: 0;
+  border-left: 1px solid var(--ui-border);
+  color: var(--ui-text-dim);
+}
+.dh-row .dh-main .tabbar .tab .tabclose:hover {
+  background: var(--ui-panel);
+  color: var(--ui-text);
+}
+.dh-row .dh-main .tabbar .tab .tabclose svg {
+  width: 16px;
+  height: 16px;
+}
+.dh-row .dh-main .tabbar .tab.home .tabname {
+  font-weight: 600;
+}
+.dh-row .dh-main .tabbar .tabadd {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 50%;
+  background: var(--ui-panel-alt);
+}
+.dh-row .dh-main .tabbar .tabadd:hover {
+  border-color: var(--ui-accent);
+}
+.dh-row .dh-main .tabbar .tabadd svg {
+  width: 18px;
+  height: 18px;
+}
+.dh-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: currentColor;
+  opacity: 0.85;
+}
+.dh-row .tab.connected .dh-dot {
+  background: var(--ui-ok);
+  opacity: 1;
+}
+.dh-row .tab.connecting .dh-dot {
+  background: var(--ui-warn);
+  opacity: 1;
+}
+.dh-row .tab.ended .dh-dot {
+  background: var(--ui-danger);
+  opacity: 1;
+}
+.dh-row .tab.connecting .dh-dot {
+  display: none; /* the beacon loader shows it */
+}
+
+/* ---- the connection pill and its inspector ---- */
+.dh-statuswrap {
+  position: relative;
+  flex: none;
+}
+.dh-row .dh-main .dh-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-panel-alt);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.dh-row .dh-main .dh-status[data-state='connected'] {
+  border-color: var(--ui-ok);
+  background: color-mix(in srgb, var(--ui-ok) 14%, var(--ui-panel-alt));
+  color: var(--ui-ok);
+}
+.dh-row .dh-main .dh-status[data-state='connecting'] {
+  border-color: var(--ui-warn);
+  background: color-mix(in srgb, var(--ui-warn) 14%, var(--ui-panel-alt));
+  color: var(--ui-warn);
+}
+.dh-row .dh-main .dh-status[data-state='ended'] {
+  border-color: var(--ui-danger);
+  background: color-mix(in srgb, var(--ui-danger) 14%, var(--ui-panel-alt));
+  color: var(--ui-danger);
+}
+.dh-inspect,
+.dh-pop,
+.dh-dd {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 63;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: 0 18px 50px #000a;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.dh-inspect {
+  right: 0;
+  width: min(340px, 86vw);
+  padding: 12px 14px;
+}
+.dh-inspect dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+}
+.dh-inspect dl > div {
+  display: contents;
+}
+.dh-inspect dt {
+  opacity: 0.6;
+}
+.dh-inspect dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- the WaypointMU pill's menus ---- */
+.dh-menuwrap {
+  position: relative;
+  flex: none;
+}
+.dh-pop {
+  left: 0;
+  min-width: 250px;
+  padding: 6px;
+}
+.dh-pop-h {
+  padding: 6px 12px 2px;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-text-dim);
+}
+.dh-pop hr {
+  margin: 6px 4px;
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+}
+.dh-pop button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 12px 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+}
+.dh-pop button:hover,
+.dh-pop button:focus-visible {
+  background: var(--ui-panel-alt);
+  outline: none;
+}
+.dh-pop .dh-check {
+  width: 16px;
+  text-align: center;
+  color: var(--ui-accent);
+}
+.dh-pop .dh-key {
+  margin-left: auto;
+  padding-left: 24px;
+  opacity: 0.6;
+}
+/* Windows and Linux: the existing menu model as a dropdown (menu names, then the open menu's items) */
+.dh-dd {
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  padding: 6px;
+  background: var(--ui-panel);
+}
+.dh-dd .dh-menus {
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+}
+.dh-dd button {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dh-dd button:hover:not(:disabled),
+.dh-dd button:focus,
+.dh-dd .dh-menus button.on {
+  background: var(--ui-panel-alt);
+  color: inherit;
+  outline: none;
+}
+.dh-dd hr {
+  margin: 6px 4px;
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+}
+.dh-dd .mb-drop.dh-dd-drop {
+  position: static;
+  min-width: 300px;
+  margin: 0 0 0 6px;
+  padding: 0 0 0 6px;
+  border: 0;
+  border-left: 1px solid var(--ui-border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.dh-dd .mb-drop.dh-dd-drop .mb-drop {
+  background: var(--ui-panel);
+  border-color: var(--ui-border);
+}
+
+/* the classic bar, brought back by Alt (an overlay under the row) or by "Always show the menu bar" (in the flow) */
+.dh-barwrap.overlay {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 64;
+  --wails-draggable: no-drag;
+}
+.dh-barwrap .menubar {
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+}
+.dh-barwrap.flow .menubar {
+  border-bottom: 0;
+}
+.dh-barwrap {
+  --wails-draggable: no-drag;
+}
+
+/* ---- the scripts' toolbar under the header: the same pills ---- */
+.app.dh-app > .addon-commands .addon-cmd {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+}
