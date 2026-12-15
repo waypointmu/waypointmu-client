@@ -11,6 +11,9 @@ import { inputPixels } from '../lib/inputsize';
 import { worldKey } from '../lib/worldkey';
 import { WidgetBox } from './WidgetBox';
 import { Viewscreen } from './Viewscreen';
+import { useShape } from './shape';
+import { CompactWidgets } from './CompactWidgets';
+import { isWebApp } from '../lib/host';
 import { LayoutButton } from './LayoutPanel';
 import '../../packages/model-view/src/model.css';
 import '../../packages/model-view/src/gplus/gplus.css';
@@ -255,9 +258,18 @@ function Stage({
   const [small, setSmall] = useState('');
   const area = useRef<HTMLDivElement>(null);
 
+  // a small or upright window (web only): no immersive screens and no docks. The engine shows such
+  // a place's widgets without changing what the player chose.
+  const shape = useShape(isWebApp());
+  const compact = shape !== 'wide';
+  const engine = useUi((s) => s.engine);
+  useEffect(() => {
+    void engine?.gplusCompact?.(compact)?.catch(() => undefined);
+  }, [engine, compact]);
+
   // what the player hid stays mounted, unseen, so that it comes back as it was
   const widgets = model.presentation === 'text' ? [] : (model.widgets ?? []).filter((w) => !w.window);
-  const dock = (z: GpZone): GpWidget[][] => groups(widgets, z);
+  const dock = (z: GpZone): GpWidget[][] => (compact ? [] : groups(widgets, z));
   const [left, right, top, bottom] = [dock('left'), dock('right'), dock('top'), dock('bottom')];
   const floats = dock('float');
 
@@ -272,7 +284,9 @@ function Stage({
   const chosen = textMinimum(settings, room, inputPixels(settings, world), lineHeight, cell);
   // a screen's script may raise the text: it gets most of the window, the screen stays in reach
   const raised = !!model.textport.expanded && !away;
-  const least = raised
+  const least = compact
+    ? { w: 0, h: 0 }
+    : raised
     ? { w: Math.max(chosen.w, Math.round(room.w * 0.7)), h: Math.max(chosen.h, Math.round(room.h * 0.72)) }
     : chosen;
   const nTop = top.length ? 1 : 0;
@@ -280,7 +294,7 @@ function Stage({
   const spareH = (room.h - least.h) / Math.max(1, nTop + nBottom);
   const spareW = (room.w - least.w) / Math.max(1, (left.length ? 1 : 0) + (right.length ? 1 : 0));
 
-  const screenList = model.presentation !== 'immersive' ? [] : (model.screens ?? []);
+  const screenList = model.presentation !== 'immersive' || compact ? [] : (model.screens ?? []);
   const screenKey = screenList.map((s) => `${s.package}/${s.view}`).join(',');
   // the text goes where the screen places its textport, unless the player says otherwise or the
   // textport is too small to hold it (SPEC.3 3.2.13 rule 3)
@@ -422,7 +436,7 @@ function Stage({
 
   return (
     <div className="gpf-stage" ref={setStage}>
-      <Bar session={session} model={model} />
+      {!compact && <Bar session={session} model={model} />}
       <div className={`gpf-area${away ? ' gpf-away' : ''}`} ref={area}>
         {zone('top', top)}
         <div className="gpf-middle" style={{ minHeight: least.h }}>
@@ -433,6 +447,7 @@ function Stage({
           {zone('right', right)}
         </div>
         {zone('bottom', bottom)}
+        {shape !== 'wide' && widgets.length > 0 && <CompactWidgets session={session} model={model} widgets={widgets} shape={shape} hidden={away} />}
         {floats.map((g) => {
           const w = g[0]!;
           // shown inside the area however small the window is; the choice is not rewritten

@@ -85,6 +85,8 @@ export interface GplusAPI {
   gplusCatalogue(session: string): Promise<GplusWidgetInfo[]>;
   gplusArrange(session: string, op: GplusOp): Promise<void>;
   gplusWindow(reducedMotion: boolean): Promise<void>;
+  /** The web client's window has no room for a whole screen: show widgets, keep the player's choice. */
+  gplusCompact?(compact: boolean): Promise<void>;
   developerMode(): Promise<DeveloperInfo>;
   setDeveloperMode(world: string, on: boolean): Promise<void>;
   /** Ends a popped-out panel's window. */

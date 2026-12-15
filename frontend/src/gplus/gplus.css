@@ -563,3 +563,25 @@ body:has(.gpf-popped) {
   border-radius: 3px;
   cursor: pointer;
 }
+
+/* ---- compact windows (CompactWidgets): the text comes first, nothing docks beside it ---- */
+.gpc { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px; min-width: 0; border-top: 1px solid var(--ui-border); background: var(--ui-bg, inherit); pointer-events: auto; }
+.gpc-names { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.gpc-names button { flex: none; min-height: 40px; padding: 6px 14px; border: 1px solid var(--ui-border); border-radius: 999px; background: var(--ui-panel); color: inherit; font: inherit; }
+.gpc-names button[aria-selected='true'] { border-color: var(--accent, #5fd0e0); background: color-mix(in srgb, var(--accent, #5fd0e0) 18%, var(--ui-panel)); }
+.gpc-names .gpc-add { border-style: dashed; }
+.gpc-widget { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-panel); overflow: hidden; }
+.gpc-widget h2 { margin: 0; padding: 6px 10px; font-size: 13px; border-bottom: 1px solid var(--ui-border); }
+.gpc-widget .gpf-content { flex: 1; min-height: 0; overflow: auto; }
+.gpc-tablet { height: 44%; }
+.gpc-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 6px; }
+.gpc-grid > .gpc-widget:only-child { grid-column: 1 / -1; }
+.gpc-phone { position: relative; }
+.gpc-sheet { position: absolute; left: 0; right: 0; bottom: 100%; z-index: 30; height: 48dvh; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 18px 18px 0 0; border-top: 1px solid var(--ui-border); background: var(--ui-panel); box-shadow: 0 -12px 40px rgb(0 0 0 / 0.5); }
+.gpc-sheet .gpc-widget { flex: 1; }
+.gpc-head { display: flex; align-items: center; gap: 6px; touch-action: pan-y; }
+.gpc-head span { flex: 1; min-width: 0; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.gpc-head small { opacity: 0.65; font-weight: 400; }
+.gpc-head button { flex: none; width: 44px; height: 44px; border: 1px solid var(--ui-border); border-radius: 50%; background: var(--ui-panel-alt); color: inherit; font-size: 22px; }
+.gpc-grid.gpc-of-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+.gpc-names .gpc-hide { margin-left: auto; opacity: 0.8; }

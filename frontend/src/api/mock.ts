@@ -2125,6 +2125,7 @@ export class MockEngine implements EngineAPI {
     this.gplusCalls.push(['arrange', session, op]);
   }
   async gplusWindow(): Promise<void> {}
+  async gplusCompact(_compact: boolean): Promise<void> {}
   async developerMode(): Promise<DeveloperInfo> {
     return this.developer;
   }
