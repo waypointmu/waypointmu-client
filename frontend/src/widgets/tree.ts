@@ -41,6 +41,8 @@ export interface Arrangement {
   floats: Record<string, Box>;
   closed: string[];
   collapsed: string[];
+  /** where the input bar is: under the game text's column, or its own bar across the whole bottom */
+  input: 'text' | 'full';
 }
 
 export type Edge = 'left' | 'right' | 'top' | 'bottom';
@@ -68,7 +70,7 @@ export function defaultRoot(): TreeNode {
 }
 
 export function defaultArrangement(): Arrangement {
-  return { v: 1, mode: 'snap', locked: false, root: defaultRoot(), floats: {}, closed: [], collapsed: [] };
+  return { v: 1, mode: 'snap', locked: false, root: defaultRoot(), floats: {}, closed: [], collapsed: [], input: 'text' };
 }
 
 export function leaves(n: TreeNode): Leaf[] {
@@ -301,13 +303,38 @@ export interface Divider {
 export interface Solved {
   leaves: Placed[];
   dividers: Divider[];
+  /** the input bar's place, at the bottom: nothing is laid out under it */
+  input: Box;
 }
 
-/** Where each leaf is in `box`. A region `shown` refuses takes no room; `fixed` gives one its height in a column. */
-export function solve(root: TreeNode, box: Box, shown: (r: Region) => boolean, fixed: (r: Region) => number | undefined = () => undefined): Solved {
-  const out: Solved = { leaves: [], dividers: [] };
+const hasText = (n: TreeNode): boolean => (n.kind === 'split' ? n.kids.some(hasText) : n.kind === 'text');
+
+/**
+ * Where each leaf is in `space`. A region `shown` refuses takes no room; `fixed` gives one its height
+ * in a column. The input bar takes `input.h` from the bottom: of the whole space, or of the game
+ * text's column (the outermost part holding the text that is not split side by side), so that no
+ * region is ever below it.
+ */
+export function solve(
+  root: TreeNode,
+  space: Box,
+  shown: (r: Region) => boolean,
+  fixed: (r: Region) => number | undefined = () => undefined,
+  input: { h: number; full: boolean } = { h: 0, full: false },
+): Solved {
+  const ih = Math.min(input.h, space.h);
+  const out: Solved = { leaves: [], dividers: [], input: { x: space.x, y: space.y + space.h - ih, w: space.w, h: ih } };
+  const box = input.full ? { ...space, h: space.h - ih } : space;
+  let inputDue = !input.full;
   const visible = (n: TreeNode): boolean => (n.kind === 'text' ? true : n.kind === 'region' ? shown(n) : n.kids.some(visible));
-  const walk = (n: TreeNode, b: Box, path: number[]): void => {
+  const walk = (n: TreeNode, at0: Box, path: number[]): void => {
+    let b = at0;
+    // a row split with several parts showing hands the bar on to the part with the text
+    if (inputDue && hasText(n) && !(n.kind === 'split' && n.dir === 'row')) {
+      inputDue = false;
+      out.input = { x: b.x, y: b.y + b.h - ih, w: b.w, h: ih };
+      b = { ...b, h: Math.max(0, b.h - ih) };
+    }
     if (n.kind !== 'split') {
       out.leaves.push({ leaf: n, box: b });
       return;
@@ -416,7 +443,7 @@ export function parse(text: string): Arrangement {
     for (const [k, b] of Object.entries(o.floats ?? {})) {
       if (b && [b.x, b.y, b.w, b.h].every((n) => typeof n === 'number' && Number.isFinite(n))) floats[k] = { x: b.x, y: b.y, w: b.w, h: b.h };
     }
-    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed) };
+    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed), input: o.input === 'full' ? 'full' : 'text' };
   } catch {
     return d;
   }

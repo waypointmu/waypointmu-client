@@ -16,6 +16,7 @@ import { CompactWidgets } from './CompactWidgets';
 import { isWebApp } from '../lib/host';
 import { LayoutButton } from './LayoutPanel';
 import { useWidgetsOwned } from '../widgets/owned';
+import { useContext } from 'react';
 import '../../packages/model-view/src/model.css';
 import '../../packages/model-view/src/gplus/gplus.css';
 import './gplus.css';
@@ -483,6 +484,9 @@ const BAR = 31;
 
 export function GplusFrame({ session, children }: { session: string; children: ReactNode }) {
   const screens = useGplus((s) => s.by[session]);
+  // the widget container pins the input bar itself; without one a screen's input goes under the screen
+  const owned = useWidgetsOwned();
+  const pinned = useContext(DockSlot);
   const away = useGplus((s) => isHidden(s, session));
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [port, setPort] = useState<HTMLElement | null>(null);
@@ -544,7 +548,7 @@ export function GplusFrame({ session, children }: { session: string; children: R
           className={`gpf-text${placed ? ' gpf-placed' : ''}${moving ? ' gpf-moving' : ''}${placed && raised && !away ? ' gpf-raised' : ''}`}
           style={placed ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, transitionDuration: moving ? `${ms}ms` : undefined } : undefined}
         >
-          <DockSlot.Provider value={screens ? dock : null}>{children}</DockSlot.Provider>
+          <DockSlot.Provider value={owned ? pinned : screens ? dock : null}>{children}</DockSlot.Provider>
         </div>
         {/* raised text lies over the screen and its controls: the way back is the client's, so no screen can strand it */}
         {placed && raised && !away && (

@@ -27,6 +27,7 @@ import { useOfferedWidgets, type OfferedWidget } from './sources';
 import { useModel } from '../model/store';
 import { RegionEditor } from './RegionEditor';
 import { WidgetsOwned } from './owned';
+import { DockSlot } from '../gplus/dockSlot';
 import './widgets.css';
 
 
@@ -180,6 +181,19 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
   const menu = useWidgets((s) => s.menu);
   const setMenu = useWidgets((s) => s.setMenu);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // the input bar is moved (not made again) into this slot, and takes the height it asks for
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [inputH, setInputH] = useState(0);
+  useLayoutEffect(() => {
+    if (!slot) return undefined;
+    const measure = (): void => setInputH(slot.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const o = new ResizeObserver(measure);
+    o.observe(slot);
+    return () => o.disconnect();
+  }, [slot]);
+  const [barDrag, setBarDrag] = useState<Arrangement['input'] | null>(null);
 
   // read the world's arrangement, and again when its layout profile may have changed under us
   const layout = useModel((s) => s.layouts[session]);
@@ -199,7 +213,7 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
   const tabsOf = (r: Region): OfferedWidget[] => r.tabs.filter((t) => !a.closed.includes(t)).map((t) => byId.get(t)).filter((w): w is OfferedWidget => !!w);
   const activeOf = (r: Region, tabs: OfferedWidget[]): OfferedWidget | undefined => tabs.find((w) => w.id === r.active) ?? tabs[0];
 
-  const all = !!drag || !!edit;
+  const all = !!drag || !!edit || !!barDrag;
   const root = edit?.root ?? a.root;
   const whole: Box = { x: 0, y: 0, w: size.w, h: size.h };
   const solved = solve(
@@ -211,10 +225,16 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
       const w = activeOf(r, tabsOf(r));
       return w && a.collapsed.includes(w.id) ? HEAD + 2 : undefined;
     },
+    { h: inputH, full: a.input === 'full' },
   );
   const text = solved.leaves.find((p) => p.leaf.kind === 'text')?.box ?? whole;
   const floats = Object.entries(a.floats)
-    .map(([id, f]) => ({ w: byId.get(id), box: { x: f.x * size.w, y: f.y * size.h, w: f.w * size.w, h: f.h * size.h } }))
+    // kept above the input bar, whatever was saved
+    .map(([id, f]) => {
+      const room = Math.max(HEAD, size.h - inputH);
+      const h = Math.min(f.h * size.h, room);
+      return { w: byId.get(id), box: { x: f.x * size.w, y: Math.min(f.y * size.h, room - h), w: f.w * size.w, h } };
+    })
     .filter((f): f is { w: OfferedWidget; box: Box } => !!f.w && !a.closed.includes(f.w.id));
 
   const solvedRef = useRef(solved);
@@ -298,6 +318,28 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     );
   };
 
+  const startBar = (e: ReactPointer): void => {
+    if (e.button !== 0 || !el || a.locked) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = el.getBoundingClientRect();
+    let to: Arrangement['input'] | null = null;
+    track(
+      (m) => {
+        // over the game text's column: with the text; out under the widgets: full width
+        const t = solvedRef.current.leaves.find((p) => p.leaf.kind === 'text')?.box;
+        const x = m.clientX - r.left;
+        to = t && x >= t.x && x < t.x + t.w ? 'text' : 'full';
+        setBarDrag(to);
+      },
+      (u) => {
+        setBarDrag(null);
+        const chosen = to;
+        if (u && chosen && chosen !== aRef.current.input) change((x) => ({ ...x, input: chosen }));
+      },
+    );
+  };
+
   const floatOut = (id: string): void => {
     const h = Math.min(0.6, 300 / Math.max(1, size.h));
     const w = Math.min(0.6, 340 / Math.max(1, size.w));
@@ -344,8 +386,29 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     <WidgetsOwned.Provider value>
       <div className="ws" ref={setEl}>
         <div className="ws-text" key={TEXT} style={{ left: text.x, top: text.y, width: text.w, height: text.h }}>
-          {main}
+          <DockSlot.Provider value={slot}>{main}</DockSlot.Provider>
         </div>
+        <div className="ws-input" style={{ left: solved.input.x, width: solved.input.w }}>
+          <div ref={setSlot} className="ws-input-slot" />
+          {!a.locked && !edit && inputH > 0 && (
+            <span className="ws-input-grip" role="button" aria-label="Move the input bar" title="Drag: with the game text, or full width" onPointerDown={startBar}>
+              <i />
+            </span>
+          )}
+        </div>
+        {barDrag && (
+          <div className="ws-drop-layer" aria-hidden="true">
+            {(['text', 'full'] as const).map((k) => {
+              const h = Math.max(inputH, 60);
+              const t = solve(root, whole, () => true, undefined, { h, full: k === 'full' }).input;
+              return (
+                <div key={k} className={`ws-target ws-bar-target ws-bar-${k}${barDrag === k ? ' on' : ''}`} style={{ left: t.x + 3, top: t.y + 3, width: t.w - 6, height: t.h - 6 }}>
+                  {barDrag === k && <span>{k === 'text' ? 'Input bar with the game text' : 'Input bar full width'}</span>}
+                </div>
+              );
+            })}
+          </div>
+        )}
         {frames}
         {/* one body per widget, in a stable order: a widget keeps its element wherever it goes */}
         {offered

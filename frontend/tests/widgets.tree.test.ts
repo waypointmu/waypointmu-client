@@ -198,3 +198,32 @@ describe('saved arrangements', () => {
     for (const t of ['', 'nope', '{}', '{"v":1,"root":{"kind":"split"}}', '{"v":1,"root":{"kind":"region","id":"a","name":"a","tabs":[]}}']) expect(parse(t)).toEqual(defaultArrangement());
   });
 });
+
+describe('the input bar', () => {
+  const a = place(defaultArrangement(), [PKG, GP]);
+  const shown = (r: { tabs: string[] }) => r.tabs.length > 0;
+  it('with the game text: under the text column only, regions keep the full height', () => {
+    const s = solve(a.root, box, shown, undefined, { h: 100, full: false });
+    expect(s.input).toEqual({ x: 0, y: 500, w: 700, h: 100 });
+    expect(s.leaves.find((p) => leafKey(p.leaf) === TEXT)!.box.h).toBe(500);
+    expect(s.leaves.find((p) => leafKey(p.leaf) === 'right-middle')!.box).toMatchObject({ y: 300, h: 300 });
+  });
+  it('full width: across the bottom, under text and regions', () => {
+    const s = solve(a.root, box, shown, undefined, { h: 100, full: true });
+    expect(s.input).toEqual({ x: 0, y: 500, w: 1000, h: 100 });
+    expect(Math.max(...s.leaves.map((p) => p.box.y + p.box.h))).toBe(500);
+  });
+  it('a region below the game text is above the input bar, in both placements', () => {
+    const b = dropBeside(a, GP, TEXT, 'bottom');
+    for (const full of [false, true]) {
+      const s = solve(b.root, box, shown, undefined, { h: 100, full });
+      const under = s.leaves.filter((p) => p.box.x < s.input.x + s.input.w && p.box.x + p.box.w > s.input.x);
+      expect(under.every((p) => p.box.y + p.box.h <= s.input.y)).toBe(true);
+      expect(s.input.y + s.input.h).toBe(600);
+    }
+  });
+  it('takes everything while nothing is docked, and is kept in the saved arrangement', () => {
+    expect(solve(defaultRoot(), box, () => false, undefined, { h: 80, full: false }).input).toEqual({ x: 0, y: 520, w: 1000, h: 80 });
+    expect(parse(JSON.stringify({ ...defaultArrangement(), input: 'full' })).input).toBe('full');
+  });
+});

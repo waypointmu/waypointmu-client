@@ -249,14 +249,12 @@ body.ws-dragging iframe {
   padding-left: 12px;
 }
 .ws-menu {
-  position: absolute;
-  z-index: 70;
-  top: calc(100% + 6px);
-  right: 0;
+  position: fixed;
+  z-index: 1000;
   text-align: left;
   --wails-draggable: no-drag;
   min-width: 210px;
-  max-height: calc(100% - 20px);
+  max-height: calc(100% - 60px);
   overflow: auto;
   padding: 6px;
   border: 1px solid var(--ui-border);
@@ -594,4 +592,40 @@ button.wse-name:focus-visible {
   .ws-divider::after {
     transition: none;
   }
+}
+
+/* the input bar: pinned at the bottom, above anything else in the container */
+.ws-input {
+  position: absolute;
+  bottom: 0;
+  z-index: 50;
+  background: var(--bg);
+}
+.ws-input-slot {
+  display: flex;
+  flex-direction: column;
+}
+.ws-input-grip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 20px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+  opacity: 0.45;
+}
+.ws-input-grip:hover {
+  opacity: 1;
+}
+.ws-input-grip i {
+  width: 10px;
+  height: 10px;
+  background: radial-gradient(circle, var(--ui-text, var(--fg)) 1.2px, transparent 1.6px) 0 0 / 5px 5px;
+}
+.ws-bar-target.ws-bar-full:not(.on) {
+  background: transparent;
 }

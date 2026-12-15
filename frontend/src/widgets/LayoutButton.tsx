@@ -1,6 +1,7 @@
 // The header's Layout button (a dotted grid, between search and settings) and its menu: the snap
 // region editor, Snap or Free, Lock layout, the closed widgets, Reset layout.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useSessions, useUi } from '../state/stores';
 import { useWidgets } from './store';
 import { useOfferedWidgets } from './sources';
@@ -9,12 +10,12 @@ import './widgets.css';
 
 const GridIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    <rect x="3.5" y="3.5" width="17" height="17" rx="3" strokeDasharray="0.1 3.78" strokeWidth="2.1" />
-    <path d="M12 3.5v17M12 12h8.5" strokeDasharray="0.1 3.53" strokeWidth="2.1" />
+    <rect x="3.5" y="3.5" width="17" height="17" rx="3" strokeDasharray="1.4 2.9" />
+    <path d="M12 6.5v11M15 12h2.5" strokeDasharray="1.6 2.9" />
   </svg>
 );
 
-function Menu({ session, close }: { session: string; close: () => void }) {
+function Menu({ session, close, at }: { session: string; close: () => void; at: { top: number; right: number } }) {
   const offered = useOfferedWidgets(session);
   const a = useWidgets((s) => s.by[session]) ?? defaultArrangement();
   const [sub, setSub] = useState(false);
@@ -38,13 +39,17 @@ function Menu({ session, close }: { session: string; close: () => void }) {
     </button>
   );
   return (
-    <div className="ws-menu" role="menu" aria-label="Layout">
+    <div className="ws-menu" role="menu" aria-label="Layout" style={at}>
       {item('Edit snap regions', () => useWidgets.getState().startEdit(session))}
       <hr />
       {item('Snap', () => change(session, (x) => ({ ...x, mode: 'snap' })), 'menuitemradio', a.mode === 'snap')}
       {item('Free', () => change(session, (x) => ({ ...x, mode: 'free' })), 'menuitemradio', a.mode === 'free')}
       <hr />
       {item('Lock layout', () => change(session, (x) => ({ ...x, locked: !x.locked })), 'menuitemcheckbox', a.locked)}
+      <hr />
+      <div className="ws-menu-head">Input bar</div>
+      {item('With game text', () => change(session, (x) => ({ ...x, input: 'text' })), 'menuitemradio', a.input === 'text')}
+      {item('Full width', () => change(session, (x) => ({ ...x, input: 'full' })), 'menuitemradio', a.input === 'full')}
       <hr />
       <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub} disabled={closed.length === 0} title={closed.length === 0 ? 'No widgets are closed' : undefined} onClick={() => setSub((v) => !v)}>
         <span className="ws-check" aria-hidden="true" />
@@ -87,7 +92,7 @@ export function LayoutToolButton() {
     if (!open) return undefined;
     const shut = (): void => useWidgets.getState().setMenu(false);
     const away = (e: PointerEvent): void => {
-      if (!wrap.current?.contains(e.target as Node)) shut();
+      if (!wrap.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.ws-menu')) shut();
     };
     const key = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return;
@@ -117,7 +122,16 @@ export function LayoutToolButton() {
       >
         <GridIcon />
       </button>
-      {open && usable && <Menu session={fg} close={() => useWidgets.getState().setMenu(false)} />}
+      {open &&
+        usable &&
+        createPortal(
+          <Menu
+            session={fg}
+            close={() => useWidgets.getState().setMenu(false)}
+            at={{ top: (wrap.current?.getBoundingClientRect().bottom ?? 44) + 6, right: Math.max(8, window.innerWidth - (wrap.current?.getBoundingClientRect().right ?? window.innerWidth - 8)) }}
+          />,
+          document.body,
+        )}
     </span>
   );
 }
