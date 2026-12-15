@@ -1,0 +1,202 @@
+// The mapview widget's scene, apart from React: the index of what is where, the camera and hit
+// testing (waypointmu ui/mapview.go). Coordinates are in cells; the camera holds the cell at the
+// centre of the view.
+import { isObj, list, num, text } from '../values';
+
+export interface Room {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  symbol: string;
+  terrain: string;
+  label: string;
+  name: string;
+  states: string[];
+  slots: Record<string, unknown>;
+}
+
+export interface Link {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  z: number;
+  slots: Record<string, unknown>;
+}
+
+export interface Marker {
+  id: string;
+  room: Room;
+  symbol: string;
+  color: unknown;
+  count: number;
+  name: string;
+}
+
+export interface Label {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  text: string;
+}
+
+const BUCKET = 16;
+/** A link over more buckets than this is kept with the long ones, which are tested one by one. */
+const LONG = 16;
+
+interface Floor {
+  rooms: Map<string, Room[]>;
+  links: Map<string, Link[]>;
+  long: Link[];
+  labels: Label[];
+  bounds: [number, number, number, number];
+}
+
+export interface Scene {
+  byId: Map<string, Room>;
+  floors: Map<number, Floor>;
+  markers: Marker[];
+  markersAt: Map<string, Marker[]>;
+}
+
+const floorOf = (s: Scene, z: number): Floor => {
+  let f = s.floors.get(z);
+  if (!f) {
+    f = { rooms: new Map(), links: new Map(), long: [], labels: [], bounds: [Infinity, Infinity, -Infinity, -Infinity] };
+    s.floors.set(z, f);
+  }
+  return f;
+};
+
+function put<T>(m: Map<string, T[]>, key: string, v: T): void {
+  const a = m.get(key);
+  if (a) a.push(v);
+  else m.set(key, [v]);
+}
+
+export function buildScene(rooms: unknown, links: unknown, markers: unknown, labels: unknown): Scene {
+  const s: Scene = { byId: new Map(), floors: new Map(), markers: [], markersAt: new Map() };
+  for (const v of list(rooms)) {
+    if (!isObj(v)) continue;
+    const r: Room = {
+      id: text(v.id),
+      x: num(v.x, 0),
+      y: num(v.y, 0),
+      z: Math.round(num(v.z, 0)),
+      symbol: text(v.symbol),
+      terrain: text(v.terrain),
+      label: text(v.label),
+      name: text(v.name),
+      states: list(v.states ?? (v.state ? [v.state] : [])).map(text),
+      slots: isObj(v.slots) ? v.slots : {},
+    };
+    s.byId.set(r.id, r);
+    const f = floorOf(s, r.z);
+    put(f.rooms, `${Math.floor(r.x / BUCKET)},${Math.floor(r.y / BUCKET)}`, r);
+    const b = f.bounds;
+    f.bounds = [Math.min(b[0], r.x), Math.min(b[1], r.y), Math.max(b[2], r.x), Math.max(b[3], r.y)];
+  }
+  for (const v of list(links)) {
+    if (!isObj(v)) continue;
+    const a = s.byId.get(text(v.from));
+    const b = s.byId.get(text(v.to));
+    // an exit to another floor, or to a room not known yet, has no line
+    if (!a || !b || a.z !== b.z) continue;
+    const l: Link = { id: text(v.id), x1: a.x, y1: a.y, x2: b.x, y2: b.y, z: a.z, slots: isObj(v.slots) ? v.slots : {} };
+    const f = floorOf(s, a.z);
+    const x0 = Math.floor(Math.min(a.x, b.x) / BUCKET);
+    const x1 = Math.floor(Math.max(a.x, b.x) / BUCKET);
+    const y0 = Math.floor(Math.min(a.y, b.y) / BUCKET);
+    const y1 = Math.floor(Math.max(a.y, b.y) / BUCKET);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > LONG) f.long.push(l);
+    else for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) put(f.links, `${x},${y}`, l);
+  }
+  for (const v of list(markers)) {
+    if (!isObj(v)) continue;
+    const room = s.byId.get(text(v.room));
+    if (!room) continue;
+    const m: Marker = { id: text(v.id), room, symbol: text(v.symbol), color: v.color, count: num(v.count, 1), name: text(v.name) };
+    s.markers.push(m);
+    put(s.markersAt, room.id, m);
+  }
+  for (const v of list(labels)) {
+    if (!isObj(v)) continue;
+    const l: Label = { id: text(v.id), x: num(v.x, 0), y: num(v.y, 0), z: Math.round(num(v.z, 0)), text: text(v.text) };
+    floorOf(s, l.z).labels.push(l);
+  }
+  return s;
+}
+
+export interface Camera {
+  x: number;
+  y: number;
+  z: number;
+  zoom: number;
+}
+
+export const MIN_ZOOM = 0.05;
+export const MAX_ZOOM = 8;
+export const clampZoom = (z: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+/** What is in [x0, x1] x [y0, y1] (cells) on floor z, with a cell of margin. */
+export function visible(s: Scene, z: number, x0: number, y0: number, x1: number, y1: number) {
+  const rooms: Room[] = [];
+  const links = new Set<Link>();
+  const f = s.floors.get(z);
+  if (!f) return { rooms, links: [] as Link[], labels: [] as Label[] };
+  const m = 1;
+  const take = (key: string) => {
+    for (const r of f.rooms.get(key) ?? [])
+      if (r.x >= x0 - m && r.x <= x1 + m && r.y >= y0 - m && r.y <= y1 + m) rooms.push(r);
+    for (const l of f.links.get(key) ?? []) if (crosses(l, x0 - m, y0 - m, x1 + m, y1 + m)) links.add(l);
+  };
+  const bx0 = Math.floor((x0 - m) / BUCKET);
+  const bx1 = Math.floor((x1 + m) / BUCKET);
+  const by0 = Math.floor((y0 - m) / BUCKET);
+  const by1 = Math.floor((y1 + m) / BUCKET);
+  if ((bx1 - bx0 + 1) * (by1 - by0 + 1) > f.rooms.size + f.links.size) {
+    for (const key of new Set([...f.rooms.keys(), ...f.links.keys()])) take(key);
+  } else {
+    for (let x = bx0; x <= bx1; x++) for (let y = by0; y <= by1; y++) take(`${x},${y}`);
+  }
+  for (const l of f.long) if (crosses(l, x0 - m, y0 - m, x1 + m, y1 + m)) links.add(l);
+  return { rooms, links: [...links], labels: f.labels.filter((l) => l.x >= x0 - 4 && l.x <= x1 + 4 && l.y >= y0 - m && l.y <= y1 + m) };
+}
+
+const crosses = (l: Link, x0: number, y0: number, x1: number, y1: number): boolean =>
+  Math.max(l.x1, l.x2) >= x0 && Math.min(l.x1, l.x2) <= x1 && Math.max(l.y1, l.y2) >= y0 && Math.min(l.y1, l.y2) <= y1;
+
+/** How much of its cell a room's drawing takes. */
+export const ROOM = 0.7;
+
+export interface Target {
+  kind: 'room' | 'marker';
+  id: string;
+  room: string;
+}
+
+/** What is at the point (x, y), in cells, on floor z. A marker is over its room. */
+export function hitTest(s: Scene, z: number, x: number, y: number): Target | null {
+  const near = visible(s, z, x, y, x, y).rooms;
+  for (let i = near.length - 1; i >= 0; i--) {
+    const r = near[i];
+    if (Math.abs(r.x - x) > ROOM / 2 || Math.abs(r.y - y) > ROOM / 2) continue;
+    const here = s.markersAt.get(r.id);
+    const m = here?.[here.length - 1];
+    if (m && Math.hypot(r.x - x, r.y - y) <= ROOM * 0.3) return { kind: 'marker', id: m.id, room: r.id };
+    return { kind: 'room', id: r.id, room: r.id };
+  }
+  return null;
+}
+
+/** A camera that shows all of floor z in a w x h pixel view. */
+export function fit(s: Scene, z: number, w: number, h: number, cell: number): Camera {
+  const f = s.floors.get(z);
+  if (!f || f.bounds[0] > f.bounds[2]) return { x: 0, y: 0, z, zoom: 1 };
+  const [x0, y0, x1, y1] = f.bounds;
+  const zoom = Math.min(w / ((x1 - x0 + 2) * cell), h / ((y1 - y0 + 2) * cell));
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z, zoom: clampZoom(Math.min(zoom || 1, 1.5)) };
+}
