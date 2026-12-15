@@ -10,6 +10,7 @@ import type { Controller } from './state/controller';
 import { ControllerContext } from './state/controller-context';
 import { useSessions, useSettings, useUi } from './state/stores';
 import { useTheme } from './state/hooks';
+import { usePublishTheme } from './state/publishTheme';
 import { applyTheme } from './themes';
 import { LiveRegion } from './components/output/LiveRegion';
 import { BusyAnnouncer } from './components/busy/BusyIndicator';
@@ -180,6 +181,7 @@ export function App({ engine }: { engine: EngineAPI }) {
   const [controller, setController] = useState<Controller | null>(null);
   const [error, setError] = useState('');
   const theme = useTheme();
+  usePublishTheme(engine);
   const view = useUi((s) => s.view);
   const fontFamily = useSettings((s) => s.settings.fontFamily);
   const fontSize = useSettings((s) => s.settings.fontSize);

@@ -535,14 +535,17 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
         {
           id: 'theme',
           label: 'Theme',
-          hint: 'The colours of the window and the game text.',
+          hint: 'The colours of the window, the game text and the panels of packages that follow the theme.',
           keys: ['theme', 'dark', 'light'],
+          per: 'both',
+          overridden: inWorld && !!w?.theme,
+          reset: () => c.updateWorld({ theme: '' }),
           control: (cid) => (
             <Select
               id={cid}
-              value={s.theme}
+              value={(inWorld && w?.theme) || s.theme}
               options={allThemes().map((t): [string, string] => [t.id, t.name])}
-              onChange={(v) => c.update({ theme: v })}
+              onChange={(v) => (inWorld ? c.updateWorld({ theme: v }) : c.update({ theme: v }))}
             />
           ),
         },

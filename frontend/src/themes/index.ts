@@ -2,10 +2,10 @@ import { BUILTIN_THEMES, waypointmu } from './builtin';
 import type { Theme } from './schema';
 
 export * from './schema';
-export { BUILTIN_THEMES, waypointmu, dark, light, highContrast } from './builtin';
+export { BUILTIN_THEMES, waypointmu, dark, light, highContrast, dungeon, sciFi, parchment } from './builtin';
 
 import { create } from 'zustand';
-import type { ThemeFile } from '../api/types';
+import type { ClientTheme, ThemeFile } from '../api/types';
 import { parseThemeJson } from './schema';
 
 // Custom themes live in the themes folder (a "<id>.json" file, or "<id>/theme.json"); the app reads them
@@ -73,4 +73,35 @@ export function applyTheme(theme: Theme, el: HTMLElement = document.documentElem
   el.dataset.theme = theme.id;
   el.dataset.themeKind = theme.kind; // the brand art and marks follow it (components/brand/brand.css)
   el.style.colorScheme = theme.kind;
+}
+
+const hex6 = (c: string): string => (c.length === 4 ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c);
+
+/** A theme as the worlds' packages see it (waypointmu docs/guide/abi/client-theme.md): the token names are the contract. */
+export function clientTheme(t: Theme): ClientTheme {
+  const c = t.chrome;
+  const colors = {
+    fg: t.fg,
+    bg: t.bg,
+    link: t.link,
+    cursor: t.cursor,
+    selection: t.selection,
+    panel: c.panel,
+    panelAlt: c.panelAlt,
+    border: c.border,
+    text: c.text,
+    textDim: c.textDim,
+    accent: c.accent,
+    accentText: c.accentText,
+    danger: c.danger,
+    warn: c.warn,
+    ok: c.ok,
+  };
+  return {
+    id: t.id,
+    name: t.name,
+    kind: t.kind,
+    colors: Object.fromEntries(Object.entries(colors).map(([k, v]) => [k, hex6(v)])),
+    ansi: t.ansi.map(hex6),
+  };
 }

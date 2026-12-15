@@ -2,10 +2,14 @@ import { useMemo } from 'react';
 import { findTheme, useThemeVersion } from '../themes';
 import type { Theme } from '../themes';
 import type { RenderOptions, RenderTheme } from '../lib/runs';
-import { useSettings } from './stores';
+import { useSessions, useSettings, useUi } from './stores';
 
 export function useTheme(): Theme {
-  const id = useSettings((s) => s.settings.theme);
+  const all = useSettings((s) => s.settings.theme);
+  // the world in front may have a theme of its own (Preferences > This world)
+  const worldId = useSessions((s) => (s.fg ? s.sessions[s.fg]?.worldId : undefined));
+  const own = useUi((s) => s.worlds.find((w) => w.id === worldId)?.theme);
+  const id = own || all;
   const version = useThemeVersion((s) => s.version);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => findTheme(id), [id, version]);
