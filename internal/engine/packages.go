@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/waypointmu/gmcpkg"
 	"github.com/waypointmu/waypointmu/fetch"
 	"github.com/waypointmu/waypointmu/lang/lua"
 	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
@@ -41,7 +42,7 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		MudletHome: e.mudletHome,
 		Loop:       e.loop,
 		Fetch: func() *fetch.Client {
-			return fetch.New(fetch.Config{CacheDir: filepath.Join(data, "cache", "fetch"), UserAgent: WireName + "/" + e.o.Version, MaxSize: mpkg.MaxArchive})
+			return fetch.New(fetch.Config{CacheDir: filepath.Join(data, "cache", "fetch"), UserAgent: WireName + "/" + e.o.Version, MaxSize: mpkg.MaxArchive, HTTP: e.o.HTTP})
 		},
 		Target: func(world string) mpkg.Target {
 			if world == "" || isWindowID(world) {
@@ -66,7 +67,7 @@ func (e *Engine) pkgManager() *mpkg.Manager {
 		JS:         e.jsPackageTarget,
 		TF:         engineTF{e},
 		Forget:     e.forgetPackageGrant,
-		Std:        mpkg.StdOptions{Platform: "waypointmu-client", Version: e.o.Version, Shipped: pkg.ShippedIDs()},
+		Std:        mpkg.StdOptions{HTTP: gmcpkg.HTTPOptions{Client: e.o.HTTP}, Platform: "waypointmu-client", Version: e.o.Version, Shipped: pkg.ShippedIDs()},
 		Asker:      pkgAsker{e},
 		Output:     e.pkgOutput,
 		PushPolicy: e.mudletPush,

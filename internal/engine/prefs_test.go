@@ -19,7 +19,7 @@ func newPrefsEngine(t *testing.T) (*Engine, *recorder, string) {
 	t.Setenv("TFLIBDIR", "")
 	data := t.TempDir()
 	r := &recorder{}
-	e, err := New(Options{Emit: r, Version: "test", Home: t.TempDir(), DataDir: data, NoRC: true})
+	e, err := New(Options{Emit: r, Version: "test", Home: t.TempDir(), DataDir: data, NoRC: true, HTTP: offlineHTTP()})
 	if err != nil {
 		t.Fatal(err)
 	}

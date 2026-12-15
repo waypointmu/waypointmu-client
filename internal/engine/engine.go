@@ -17,6 +17,7 @@ import (
 	"github.com/waypointmu/waypointmu/debug"
 	"github.com/waypointmu/waypointmu/devtools"
 	"github.com/waypointmu/waypointmu/diaglog"
+	"github.com/waypointmu/waypointmu/fetch"
 	"github.com/waypointmu/waypointmu/lang/tf/boot"
 	"github.com/waypointmu/waypointmu/ledger"
 	"os"
@@ -79,6 +80,9 @@ type Options struct {
 	EmojiType bool
 	// Dialer opens connections (nil: the network).
 	Dialer Dialer
+	// HTTP is the client the package manager downloads with (nil: a default client). Tests give one
+	// that never leaves the machine, so an install does not wait for the network.
+	HTTP fetch.HTTPClient
 	// Scrollback is how many lines each session keeps for the window (default 20000).
 	Scrollback int
 	// Now is the clock (tests).

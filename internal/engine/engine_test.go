@@ -149,7 +149,7 @@ func newEngine(t *testing.T) (*Engine, *recorder) {
 	r := &recorder{}
 	home := t.TempDir()
 	lib := os.Getenv("TFLIBDIR") // a real tf-lib makes the test closer to a player's run; optional
-	e, err := New(Options{Emit: r, Version: "test", Home: home, NoRC: true, TFLib: lib})
+	e, err := New(Options{Emit: r, Version: "test", Home: home, NoRC: true, TFLib: lib, HTTP: offlineHTTP()})
 	if err != nil {
 		t.Fatal(err)
 	}
