@@ -447,6 +447,9 @@ func (e *Engine) attachedTyped(window, text string, byPlayer bool) bool {
 					return
 				}
 				e.withAttached(k, func() {
+					if e.packageSlash(k, text) {
+						return
+					}
 					e.keyboard(mine(text, byPlayer), func() {
 						if e.in.Var("sub") == "off" {
 							e.in.Exec(text)

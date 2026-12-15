@@ -81,6 +81,9 @@ func (e *Engine) PlayerSend(session, text string) {
 func (e *Engine) typed(session, text string, byPlayer bool) {
 	e.focus(session)
 	e.typedIn(session, func() {
+		if e.packageSlash(session, text) {
+			return
+		}
 		e.in.Input().Set(text, len(text))
 		e.keyboard(mine(text, byPlayer), func() { e.in.SubmitInput() })
 	})

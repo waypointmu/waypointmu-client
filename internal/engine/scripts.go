@@ -506,15 +506,18 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Storage:   sc.stores.Open,
 		// the client's own extensions: the player's list of programs and the shared folder
 		// (waypointmu docs/design/28)
-		ExecList:       e.execList(),
-		SharedDir:      e.sharedDir(),
-		Dialogs:        e.dialogs(),
-		Loop:           e.loop,
-		Src:            srcEngine,
-		Limits:         e.limits,
-		Cache:          js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
-		Triggers:       sc.reg,
-		GMCP:           e.gm,
+		ExecList:  e.execList(),
+		SharedDir: e.sharedDir(),
+		Dialogs:   e.dialogs(),
+		Loop:      e.loop,
+		Src:       srcEngine,
+		Limits:    e.limits,
+		Cache:     js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
+		Triggers:  sc.reg,
+		GMCP:      e.gm,
+		Echo: func(world, text string) { // wpmu.echo
+			luaHost{e: e, w: world}.Echo(world, []proto.Span{{S: text}})
+		},
 		GNext:          e.gnextBinding().Client,
 		UI:             sc.trees,
 		Perm:           sc.pm,
