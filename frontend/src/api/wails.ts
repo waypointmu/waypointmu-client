@@ -4,6 +4,7 @@
 // the WaypointMU Client yet") or, where the UI asks for it at start-up, a harmless empty answer.
 import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
 import type {
+  ClientTheme,
   AddonCommand,
   ScreenInfo,
   WorldPin,
@@ -490,6 +491,8 @@ export class WailsEngine implements EngineAPI {
   layoutsDir = () => call<string>('LayoutsDir');
   setLuaVar = (..._a: unknown[]) => notYet<void>();
   themesDir = () => call<string>('ThemesDir');
+  setClientThemes = (def: ClientTheme, bySession: Record<string, ClientTheme>) =>
+    call<void>('SetClientThemes', def, bySession);
   saveTheme = (id: string, json: string) => call<void>('SaveTheme', id, json);
   deleteTheme = (id: string) => call<void>('DeleteTheme', id);
   setSessionWorld = (id: string, worldId: string) => call<void>('SetSessionWorld', sid(id), worldId);

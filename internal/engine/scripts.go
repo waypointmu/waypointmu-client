@@ -828,6 +828,7 @@ func (e *Engine) wmFor(world string) *wm.WM {
 	sc.wms[world] = m
 	e.publishGMCP(world)
 	sc.wmNames[world] = name
+	e.applyClientTheme(world, m)
 	if world != "" && e.att.worlds[world] != nil {
 		e.attPublish() // an attached tab's panels are this engine's now (attached.go)
 	}

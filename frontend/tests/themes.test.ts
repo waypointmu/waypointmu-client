@@ -12,8 +12,16 @@ import {
 import { contrastRatio } from '../src/lib/palette';
 
 describe('themes', () => {
-  it('ships WaypointMU (the default), dark, light and high-contrast with full definitions', () => {
-    expect(BUILTIN_THEMES.map((t) => t.id)).toEqual(['waypointmu', 'dark', 'light', 'high-contrast']);
+  it('ships WaypointMU (the default) and the other built-in themes with full definitions', () => {
+    expect(BUILTIN_THEMES.map((t) => t.id)).toEqual([
+      'waypointmu',
+      'dark',
+      'light',
+      'high-contrast',
+      'dungeon',
+      'sci-fi',
+      'parchment',
+    ]);
     for (const t of BUILTIN_THEMES) {
       expect(t.ansi).toHaveLength(16);
       expect(() => parseTheme(JSON.parse(JSON.stringify(t)))).not.toThrow();

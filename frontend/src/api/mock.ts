@@ -1426,6 +1426,14 @@ export class MockEngine implements EngineAPI {
   async requestAttention(on: boolean): Promise<void> {
     this.attention.push(on);
   }
+  /** what the window last published to the worlds' packages */
+  clientThemes: { def: string; bySession: Record<string, string> } | null = null;
+  async setClientThemes(def: { id: string }, bySession: Record<string, { id: string }>): Promise<void> {
+    this.clientThemes = {
+      def: def.id,
+      bySession: Object.fromEntries(Object.entries(bySession).map(([k, v]) => [k, v.id])),
+    };
+  }
   async themesDir(): Promise<string> {
     return '~/.squatclient/themes';
   }

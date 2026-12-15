@@ -176,6 +176,8 @@ export interface WorldConfig {
   macrosFile?: string;
   /** The layout this world uses (id of a built-in or user layout; empty = the default). */
   layout?: string;
+  /** The theme this world is shown in (a theme id); empty = the All worlds theme. */
+  theme?: string;
   /** Overrides game-type detection ("" = detect). */
   gameType?: string;
   /** Local echo for this world: '' follows the setting, 'on' or 'off'. */
@@ -910,6 +912,15 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   speech: SpeechEvent;
 }
 
+/** The theme a world is shown in, as published to its packages. */
+export interface ClientTheme {
+  id: string;
+  name: string;
+  kind: 'dark' | 'light';
+  colors: Record<string, string>;
+  ansi: string[];
+}
+
 /** A file in the user's themes folder; `json` is its contents, validated by the window. */
 export interface ThemeFile {
   id: string;
@@ -1280,6 +1291,8 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   /** The themes folder: `<id>.json` or `<id>/theme.json` per theme. */
   listThemes(): Promise<ThemeFile[]>;
   themesDir(): Promise<string>;
+  /** Tell the worlds' packages which theme they are shown in: the All worlds theme, and the tabs whose world has its own. */
+  setClientThemes?(def: ClientTheme, bySession: Record<string, ClientTheme>): Promise<void>;
   /** Light (on) or clear (off) the taskbar button / Dock icon: there is new activity and the window is in the background. */
   requestAttention(on: boolean): Promise<void>;
   /** The unread count on the app icon (taskbar overlay on Windows, Dock badge on a Mac); 0 clears it. */
