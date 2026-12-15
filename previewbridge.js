@@ -128,6 +128,12 @@
   const control = async (r) => {
     const settle = () => new Promise((done) => setTimeout(done, 400));
     if (r.op === 'screen') return screen();
+    if (r.op === 'input') {
+      const h = await call('Hello', []);
+      const s = (h.sessions || []).find((x) => x.id === h.foreground) || (h.sessions || [])[0];
+      await call('InputTyped', [s ? s.id : '', String(r.text || '')]);
+      return { ok: true };
+    }
     if (r.op === 'theme') {
       setTimeout(() => void setTheme(r.theme));
       return { ok: true };

@@ -270,27 +270,29 @@ func (h *previewHub) control(w http.ResponseWriter, r *http.Request) {
 }
 
 // previewSeed puts the editor's game in the data folder before the client reads it: a world $WPMU_PREVIEW_WORLD at
-// 127.0.0.1:$WPMU_PREVIEW_PORT that connects at start, and $WPMU_PREVIEW_THEME as the theme.
-func previewSeed() error {
+// 127.0.0.1:$WPMU_PREVIEW_PORT (connected once the engine runs), and $WPMU_PREVIEW_THEME as the theme.
+func previewSeed() (world string, err error) {
 	cfg, err := config.Open(os.Getenv("WPMU_HOME"))
 	if err != nil {
-		return err
+		return "", err
 	}
 	if name := os.Getenv("WPMU_PREVIEW_WORLD"); name != "" {
 		port, err := strconv.Atoi(os.Getenv("WPMU_PREVIEW_PORT"))
 		if err != nil {
-			return fmt.Errorf("WPMU_PREVIEW_PORT: %w", err)
+			return "", fmt.Errorf("WPMU_PREVIEW_PORT: %w", err)
 		}
-		if _, err := cfg.SaveWorld(config.World{Name: name, Host: "127.0.0.1", Port: port, TLSVerify: "strict", Encoding: "utf-8", Via: "direct", AutoConnect: true}); err != nil {
-			return err
+		w, err := cfg.SaveWorld(config.World{Name: name, Host: "127.0.0.1", Port: port, TLSVerify: "strict", Encoding: "utf-8", Via: "direct"})
+		if err != nil {
+			return "", err
 		}
+		world = w.ID
 	}
 	if theme := os.Getenv("WPMU_PREVIEW_THEME"); theme != "" {
 		s := cfg.Settings()
 		s.Theme = theme
-		return cfg.SaveSettings(s)
+		return world, cfg.SaveSettings(s)
 	}
-	return nil
+	return world, nil
 }
 
 func runPreviewHost() int {
@@ -317,7 +319,8 @@ func runPreviewHost() int {
 	}
 	page := strings.Replace(string(index), "<head>", `<head><script src="./__preview/bridge.js"></script>`, 1)
 
-	if err := previewSeed(); err != nil {
+	world, err := previewSeed()
+	if err != nil {
 		return fail(err)
 	}
 	a := NewApp()
@@ -339,6 +342,12 @@ func runPreviewHost() int {
 	}
 	eng.Start()
 	a.watchFolders(ctx.Done())
+	if world != "" {
+		// connected before a page is there, so the page opens on the game and measures its text area in full
+		if _, err := a.Connect(ConnectTarget{WorldID: world}); err != nil {
+			fmt.Fprintln(os.Stderr, "preview host: connect:", err)
+		}
+	}
 
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
