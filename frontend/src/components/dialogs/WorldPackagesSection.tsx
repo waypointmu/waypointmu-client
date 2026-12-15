@@ -9,6 +9,7 @@ import { useUi } from '../../state/stores';
 import type { LibraryItem, LibraryOp, WorldPackages, WorldPkg } from '../../api/mudlet';
 import { stateLine, usePkgNav, WorldDataRow } from './PackageDialogs';
 import { UpdateAll, VersionControls } from './PackageVersion';
+import { packagesWhere } from '../../lib/host';
 
 const KIND: Record<string, string> = {
   mudlet: 'Mudlet',
@@ -198,7 +199,7 @@ export function WorldPackagesSection({ worldId }: { worldId: string }) {
   return (
     <div className="wm-packages" data-testid="wm-packages">
       {wp?.attached && (
-        <p className="hint">These run on this computer for this relayed world, not on the relay.</p>
+        <p className="hint">These run {packagesWhere()} for this relayed world, not on the relay.</p>
       )}
       <table className="pkg-table" aria-label="Packages in this world">
         <thead>

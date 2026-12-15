@@ -603,6 +603,15 @@ textarea {
   margin: 0;
   padding: 0;
 }
+@media (max-width: 600px) {
+  .worlds {
+    grid-template-columns: 1fr;
+  }
+  .worldlist {
+    max-height: none;
+    overflow: visible;
+  }
+}
 .worldlist li button {
   width: 100%;
   text-align: left;

@@ -18,7 +18,7 @@ import { useSessions, useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
 import { squatterLabel } from '../../lib/tfcontrol';
 import { Dialog, Field } from './Dialog';
-import { host, hostSupport } from '../../lib/host';
+import { host, hostSupport, isWebApp } from '../../lib/host';
 import { SHOW_MUDLET } from '../../lib/features';
 import { EmptyArt } from '../brand/Brand';
 import {
@@ -259,6 +259,11 @@ function TypeField({
     </Field>
   );
 }
+
+const WEB_TLS_TITLE =
+  "The relay connects to the game with TLS. Your browser to the relay is always secure.";
+const WEB_TLS_HINT =
+  "Your browser always reaches the relay over a secure connection. This sets whether the relay connects to the game with TLS; turn it on when the game's port is a TLS port.";
 
 export function WorldManager() {
   const hidden = (id: string): boolean => host()?.hideWorldField?.(id) ?? false;
@@ -646,7 +651,8 @@ export function WorldManager() {
           onChange={(e) => setQcPort(e.target.value.replace(/\D/g, ''))}
         />
         <label className="check">
-          <input type="checkbox" checked={qcTls} onChange={(e) => setQcTls(e.target.checked)} /> TLS
+          <input type="checkbox" checked={qcTls} onChange={(e) => setQcTls(e.target.checked)} />{' '}
+          <span title={isWebApp() ? WEB_TLS_TITLE : undefined}>{isWebApp() ? 'TLS to game' : 'TLS'}</span>
         </label>
         <button type="button" className="primary" onClick={() => void quickConnect()}>
           Connect now
@@ -667,7 +673,7 @@ export function WorldManager() {
             onChange={(e) => setFilter(e.target.value)}
             data-autofocus
           />
-          <h2 className="wm-tree">Local</h2>
+          {(!isWebApp() || relays.length > 0) && <h2 className="wm-tree">{isWebApp() ? 'Your worlds' : 'Local'}</h2>}
           {groups.map(([g, ws]) => (
             <section
               key={g}
@@ -727,7 +733,7 @@ export function WorldManager() {
                             <>
                               {w.host}:{w.port}
                               {w.tls ? ' TLS' : ''}
-                              {w.via && w.via !== 'direct' ? ' relay' : ''}
+                              {w.via && w.via !== 'direct' && !isWebApp() ? ' relay' : ''}
                             </>
                           )}
                         </span>
@@ -865,7 +871,11 @@ export function WorldManager() {
               </button>
             </div>
           ) : newGroup === null ? (
-            <button type="button" onClick={() => setGroupKind(true)}>
+            <button
+              type="button"
+              title={isWebApp() ? 'A group of your worlds' : undefined}
+              onClick={() => (relayConfig ? setGroupKind(true) : setNewGroup(''))}
+            >
               + New group...
             </button>
           ) : (
@@ -1017,8 +1027,13 @@ export function WorldManager() {
                       checked={draft.tls}
                       onChange={(e) => set('tls', e.target.checked)}
                     />{' '}
-                    TLS (an encrypted connection)
+                    {isWebApp() ? (
+                      <span title={WEB_TLS_HINT}>Use TLS to the game</span>
+                    ) : (
+                      'TLS (an encrypted connection)'
+                    )}
                   </label>
+                  {isWebApp() && <span className="hint">{WEB_TLS_HINT}</span>}
                   {!hidden('tlsVerify') && (
                     <label className="check">
                       Certificate{' '}
@@ -1045,7 +1060,7 @@ export function WorldManager() {
                       checked={!!draft.autoConnect}
                       onChange={(e) => set('autoConnect', e.target.checked)}
                     />{' '}
-                    Auto-connect at startup
+                    {isWebApp() ? 'Connect when the page opens' : 'Auto-connect at startup'}
                   </label>
                 </div>
                 {!hidden('tlsVerify') && pinMode && (
@@ -1283,12 +1298,14 @@ export function WorldManager() {
                   onChange={(v) => set('lua', v)}
                   hint="TinyFugue scripts always run."
                 />
-                <Choice
-                  label="JavaScript"
-                  value={draft.js}
-                  options={FOLLOW_ON_OFF}
-                  onChange={(v) => set('js', v)}
-                />
+                {!isWebApp() && (
+                  <Choice
+                    label="JavaScript"
+                    value={draft.js}
+                    options={FOLLOW_ON_OFF}
+                    onChange={(v) => set('js', v)}
+                  />
+                )}
                 {SHOW_MUDLET && !hidden('mudletPush') && (
                 <Choice
                   label="Mudlet interfaces from the game"

@@ -10,6 +10,7 @@ import { Dialog } from './Dialog';
 import { useSessions, useUi } from '../../state/stores';
 import { openExternal } from '../../api/wails';
 import { SHOW_MUDLET } from '../../lib/features';
+import { hostHidesPackageAction, isWebApp, packagesWhere } from '../../lib/host';
 import type {
   LibraryItem,
   LibraryOp,
@@ -197,13 +198,13 @@ export function PackageConsentHost() {
         )}
         {!q.host && q.world.startsWith('@') && (
           <p className="pkg-where" data-testid="consent-where">
-            It installs on this computer for world {q.world}; nothing is installed on the relay.
+            It installs {packagesWhere()} for world {q.world}; nothing is installed on the relay.
           </p>
         )}
         {q.host && (
           <p className="pkg-where" data-testid="consent-where">
             It installs on <strong>{q.host}</strong>, in its world {q.hostWorld || q.world}, where this
-            world&rsquo;s scripts run; nothing is installed on this computer.
+            world&rsquo;s scripts run; nothing is installed {packagesWhere()}.
           </p>
         )}
         <dl className="pkg-facts">
@@ -262,7 +263,7 @@ const TRUST: Record<string, string> = {
 /** "Mudlet", "Extension (JS)", "WaypointMU (TF)". */
 function kindText(kind: string, lang?: string): string {
   const k = KIND[kind] ?? kind;
-  return lang && kind !== 'mudlet' ? `${k} (${lang.toUpperCase()})` : k;
+  return lang && kind !== 'mudlet' && !isWebApp() ? `${k} (${lang.toUpperCase()})` : k;
 }
 
 const errText = (e: unknown): string => String(e instanceof Error ? e.message : e).replace(/^Error: /, '');
@@ -296,6 +297,12 @@ export function useWhere(world: string): PackageWhere | null {
     };
   }, [engine, world]);
   return where;
+}
+
+/** A world's name for the lists that hold its id (the id itself when it has none). */
+function useWorldLabel(): (id: string) => string {
+  const worlds = useUi((s) => s.worlds);
+  return (id) => worlds.find((x) => x.id === id)?.name || id;
 }
 
 /** One line saying where packages go: this computer. */
@@ -447,6 +454,7 @@ function Badges({ p }: { p: LibraryItem }) {
 
 /** The app-wide Package Manager: the whole library (client extensions, world packages, Mudlet packages, libraries), filters, and each package's page. */
 export function PackageManager() {
+  const wl = useWorldLabel();
   const engine = useUi((s) => s.engine);
   const fg = useWorld();
   const nav = usePkgNav();
@@ -536,10 +544,10 @@ export function PackageManager() {
               setShow('world');
             }}
           >
-            {!worlds.includes(world) && <option value={world}>{world || '(choose a world)'}</option>}
+            {!worlds.includes(world) && <option value={world}>{(world && wl(world)) || '(choose a world)'}</option>}
             {worlds.map((w) => (
               <option key={w} value={w}>
-                {w}
+                {wl(w)}
               </option>
             ))}
           </select>
@@ -596,7 +604,7 @@ export function PackageManager() {
                 <tr>
                   <td colSpan={7} className="hint">
                     {show === 'world' && world
-                      ? `No packages in ${world}. Install one below, or add one from your library in the world's Packages section.`
+                      ? `No packages in ${wl(world)}. Install one below, or add one from your library in the world's Packages section.`
                       : 'No packages match.'}
                   </td>
                 </tr>
@@ -626,6 +634,7 @@ export function PackageManager() {
 
 /** Install from a file, a URL, Mudlet's repository or a linked folder, into a world chosen here: always on this computer. */
 function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: string; after(): void }) {
+  const wl = useWorldLabel();
   const engine = useUi((s) => s.engine);
   const [world, setWorld] = useState(initial);
   const [url, setUrl] = useState('');
@@ -655,10 +664,10 @@ function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: str
         <label>
           Install into{' '}
           <select aria-label="Install into world" value={world} onChange={(e) => setWorld(e.target.value)}>
-            {!worlds.includes(world) && <option value={world}>{world || '(choose a world)'}</option>}
+            {!worlds.includes(world) && <option value={world}>{(world && wl(world)) || '(choose a world)'}</option>}
             {worlds.map((w) => (
               <option key={w} value={w}>
-                {w}
+                {wl(w)}
               </option>
             ))}
           </select>
@@ -666,13 +675,15 @@ function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: str
         <span className="dim" data-testid="pkg-install-where">
           {where
             ? `${where.text.charAt(0).toUpperCase()}${where.text.slice(1)}.`
-            : 'Installs on this computer.'}
+            : `Installs ${packagesWhere()}.`}
         </span>
       </div>
       <div className="actions">
-        <button type="button" disabled={!!busy || none} onClick={() => void fromFile()}>
-          Install from file…
-        </button>
+        {!hostHidesPackageAction('install-file') && (
+          <button type="button" disabled={!!busy || none} onClick={() => void fromFile()}>
+            Install from file…
+          </button>
+        )}
         {SHOW_MUDLET && (
           <button
             type="button"
@@ -685,6 +696,7 @@ function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: str
             Mudlet repository…
           </button>
         )}
+        {!hostHidesPackageAction('link') && (
         <button
           type="button"
           disabled={!!busy || none}
@@ -693,6 +705,7 @@ function InstallBar({ worlds, initial, after }: { worlds: string[]; initial: str
         >
           Link a folder…
         </button>
+        )}
       </div>
       <form
         className="pkg-url"
@@ -770,8 +783,8 @@ function RelayPackages({ worlds, after }: { worlds: string[]; after(): void }) {
     <section className="pkg-relay" aria-label="Relay packages" data-testid="pkg-relay">
       <h3>Relay packages</h3>
       <p className="hint">
-        These run on the relay itself, not on this computer. Manage them there; removing one from a relay is
-        done on the relay. To run one here instead, install it on this computer.
+        These run on the relay itself, not {packagesWhere()}. Manage them there; removing one from a relay is
+        done on the relay. To run one here instead, install it {packagesWhere()}.
       </p>
       {lists.map(({ world, host, list, old }) => (
         <div key={world}>
@@ -791,7 +804,7 @@ function RelayPackages({ worlds, after }: { worlds: string[]; after(): void }) {
                       disabled={!!busy}
                       onClick={() => void run('install', () => engine!.installOldPackageHere(world, p.name))}
                     >
-                      Install on this computer
+                      Install {packagesWhere()}
                     </button>
                   </li>
                 ))}
@@ -815,7 +828,7 @@ function RelayPackages({ worlds, after }: { worlds: string[]; after(): void }) {
                   disabled={!!busy}
                   onClick={() => void run('install', () => engine!.installRelayPackageHere(world, p.name))}
                 >
-                  Install on this computer
+                  Install {packagesWhere()}
                 </button>
               </li>
             ))}
@@ -891,7 +904,7 @@ export function ClientLevelPrompt({
             : ''}
           .
         </p>
-        {tf && (
+        {tf && !isWebApp() && (
           <p className="pkg-warn" role="alert">
             It can run programs on this computer (TF has /sh).
           </p>
@@ -948,13 +961,17 @@ export function WorldDataRow({ world, id, title }: { world: string; id: string; 
       <span>
         {world} data: {data ? (data.files ? dataSize(data.size) : 'none yet') : '-'}
       </span>{' '}
-      <button
-        type="button"
-        title={data?.dir}
-        onClick={() => void engine?.openPackageData(world, id).catch(fail)}
-      >
-        Open data folder
-      </button>{' '}
+      {!hostHidesPackageAction('data-folder') && (
+        <>
+          <button
+            type="button"
+            title={data?.dir}
+            onClick={() => void engine?.openPackageData(world, id).catch(fail)}
+          >
+            Open data folder
+          </button>{' '}
+        </>
+      )}
       <button type="button" disabled={!data} onClick={() => setAsk(true)}>
         Reset this world&rsquo;s data…
       </button>
@@ -1052,7 +1069,7 @@ function PackageDetails({
       text:
         here.length > 0
           ? `Uninstall ${p.title} everywhere? It is in ${here.join(', ')}; it is deactivated there first${keep ? ' and each world’s data is kept' : ' and each world’s data is deleted'}. To take it out of one world only, use Remove from that world.`
-          : `Uninstall ${p.title} from this computer?`,
+          : `Uninstall ${p.title} from ${packagesWhere().replace(/^on /, '')}?`,
       yes: 'Uninstall everywhere',
       run: () => void op({ op: 'uninstall', id: p.id, keepData: keep }).then((ok) => ok && back()),
     });

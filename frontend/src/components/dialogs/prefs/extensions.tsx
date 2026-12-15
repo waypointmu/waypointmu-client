@@ -9,6 +9,7 @@ import type { WorldConfig } from '../../../api/types';
 import { useSessions, useUi } from '../../../state/stores';
 import type { SectionDef } from './model';
 import type { PrefsCtx } from './tabs';
+import { isWebApp } from '../../../lib/host';
 import './scripting.css';
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error: /, '');
@@ -102,12 +103,12 @@ function ExtCard({
           )}
         </dd>
         <dt>Permissions it asks for</dt>
-        <dd>{x.permissions.length ? x.permissions.join(', ') : 'none declared'}</dd>
+        <dd>{x.permissions?.length ? x.permissions.join(', ') : 'none declared'}</dd>
         {infoWorld && (
           <>
             <dt>Holds in {infoWorld.name}</dt>
             <dd>
-              {x.grants.length ? x.grants.join(', ') : 'nothing'}
+              {x.grants?.length ? x.grants.join(', ') : 'nothing'}
             </dd>
           </>
         )}
@@ -141,10 +142,12 @@ function ExtCard({
         >
           Reload
         </button>
-        <button type="button" disabled={!x.dir} onClick={() => openFolder(x.dir)}>
-          Show folder
-        </button>
-        {x.dev ? (
+        {!isWebApp() && (
+          <button type="button" disabled={!x.dir} onClick={() => openFolder(x.dir)}>
+            Show folder
+          </button>
+        )}
+        {isWebApp() ? null : x.dev ? (
           <button
             type="button"
             onClick={() =>
@@ -258,17 +261,19 @@ export function ExtensionsPanel({
             Install {updates.map((u) => `${u.id} ${u.latest}`).join(', ')}
           </button>
         )}
-        <button
-          type="button"
-          onClick={() =>
-            void engine
-              ?.libFolder()
-              .then(openFolder)
-              .catch((e: unknown) => setErr(errText(e)))
-          }
-        >
-          Show folder
-        </button>
+        {!isWebApp() && (
+          <button
+            type="button"
+            onClick={() =>
+              void engine
+                ?.libFolder()
+                .then(openFolder)
+                .catch((e: unknown) => setErr(errText(e)))
+            }
+          >
+            Show folder
+          </button>
+        )}
       </span>
       {upd && updates.length === 0 && <span className="hint">Every extension is the newest release.</span>}
       {msg && (

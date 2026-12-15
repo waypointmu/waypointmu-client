@@ -16,6 +16,10 @@ export interface HostAdapter {
   firstWorlds?: WorldConfig[];
   /** Where a world's password is kept, when not in the OS keychain. */
   passwordHint?: string;
+  /** Package Manager actions this host hides (any of 'install-file', 'link', 'data-folder'). */
+  hidePackageActions?: string[];
+  /** Where installed packages live, as a phrase ("in this browser"); default "on this computer". */
+  packagesWhere?: string;
 
   /** Builds the page's engine, given the shared mock's class as a base. */
   createEngine?(base: unknown): EngineAPI;
@@ -72,4 +76,23 @@ export function hostOpenExternal(url: string): boolean {
   if (!h?.openExternal) return false;
   h.openExternal(url);
   return true;
+}
+
+/** hostHidesPackageAction: true on the web, or when the host's hidePackageActions names the action. */
+export function hostHidesPackageAction(name: string): boolean {
+  if (isWebApp()) return true;
+  const l = host()?.hidePackageActions;
+  return Array.isArray(l) && l.includes(name);
+}
+
+/** packagesWhere: where packages live, for sentences ("on this computer" on the desktop). */
+export function packagesWhere(): string {
+  const w = host()?.packagesWhere;
+  if (typeof w === 'string' && w) return w;
+  return isWebApp() ? 'in this browser' : 'on this computer';
+}
+
+/** webOr: the web wording on the web, the desktop wording otherwise. */
+export function webOr<T>(web: T, desktop: T): T {
+  return isWebApp() ? web : desktop;
 }

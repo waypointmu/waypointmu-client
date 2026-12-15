@@ -26,6 +26,7 @@ import { scriptingSections } from './scripting';
 import { extensionsSections } from './extensions';
 import { describeCap } from '../PermissionPrompt';
 import { SHOW_MUDLET } from '../../../lib/features';
+import { isWebApp } from '../../../lib/host';
 import type { RowDef, SectionDef, TabDef } from './model';
 import type { MudletPush } from '../../../api/mudlet';
 import type { UIPlace } from '../../../api/types';
@@ -759,7 +760,9 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
           'historyMax',
           'history-size',
           'Command history size (entries per world)',
-          'Stored on disk for each world and shared by its sessions; the oldest go first.',
+          isWebApp()
+            ? 'Stored in this browser for each world and shared by its sessions; the oldest go first.'
+            : 'Stored on disk for each world and shared by its sessions; the oldest go first.',
           100,
           1_000_000,
           1000,
@@ -922,8 +925,10 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
         ),
         {
           id: 'world-editor',
-          label: 'Host, port, TLS and login',
-          hint: 'Connection details stay in the world editor.',
+          label: isWebApp() ? 'Worlds (host, port, TLS and login)' : 'Host, port, TLS and login',
+          hint: isWebApp()
+            ? 'Connection details are set in the world editor; the relay connects to the game.'
+            : 'Connection details stay in the world editor.',
           keys: ['host', 'port', 'tls', 'login', 'password'],
           group: true,
           control: () => (
@@ -1061,7 +1066,9 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
           // the Package Manager and Mudlet's repository, per world (the foreground one)
           notYet: false,
           label: 'Installed packages',
-          hint: 'Packages (.mpackage, .zip, .xml, .wpk), per world: install, enable, disable, reload, update and uninstall them. Dropping a package file on the window installs it in the world in front.',
+          hint: isWebApp()
+            ? 'Lua and TF packages: install, enable, disable, reload, update and uninstall them per world.'
+            : 'Packages (.mpackage, .zip, .xml, .wpk), per world: install, enable, disable, reload, update and uninstall them. Dropping a package file on the window installs it in the world in front.',
           group: true,
           wide: true,
           control: () => (

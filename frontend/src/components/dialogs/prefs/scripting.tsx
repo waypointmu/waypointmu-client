@@ -9,6 +9,7 @@ import { LIMITS, limitText } from '../../../lib/scriptLimits';
 import type { LimitDef } from '../../../lib/scriptLimits';
 import type { RowDef, SectionDef } from './model';
 import type { PrefsCtx } from './tabs';
+import { isWebApp } from '../../../lib/host';
 import './scripting.css';
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error: /, '');
@@ -235,22 +236,26 @@ export function LibrariesTable({ openFolder }: { openFolder(path: string): void 
             Libraries...
           </button>
         )}
-        <button
-          type="button"
-          onClick={() =>
-            void engine
-              ?.libFolder()
-              .then(openFolder)
-              .catch((e: unknown) => setErr(errText(e)))
-          }
-        >
-          Show folder
-        </button>
+        {!isWebApp() && (
+          <button
+            type="button"
+            onClick={() =>
+              void engine
+                ?.libFolder()
+                .then(openFolder)
+                .catch((e: unknown) => setErr(errText(e)))
+            }
+          >
+            Show folder
+          </button>
+        )}
       </span>
-      <span className="hint">
-        Decisions are shared with wpmu (in <code>state.json</code> in the data folder); a <code>/set wpstate_…</code> line in a
-        startup file overrides one for a session. See Help: How the clients start.
-      </span>
+      {!isWebApp() && (
+        <span className="hint">
+          Decisions are shared with wpmu (in <code>state.json</code> in the data folder); a <code>/set wpstate_…</code> line in a
+          startup file overrides one for a session. See Help: How the clients start.
+        </span>
+      )}
       {checked && updates.length === 0 && !err && (
         <span className="hint">Every installed library is the newest release.</span>
       )}
@@ -268,8 +273,19 @@ export function LibrariesTable({ openFolder }: { openFolder(path: string): void 
   );
 }
 
-/** The Scripting tab's sections. */
+/** The Scripting tab's sections; on the web without the disk folders, JavaScript and the Mudlet limits. */
 export function scriptingSections(c: PrefsCtx): SectionDef[] {
+  const all = desktopScriptingSections(c);
+  if (!isWebApp()) return all;
+  return all
+    .filter((sec) => sec.id !== 'files')
+    .map((sec) => ({
+      ...sec,
+      rows: sec.rows.filter((r) => r.id !== 'js' && !r.id.startsWith('mudlet_')),
+    }));
+}
+
+function desktopScriptingSections(c: PrefsCtx): SectionDef[] {
   const s = c.settings;
   const w = c.world;
   const inWorld = c.scope === 'world' && !!w;
@@ -520,7 +536,9 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
         {
           id: 'stack-traces',
           label: 'Show stack traces',
-          hint: 'Off: an error is one line, without the Lua traceback or the JavaScript call frames.',
+          hint: isWebApp()
+            ? 'Off: an error is one line, without the Lua traceback.'
+            : 'Off: an error is one line, without the Lua traceback or the JavaScript call frames.',
           keys: ['scriptStackTraces', 'traceback', 'stack'],
           control: (cid) => (
             <input
@@ -540,7 +558,9 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
         {
           id: 'developer-mode',
           label: 'Developer mode',
-          hint: 'Unsigned package files and folders may run code. For people writing packages.',
+          hint: isWebApp()
+            ? 'Unsigned package files may run code, and plain-http games may connect. For people writing packages or running a local game.'
+            : 'Unsigned package files and folders may run code. For people writing packages.',
           keys: ['developer', 'unsigned', 'mudcpk', 'gmcp', 'studio'],
           control: (cid) => <DeveloperSwitch id={cid} />,
         },
@@ -553,7 +573,9 @@ export function scriptingSections(c: PrefsCtx): SectionDef[] {
         {
           id: 'builtin-libs',
           label: 'Installed libraries',
-          hint: 'Downloaded from the WaypointMU registry and shared with wpmu (wpmu --libs shows the same).',
+          hint: isWebApp()
+            ? 'The libraries built into this page.'
+            : 'Downloaded from the WaypointMU registry and shared with wpmu (wpmu --libs shows the same).',
           keys: ['library', 'tf-lib', 'mudlet-lua', 'update'],
           group: true,
           wide: true,

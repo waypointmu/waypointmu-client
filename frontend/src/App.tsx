@@ -374,7 +374,7 @@ export function App({ engine }: { engine: EngineAPI }) {
           <PermissionPromptHost />
           <AskPromptHost />
           <SpeechConsentHost />
-          <TlsPromptHost />
+          {!isWebApp() && <TlsPromptHost />}
           <RemoteControl />
         </div>
       </GfxProvider>

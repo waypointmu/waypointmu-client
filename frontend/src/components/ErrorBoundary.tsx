@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 import { recordProblem } from '../lib/problems';
+import { isWebApp } from '../lib/host';
 
 interface State {
   error: Error | null;
@@ -34,14 +35,14 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return (
       <div role="alert" className="crash">
         <h1>WaypointMU hit a problem</h1>
-        <p>Something went wrong while drawing the window. Your connections are not affected.</p>
+        <p>Something went wrong while drawing the {isWebApp() ? 'page' : 'window'}. Your connections are not affected.</p>
         <pre className="crash-details">{this.details()}</pre>
         <div className="crash-actions">
           <button type="button" onClick={() => void navigator.clipboard?.writeText(this.details())}>
             Copy details
           </button>
           <button type="button" onClick={() => window.location.reload()}>
-            Reload window
+            {isWebApp() ? 'Reload page' : 'Reload window'}
           </button>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog';
 import { useUi } from '../../state/stores';
 import type { EngineAPI, LibStatus } from '../../api/types';
+import { isWebApp } from '../../lib/host';
 import { BeaconLoader, BrandArt } from '../brand/Brand';
 
 /** What each library is for, in a line. */
@@ -63,8 +64,14 @@ export function LibrariesDialog() {
         {st && missing.length > 0 && !done && (
           <>
             <p>
-              WaypointMU needs these libraries, which are not part of the program. They are shared with wpmu and
-              installed under <code>~/.wpmu/libs</code>.
+              {isWebApp() ? (
+                <>WaypointMU needs these libraries, which are not part of the page. They are kept in this browser.</>
+              ) : (
+                <>
+                  WaypointMU needs these libraries, which are not part of the program. They are shared with wpmu
+                  and installed under <code>~/.wpmu/libs</code>.
+                </>
+              )}
             </p>
             <ul className="liblist">
               {missing.map((m) => (
@@ -82,7 +89,15 @@ export function LibrariesDialog() {
             </ul>
             <p className="dim">
               Each download is checked against the WaypointMU registry&apos;s signature and its SHA-256 before it is
-              installed. You can also download them later from Tools &gt; Libraries or with <code>/fetch_libs</code>.
+              installed. You can also download them later from{' '}
+              {isWebApp() ? (
+                <>Scripts &amp; Packages &gt; Libraries</>
+              ) : (
+                <>
+                  Tools &gt; Libraries or with <code>/fetch_libs</code>
+                </>
+              )}
+              .
             </p>
           </>
         )}

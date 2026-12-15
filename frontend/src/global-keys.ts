@@ -10,6 +10,7 @@ import { toggleObjectEditor } from './screens/objectEditor';
 import { uploadDialogOpen } from './lib/upload/store';
 import { panelKey, toggleDevTools } from './devtools/winnav';
 import { windowCycleKey } from './lib/windowCycle';
+import { isWebApp } from './lib/host';
 
 /** UI-level shortcuts only. Everything else typed goes to engine.input untouched. */
 export function useGlobalKeys(controller: Controller | null, getOutput: () => OutputHandle | null): void {
@@ -18,12 +19,14 @@ export function useGlobalKeys(controller: Controller | null, getOutput: () => Ou
       const ui = useUi.getState();
       // Developer Tools: Cmd+Alt+I (Ctrl+Alt+I), F12 where the keyboard has one
       if (e.key === 'F12' || (e.altKey && (e.metaKey || e.ctrlKey) && e.code === 'KeyI')) {
+        // on the web the browser's own devtools keep these keys
+        if (isWebApp()) return;
         e.preventDefault();
         toggleDevTools();
         return;
       }
       // Ctrl-` / Ctrl-Shift-`: the app's next or previous window (winlist.go; macOS: Cmd-`, natively)
-      const cycle = windowCycleKey(e, detectPlatform() === 'mac');
+      const cycle = isWebApp() ? 0 : windowCycleKey(e, detectPlatform() === 'mac');
       if (cycle) {
         e.preventDefault();
         void ui.engine?.cycleWindow(cycle).catch(() => undefined);
@@ -107,15 +110,13 @@ export function useGlobalKeys(controller: Controller | null, getOutput: () => Ou
       // Windows and Linux have no native menu (the in-window menu bar shows these): Ctrl+Shift keeps the
       // Emacs keys of the input line (Ctrl-N, Ctrl-W, Ctrl-D, Ctrl-R) free
       if (controller && !e.metaKey && !e.altKey) {
+        const keys: Record<string, string> = isWebApp()
+          ? { n: 'quick-connect', w: 'close-session' }
+          : { n: 'quick-connect', w: 'close-session', d: 'suspend', r: 'resume' };
         const act =
           e.ctrlKey && e.shiftKey
-            ? (
-                { n: 'quick-connect', w: 'close-session', d: 'suspend', r: 'resume' } as Record<
-                  string,
-                  string
-                >
-              )[k]
-            : e.ctrlKey && k === 'q' && detectPlatform() === 'linux'
+            ? keys[k]
+            : e.ctrlKey && k === 'q' && detectPlatform() === 'linux' && !isWebApp()
               ? 'quit'
               : undefined;
         if (act) {
