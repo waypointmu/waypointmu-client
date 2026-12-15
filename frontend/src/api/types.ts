@@ -1271,7 +1271,8 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   /** Layout files (docs/LAYOUTS.md). `loadLayout` compiles; a layout nobody allowed comes back with `needsConsent`. */
   listLayouts(): Promise<LayoutInfo[]>;
   /** The fields client-level extensions add to the world dialog (its Extensions group). */
-  worldFields(): Promise<WorldField[]>;
+  /** `world` is the name of the world being edited: a field's options may depend on it. */
+  worldFields(world?: string): Promise<WorldField[]>;
   /** The brand-menu sections extensions own (also the "menu-sections" event) and running an entry. */
   menuSections(): Promise<MenuSection[]>;
   runMenuSection(pkg: string, section: string, item: string): Promise<void>;

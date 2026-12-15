@@ -434,7 +434,7 @@ export class WailsEngine implements EngineAPI {
   reconnectSquatter = (id: string) => call<void>('ReconnectSquatter', id);
   suspend = () => call<number>('Suspend');
   resume = () => call<void>('Resume');
-  worldFields = () => list(call<WorldField[] | null>('WorldFields')).catch(() => [] as WorldField[]);
+  worldFields = (world = '') => list(call<WorldField[] | null>('WorldFields', world)).catch(() => [] as WorldField[]);
   menuSections = () => list(call<MenuSection[] | null>('MenuSections')).catch(() => [] as MenuSection[]);
   runMenuSection = (pkg: string, section: string, item: string) => call<void>('RunMenuSection', pkg, section, item);
   listLayouts = () => list(call<LayoutInfo[] | null>('ListLayouts')).catch(() => [] as LayoutInfo[]);

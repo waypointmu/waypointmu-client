@@ -369,10 +369,12 @@ export function WorldManager() {
   // in the editor so a select's choices are current
   const [extFields, setExtFields] = useState<WorldField[]>([]);
   const editingId = draft?.id ?? null;
+  const editingName = useRef('');
+  editingName.current = draft?.name ?? '';
   useEffect(() => {
     if (editingId === null) return;
     void engine
-      ?.worldFields()
+      ?.worldFields(editingName.current)
       .then(setExtFields)
       .catch(() => setExtFields([]));
   }, [engine, editingId]);

@@ -18,12 +18,15 @@ import (
 // WorldFields lists the fields the extensions contribute to the world dialog (an "Extensions"
 // group), with their options resolved now. A select field's stored value is the world's
 // ext["<key>"].
-func (a *App) WorldFields() ([]js.WorldField, error) {
+func (a *App) WorldFields(world string) ([]js.WorldField, error) {
+	if world != "" {
+		world = config.TFWorldName(world)
+	}
 	e, err := a.engine()
 	if err != nil {
 		return []js.WorldField{}, nil // no engine yet: no extensions yet
 	}
-	return e.WorldFields(), nil
+	return e.WorldFieldsFor(world), nil
 }
 
 // appWorlds is the engine's view of the saved worlds (engine.WorldRecords).

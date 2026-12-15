@@ -1465,7 +1465,10 @@ export class MockEngine implements EngineAPI {
   }
   /** The fields extensions add to the world dialog (tests set it). */
   extensionWorldFields: WorldField[] = [];
-  async worldFields(): Promise<WorldField[]> {
+  /** The worlds the dialog asked for fields for (tests read it). */
+  worldFieldsFor: string[] = [];
+  async worldFields(world = ''): Promise<WorldField[]> {
+    this.worldFieldsFor.push(world);
     return this.extensionWorldFields.map((f) => ({ ...f, options: f.options?.map((o) => ({ ...o })) }));
   }
   /** Brand-menu sections of client-level extensions (tests: setMenuSections). */
