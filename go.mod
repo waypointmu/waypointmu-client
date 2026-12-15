@@ -67,4 +67,4 @@ require (
 // go-webview2 v1.0.19 with Focus() not exiting on an error (third_party/go-webview2/WAYPOINTMU-CHANGES.md)
 replace github.com/wailsapp/go-webview2 => ./third_party/go-webview2
 
-replace github.com/go-quickjs/go-quickjs => github.com/itsnotyoutoday/go-quickjs v0.0.0-20261215161155-5f5483909f44
+replace github.com/go-quickjs/go-quickjs => github.com/itsnotyoutoday/go-quickjs v0.0.0-20261215164056-7968b251e2c4
