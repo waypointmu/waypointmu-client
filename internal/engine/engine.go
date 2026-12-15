@@ -234,7 +234,7 @@ func New(o Options) (*Engine, error) {
 	e.caps = display.GUICaps(100, 40, false)
 	e.speechCaps() // speech.go: the microphone, when this build has one
 	e.loop = core.NewLoop(core.LoopOptions{})
-	e.gm = gmcp.New(gmcp.Options{Client: WireName, Version: o.Version, Sender: gmcpSender{e}})
+	e.gm = gmcp.New(gmcp.Options{Client: WireName, Version: o.Version, Sender: gmcpSender{e}, Emitter: gmcpEmitter{e}})
 	e.gm.RegisterSupports("engine", gmcp.DefaultSupports...)
 
 	e.hub = head.NewHub(e.loop, srcHub, head.Options{
