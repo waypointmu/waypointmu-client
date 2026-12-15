@@ -1,6 +1,7 @@
 import { diagLog } from '../lib/diaglog';
 import { useEffect } from 'react';
 import { useSessions, useSettings, useUi } from '../state/stores';
+import { SpeakerIcon } from './chrome/icons';
 import { setWorldMuted, useSoundMute } from '../state/soundMute';
 
 /** Global mute shortcut. */
@@ -31,7 +32,7 @@ function useMuteSync(): void {
 }
 
 /** The speaker button of the top-right toolbar: mutes all sound (the soundMuted setting). Alt+Shift+M does the same. */
-export function GlobalMuteButton() {
+export function GlobalMuteButton({ header }: { header?: boolean } = {}) {
   const muted = useSettings((s) => s.settings.soundMuted);
   const engine = useUi((s) => s.engine);
   useMuteSync();
@@ -51,13 +52,13 @@ export function GlobalMuteButton() {
   return (
     <button
       type="button"
-      className={`tabadd soundbtn${muted ? ' muted' : ''}`}
+      className={header ? `dh-icon${muted ? ' is-on' : ''}` : `tabadd soundbtn${muted ? ' muted' : ''}`}
       aria-label={muted ? 'Unmute all sound' : 'Mute all sound'}
       aria-pressed={muted}
       title={`${muted ? 'Sound is off: click to unmute' : 'Mute all sound'} (${MUTE_KEY_LABEL})`}
       onClick={toggle}
     >
-      <Speaker muted={muted} />
+      {header ? <SpeakerIcon muted={muted} /> : <Speaker muted={muted} />}
     </button>
   );
 }

@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { useChromePrefs } from '../src/components/chrome/prefs';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../src/App';
@@ -229,7 +230,10 @@ describe('gathering in the DOM', () => {
 });
 
 describe('Diagnostics dialog', () => {
-  beforeEach(() => resetStores());
+  beforeEach(() => {
+    resetStores();
+    useChromePrefs.setState({ alwaysMenuBar: true }); // the classic bar (the header's default is a dropdown)
+  });
   it('opens from the Help menu and shows the report', async () => {
     window.history.replaceState({}, '', '/?platform=windows');
     render(<App engine={new MockEngine({ scenario: 'demo' })} />);

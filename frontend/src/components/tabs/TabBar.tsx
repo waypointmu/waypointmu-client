@@ -12,6 +12,7 @@ import { BeaconLoader } from '../brand/Brand';
 import { MicMark } from '../input/icons';
 import { listeningAnywhere, useSpeech } from '../../state/speech';
 import { hostSupport } from '../../lib/host';
+import { CloseIcon, PlusIcon } from '../chrome/icons';
 
 /** The hover text of a tab: the world, its address and where it lives (this computer, or the relay that holds it). */
 export function tabTitle(s: SessionInfo, i: number, squatters: SquatterConfig[]): string {
@@ -24,7 +25,8 @@ export function tabTitle(s: SessionInfo, i: number, squatters: SquatterConfig[])
   return `${s.name} (${s.host}:${s.port}) \u2022 on this computer - Alt-${i + 1}`;
 }
 
-export function TabBar() {
+/** variant 'header': only the tabs and the + (the desktop header, components/chrome, carries the tools). */
+export function TabBar({ variant }: { variant?: 'header' } = {}) {
   const order = useSessions((s) => s.order);
   const sessions = useSessions((s) => s.sessions);
   const fg = useSessions((s) => s.fg);
@@ -91,6 +93,7 @@ export function TabBar() {
                 }
               }}
             >
+              {variant === 'header' && <i className="dh-dot" aria-hidden="true" />}
               {s.state === 'connecting' && <BeaconLoader size={12} label="connecting" className="tabload" />}
               <span className="tabname">{s.name}</span>
               {micOwner === id && <MicMark />}
@@ -128,7 +131,7 @@ export function TabBar() {
               aria-label={s.state === 'ended' ? `Dismiss ${s.name}` : `Disconnect ${s.name}`}
               onClick={() => close(id)}
             >
-              &times;
+              {variant === 'header' ? <CloseIcon /> : <>&times;</>}
             </button>
           </div>
         );
@@ -140,7 +143,7 @@ export function TabBar() {
         title="Worlds (Ctrl-O)"
         onClick={() => useUi.getState().openDialog('worlds')}
       >
-        +
+        {variant === 'header' ? <PlusIcon /> : '+'}
       </button>
       {menu && sessions[menu.id] && (
         <TabMenu
@@ -151,6 +154,8 @@ export function TabBar() {
           onCloseSession={close}
         />
       )}
+      {variant === 'header' ? null : (
+        <>
       <span className="grow" />
       <GlobalMuteButton />
       <button
@@ -205,6 +210,8 @@ export function TabBar() {
       <button type="button" className="tabadd" title="Help (F1)" aria-label="Help" onClick={() => openHelp()}>
         ?
       </button>
+        </>
+      )}
     </div>
   );
 }

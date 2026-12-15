@@ -6,6 +6,7 @@ import { MockEngine } from '../src/api/mock';
 import { detectPlatform } from '../src/lib/platform';
 import { resetStores, useSessions, useSettings, useUi } from '../src/state/stores';
 import { waitFor } from '@testing-library/react';
+import { useChromePrefs } from '../src/components/chrome/prefs';
 
 describe('platform', () => {
   it('tells macOS, Windows and Linux apart', () => {
@@ -16,7 +17,11 @@ describe('platform', () => {
 });
 
 describe('menus and tab menu', () => {
-  beforeEach(() => resetStores());
+  // these test the classic bar, which the header keeps behind "Always show the menu bar" (chrome.header.test.tsx: the default dropdown)
+  beforeEach(() => {
+    resetStores();
+    useChromePrefs.setState({ alwaysMenuBar: true });
+  });
 
   async function boot(search = ''): Promise<MockEngine> {
     window.history.replaceState({}, '', `/${search}`);

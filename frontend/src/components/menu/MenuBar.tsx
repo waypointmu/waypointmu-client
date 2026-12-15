@@ -10,7 +10,7 @@ import { ownerOf, useMenuModel } from './worldMenus';
 import { host } from '../../lib/host';
 import { useWindowList, windowTitles } from './windowList';
 
-interface MenuItem {
+export interface MenuItem {
   label: string;
   /** Underlined access key (press the letter inside the open menu). */
   key?: string;
@@ -27,8 +27,8 @@ interface MenuItem {
   /** right-click > Remove (a package's items only) */
   remove?: () => void;
 }
-type Entry = MenuItem | 'sep';
-interface Menu {
+export type Entry = MenuItem | 'sep';
+export interface Menu {
   label: string;
   key: string;
   items: Entry[];
@@ -341,7 +341,7 @@ function SubMenu({
   );
 }
 
-function Items({
+export function Items({
   items,
   choose,
   hasSession,
@@ -389,20 +389,36 @@ function Items({
  * looks the same everywhere and can be themed. Click, hover while open, arrow keys, Enter, Escape,
  * access keys and Alt+letter all work.
  */
-export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
-  const controller = useControllerRef();
+/** The menus of the in-window menu bar, composed from the world menus and the window list (shared by the bar and the header's dropdown). */
+export function useMenus(): Menu[] {
   const engine = useUi((s) => s.engine);
-  const hasSession = useSessions((s) => s.order.length > 0);
   const editorOffered = useEditorOffered();
   const model = useMenuModel();
   const windows = useWindowList();
-  const menus = useMemo(
+  return useMemo(
     () => gateEditorItems(withWindowMenu(composeMenus(MENUS, model, engine), windows, engine), editorOffered),
     [model, windows, engine, editorOffered],
   );
+}
+
+/** Optional hooks for a host that shows the bar only when asked (the desktop header, components/chrome). */
+export interface MenuBarExtras {
+  /** Open this menu (by index) when the bar appears or the value changes. */
+  openMenu?: { index: number; n: number } | null;
+  /** An item was chosen or the last menu closed with Escape. */
+  onDone?(): void;
+}
+
+export function MenuBar({ platform, openMenu, onDone }: { platform: Exclude<Platform, 'mac'> } & MenuBarExtras) {
+  const controller = useControllerRef();
+  const hasSession = useSessions((s) => s.order.length > 0);
+  const menus = useMenus();
   const [open, setOpen] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const diagAvailable = useUi((s) => s.diagAvailable); // false in a build with diagnostics compiled out
+  useEffect(() => {
+    if (openMenu) setOpen(openMenu.index);
+  }, [openMenu]);
 
   useEffect(() => {
     if (open === null) return;
@@ -433,6 +449,7 @@ export function MenuBar({ platform }: { platform: Exclude<Platform, 'mac'> }) {
 
   const choose = (it: MenuItem): void => {
     setOpen(null);
+    onDone?.();
     if (it.run) it.run();
     else if (it.action && controller) handleMenuAction(it.action, controller);
   };

@@ -271,3 +271,15 @@
   border-image: none;
   border-bottom: 0;
 }
+
+/* the desktop's single-row header (components/chrome): the same glass as the tab bar */
+:root[data-theme='waypointmu'] .dh-row {
+  background: var(--wp-glass-top);
+  border-bottom: 1px solid transparent;
+  border-image: var(--wp-rule) 1;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='waypointmu'] .dh-row {
+    background: #0f1630;
+  }
+}

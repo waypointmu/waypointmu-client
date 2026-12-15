@@ -53,7 +53,7 @@ describe('App smoke (mock mode)', () => {
     await boot('empty');
     expect(screen.getByTestId('console')).toBeInTheDocument();
     expect(await screen.findByText(/Loading commands from stdlib.tf/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Worlds' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('console')).getByRole('button', { name: 'Worlds' })).toBeInTheDocument();
     expect(screen.getByTestId('console-tab')).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('dialog')).toBeNull();
   });

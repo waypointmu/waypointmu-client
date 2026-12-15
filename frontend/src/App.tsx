@@ -22,6 +22,7 @@ import { RemoteControl } from './remote/RemoteControl';
 import { AddonCommandsBar } from './components/AddonCommandsBar';
 import { TabBar } from './components/tabs/TabBar';
 import { MenuBar } from './components/menu/MenuBar';
+import { DesktopHeader } from './components/chrome/DesktopHeader';
 import { useMenuShortcuts } from './components/menu/worldMenus';
 import { detectPlatform } from './lib/platform';
 import { isWebApp } from './lib/host';
@@ -280,6 +281,8 @@ export function App({ engine }: { engine: EngineAPI }) {
   const integratedRow = tb.known && tb.mode === 'integrated' && tb.os !== 'darwin';
   // the browser build supplies its own top chrome (brand button + drawer) via the web package
   const TopChrome = uiOverrides().TopChrome;
+  // the desktop's single-row header (components/chrome); the browser build keeps its own (TopChrome / host adapter)
+  const desktopHeader = !isWebApp() && !TopChrome;
   // an empty part of the title bar: double-click does what the system does, right-click (Windows) opens the system menu
   const onTitleBarDouble = (e: React.MouseEvent): void => {
     if (isTitleBarDrag(e.target as Element)) titleBarDoubleClick();
@@ -308,7 +311,7 @@ export function App({ engine }: { engine: EngineAPI }) {
     <ControllerContext.Provider value={controller}>
       <GfxProvider engine={engine}>
         <div
-          className="app"
+          className={desktopHeader ? 'app dh-app' : 'app'}
           style={
             {
               '--font': fontFamily,
@@ -327,8 +330,10 @@ export function App({ engine }: { engine: EngineAPI }) {
             Skip to input
           </a>
           {/* macOS: the room under the traffic lights when no tab bar takes it (the editor) */}
-          {view !== 'terminal' && <div className="titlestrip" aria-hidden="true" />}
-          {integratedRow ? (
+          {view !== 'terminal' && !desktopHeader && <div className="titlestrip" aria-hidden="true" />}
+          {desktopHeader ? (
+            <DesktopHeader />
+          ) : integratedRow ? (
             // Windows and Linux, integrated: one frameless title row with the menus, the tabs and the window buttons
             <header className="titlebar-row" onDoubleClick={onTitleBarDouble} onContextMenu={onTitleBarMenu}>
               {tb.buttons === 'left' && <WindowControls />}
