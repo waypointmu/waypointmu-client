@@ -47,6 +47,7 @@ import { MudletRepoBrowser, PackageConsentHost, PackageManager } from './compone
 import { MudletFrame } from './mudlet/MudletLayer';
 import { PermissionPromptHost } from './components/dialogs/PermissionPrompt';
 import { AskPromptHost } from './components/dialogs/AskPrompt';
+import { PackagePromptHost } from './components/dialogs/PackagePrompt';
 import { SpeechConsentHost, useListeningTitle } from './components/input/SpeechConsent';
 import { TlsPromptHost } from './components/dialogs/TlsPrompt';
 import { useGlobalKeys } from './global-keys';
@@ -380,6 +381,7 @@ export function App({ engine }: { engine: EngineAPI }) {
           <PackageConsentHost />
           <PermissionPromptHost />
           <AskPromptHost />
+          <PackagePromptHost />
           <SpeechConsentHost />
           {!isWebApp() && <TlsPromptHost />}
           <RemoteControl />

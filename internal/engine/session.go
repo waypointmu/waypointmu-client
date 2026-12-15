@@ -425,7 +425,10 @@ func (e *Engine) onMessage(s *session, m gnet.Message) {
 		e.withWorld(s, func() { e.in.FireHook("GMCP", arg) })
 		e.emitOnce(s.id(), "gmcp", map[string]any{"session": s.id(), "package": m.Name, "data": m.Value})
 	case "msdp":
-		e.withWorld(s, func() { e.in.FireHook("MSDP", m.Name+"="+fmt.Sprint(m.Value)) })
+		e.withWorld(s, func() {
+			e.gm.FeedMSDP(s.id(), m.Name, m.Value) // wpmu.msdp
+			e.in.FireHook("MSDP", m.Name+"="+fmt.Sprint(m.Value))
+		})
 	case "mssp":
 		e.gameTypeMessage(s, m.Proto, m.Name, m.Raw, m.Value)
 	case "charset": // the game chose a charset: the input bar's emoji follow it

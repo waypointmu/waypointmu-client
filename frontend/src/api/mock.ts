@@ -69,6 +69,7 @@ import type {
   HistoryQueryOpts,
   LibStatus,
   AskQuestion,
+  PackagePrompt,
   Line,
   LineKind,
   SearchHit,
@@ -1465,7 +1466,18 @@ export class MockEngine implements EngineAPI {
   }
   /** The fields extensions add to the world dialog (tests set it). */
   extensionWorldFields: WorldField[] = [];
-  async worldFields(): Promise<WorldField[]> {
+  /** The worlds the dialog asked for fields for (tests read it). */
+  worldFieldsFor: string[] = [];
+  /** Text prompts answered (tests read it); emit `wp-prompt` to show one. */
+  promptAnswers: { id: number; ok: boolean; text: string }[] = [];
+  async pendingPrompts(): Promise<PackagePrompt[]> {
+    return [];
+  }
+  async answerPrompt(id: number, ok: boolean, text: string): Promise<void> {
+    this.promptAnswers.push({ id, ok, text });
+  }
+  async worldFields(world = ''): Promise<WorldField[]> {
+    this.worldFieldsFor.push(world);
     return this.extensionWorldFields.map((f) => ({ ...f, options: f.options?.map((o) => ({ ...o })) }));
   }
   /** Brand-menu sections of client-level extensions (tests: setMenuSections). */

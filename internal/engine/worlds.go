@@ -62,11 +62,14 @@ func (j jsWorlds) SetWorldField(world, key string, v any) error {
 
 // WorldFields lists the fields the loaded extensions contribute to the world dialog, options
 // resolved now.
-func (e *Engine) WorldFields() []js.WorldField {
+func (e *Engine) WorldFields() []js.WorldField { return e.WorldFieldsFor("") }
+
+// WorldFieldsFor is WorldFields for the world the dialog is editing, which an options function gets.
+func (e *Engine) WorldFieldsFor(world string) []js.WorldField {
 	out := []js.WorldField{}
 	_ = e.Do(func() {
 		if e.sc != nil && e.sc.rs != nil {
-			out = append(out, e.sc.rs.WorldFields()...)
+			out = append(out, e.sc.rs.WorldFieldsFor(world)...)
 		}
 	})
 	return out
@@ -106,7 +109,11 @@ func (e *Engine) RunMenuSection(pkg, section, item string) error {
 	err := errors.New("no such menu item")
 	_ = e.Do(func() {
 		if e.sc != nil && e.sc.rs != nil {
-			err = e.sc.rs.RunMenuSection(pkg, section, item)
+			front := ""
+			if e.fg != nil {
+				front = e.fg.id()
+			}
+			err = e.sc.rs.RunMenuSectionIn(pkg, section, item, front)
 		}
 	})
 	return err

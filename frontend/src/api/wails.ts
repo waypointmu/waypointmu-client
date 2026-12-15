@@ -31,6 +31,7 @@ import type {
   LibStatus,
   MenuModel,
   AskQuestion,
+  PackagePrompt,
   LayoutBundle,
   LayoutInfo,
   WorldField,
@@ -254,6 +255,8 @@ export class WailsEngine implements EngineAPI {
     list(call<AskQuestion[] | null>('PendingQuestions')).then((qs) =>
       qs.map((q) => ({ ...q, details: q.details ?? [] })),
     );
+  pendingPrompts = () => list(call<PackagePrompt[] | null>('PendingPrompts')).catch(() => [] as PackagePrompt[]);
+  answerPrompt = (id: number, ok: boolean, text: string) => call<void>('AnswerPrompt', id, ok, text);
   answerQuestion = (id: number, yes: boolean) => call<void>('AnswerQuestion', id, yes);
   bootMode = () => call<string>('BootMode');
   claimAutoConnect = () => call<boolean>('ClaimAutoConnect');
@@ -434,7 +437,7 @@ export class WailsEngine implements EngineAPI {
   reconnectSquatter = (id: string) => call<void>('ReconnectSquatter', id);
   suspend = () => call<number>('Suspend');
   resume = () => call<void>('Resume');
-  worldFields = () => list(call<WorldField[] | null>('WorldFields')).catch(() => [] as WorldField[]);
+  worldFields = (world = '') => list(call<WorldField[] | null>('WorldFields', world)).catch(() => [] as WorldField[]);
   menuSections = () => list(call<MenuSection[] | null>('MenuSections')).catch(() => [] as MenuSection[]);
   runMenuSection = (pkg: string, section: string, item: string) => call<void>('RunMenuSection', pkg, section, item);
   listLayouts = () => list(call<LayoutInfo[] | null>('ListLayouts')).catch(() => [] as LayoutInfo[]);

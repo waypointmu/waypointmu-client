@@ -806,6 +806,8 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   'perm-answered': { id: number };
   /** The start-up or a script asks a yes/no question (/lib offer, /wpask). */
   'wp-ask': AskQuestion;
+  'wp-prompt': PackagePrompt;
+  'wp-prompt-answered': { id: number };
   /** A question was answered: drop its dialog. */
   'wp-answered': { id: number };
   /** Start-up has reached its restore step (worlds that connect at start). */
@@ -1271,7 +1273,11 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   /** Layout files (docs/LAYOUTS.md). `loadLayout` compiles; a layout nobody allowed comes back with `needsConsent`. */
   listLayouts(): Promise<LayoutInfo[]>;
   /** The fields client-level extensions add to the world dialog (its Extensions group). */
-  worldFields(): Promise<WorldField[]>;
+  /** `world` is the name of the world being edited: a field's options may depend on it. */
+  worldFields(world?: string): Promise<WorldField[]>;
+  pendingPrompts(): Promise<PackagePrompt[]>;
+  /** `ok` false is Cancel. */
+  answerPrompt(id: number, ok: boolean, text: string): Promise<void>;
   /** The brand-menu sections extensions own (also the "menu-sections" event) and running an entry. */
   menuSections(): Promise<MenuSection[]>;
   runMenuSection(pkg: string, section: string, item: string): Promise<void>;
@@ -1549,3 +1555,13 @@ export interface HintSettings {
 
 /** A world's placement policy for game panels (ui_place). */
 export type UIPlace = 'allow' | 'ask' | 'deny';
+
+/** A line of text a package asks the player for (wpmu.dialog.prompt; Wails event `wp-prompt`). */
+export interface PackagePrompt {
+  id: number;
+  world: string;
+  package: string;
+  title: string;
+  label: string;
+  value: string;
+}
