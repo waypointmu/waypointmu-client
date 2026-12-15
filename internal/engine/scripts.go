@@ -239,6 +239,7 @@ func (e *Engine) luaWorlds() *lua.Worlds {
 			Watchdog: e.loop.Watchdog(),
 			Front:    tf.FrontGUI,
 			GNext:    e.gnextBinding(),
+			GMCP:     e.gm,
 		})
 		sc.lua.SetContexts(e.ctx.cs, e.confinedAt) // each world's state in its context (contexts.go)
 		_ = sc.reg.RegisterMatcher(lua.Matcher{Worlds: sc.lua})
