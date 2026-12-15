@@ -13,7 +13,6 @@ import {
   floatAt,
   place,
   regions,
-  reopen,
   resizeSplit,
   solve,
   toggleCollapsed,
@@ -92,63 +91,6 @@ interface Drag {
   /** pointer, relative to the space */
   x: number;
   y: number;
-}
-
-function WidgetMenu({ session, a, items, close: shut }: { session: string; a: Arrangement; items: OfferedWidget[]; close: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('button')?.focus();
-    const away = (e: PointerEvent): void => {
-      if (!ref.current?.contains(e.target as Node)) shut();
-    };
-    const key = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      shut();
-    };
-    document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', key, true);
-    return () => {
-      document.removeEventListener('pointerdown', away, true);
-      document.removeEventListener('keydown', key, true);
-    };
-  }, [shut]);
-  const change = useWidgets.getState().change;
-  const item = (key: string, label: string, checked: boolean, role: 'menuitemcheckbox' | 'menuitemradio', run: () => void): ReactNode => (
-    <button key={key} type="button" role={role} aria-checked={checked} onClick={run}>
-      <span className="ws-check" aria-hidden="true">
-        {checked ? '✓' : ''}
-      </span>
-      {label}
-    </button>
-  );
-  return (
-    <div className="ws-menu" role="menu" aria-label="Widgets" ref={ref}>
-      <div className="ws-menu-head">Widgets</div>
-      {items.length === 0 && <p className="ws-menu-empty">This world has no widgets now.</p>}
-      {items.map((w) => {
-        const shown = !a.closed.includes(w.id);
-        return item(w.id, w.title, shown, 'menuitemcheckbox', () => change(session, (x) => (shown ? close(x, w.id) : reopen(x, w.id))));
-      })}
-      <hr />
-      {item('snap', 'Snap to regions', a.mode === 'snap', 'menuitemradio', () => change(session, (x) => ({ ...x, mode: 'snap' })))}
-      {item('free', 'Free: split anywhere', a.mode === 'free', 'menuitemradio', () => change(session, (x) => ({ ...x, mode: 'free' })))}
-      {item('lock', 'Lock layout', a.locked, 'menuitemcheckbox', () => change(session, (x) => ({ ...x, locked: !x.locked })))}
-      <hr />
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => {
-          shut();
-          useWidgets.getState().startEdit(session);
-        }}
-      >
-        <span className="ws-check" aria-hidden="true" />
-        Show snap regions
-      </button>
-    </div>
-  );
 }
 
 function DividerHandle({ d, onDown }: { d: Divider; onDown: (e: ReactPointer) => void }) {
@@ -462,10 +404,7 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
           </div>
         )}
         {edit && <RegionEditor solved={solved} onDivider={startDivider} names={(id) => (regions(edit.root).find((r) => r.id === id)?.tabs ?? []).map((t) => byId.get(t)?.title).filter((t): t is string => !!t)} />}
-        {menu && !edit && <WidgetMenu session={session} a={a} items={offered} close={shutMenu} />}
       </div>
     </WidgetsOwned.Provider>
   );
 }
-
-const shutMenu = (): void => useWidgets.getState().setMenu(false);

@@ -218,7 +218,7 @@ export function RegionEditor({ solved, onDivider, names }: { solved: Solved; onD
       {drawn?.lands && <div className="wse-lands" style={at(drawn.lands.box, 3)} />}
       {drawn && <div className="wse-rubber" style={at(drawn.box, 0)} />}
       <div className="wse-bar" role="toolbar" aria-label="Snap regions">
-        <span className="wse-hint">{drawing ? 'Drag a rectangle where the new region goes' : 'Drag a border to resize, drag a region to move it, click a name to rename'}</span>
+        <span className="wse-hint">{drawing ? 'Drag a rectangle where the new region goes' : 'Drag borders or regions · click a name to rename'}</span>
         <span className="wse-buttons">
           <button type="button" aria-pressed={drawing} onClick={() => setDrawing((d) => !d)}>
             New

@@ -33,9 +33,9 @@ body.ws-dragging iframe {
 .ws-frame {
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ui-border);
   border-radius: 8px;
-  background: var(--panel, var(--bg));
+  background: var(--ui-panel, var(--bg));
   overflow: hidden;
 }
 .ws-frame.ws-empty {
@@ -51,8 +51,8 @@ body.ws-dragging iframe {
   gap: 4px;
   box-sizing: border-box;
   padding: 0 4px 0 10px;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  border-bottom: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-text, var(--fg)) 5%, transparent);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -69,7 +69,7 @@ body.ws-dragging iframe {
   white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
-  color: var(--fg);
+  color: var(--ui-text, var(--fg));
 }
 .ws-tabs {
   flex: 1 1 auto;
@@ -92,22 +92,22 @@ body.ws-dragging iframe {
   border-bottom: 0;
   border-radius: 6px 6px 0 0;
   background: transparent;
-  color: color-mix(in srgb, var(--fg) 62%, transparent);
+  color: color-mix(in srgb, var(--ui-text, var(--fg)) 62%, transparent);
   font: inherit;
   font-size: 12px;
   cursor: grab;
   touch-action: none;
 }
 .ws-tab:hover {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  color: var(--ui-text, var(--fg));
+  background: color-mix(in srgb, var(--ui-text, var(--fg)) 6%, transparent);
 }
 .ws-tab[aria-selected='true'] {
-  color: var(--fg);
+  color: var(--ui-text, var(--fg));
   font-weight: 600;
-  background: var(--panel, var(--bg));
-  border-color: var(--border);
-  box-shadow: inset 0 2px 0 var(--accent);
+  background: var(--ui-panel, var(--bg));
+  border-color: var(--ui-border);
+  box-shadow: inset 0 2px 0 var(--ui-accent);
 }
 .ws-tools {
   flex: 0 0 auto;
@@ -123,13 +123,13 @@ body.ws-dragging iframe {
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: color-mix(in srgb, var(--fg) 60%, transparent);
+  color: color-mix(in srgb, var(--ui-text, var(--fg)) 60%, transparent);
   cursor: pointer;
 }
 .ws-tools button:hover,
 .ws-tools button:focus-visible {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  color: var(--ui-text, var(--fg));
+  background: color-mix(in srgb, var(--ui-text, var(--fg)) 12%, transparent);
   outline: none;
 }
 
@@ -142,7 +142,8 @@ body.ws-dragging iframe {
   justify-content: safe center;
   overflow: auto;
   border-radius: 0 0 7px 7px;
-  color: var(--fg);
+  padding: 8px 10px;
+  color: var(--ui-text, var(--fg));
 }
 .ws-body > .mw-root {
   flex: 0 0 auto;
@@ -193,7 +194,7 @@ body.ws-dragging iframe {
   right: 6px;
 }
 .ws-divider:hover::after {
-  background: var(--accent);
+  background: var(--ui-accent);
 }
 .ws-grip {
   position: absolute;
@@ -202,7 +203,7 @@ body.ws-dragging iframe {
   cursor: nwse-resize;
   touch-action: none;
   border-radius: 0 0 7px 0;
-  background: linear-gradient(135deg, transparent 55%, color-mix(in srgb, var(--fg) 35%, transparent) 55% 63%, transparent 63% 76%, color-mix(in srgb, var(--fg) 35%, transparent) 76% 84%, transparent 84%);
+  background: linear-gradient(135deg, transparent 55%, color-mix(in srgb, var(--ui-text, var(--fg)) 35%, transparent) 55% 63%, transparent 63% 76%, color-mix(in srgb, var(--ui-text, var(--fg)) 35%, transparent) 76% 84%, transparent 84%);
 }
 
 .ws-closed {
@@ -211,32 +212,57 @@ body.ws-dragging iframe {
   bottom: 10px;
   z-index: 8;
   padding: 4px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--panel, var(--bg));
-  color: color-mix(in srgb, var(--fg) 75%, transparent);
+  background: var(--ui-panel, var(--bg));
+  color: color-mix(in srgb, var(--ui-text, var(--fg)) 75%, transparent);
   font: inherit;
   font-size: 11px;
   cursor: pointer;
 }
 .ws-closed:hover {
-  color: var(--fg);
-  border-color: var(--accent);
+  color: var(--ui-text, var(--fg));
+  border-color: var(--ui-accent);
 }
 
+.ws-tool {
+  position: relative;
+  display: inline-flex;
+}
+.ws-tool .dh-icon.ws-unlocked {
+  color: var(--ui-accent);
+}
+.ws-tool .dh-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ws-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: transparent;
+}
+.ws-more {
+  margin-left: auto;
+  opacity: 0.6;
+}
+.ws-sub {
+  padding-left: 12px;
+}
 .ws-menu {
   position: absolute;
   z-index: 70;
-  top: 10px;
-  right: 10px;
+  top: calc(100% + 6px);
+  right: 0;
+  text-align: left;
+  --wails-draggable: no-drag;
   min-width: 210px;
   max-height: calc(100% - 20px);
   overflow: auto;
   padding: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ui-border);
   border-radius: 10px;
-  background: var(--panel, var(--bg));
-  color: var(--fg);
+  background: var(--ui-panel, var(--bg));
+  color: var(--ui-text, var(--fg));
   box-shadow: 0 10px 30px color-mix(in srgb, #000 40%, transparent);
   font-size: 12.5px;
 }
@@ -246,12 +272,12 @@ body.ws-dragging iframe {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--fg) 55%, transparent);
+  color: color-mix(in srgb, var(--ui-text, var(--fg)) 55%, transparent);
 }
 .ws-menu-empty {
   margin: 0;
   padding: 2px 8px 6px;
-  color: color-mix(in srgb, var(--fg) 60%, transparent);
+  color: color-mix(in srgb, var(--ui-text, var(--fg)) 60%, transparent);
 }
 .ws-menu button {
   display: flex;
@@ -269,17 +295,17 @@ body.ws-dragging iframe {
 }
 .ws-menu button:hover,
 .ws-menu button:focus-visible {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
   outline: none;
 }
 .ws-check {
   width: 14px;
   flex: 0 0 auto;
-  color: var(--accent);
+  color: var(--ui-accent);
 }
 .ws-menu hr {
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ui-border);
   margin: 5px 4px;
 }
 
@@ -295,18 +321,18 @@ body.ws-dragging iframe {
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  border: 2px dashed color-mix(in srgb, var(--accent) 65%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--ui-accent) 65%, transparent);
   border-radius: 9px;
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 9%, transparent);
   transition:
     background 0.1s,
     border-color 0.1s;
 }
 .ws-target.on {
   border-style: solid;
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 28%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 22%, transparent);
 }
 .ws-target span {
   display: flex;
@@ -315,9 +341,9 @@ body.ws-dragging iframe {
   gap: 2px;
   padding: 5px 11px;
   border-radius: 999px;
-  background: var(--panel, var(--bg));
-  border: 1px solid var(--border);
-  color: var(--fg);
+  background: var(--ui-panel, var(--bg));
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text, var(--fg));
   font-size: 12px;
   font-weight: 600;
 }
@@ -329,9 +355,9 @@ body.ws-dragging iframe {
 .ws-split {
   position: absolute;
   box-sizing: border-box;
-  border: 2px solid var(--accent);
+  border: 2px solid var(--ui-accent);
   border-radius: 9px;
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 28%, transparent);
 }
 .ws-chip {
   position: absolute;
@@ -340,9 +366,9 @@ body.ws-dragging iframe {
   gap: 1px;
   padding: 5px 10px;
   border-radius: 8px;
-  border: 1px solid var(--accent);
-  background: var(--panel, var(--bg));
-  color: var(--fg);
+  border: 1px solid var(--ui-accent);
+  background: var(--ui-panel, var(--bg));
+  color: var(--ui-text, var(--fg));
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;

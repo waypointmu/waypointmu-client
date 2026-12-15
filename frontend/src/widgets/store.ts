@@ -81,7 +81,7 @@ export const useWidgets = create<State>((set, get) => ({
   },
 }));
 
-/** Menu > View > Show Snap Regions, and the Quick palette's entry. */
+/** Layout > Edit snap regions, and the Quick palette's entry. */
 export function showSnapRegions(): void {
   const fg = useSessions.getState().fg;
   if (!fg) return;
@@ -90,7 +90,7 @@ export function showSnapRegions(): void {
   useWidgets.getState().startEdit(fg);
 }
 
-/** Menu > View > Widgets. */
+/** The header's Layout menu, from the Quick palette. */
 export function openWidgetMenu(): void {
   if (useSessions.getState().fg) useWidgets.getState().setMenu(true);
 }
