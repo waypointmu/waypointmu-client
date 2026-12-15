@@ -1,4 +1,4 @@
-import { BUILTIN_THEMES } from '../src/themes';
+import { BUILTIN_THEMES } from './themes-fixture';
 import type { Theme } from '../src/themes/schema';
 
 // vitest blanks `?raw` css and the project has no node typings, so read the file through a typed dynamic import

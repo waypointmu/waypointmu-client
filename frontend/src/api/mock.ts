@@ -1,3 +1,5 @@
+import { standardThemes } from './mock-themes';
+import { parseThemeJson } from '../themes/schema';
 import { ansiSpans } from './ansi';
 import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
 import type { Activation, ModelState } from '../model/types';
@@ -53,7 +55,7 @@ import type {
   WorldField,
   MenuSection,
   LayoutStarter,
-  ThemeFile,
+  ThemeSet,
   DiagReport,
   BugReportFile,
   BugReportExtras,
@@ -1405,13 +1407,27 @@ export class MockEngine implements EngineAPI {
   }
   // ---- themes folder (the real one is a directory on disk)
   private themeFiles = new Map<string, string>();
-  async listThemes(): Promise<ThemeFile[]> {
-    return [...this.themeFiles.entries()].map(([id, json]) => ({
-      id,
-      file: `${id}.json`,
-      json,
-      modified: 0,
-    }));
+  async listThemes(): Promise<ThemeSet> {
+    const themes: ThemeSet['themes'] = [...standardThemes()];
+    const problems: ThemeSet['problems'] = [];
+    for (const [name, json] of this.themeFiles) {
+      const file = `${name}.json`;
+      try {
+        const t = { ...parseThemeJson(json), file };
+        const i = themes.findIndex((x) => x.id === t.id);
+        if (i < 0) themes.push(t);
+        else themes[i] = t;
+      } catch (e) {
+        problems.push({ file, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return { themes, problems };
+  }
+  /** ids the window asked to export, for tests */
+  exported: string[] = [];
+  async exportTheme(id: string): Promise<string> {
+    this.exported.push(id);
+    return `${id}.json`;
   }
   /** what the window asked of the icon badge and the desktop notifications, for tests */
   badge: number[] = [];

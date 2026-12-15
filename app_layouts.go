@@ -9,15 +9,18 @@ package main
 // folder (Preferences > Appearance), validated by the window.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"github.com/waypointmu/waypointmu-client/internal/config"
 	"github.com/waypointmu/waypointmu-client/internal/layouts"
 	"github.com/waypointmu/waypointmu-client/internal/themes"
+	engineThemes "github.com/waypointmu/waypointmu/themes"
 )
 
 func (a *App) layoutMgr() (*layouts.Manager, error) {
@@ -122,14 +125,37 @@ func (a *App) themeMgr() (*themes.Manager, error) {
 	return themes.New(filepath.Join(cfg.Dir(), "themes")), nil
 }
 
-// ListThemes lists the theme files in the user's folder.
-func (a *App) ListThemes() ([]themes.File, error) {
+// ListThemes is every theme the player can choose: the standard ones and the valid files in the
+// themes folder, with the files that were skipped and why.
+func (a *App) ListThemes() (engineThemes.Set, error) {
 	m, err := a.themeMgr()
 	if err != nil {
-		return nil, err
+		return engineThemes.Set{}, err
 	}
-	l, err := m.List()
-	return nonNil(l), err
+	return m.Load(), nil
+}
+
+// ExportTheme asks where to save the theme as a file and writes it there. It returns the path, or
+// "" when the player cancels.
+func (a *App) ExportTheme(id string) (string, error) {
+	m, err := a.themeMgr()
+	if err != nil {
+		return "", err
+	}
+	b, err := m.Export(id)
+	if err != nil {
+		return "", err
+	}
+	ctx := a.ctxValue()
+	if ctx == nil {
+		return "", errors.New("window is not ready")
+	}
+	p, err := wailsruntime.SaveFileDialog(ctx, wailsruntime.SaveDialogOptions{Title: "Export the theme", DefaultFilename: id + ".json",
+		DefaultDirectory: downloadsDir(), Filters: []wailsruntime.FileFilter{{DisplayName: "Theme (*.json)", Pattern: "*.json"}}})
+	if err != nil || p == "" {
+		return "", err
+	}
+	return p, os.WriteFile(p, b, 0o644)
 }
 
 // ThemesDir is the folder the user's themes live in.

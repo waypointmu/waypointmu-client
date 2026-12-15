@@ -923,12 +923,11 @@ export interface ClientTheme {
   ansi: string[];
 }
 
-/** A file in the user's themes folder; `json` is its contents, validated by the window. */
-export interface ThemeFile {
-  id: string;
-  file: string;
-  json: string;
-  modified: number;
+/** The themes to choose from: the standard ones and the valid files of the themes folder (`file` set), plus the files
+ * that were skipped. */
+export interface ThemeSet {
+  themes: (import('../themes/schema').Theme & { file?: string })[];
+  problems: { file: string; error: string }[];
 }
 
 /** A layout file in the user's layouts folder (docs/LAYOUTS.md). */
@@ -1294,8 +1293,10 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   setLuaVar(name: string, value: unknown): Promise<void>;
   /** Loads the `<lua>` block of the layout in use (empty id or code unloads the previous one). */
   setLayoutLua(id: string, code: string): Promise<void>;
-  /** The themes folder: `<id>.json` or `<id>/theme.json` per theme. */
-  listThemes(): Promise<ThemeFile[]>;
+  /** The themes: standard, plus `<name>.json` or `<name>/theme.json` from the themes folder. */
+  listThemes(): Promise<ThemeSet>;
+  /** Save a theme as a file where the player chooses; resolves to the path, or '' when cancelled. */
+  exportTheme?(id: string): Promise<string>;
   themesDir(): Promise<string>;
   /** Tell the worlds' packages which theme they are shown in: the All worlds theme, and the tabs whose world has its own. */
   setClientThemes?(def: ClientTheme, bySession: Record<string, ClientTheme>): Promise<void>;

@@ -4,13 +4,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DevToolsPanel } from './DevTools';
 import { useDevTools } from './store';
-import { applyTheme, dark } from '../themes';
+import { applyTheme, fallbackTheme } from '../themes';
 import { installWindowCycleKeys } from '../lib/windowCycle';
 import '../styles/app.css';
 import '../components/brand/theme-waypointmu.css';
 
 export function startDevToolsWindow(): void {
-  applyTheme(dark);
+  applyTheme(fallbackTheme);
   document.title = 'WaypointMU Developer Tools';
   const app = (
     window as unknown as { go?: { main?: { DevToolsApp?: { CycleWindow?: (d: number) => Promise<void> } } } }

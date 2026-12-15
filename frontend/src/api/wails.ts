@@ -53,7 +53,7 @@ import type {
   TFScript,
   TFScriptResult,
   TFWorld,
-  ThemeFile,
+  ThemeSet,
   WorldConfig,
 } from './types';
 import type {
@@ -443,7 +443,8 @@ export class WailsEngine implements EngineAPI {
   listLayouts = () => list(call<LayoutInfo[] | null>('ListLayouts')).catch(() => [] as LayoutInfo[]);
   layoutStarters = () =>
     list(call<LayoutStarter[] | null>('LayoutStarters')).catch(() => [] as LayoutStarter[]);
-  listThemes = () => list(call<ThemeFile[] | null>('ListThemes')).catch(() => [] as ThemeFile[]);
+  listThemes = () => call<ThemeSet>('ListThemes');
+  exportTheme = (id: string) => call<string>('ExportTheme', id);
   soundMuteState = (..._a: unknown[]): Promise<'' | 'global' | 'world'> => Promise.resolve('');
   gfxSnapshot = (..._a: unknown[]): Promise<GfxOp[]> => Promise.resolve([]);
   luaVars = (..._a: unknown[]): Promise<Record<string, unknown>> => Promise.resolve({});

@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HelpWindow } from '../components/help/HelpBrowser';
 import { useHelp } from './store';
-import { applyTheme, dark } from '../themes';
+import { applyTheme, fallbackTheme } from '../themes';
 import { installWindowCycleKeys } from '../lib/windowCycle';
 import '../styles/app.css';
 
@@ -17,7 +17,7 @@ export async function startHelpWindow(app: {
   InitialTopic: () => Promise<string>;
   CycleWindow?: (dir: number) => Promise<void>;
 }): Promise<void> {
-  applyTheme(dark);
+  applyTheme(fallbackTheme);
   document.title = 'WaypointMU Help';
   if (app.CycleWindow) installWindowCycleKeys((d) => app.CycleWindow?.(d));
   useHelp.getState().request((await app.InitialTopic().catch(() => '')) ?? '');

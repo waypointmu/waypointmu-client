@@ -5,7 +5,7 @@ import { MockEngine } from '../src/api/mock';
 import { resetStores, useSessions, useSettings } from '../src/state/stores';
 import { clearHistories } from '../src/state/history';
 import { findTheme } from '../src/themes';
-import { dark, highContrast, light, waypointmu } from '../src/themes/builtin';
+import { dark, highContrast, light, waypointmu } from './themes-fixture';
 import { stubLayout } from './helpers';
 
 let engine: MockEngine;

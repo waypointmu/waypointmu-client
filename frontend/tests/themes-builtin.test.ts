@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_THEMES, clientTheme, dungeon, parchment, parseTheme, sciFi } from '../src/themes';
+import { clientTheme, parseTheme } from '../src/themes';
+import { BUILTIN_THEMES, dungeon, parchment, sciFi } from './themes-fixture';
 
 const lum = (hex: string): number => {
   const [r, g, b] = [1, 3, 5].map((i) => {

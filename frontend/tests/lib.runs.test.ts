@@ -3,7 +3,7 @@ import vectors from './fixtures/ansi-vectors.json';
 import { applyHighlights, resolveStyle, spansToRuns } from '../src/lib/runs';
 import type { RenderOptions, RenderTheme } from '../src/lib/runs';
 import type { Span } from '../src/api/types';
-import { dark } from '../src/themes';
+import { dark } from './themes-fixture';
 
 const theme: RenderTheme = { fg: dark.fg, bg: dark.bg, ansi: dark.ansi };
 const opts: RenderOptions = { boldAsBright: false, minContrast: 0, linkify: true };

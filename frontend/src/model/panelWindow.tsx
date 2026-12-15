@@ -7,7 +7,7 @@ import { NodeView, themeProps } from '../../packages/model-view/src';
 import { AppHost } from './appHost';
 import { followModel, treeById, useModel } from './store';
 import type { Activation, ModelState } from './types';
-import { applyTheme, dark } from '../themes';
+import { applyTheme, fallbackTheme } from '../themes';
 import { installWindowCycleKeys } from '../lib/windowCycle';
 import '../styles/app.css';
 import '../components/brand/theme-waypointmu.css';
@@ -67,7 +67,7 @@ function PoppedPanel({ app, session, window: win, title }: { app: PanelAppAPI; s
 }
 
 export async function startPanelWindow(app: PanelAppAPI): Promise<void> {
-  applyTheme(dark);
+  applyTheme(fallbackTheme);
   const info = await app.Info();
   document.title = info.title || info.window;
   if (app.CycleWindow) installWindowCycleKeys((d) => app.CycleWindow?.(d));

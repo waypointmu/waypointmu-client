@@ -1,5 +1,5 @@
 /*
- * The WaypointMU theme (themes/builtin.ts, id "waypointmu"): one backdrop behind the whole window, the
+ * The WaypointMU theme (themes/standard/waypointmu.json in the engine, id "waypointmu"): one backdrop behind the whole window, the
  * navy starfield and faint bridge grid, with the chrome as translucent glass over it. Imported after
  * styles/app.css (App.tsx) so its rules win ties. Only this theme is touched: dark, light, high contrast
  * and imported themes keep their flat chrome. No animation, no backdrop-filter (the output scrolls under

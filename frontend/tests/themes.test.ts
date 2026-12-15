@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BUILTIN_THEMES,
-  applyTheme,
-  dark,
-  findTheme,
-  light,
-  parseTheme,
-  parseThemeJson,
-  waypointmu,
-} from '../src/themes';
+import { applyTheme, findTheme, parseTheme, parseThemeJson } from '../src/themes';
+import { BUILTIN_THEMES, dark, light, waypointmu } from './themes-fixture';
 import { contrastRatio } from '../src/lib/palette';
 
 describe('themes', () => {
@@ -63,19 +55,19 @@ describe('themes', () => {
   });
 });
 
-describe('themes folder', () => {
-  it('uses valid files, reports bad ones, and refuses ids that shadow built-ins', async () => {
-    const { setFolderThemes, allThemes } = await import('../src/themes');
-    const ok = JSON.stringify({ ...dark, id: 'night', name: 'Night' });
-    const dup = JSON.stringify({ ...dark, id: 'dark', name: 'Again' });
-    const problems = setFolderThemes([
-      { id: 'night', file: 'night.json', json: ok, modified: 0 },
-      { id: 'bad', file: 'bad/theme.json', json: '{nope', modified: 0 },
-      { id: 'dup', file: 'dup.json', json: dup, modified: 0 },
-    ]);
-    expect(allThemes().map((t) => t.id)).toContain('night');
-    expect(problems.map((p) => p.file)).toEqual(['bad/theme.json', 'dup.json']);
-    setFolderThemes([]);
+describe('themes from the engine', () => {
+  it('lists what the engine sent, a folder theme over a standard id, and the fallback before it answers', async () => {
+    const { setThemes, allThemes, fallbackTheme } = await import('../src/themes');
+    expect(setThemes({ themes: [], problems: [] })).toEqual([]);
+    expect(allThemes()).toEqual([fallbackTheme]);
+    const problems = setThemes({
+      themes: [waypointmu, { ...dark, name: 'My dark', file: 'dark.json' }, { ...dark, id: 'night', name: 'Night' }],
+      problems: [{ file: 'bad.json', error: 'theme: not valid JSON' }],
+    });
+    expect(findTheme('dark').name).toBe('My dark');
+    expect(findTheme('night').name).toBe('Night');
+    expect(problems.map((p) => p.file)).toEqual(['bad.json']);
+    setThemes({ themes: BUILTIN_THEMES, problems: [] });
     expect(allThemes().map((t) => t.id)).not.toContain('night');
   });
 });

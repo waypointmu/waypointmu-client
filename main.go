@@ -9,6 +9,7 @@ import (
 	"embed"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 
@@ -89,18 +90,21 @@ func main() {
 	}
 	a := NewApp()
 	width, height := 1100, 720
-	tbSetting, theme := "", ""
+	tbSetting, theme, themesDir := "", "", ""
 	if dir, err := configDir(); err == nil {
 		if st, err := config.Open(dir); err == nil {
 			if w := st.Window(); w.Valid && w.Width >= 700 && w.Height >= 420 {
 				width, height = w.Width, w.Height
 			}
 			tbSetting, theme = st.Settings().TitleBar, st.Settings().Theme
+			if themesDir = config.ExpandPath(st.Settings().ThemesDir); themesDir == "" {
+				themesDir = filepath.Join(st.Dir(), "themes")
+			}
 		}
 	}
 	// the title bar is chosen when the window is made (titlebar.go); its colours follow the theme later
 	activeTitleBar = effectiveTitleBar(tbSetting, runtime.GOOS, windowsBuildNumber())
-	tbColours := startTitleBarColours(theme)
+	tbColours := startTitleBarColours(themesDir, theme)
 	bg := options.RGBA{R: bgR, G: bgG, B: bgB, A: 255}
 	if r, g, b, ok := rgbOf(tbColours.Caption); ok && activeTitleBar != titleBarSystem {
 		bg = options.RGBA{R: r, G: g, B: b, A: 255}

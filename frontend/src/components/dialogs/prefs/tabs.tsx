@@ -52,6 +52,7 @@ export interface PrefsCtx {
   changeThemesDir(dir: string): void;
   browseThemes(): void;
   importTheme(e: ChangeEvent<HTMLInputElement>): void;
+  exportTheme(id: string): void;
   folders: ScriptFolders | null;
   browseScripts(): void;
   history: {
@@ -592,9 +593,20 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
                 Browse...
               </button>
               <button type="button" onClick={() => c.openFolder(c.themesDir)}>
-                Open
+                Open themes folder
               </button>
             </span>
+          ),
+        },
+        {
+          id: 'theme-export',
+          label: 'Export this theme',
+          hint: 'Saves the chosen theme as a .json file, to share or to edit into one of your own.',
+          keys: ['export theme'],
+          control: (cid) => (
+            <button id={cid} type="button" onClick={() => c.exportTheme((inWorld && w?.theme) || s.theme)}>
+              Export...
+            </button>
           ),
         },
         {

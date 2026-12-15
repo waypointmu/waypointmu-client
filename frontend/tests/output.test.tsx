@@ -5,7 +5,7 @@ import { getBuffer, resetStores, useSessions, useSettings } from '../src/state/s
 import { DEFAULT_SETTINGS } from '../src/api/types';
 import type { Line } from '../src/api/types';
 import { mkLine, stubLayout } from './helpers';
-import { dark } from '../src/themes/builtin';
+import { dark } from './themes-fixture';
 const rgbOf = (hex: string): string =>
   `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
 

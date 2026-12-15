@@ -1,3 +1,6 @@
+import { standardThemes } from '../src/api/mock-themes';
+import { setThemes } from '../src/themes';
+
 import '@testing-library/jest-dom/vitest';
 
 if (!('ResizeObserver' in globalThis)) {
@@ -49,3 +52,5 @@ for (const m of ['scrollBy', 'scrollTo'] as const) {
     if (keys.length) throw new Error(`React: repeated sibling key ${keys[0]}`);
   });
 }
+
+setThemes({ themes: standardThemes(), problems: [] }); // the engine has answered

@@ -14,6 +14,8 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/waypointmu/waypointmu/themes"
 )
 
 // The window's title bar (Preferences > Appearance > Title bar), chosen when the window is made:
@@ -99,21 +101,16 @@ type titleBarColours struct {
 	Dark                  bool
 }
 
-// builtinTitleBarColours are the built-in themes' (frontend/src/themes/builtin.ts), for the first
-// frame before the window's page has said which theme is in use; a theme from the themes folder
-// starts as the default and is coloured as soon as the page loads.
-var builtinTitleBarColours = map[string]titleBarColours{
-	"waypointmu":    {Caption: "#0f1630", Text: "#e3ecf8", Border: "#2a3a66", Dark: true},
-	"dark":          {Caption: "#1b1e23", Text: "#d4d7dd", Border: "#2d3239", Dark: true},
-	"light":         {Caption: "#f0efec", Text: "#24292f", Border: "#d4d2cc", Dark: false},
-	"high-contrast": {Caption: "#000000", Text: "#ffffff", Border: "#ffffff", Dark: true},
-}
-
-func startTitleBarColours(theme string) titleBarColours {
-	if c, ok := builtinTitleBarColours[theme]; ok {
-		return c
+// startTitleBarColours are the frame's colours for the first frame, before the window's page has
+// said which theme is in use: from the theme itself (standard, or a file in themesDir), or the
+// default theme when the saved id names nothing.
+func startTitleBarColours(themesDir, theme string) titleBarColours {
+	set := themes.Load(themesDir)
+	t, ok := set.Find(theme)
+	if !ok {
+		t, _ = set.Find(themes.DefaultID)
 	}
-	return builtinTitleBarColours["waypointmu"]
+	return titleBarColours{Caption: t.Chrome.Panel, Text: t.Chrome.Text, Border: t.Chrome.Border, Dark: t.Kind == "dark"}
 }
 
 // macTitleBar is the macOS title bar for a mode.

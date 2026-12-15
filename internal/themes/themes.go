@@ -1,25 +1,19 @@
-// Package themes reads the user's theme folder: every "<id>.json" file, or "<id>/theme.json" in a
-// sub-folder of its own, is a theme. The window validates the contents; this package only finds them.
+// Package themes manages the player's themes folder for the window: reading (with the standard
+// themes, through the engine's themes package), saving an imported file and deleting one.
 package themes
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
-	"strings"
+
+	"github.com/waypointmu/waypointmu/themes"
 )
 
 var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
-
-// File is one theme found in the folder.
-type File struct {
-	ID       string `json:"id"`   // from the file or folder name
-	File     string `json:"file"` // path relative to the folder
-	JSON     string `json:"json"` // contents, for the window to validate
-	Modified int64  `json:"modified"`
-}
 
 // Manager owns a themes folder.
 type Manager struct{ dir string }
@@ -33,53 +27,43 @@ func (m *Manager) Dir() string { return m.dir }
 // ValidID reports whether id is usable as a file name.
 func ValidID(id string) bool { return idRe.MatchString(id) }
 
-// List returns the themes in the folder, sorted by id. A missing folder is an empty list.
-func (m *Manager) List() ([]File, error) {
-	ents, err := os.ReadDir(m.dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out []File
-	for _, e := range ents {
-		var rel, id string
-		switch {
-		case e.IsDir():
-			id, rel = e.Name(), filepath.Join(e.Name(), "theme.json")
-		case strings.HasSuffix(e.Name(), ".json"):
-			id, rel = strings.TrimSuffix(e.Name(), ".json"), e.Name()
-		default:
-			continue
-		}
-		if !ValidID(id) {
-			continue
-		}
-		p := filepath.Join(m.dir, rel)
-		b, err := os.ReadFile(p)
-		if err != nil || len(b) > 256<<10 {
-			continue
-		}
-		var mod int64
-		if st, err := os.Stat(p); err == nil {
-			mod = st.ModTime().UnixMilli()
-		}
-		out = append(out, File{ID: id, File: filepath.ToSlash(rel), JSON: string(b), Modified: mod})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
-}
+// Load returns the standard themes plus the valid ones in the folder, and the files it skipped.
+func (m *Manager) Load() themes.Set { return themes.Load(m.dir) }
 
-// Save writes "<id>.json" (replacing an existing one).
-func (m *Manager) Save(id, json string) error {
+// Save validates a theme and writes it as "<id>.json" (replacing an existing one).
+func (m *Manager) Save(id, data string) error {
 	if !ValidID(id) {
 		return errors.New("theme id may use a-z, 0-9, - and _ only")
+	}
+	if _, err := themes.Parse([]byte(data)); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(m.dir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(m.dir, id+".json"), []byte(json), 0o644)
+	// a link already under that name is replaced, never written through
+	p := filepath.Join(m.dir, id+".json")
+	if st, err := os.Lstat(p); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		if err := os.Remove(p); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(p, []byte(data), 0o644)
+}
+
+// Export is the theme with that id as the contents of a theme file.
+func (m *Manager) Export(id string) ([]byte, error) {
+	t, ok := m.Load().Find(id)
+	if !ok {
+		return nil, errors.New("there is no theme " + id)
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(t); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }
 
 // Delete removes a theme file (or its folder).

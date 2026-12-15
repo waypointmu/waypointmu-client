@@ -9,7 +9,7 @@ import type { ChangeEvent, KeyboardEvent } from 'react';
 import { useSessions, useSettings, useUi, setBufferCap } from '../../state/stores';
 import { seedHistory } from '../../state/history';
 import type { LayoutInfo, ScriptFolders, Settings, WorldConfig } from '../../api/types';
-import { parseThemeJson, useThemeVersion } from '../../themes';
+import { parseThemeJson, setThemes, useThemeVersion } from '../../themes';
 import { LIMITS, parseLimit } from '../../lib/scriptLimits';
 import type { LimitName } from '../../lib/scriptLimits';
 import { Dialog } from './Dialog';
@@ -116,6 +116,11 @@ export function SettingsDialog() {
     void engine
       .themesDir()
       .then(setThemesDir)
+      .catch(() => undefined);
+    // a file may have been dropped in since the last look
+    void engine
+      .listThemes()
+      .then(setThemes)
       .catch(() => undefined);
     void engine
       .listLayouts()
@@ -255,6 +260,7 @@ export function SettingsDialog() {
       const t = parseThemeJson(await f.text());
       if (!engine) throw new Error('not connected to the engine');
       await engine.saveTheme(t.id, JSON.stringify(JSON.parse(await f.text()), null, 2));
+      setThemes(await engine.listThemes());
       update({ theme: t.id });
       setErr('');
     } catch (x) {
@@ -314,6 +320,9 @@ export function SettingsDialog() {
     changeThemesDir,
     browseThemes,
     importTheme: (e) => void importTheme(e),
+    exportTheme: (id) => {
+      void engine?.exportTheme?.(id).catch((e: unknown) => setErr(String(e)));
+    },
     folders,
     browseScripts,
     history: { fg, stored, confirm: confirmClear, setConfirm: setConfirmClear, clear: clearHistory },

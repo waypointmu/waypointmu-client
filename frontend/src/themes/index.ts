@@ -1,18 +1,16 @@
-import { BUILTIN_THEMES, waypointmu } from './builtin';
+import { create } from 'zustand';
+import type { ThemeSet } from '../api/types';
+import { fallbackTheme } from './fallback';
 import type { Theme } from './schema';
+import type { ClientTheme } from '../api/types';
 
 export * from './schema';
-export { BUILTIN_THEMES, waypointmu, dark, light, highContrast, dungeon, sciFi, parchment } from './builtin';
+export { fallbackTheme } from './fallback';
 
-import { create } from 'zustand';
-import type { ClientTheme, ThemeFile } from '../api/types';
-import { parseThemeJson } from './schema';
+// The themes are JSON files, read by the engine: the standard ones it ships with and the player's themes folder.
+let themes: Theme[] = [fallbackTheme];
 
-// Custom themes live in the themes folder (a "<id>.json" file, or "<id>/theme.json"); the app reads them
-// through the engine and keeps the valid ones here.
-let custom: Theme[] = [];
-
-/** Bumped when the set of folder themes changes, so views showing the current theme re-read it. */
+/** Bumped when the set of themes changes, so views showing the current theme re-read it. */
 export const useThemeVersion = create<{ version: number }>(() => ({ version: 0 }));
 
 export interface ThemeProblem {
@@ -20,27 +18,14 @@ export interface ThemeProblem {
   error: string;
 }
 
-/** Replace the folder themes with what the folder holds now. Themes that don't validate are reported, not used. */
-export function setFolderThemes(files: ThemeFile[]): ThemeProblem[] {
-  const next: Theme[] = [];
-  const problems: ThemeProblem[] = [];
-  const taken = new Set(BUILTIN_THEMES.map((t) => t.id));
-  for (const f of files) {
-    try {
-      const t = parseThemeJson(f.json);
-      if (taken.has(t.id)) throw new Error(`theme: id "${t.id}" is already used`);
-      taken.add(t.id);
-      next.push(t);
-    } catch (e) {
-      problems.push({ file: f.file, error: e instanceof Error ? e.message : String(e) });
-    }
-  }
-  custom = next;
+/** Replace the themes with what the engine has now. Returns the files it could not use. */
+export function setThemes(set: ThemeSet): ThemeProblem[] {
+  themes = set.themes?.length ? set.themes : [fallbackTheme];
   useThemeVersion.setState((s) => ({ version: s.version + 1 }));
-  return problems;
+  return set.problems ?? [];
 }
 
-export const allThemes = (): Theme[] => [...BUILTIN_THEMES, ...custom];
+export const allThemes = (): Theme[] => themes;
 
 /** The theme the player picked, or the default (WaypointMU) when it names nothing we have.
  *
@@ -48,7 +33,8 @@ export const allThemes = (): Theme[] => [...BUILTIN_THEMES, ...custom];
  * light (or to a high-contrast scheme) gave people a blinding white window they never asked for. The high-contrast theme
  * is still in the list for anyone who wants it. A settings file that still says "system" (or nothing) is migrated to
  * "waypointmu" by the engine, and the fallback here covers it too. */
-export const findTheme = (id: string): Theme => allThemes().find((t) => t.id === id) ?? waypointmu;
+export const findTheme = (id: string): Theme =>
+  themes.find((t) => t.id === id) ?? themes.find((t) => t.id === 'waypointmu') ?? fallbackTheme;
 
 /** Apply a theme through CSS variables on `el` (default: <html>). Instant, no re-render needed for chrome. */
 export function applyTheme(theme: Theme, el: HTMLElement = document.documentElement): void {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import golden from './fixtures/xterm256.json';
 import { colorToHex, contrastRatio, ensureContrast, xtermHex } from '../src/lib/palette';
-import { dark, light } from '../src/themes';
+import { dark, light } from './themes-fixture';
 
 describe('xterm palette golden', () => {
   it('has the expected literal anchors', () => {

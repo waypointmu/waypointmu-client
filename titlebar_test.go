@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/waypointmu/waypointmu/themes"
+)
 
 func TestEffectiveTitleBar(t *testing.T) {
 	for _, tc := range []struct {
@@ -49,16 +53,17 @@ func TestColorRef(t *testing.T) {
 }
 
 func TestStartTitleBarColours(t *testing.T) {
-	if c := startTitleBarColours("light"); c.Dark || c.Caption != "#f0efec" {
+	if c := startTitleBarColours("", "light"); c.Dark || c.Caption != "#f0efec" {
 		t.Errorf("light: %+v", c)
 	}
-	if c := startTitleBarColours("someone-elses"); !c.Dark || c.Caption != "#0f1630" {
+	if c := startTitleBarColours(t.TempDir(), "someone-elses"); !c.Dark || c.Caption != "#0f1630" {
 		t.Errorf("unknown theme should start as the default: %+v", c)
 	}
-	for id, c := range builtinTitleBarColours {
+	for _, th := range themes.Standard() {
+		c := startTitleBarColours("", th.ID)
 		for _, h := range []string{c.Caption, c.Text, c.Border} {
 			if _, ok := colorRef(h); !ok {
-				t.Errorf("%s: bad colour %q", id, h)
+				t.Errorf("%s: bad colour %q", th.ID, h)
 			}
 		}
 	}

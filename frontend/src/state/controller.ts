@@ -16,7 +16,7 @@ import { toggleObjectEditor } from '../screens/objectEditor';
 import { useScreens } from '../screens/store';
 import { runUndoRedo } from '../lib/editcommands';
 import { useLayoutData } from '../layout/store';
-import { setFolderThemes } from '../themes';
+import { setThemes } from '../themes';
 import { lineText } from '../lib/runs';
 import { SHOW_MUDLET } from '../lib/features';
 
@@ -336,12 +336,16 @@ export async function startController(
     .then((v) => useLayoutData.getState().setLua(v))
     .catch(() => undefined);
 
-  // the themes folder: loaded now and whenever it changes
+  // the themes (standard and the themes folder): loaded now and whenever the folder changes
+  let themeProblems = '';
   const loadThemes = (): void => {
     void engine
       .listThemes()
-      .then((files) => {
-        for (const p of setFolderThemes(files)) ui.toast('warn', `${p.file}: ${p.error}`);
+      .then((set) => {
+        const problems = setThemes(set);
+        const now = JSON.stringify(problems);
+        if (now !== themeProblems) for (const p of problems) ui.toast('warn', `${p.file}: ${p.error}`);
+        themeProblems = now;
       })
       .catch(() => undefined);
   };

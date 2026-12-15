@@ -6,7 +6,7 @@ import { MockEngine } from '../src/api/mock';
 import { resetStores, useSessions, useSettings, useUi } from '../src/state/stores';
 import { clearHistories } from '../src/state/history';
 import { stubLayout } from './helpers';
-import { dark } from '../src/themes/builtin';
+import { dark } from './themes-fixture';
 const rgbOf = (hex: string): string =>
   `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
 
