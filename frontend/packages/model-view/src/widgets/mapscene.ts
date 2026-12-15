@@ -14,6 +14,14 @@ export interface Room {
   name: string;
   states: string[];
   slots: Record<string, unknown>;
+  /** What the room says of its own sides: {n: 'open' | 'door' | 'closed' | 'locked'}. */
+  exits: Record<string, unknown>;
+  /** A material the package resolved itself; '' derives one from the terrain. */
+  material: string;
+  /** The four sides in 2 bits each, n e s w from the low bits: wall, open, closed, locked. */
+  sides: number | null;
+  /** Exit to 'open', 'closed' or 'locked'; only exits with a door. */
+  doors: Record<string, unknown>;
 }
 
 export interface Link {
@@ -33,6 +41,12 @@ export interface Marker {
   color: unknown;
   count: number;
   name: string;
+  /** you, party, npc or hostile; '' for a plain marker. */
+  kind: string;
+  /** The name of a sprite in the tile pack; '' for the kind's own. */
+  token: string;
+  /** Health from 0 to 1; null draws no bar. */
+  hp: number | null;
 }
 
 export interface Label {
@@ -60,6 +74,8 @@ export interface Scene {
   floors: Map<number, Floor>;
   markers: Marker[];
   markersAt: Map<string, Marker[]>;
+  /** Every link as given, for the cell views. */
+  links: { from: string; to: string; door: unknown }[];
 }
 
 const floorOf = (s: Scene, z: number): Floor => {
@@ -78,7 +94,7 @@ function put<T>(m: Map<string, T[]>, key: string, v: T): void {
 }
 
 export function buildScene(rooms: unknown, links: unknown, markers: unknown, labels: unknown): Scene {
-  const s: Scene = { byId: new Map(), floors: new Map(), markers: [], markersAt: new Map() };
+  const s: Scene = { byId: new Map(), floors: new Map(), markers: [], markersAt: new Map(), links: [] };
   for (const v of list(rooms)) {
     if (!isObj(v)) continue;
     const r: Room = {
@@ -92,6 +108,10 @@ export function buildScene(rooms: unknown, links: unknown, markers: unknown, lab
       name: text(v.name),
       states: list(v.states ?? (v.state ? [v.state] : [])).map(text),
       slots: isObj(v.slots) ? v.slots : {},
+      exits: isObj(v.exits) ? v.exits : {},
+      material: text(v.material),
+      sides: typeof v.sides === 'number' && Number.isInteger(v.sides) ? v.sides & 255 : null,
+      doors: isObj(v.doors) ? v.doors : {},
     };
     s.byId.set(r.id, r);
     const f = floorOf(s, r.z);
@@ -105,6 +125,7 @@ export function buildScene(rooms: unknown, links: unknown, markers: unknown, lab
     const b = s.byId.get(text(v.to));
     // an exit to another floor, or to a room not known yet, has no line
     if (!a || !b || a.z !== b.z) continue;
+    s.links.push({ from: a.id, to: b.id, door: v.door ?? (isObj(v.slots) ? v.slots.door : undefined) });
     const l: Link = { id: text(v.id), x1: a.x, y1: a.y, x2: b.x, y2: b.y, z: a.z, slots: isObj(v.slots) ? v.slots : {} };
     const f = floorOf(s, a.z);
     const x0 = Math.floor(Math.min(a.x, b.x) / BUCKET);
@@ -118,7 +139,17 @@ export function buildScene(rooms: unknown, links: unknown, markers: unknown, lab
     if (!isObj(v)) continue;
     const room = s.byId.get(text(v.room));
     if (!room) continue;
-    const m: Marker = { id: text(v.id), room, symbol: text(v.symbol), color: v.color, count: num(v.count, 1), name: text(v.name) };
+    const m: Marker = {
+      id: text(v.id),
+      room,
+      symbol: text(v.symbol),
+      color: v.color,
+      count: num(v.count, 1),
+      name: text(v.name),
+      kind: text(v.kind),
+      token: text(v.token),
+      hp: typeof v.hp === 'number' ? Math.min(1, Math.max(0, v.hp)) : null,
+    };
     s.markers.push(m);
     put(s.markersAt, room.id, m);
   }
@@ -179,11 +210,11 @@ export interface Target {
 }
 
 /** What is at the point (x, y), in cells, on floor z. A marker is over its room. */
-export function hitTest(s: Scene, z: number, x: number, y: number): Target | null {
+export function hitTest(s: Scene, z: number, x: number, y: number, size = ROOM): Target | null {
   const near = visible(s, z, x, y, x, y).rooms;
   for (let i = near.length - 1; i >= 0; i--) {
     const r = near[i];
-    if (Math.abs(r.x - x) > ROOM / 2 || Math.abs(r.y - y) > ROOM / 2) continue;
+    if (Math.abs(r.x - x) > size / 2 || Math.abs(r.y - y) > size / 2) continue;
     const here = s.markersAt.get(r.id);
     const m = here?.[here.length - 1];
     if (m && Math.hypot(r.x - x, r.y - y) <= ROOM * 0.3) return { kind: 'marker', id: m.id, room: r.id };
