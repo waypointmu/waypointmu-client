@@ -61,8 +61,8 @@ func TestGMCPReachesJSAndLuaListeners(t *testing.T) {
 			heard = append(heard, fmt.Sprint(a...))
 		})
 		src := `export function start() {
-  wpmu.gmcp.on("Room.Info", () => wpmu.events.raise("heard", "room ", wpmu.gmcp.get("Room.Info.name")));
-  wpmu.gmcp.on("Char.Vitals", () => wpmu.events.raise("heard", "hp ", String(wpmu.gmcp.get("Char.Vitals.hp"))));
+  wpmu.gmcp.on("Room.Info", (name, data) => wpmu.events.raise("heard", "room ", data.name));
+  wpmu.gmcp.on("Char.Vitals", (name, data) => wpmu.events.raise("heard", "hp ", String(data.hp)));
 }`
 		rs.World("gm").Load(perm.Principal{Kind: perm.WorldPkg, ID: "listener", World: "gm"},
 			js.Package{Files: map[string]string{"main.js": src}, Entry: "main.js"},
@@ -80,18 +80,21 @@ func TestGMCPReachesJSAndLuaListeners(t *testing.T) {
 		}
 		return loaded
 	})
-	s.e.PlayerSend("gm", `/lua wpmu.on("gmcp", function(m) wpmu.echo("lua heard " .. m.package) end) wpmu.echo("lua ready")`)
+	s.e.PlayerSend("gm", `/lua wpmu.on("gmcp", function(m) wpmu.echo("lua heard " .. m.package .. " " .. tostring(m.data.name or m.data.hp)) end) wpmu.echo("lua ready")`)
 	eventually(t, s.r, "the Lua listener", func() bool { return strings.Contains(s.r.dump(), "lua ready") })
 
-	for _, m := range []string{`Room.Info {"name":"Cellar"}`, `Char.Vitals {"hp":42}`} {
-		c.Write(append(append([]byte{255, 250, 201}, m...), 255, 240)) // IAC SB GMCP ... IAC SE
+	// two messages of one name in one write: each listener gets both bodies
+	var out []byte
+	for _, m := range []string{`Room.Info {"name":"Cellar"}`, `Room.Info {"name":"Attic"}`, `Char.Vitals {"hp":42}`} {
+		out = append(append(append(out, 255, 250, 201), m...), 255, 240) // IAC SB GMCP ... IAC SE
 	}
+	c.Write(out)
 	eventually(t, s.r, "both listeners", func() bool {
 		mu.Lock()
 		js := strings.Join(heard, "|")
 		mu.Unlock()
 		out := s.r.dump()
-		return strings.Contains(js, "room Cellar") && strings.Contains(js, "hp 42") &&
-			strings.Contains(out, "lua heard Room.Info") && strings.Contains(out, "lua heard Char.Vitals")
+		return strings.Contains(js, "room Cellar") && strings.Contains(js, "room Attic") && strings.Contains(js, "hp 42") &&
+			strings.Contains(out, "lua heard Room.Info Cellar") && strings.Contains(out, "lua heard Room.Info Attic") && strings.Contains(out, "lua heard Char.Vitals 42")
 	})
 }
