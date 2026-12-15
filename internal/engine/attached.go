@@ -407,7 +407,10 @@ func (r *AttachedRunner) Data(world string, msg any, live bool) {
 	case proto.MsdpMsg:
 		if live {
 			for k, v := range m.Vars {
-				e.withAttached(world, func() { e.in.FireHook("MSDP", k+"="+fmt.Sprint(v)) })
+				e.withAttached(world, func() {
+					e.gm.FeedMSDP(world, k, v) // wpmu.msdp
+					e.in.FireHook("MSDP", k+"="+fmt.Sprint(v))
+				})
 			}
 		}
 	}
