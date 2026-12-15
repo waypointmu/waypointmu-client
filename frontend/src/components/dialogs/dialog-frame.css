@@ -75,6 +75,39 @@
   overflow: auto;
 }
 
+/* compact windows in the browser: the world editor's columns take the room there is, not what their
+ * longest line would like; on a phone the list goes above the editor and the whole page scrolls */
+@media (max-width: 999px), (max-height: 599px) {
+  .wpmu-web .worldedit .form.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wpmu-web .worldedit .wm-sec,
+  .wpmu-web .worldedit .field > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+@media (max-width: 700px) {
+  .wpmu-web .dialog.fixed > .body:has(> .worlds) {
+    display: block;
+    overflow: auto;
+  }
+  .wpmu-web .dialog.fixed .worlds {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    min-height: 0;
+  }
+  .wpmu-web .dialog.fixed .worldlist {
+    max-height: 40dvh;
+  }
+  .wpmu-web .dialog.fixed .worldedit {
+    overflow: visible;
+  }
+  .wpmu-web .worldedit .form.grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* scrollbars inside dialogs: thin, rounded, in the theme's colours */
 .dialog ::-webkit-scrollbar {
   width: 10px;

@@ -57,9 +57,12 @@ import {
 } from '../../state/speech';
 import type { SpeechInsertDetail } from '../../state/speech';
 import { EmojiPicker, loadRecent, loadTone } from './EmojiPicker';
-import { MicIcon, SmileyIcon } from './icons';
+import { MicIcon, SmileyIcon, WidgetsIcon } from './icons';
 import './emoji-speech.css';
 import { DockHome } from '../../gplus/dockSlot';
+import { useShape } from '../../gplus/shape';
+import { useGplus } from '../../gplus/store';
+import { isWebApp } from '../../lib/host';
 
 const NATIVE_DELETE = new Set(['Backspace', 'Delete', 'C-h', 'C-d']);
 const DEFAULT_EDITOR_H = 240;
@@ -195,7 +198,15 @@ export function InputLine({
   const partial = useSpeech((s) => s.partial[sessionId] ?? '');
 
   const [st, setSt] = useState<EditState>(() => initialEdit());
-  const [editor, setEditor] = useState(false);
+  // a phone or a tablet held upright (web only): the plain input alone, which grows with what is
+  // typed. The multi-line editor the player had is kept for a window with room.
+  const compact = useShape(isWebApp()) !== 'wide';
+  const [wantsEditor, setEditor] = useState(false);
+  const editor = wantsEditor && !compact;
+  // the game's widgets, where their show/hide button belongs beside the input
+  const gp = useGplus((s) => s.by[sessionId]?.model);
+  const hasWidgets = compact && !!gp && gp.presentation !== 'text' && !!gp.widgets?.some((w) => !w.window);
+  const widgetsHidden = useGplus((s) => !!s.hidden[sessionId]);
   const [prefs, setPrefs] = useState<EditorPrefs>(() => loadEditorPrefs());
   const [progress, setProgress] = useState<BlockProgress | null>(null);
   const [winH, setWinH] = useState(() => window.innerHeight);
@@ -214,12 +225,12 @@ export function InputLine({
   const pickerBtn = useRef<HTMLSpanElement>(null);
   const undoRef = useRef<UndoRecord | null>(null);
   const pressRef = useRef<Press | null>(null);
-  const latest = useRef({ editor, text: st.text });
+  const latest = useRef({ editor, wantsEditor, compact, text: st.text });
   // is what the line holds the player's own (lib/provenance.ts)?
   const own = useRef(new LineProvenance());
 
   useEffect(() => {
-    latest.current = { editor, text: st.text };
+    latest.current = { editor, wantsEditor, compact, text: st.text };
   });
 
   // Switching sessions: park the outgoing draft, load the world's draft, seed recall from the persistent history.
@@ -232,7 +243,7 @@ export function InputLine({
     if (engine) void seedHistory(engine, sessionId);
     return () => {
       const l = latest.current;
-      saveDraft(key, draftOf(l.editor, l.text));
+      saveDraft(key, draftOf(l.wantsEditor, l.text));
     };
   }, [sessionId, key, engine]);
 
@@ -257,10 +268,10 @@ export function InputLine({
   // Keep the draft on disk (debounced) while editing.
   useEffect(() => {
     const t = setTimeout(() => {
-      if (loadedKey.current === key) saveDraft(key, draftOf(editor, st.text));
+      if (loadedKey.current === key) saveDraft(key, draftOf(wantsEditor, st.text));
     }, 250);
     return () => clearTimeout(t);
-  }, [key, editor, st.text]);
+  }, [key, wantsEditor, st.text]);
 
   useEffect(() => {
     if (!remoteEcho) (editor ? edRef.current : ref.current)?.focus();
@@ -334,11 +345,11 @@ export function InputLine({
   // ^X e (the panel keys' built-in default, devtools/winnav.ts): open the picker
   useEffect(() => {
     const open = (): void => {
-      if (flags.emoji && !remoteEcho && !editor) setPicker(true);
+      if (flags.emoji && !remoteEcho && !editor && !compact) setPicker(true);
     };
     window.addEventListener('wpmu-emoji-pick', open);
     return () => window.removeEventListener('wpmu-emoji-pick', open);
-  }, [flags.emoji, remoteEcho, editor]);
+  }, [flags.emoji, remoteEcho, editor, compact]);
   // another tab: nothing of the last one's popup, picker or undo carries over
   useEffect(() => {
     setPop(null);
@@ -581,12 +592,12 @@ export function InputLine({
       run,
       record,
       toggle: () => {
-        if (!remoteEcho && !disabled) setEditor((e) => !e);
+        if (!remoteEcho && !disabled && !latest.current.compact) setEditor((e) => !e);
       },
       load: (text) => {
         if (!wasEntered(text)) own.current.taint();
         else own.current.edit('', text);
-        if (text.includes('\n')) setEditor(true);
+        if (text.includes('\n') && !latest.current.compact) setEditor(true);
         setSt((s) => ({ ...initialEdit(text), kill: s.kill }));
         setTimeout(() => (latest.current.editor ? edRef.current : ref.current)?.focus(), 0);
       },
@@ -684,6 +695,16 @@ export function InputLine({
       : 0;
   const rows = Math.max(MIN_LINES, Math.min(MAX_LINES, st.text.split('\n').length));
   const shown = fixed || min + (rows - 1) * lh;
+
+  // compact: there is no editor to open, so the automatic input also grows with wrapped text
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.minHeight = '';
+    if (!compact || fixed || el.scrollHeight <= el.clientHeight) return;
+    const full = el.scrollHeight + el.offsetHeight - el.clientHeight;
+    el.style.minHeight = `${Math.min(full, max, min + (MAX_LINES - 1) * lh)}px`;
+  }, [compact, fixed, st.text, winH, fontSize, min, max, lh, remoteEcho]);
 
   const setHeight = (px: number, commit: boolean): void => {
     const next = withHeight(useSettings.getState().settings, key, editor, px);
@@ -912,6 +933,7 @@ export function InputLine({
       lineHeight={lh}
       onChange={setHeight}
       onReset={() => setHeight(editor ? DEFAULT_EDITOR_H : 0, true)}
+      touch={compact}
     />
   );
 
@@ -992,7 +1014,7 @@ export function InputLine({
 
   return (
     <DockHome>
-    <div className="inputdock">
+    <div className={compact ? 'inputdock compact' : 'inputdock'}>
       {handle}
       <div className="inputline">
         {gamePrompt ? (
@@ -1035,7 +1057,7 @@ export function InputLine({
           </span>
         )}
         <span className="ibtns">
-          {(speechOn || flags.setting) && (
+          {(speechOn || (flags.setting && !compact) || hasWidgets) && (
             <span className="ibtns-row">
               {speechOn && (
                 <>
@@ -1065,7 +1087,19 @@ export function InputLine({
                   )}
                 </>
               )}
-              {flags.setting && (
+              {hasWidgets && (
+                <button
+                  type="button"
+                  className="widgetsbtn"
+                  aria-label={widgetsHidden ? 'Show widgets' : 'Hide widgets'}
+                  aria-pressed={!widgetsHidden}
+                  title={widgetsHidden ? 'Show widgets' : 'Hide widgets'}
+                  onClick={() => useGplus.getState().toggleHidden(sessionId)}
+                >
+                  <WidgetsIcon />
+                </button>
+              )}
+              {flags.setting && !compact && (
                 <span ref={pickerBtn} className="emoji-anchor">
                   <button
                     type="button"
@@ -1100,15 +1134,17 @@ export function InputLine({
           >
             History
           </button>
-          <button
-            type="button"
-            onClick={() => setEditor(true)}
-            aria-pressed={false}
-            title={`Multi-line mode for big pieces of code (${modLabel()}+Shift+E)`}
-            aria-label="Multi-line mode"
-          >
-            Multi-line
-          </button>
+          {!compact && (
+            <button
+              type="button"
+              onClick={() => setEditor(true)}
+              aria-pressed={false}
+              title={`Multi-line mode for big pieces of code (${modLabel()}+Shift+E)`}
+              aria-label="Multi-line mode"
+            >
+              Multi-line
+            </button>
+          )}
         </span>
       </div>
       {matches.length > 0 && (
@@ -1131,7 +1167,7 @@ export function InputLine({
           ))}
         </ul>
       )}
-      {picker && flags.emoji && (
+      {picker && flags.emoji && !compact && (
         <EmojiPicker
           table={table}
           exclude={pickerBtn}

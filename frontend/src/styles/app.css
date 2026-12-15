@@ -851,6 +851,16 @@ body.resizing {
   cursor: ns-resize;
   user-select: none;
 }
+/* compact windows (web): a grip a finger can take, and a drag on it is not a scroll */
+.inputdock.compact > .resize-handle {
+  height: 16px;
+  margin: -6px 0;
+  touch-action: none;
+}
+.inputdock.compact > .resize-handle::after {
+  top: 7px;
+  height: 4px;
+}
 .inputline textarea {
   min-height: 0;
 }

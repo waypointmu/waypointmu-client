@@ -4,7 +4,7 @@
 // window with room.
 import { useRef, useState, type TouchEvent } from 'react';
 import type { GpModel, GpWidget } from '../../packages/model-view/src/gplus';
-import { arrange, useGplus } from './store';
+import { arrange } from './store';
 import { WidgetContent } from './WidgetBox';
 import { widgetsAtOnce, type Shape } from './shape';
 
@@ -50,18 +50,8 @@ export function CompactWidgets({ session, model, widgets, shape, hidden }: { ses
   };
   const swipe = useSwipe(step);
 
-  const toggle = (
-    <button type="button" className="gpc-hide" aria-pressed={hidden} onClick={() => useGplus.getState().toggleHidden(session)}>
-      {hidden ? 'Widgets' : 'Hide'}
-    </button>
-  );
-  if (hidden) {
-    return (
-      <div className="gpc">
-        <div className="gpc-names">{toggle}</div>
-      </div>
-    );
-  }
+  // hidden: nothing takes room from the text; the button beside the input brings them back
+  if (hidden) return null;
 
   const names = (pick: (w: GpWidget) => void, chosen: (w: GpWidget) => boolean) => (
     <div className="gpc-names" role="tablist" aria-label="Widgets">
@@ -75,7 +65,6 @@ export function CompactWidgets({ session, model, widgets, shape, hidden }: { ses
           + {offer.name}
         </button>
       )}
-      {toggle}
     </div>
   );
   const box = (w: GpWidget, header: boolean) => (

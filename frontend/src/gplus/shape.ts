@@ -19,21 +19,33 @@ export function widgetsAtOnce(shape: 'tablet' | 'phone', width: number): number 
   return width >= 800 ? 4 : 2;
 }
 
+// an on-screen keyboard takes height and gives it back: at one width, the tallest seen counts.
+// Shared by everything that asks, so that a part drawn while the keyboard is up agrees with the rest.
+let seen = { width: 0, height: 0, users: 0 };
+
+function measured(): Shape {
+  const { innerWidth: width, innerHeight: height } = window;
+  // nobody has been following: what was seen before says nothing now
+  if (!seen.users || width !== seen.width) seen = { width, height, users: seen.users };
+  else seen.height = Math.max(seen.height, height);
+  return shapeOf(seen.width, seen.height);
+}
+
+/** The window's shape now, for code outside React; 'wide' unless `on`. */
+export const currentShape = (on: boolean): Shape => (on ? measured() : 'wide');
+
 export function useShape(on: boolean): Shape {
-  const [shape, setShape] = useState<Shape>(() => (on ? shapeOf(window.innerWidth, window.innerHeight) : 'wide'));
+  const [shape, setShape] = useState<Shape>(() => currentShape(on));
   useEffect(() => {
     if (!on) return undefined;
-    // an on-screen keyboard takes height and gives it back: at one width, the tallest seen counts
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    const measure = (): void => {
-      if (window.innerWidth !== width) [width, height] = [window.innerWidth, window.innerHeight];
-      else height = Math.max(height, window.innerHeight);
-      setShape(shapeOf(width, height));
-    };
+    const measure = (): void => setShape(measured());
     measure();
+    seen.users++;
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    return () => {
+      seen.users--;
+      window.removeEventListener('resize', measure);
+    };
   }, [on]);
   return shape;
 }

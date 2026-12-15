@@ -5,16 +5,25 @@ import { OBJECT_EDITOR, sessionHasModule } from '../lib/modules';
 import type { ScreenInfo, SessionInfo } from '../api/types';
 import { useSessions, useUi } from '../state/stores';
 import { useScreens } from './store';
+import { currentShape } from '../gplus/shape';
+import { isWebApp } from '../lib/host';
 
 export const NOT_A_MUSH =
   'The Object Editor is for MU* games (PennMUSH, CobraMUSH, TinyMUX, TinyMUSH...). The foreground world is not one, or its type is not known yet.';
 export const NOT_INSTALLED =
   'The Object Editor is not installed or not switched on in this world: /package install waypointmu/object-editor-client, or /package -e waypointmu/object-editor-client.';
 
+export const NO_ROOM = 'The Object Editor needs a larger screen than this one.';
+
 /** `arg` is what /objedit would be given. */
 export function openObjectEditor(arg = ''): void {
   const ui = useUi.getState();
   const fg = useSessions.getState().fg;
+  // a phone or a tablet held upright (web only) has no editor; its entry points are not shown either
+  if (currentShape(isWebApp()) !== 'wide') {
+    ui.toast('info', NO_ROOM);
+    return;
+  }
   if (!fg || !sessionHasModule(OBJECT_EDITOR, fg)) {
     ui.toast('info', NOT_A_MUSH);
     return;

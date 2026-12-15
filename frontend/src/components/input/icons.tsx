@@ -36,6 +36,15 @@ export function SmileyIcon({ size = 14 }: { size?: number }) {
   );
 }
 
+/** Four tiles (a game's widgets). */
+export function WidgetsIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
 /** The mark on the tab of the session holding the microphone. */
 export function MicMark() {
   return (

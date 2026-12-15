@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent as ReactMouseEvent, TouchEvent } from 'react';
 
 export interface ResizeHandleProps {
   /** Current height of the controlled area (px), for assistive technology and keyboard steps. */
@@ -13,11 +13,15 @@ export interface ResizeHandleProps {
   onChange(px: number, commit: boolean): void;
   /** Double-click: back to the default height. */
   onReset(): void;
+  /** Also follow a finger, and take a double tap for a double-click (compact windows). */
+  touch?: boolean;
 }
 
 /** Drag handle on the top edge of the command window. Also a keyboard-operable separator. */
-export function ResizeHandle({ value, measure, min, max, lineHeight, onChange, onReset }: ResizeHandleProps) {
+export function ResizeHandle({ value, measure, min, max, lineHeight, onChange, onReset, touch }: ResizeHandleProps) {
   const drag = useRef<{ y: number; h: number } | null>(null);
+  const finger = useRef<{ y: number; h: number; to: number | null } | null>(null);
+  const tapped = useRef(0);
   const clamp = (v: number): number => Math.min(max, Math.max(min, Math.round(v)));
 
   const onMouseDown = (e: ReactMouseEvent<HTMLDivElement>): void => {
@@ -36,6 +40,31 @@ export function ResizeHandle({ value, measure, min, max, lineHeight, onChange, o
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
+  };
+
+  // touch events stay with the element the finger went down on, so no window listeners are needed
+  const fingers = {
+    onTouchStart: (e: TouchEvent<HTMLDivElement>): void => {
+      finger.current = { y: e.touches[0]!.clientY, h: measure(), to: null };
+    },
+    onTouchMove: (e: TouchEvent<HTMLDivElement>): void => {
+      const f = finger.current;
+      if (!f) return;
+      const to = clamp(f.h + (f.y - e.touches[0]!.clientY));
+      // a tap that trembles is still a tap
+      if (f.to === null && Math.abs(to - f.h) < 4) return;
+      f.to = to;
+      onChange(to, false);
+    },
+    onTouchEnd: (e: TouchEvent<HTMLDivElement>): void => {
+      const f = finger.current;
+      finger.current = null;
+      if (!f) return;
+      e.preventDefault(); // no mouse events made up from the tap: they would pin the height
+      if (f.to !== null) return onChange(f.to, true);
+      if (Date.now() - tapped.current < 400) onReset();
+      tapped.current = Date.now();
+    },
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -73,6 +102,7 @@ export function ResizeHandle({ value, measure, min, max, lineHeight, onChange, o
       onMouseDown={onMouseDown}
       onDoubleClick={onReset}
       onKeyDown={onKeyDown}
+      {...(touch ? fingers : undefined)}
     />
   );
 }
