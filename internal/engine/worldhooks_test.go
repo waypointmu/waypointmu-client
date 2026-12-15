@@ -54,9 +54,17 @@ func TestLayoutWorldAndQuickHooksThroughTheEngine(t *testing.T) {
 	eventually(t, s.r, "greeting", func() bool { return s.r.has("mush|game|Welcome to the test game") })
 	s.link("mush", "testdata/hooks-demo")
 	s.e.PlayerSend("mush", "/package -g -e waypointmu/hooks-demo")
-	s.permQuestion("ui:worlds")
-	s.permQuestion("ui:layout")
-	eventually(t, s.r, "the field", func() bool { return len(s.e.WorldFields()) == 1 })
+	// the extension asks for ui:worlds, ui:layout and ui:client, one after the other
+	answerAll := func() {
+		for _, q := range s.e.PendingPermissions() {
+			_ = s.e.AnswerPermission(q.ID, "once")
+		}
+	}
+	eventually(t, s.r, "the field", func() bool { answerAll(); return len(s.e.WorldFields()) == 1 })
+	for i := 0; i < 10; i++ { // the third question (ui:client) follows the first two
+		answerAll()
+		time.Sleep(30 * time.Millisecond)
+	}
 	f := s.e.WorldFields()[0]
 	if f.Key != "waypointmu/hooks-demo.layout" || f.Type != "select" || len(f.Options) < 1 {
 		t.Fatalf("field %+v", f)
@@ -94,8 +102,40 @@ func TestLayoutWorldAndQuickHooksThroughTheEngine(t *testing.T) {
 	if !left {
 		t.Fatalf("night not applied to the open world; events %v", heard)
 	}
+	// a menu item per layout, which Quick access lists: "Apply auto" and "Apply night" (the first sync
+	// came with the layouts' own events)
+	find := func(name string) (int, bool) {
+		for _, e := range s.e.MenuModel().App {
+			for _, c := range e.Children {
+				if c.Command != nil && c.Command.Name == name {
+					return c.Command.ID, true
+				}
+			}
+		}
+		return 0, false
+	}
+	var clicked []string
+	_ = s.e.Do(func() {
+		s.e.sc.bus.Subscribe("", "demo.clicked", func(a ...any) { clicked = append(clicked, a[0].(string)) })
+	})
+	id, ok := find("Apply night")
+	if !ok {
+		t.Fatalf("no menu item for night: %+v\n%s", s.e.MenuModel().App, s.r.dump())
+	}
+	if err := s.e.RunMenuItem("", id); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, s.r, "the item's callback", func() bool {
+		var n int
+		_ = s.e.Do(func() { n = len(clicked) })
+		return n == 1
+	})
+	// the layout is deleted
+	if err := s.e.Do(func() { _ = wm.DeleteProfile(s.e.layoutsPath("other"), "other", "night") }); err != nil {
+		t.Fatal(err)
+	}
 	// opened saved "auto" for each world; mush has no field value, so nothing was loaded there
-	if names := wm.LayoutNames(s.e.layoutsPath("other")); strings.Join(names, ",") != "auto,night" {
+	if names := wm.LayoutNames(s.e.layoutsPath("other")); strings.Join(names, ",") != "auto" {
 		t.Fatalf("layouts of other: %v", names)
 	}
 }

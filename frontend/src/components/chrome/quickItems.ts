@@ -4,7 +4,7 @@
  * the most recently used first. Nothing here touches the DOM or the stores: the header supplies the
  * handlers, so every item runs the same code its menu or button runs.
  */
-export type QuickGroup = 'Commands' | 'Worlds' | 'Open tabs';
+export type QuickGroup = 'Commands' | 'Packages' | 'Worlds' | 'Open tabs';
 
 export interface QuickItem {
   /** stable across sessions: what the recent list stores */
@@ -22,9 +22,48 @@ export interface QuickSources {
   commands: QuickItem[];
   worlds: { id: string; name: string; host: string; port: number; group?: string }[];
   tabs: { id: string; name: string }[];
+  /**
+   * Menu items packages added (wpmu.ui.menu.add): the app-wide ones and those of the world in front,
+   * as the menus model lists them. A package adds, updates and removes them while it runs, so this list
+   * changes while the palette is open; they run through runPackage.
+   */
+  packageCommands?: PackageCommand[];
+  runPackage?: (world: string, id: number) => void;
   /** a saved world: show its tab if it is open, else connect */
   openWorld: (worldId: string) => void;
   switchTab: (sessionId: string) => void;
+}
+
+/** The part of a menus-model command the palette needs (api MenuCommand). */
+export interface PackageCommand {
+  id: number;
+  name: string;
+  package?: string;
+  menuPath?: string;
+  tooltip?: string;
+  shortcut?: string;
+  menu: boolean;
+  enabled: boolean;
+  separator?: boolean;
+  world?: string;
+}
+
+/**
+ * The palette entries for the items packages put in the menus: every enabled, named item that is in
+ * the menu (the palette is the menus' own "command palette", waypointmu ui/wm Command.Menu). The
+ * hint is where the item lives in the menus, so "Layouts / Night" reads as it does there.
+ */
+export function packageQuickItems(cmds: readonly PackageCommand[], run: (world: string, id: number) => void): QuickItem[] {
+  return cmds
+    .filter((c) => c.menu && c.enabled && !c.separator && c.name.trim() !== '')
+    .map((c) => ({
+      id: `pkg:${c.world ?? ''}:${c.id}`,
+      group: 'Packages' as const,
+      label: c.name,
+      hint: c.shortcut || [c.menuPath, c.package].filter(Boolean).join(' · ') || undefined,
+      words: [c.package, c.menuPath, c.tooltip].filter(Boolean).join(' '),
+      run: () => run(c.world ?? '', c.id),
+    }));
 }
 
 export function buildQuickItems(src: QuickSources): QuickItem[] {
@@ -45,16 +84,17 @@ export function buildQuickItems(src: QuickSources): QuickItem[] {
     hint: 'switch to',
     run: () => src.switchTab(t.id),
   }));
-  return [...src.commands, ...worlds, ...tabs];
+  const packages = src.runPackage ? packageQuickItems(src.packageCommands ?? [], src.runPackage) : [];
+  return [...src.commands, ...packages, ...worlds, ...tabs];
 }
 
-const ORDER: QuickGroup[] = ['Commands', 'Worlds', 'Open tabs'];
+const ORDER: QuickGroup[] = ['Commands', 'Packages', 'Worlds', 'Open tabs'];
 export const MAX_SHOWN = 40;
 
 /**
  * Every word typed must appear (substring, any case) in the label, hint or extra words. With no input the
  * recent items come first (in recent order), then the rest; with input, matches keep their group order.
- * The result is grouped (Commands, Worlds, Open tabs) except for the recent block, which leads.
+ * The result is grouped (Commands, Packages, Worlds, Open tabs) except for the recent block, which leads.
  */
 export function filterQuick(items: QuickItem[], query: string, recent: string[] = []): QuickItem[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
