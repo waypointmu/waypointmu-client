@@ -1,0 +1,95 @@
+// What a world offers the widget container: the docked windows of its packages (base GMCP) and its
+// GMCP+ widgets, as one list. Only here do the two differ. Where a game or a package asked for
+// them to be is not read: placement is the player's.
+import { useMemo, type ReactNode } from 'react';
+import { useModel, treeById } from '../model/store';
+import type { Layout, Placement } from '../model/types';
+import type { PanelView } from '../api/types';
+import { edgeOf } from '../model/dock';
+import { attentionMark, modelWindows } from '../model/ModelWindows';
+import { AppHost } from '../model/appHost';
+import { NodeView, themeProps } from '../../packages/model-view/src';
+import { arrange, isHidden, useGplus } from '../gplus/store';
+import { WidgetContent } from '../gplus/WidgetBox';
+import { popOutPanel } from '../devtools/winnav';
+import { useUi } from '../state/stores';
+import '../../packages/model-view/src/model.css';
+import '../model/model.css';
+import '../../packages/model-view/src/gplus/gplus.css';
+import '../gplus/gplus.css';
+
+export interface OfferedWidget {
+  /** unique in the world, and the same next session: what the arrangement holds */
+  id: string;
+  title: string;
+  mark?: ReactNode;
+  popOut?: () => void;
+  content: ReactNode;
+}
+
+/** Whether a package's window goes in the container: a docked, titled, movable one. A float, a
+ * locked adjustable or a chromeless strip stays where the window manager has it. */
+export function containable(p: Placement, panels: readonly PanelView[] | undefined): boolean {
+  if (edgeOf(p) === 'float') return false;
+  const v = panels?.find((x) => x.window === p.window);
+  return !v?.fixed && (!v?.chrome || v.chrome === 'title');
+}
+
+export function containedWindows(layout: Layout | undefined, panels: readonly PanelView[] | undefined): Placement[] {
+  return modelWindows(layout).filter((p) => containable(p, panels));
+}
+
+export function useOfferedWidgets(session: string): OfferedWidget[] {
+  const layout = useModel((s) => s.layouts[session]);
+  const trees = useModel((s) => s.trees);
+  const panels = useModel((s) => s.panels[session]);
+  const popped = useModel((s) => s.popped);
+  const model = useGplus((s) => s.by[session]?.model);
+  const hidden = useGplus((s) => isHidden(s, session));
+  return useMemo(() => {
+    const out: OfferedWidget[] = [];
+    const seen = new Set<string>();
+    for (const p of containedWindows(layout, panels)) {
+      if (!layout || seen.has(p.window)) continue;
+      // the window manager's own tab groups come apart here: tabs are the player's
+      for (const win of p.tabs?.length ? p.tabs : [p.window]) {
+        if (seen.has(win) || popped.includes(`${session}\u0000${win}`)) continue;
+        const tid = layout.trees?.[win] ?? '';
+        const t = treeById(trees, tid);
+        if (!t?.root) continue;
+        seen.add(win);
+        const title = layout.titles?.[win] || t.surface.title || win;
+        const m = attentionMark(panels?.find((v) => v.window === win));
+        out.push({
+          id: `win:${win}`,
+          title,
+          mark: m && (
+            <span className={`mw-attn ${m.cls}`} title={m.label} aria-label={m.label}>
+              {m.mark}
+            </span>
+          ),
+          popOut: () => popOutPanel(session, win, title),
+          content: (
+            <div {...themeProps(layout.theme, layout.state)} className="mw-root">
+              <AppHost>
+                <NodeView node={t.root} tree={tid} window={win} session={session} activate={(sid, x) => void useUi.getState().engine?.activate(sid, x).catch(() => undefined)} />
+              </AppHost>
+            </div>
+          ),
+        });
+      }
+    }
+    if (model && model.presentation !== 'text' && !hidden) {
+      for (const w of model.widgets ?? []) {
+        if (w.window) continue;
+        out.push({
+          id: `gp:${w.id}`,
+          title: w.name || w.id,
+          popOut: () => void arrange(session, { op: 'options', id: w.id, window: true }),
+          content: <WidgetContent session={session} w={w} />,
+        });
+      }
+    }
+    return out;
+  }, [session, layout, trees, panels, popped, model, hidden]);
+}

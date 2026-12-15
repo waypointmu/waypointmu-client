@@ -8,6 +8,7 @@ import { menuCommands, useMenuModel } from '../menu/worldMenus';
 import { useMenuSections } from '../menu/menuSections';
 import type { MenuItem } from '../menu/MenuBar';
 import { buildQuickItems } from './quickItems';
+import { openWidgetMenu, showSnapRegions } from '../../widgets/store';
 import type { QuickItem } from './quickItems';
 
 /** Menu actions the palette offers, reusing the menus' own labels, shortcuts and handler (handleMenuAction). */
@@ -76,6 +77,12 @@ export function useQuickItems(open: boolean): QuickItem[] {
           },
         });
       }
+    if (hasSession) {
+      commands.push(
+        { id: 'cmd:snap-regions', group: 'Commands', label: 'Edit snap regions', words: 'show snap regions widgets layout', run: showSnapRegions },
+        { id: 'cmd:widgets', group: 'Commands', label: 'Widget layout', words: 'widgets snap free lock reopen closed layout', run: openWidgetMenu },
+      );
+    }
     commands.push({
       id: 'cmd:mute',
       group: 'Commands',

@@ -58,6 +58,7 @@ import { setTfBindings } from './lib/tfkeys';
 import { setMudletBindings } from './mudlet/keys';
 import { DockFrame, hasPanels } from './model/ModelWindows';
 import { followModel, useModel } from './model/store';
+import { WidgetSpace } from './widgets/WidgetSpace';
 import { WindowControls } from './components/window/WindowControls';
 import {
   isTitleBarDrag,
@@ -167,15 +168,18 @@ function Workspace({ engine }: { engine: EngineAPI }) {
       </MudletFrame>
     </GplusFrame>
   );
-  if (!hasWindows) return main;
   // the world's panels docked around its output and floating over it (waypointmu docs/design/19)
-  return (
+  const inner = !hasWindows ? (
+    main
+  ) : (
     <DockFrame
       session={fg}
       main={main}
       activate={(sid, a) => void engine.activate(sid, a).catch(() => undefined)}
     />
   );
+  // the desktop window keeps every docked widget, a package's or a game's, in the player's snap regions
+  return isWebApp() ? inner : <WidgetSpace session={fg} main={inner} />;
 }
 
 export function App({ engine }: { engine: EngineAPI }) {
