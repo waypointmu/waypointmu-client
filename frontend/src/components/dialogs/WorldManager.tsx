@@ -1,5 +1,5 @@
 import { WorldPackagesSection } from './WorldPackagesSection';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { GAME_TYPES } from '../../lib/modules';
 import { BUILTIN_LAYOUTS } from '../../layout/builtin';
@@ -21,6 +21,19 @@ import { Dialog, Field } from './Dialog';
 import { host, hostSupport, isWebApp } from '../../lib/host';
 import { SHOW_MUDLET } from '../../lib/features';
 import { EmptyArt } from '../brand/Brand';
+import { useShape } from '../../gplus/shape';
+import {
+  Card,
+  CompactCtx,
+  GroupHead,
+  PlainSections,
+  WorldCard,
+  WorldMenu,
+  useCoarse,
+  useLandscape,
+  useVisibleHeight,
+} from './WorldCompact';
+import type { CardItem, WorldsMode } from './WorldCompact';
 import {
   RELAY_NO_GROUP,
   RelayGroupEditor,
@@ -125,6 +138,22 @@ export function loginWarning(w: WorldConfig, typedPassword: boolean): string {
 
 /** A section of the editor: a titled group of fields that spans both columns. */
 function Section({ title, children, hint }: { title: string; children: ReactNode; hint?: string }) {
+  const compact = useContext(CompactCtx);
+  const plain = useContext(PlainSections);
+  if (compact && !plain)
+    return (
+      <Card title={title} hint={hint} open={title === 'Connection'}>
+        <div className="form grid">{children}</div>
+      </Card>
+    );
+  if (compact)
+    return (
+      <div className="wm-sub wide">
+        <h4>{title}</h4>
+        {hint && <p className="hint">{hint}</p>}
+        <div className="form grid">{children}</div>
+      </div>
+    );
   return (
     <fieldset className="wm-sec wide">
       <legend>{title}</legend>
@@ -132,6 +161,11 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
       <div className="form grid">{children}</div>
     </fieldset>
   );
+}
+
+/** The settings used less: one card on a phone or tablet, plain sections in the wide window. */
+function Advanced({ children }: { children: ReactNode }) {
+  return useContext(CompactCtx) ? <Card title="Advanced">{children}</Card> : <>{children}</>;
 }
 
 /** A choice for a per-world override ('' follows the global setting). */
@@ -316,6 +350,17 @@ export function WorldManager() {
   const [qcPort, setQcPort] = useState('');
   const [qcTls, setQcTls] = useState(false);
   const [qcErr, setQcErr] = useState('');
+  // phone and tablet (the browser build only): cards, a sheet for one world, a menu on a long press
+  const shape = useShape(isWebApp());
+  const landscape = useLandscape(shape === 'tablet');
+  const finger = useCoarse(shape === 'wide' && isWebApp());
+  const mode: WorldsMode | null =
+    shape === 'wide' ? (finger ? 'split' : null) : shape === 'phone' ? 'phone' : landscape ? 'split' : 'portrait';
+  const compact = mode !== null;
+  useVisibleHeight(compact);
+  const [qcOpen, setQcOpen] = useState(false);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [menu, setMenu] = useState<{ title: string; items: { label: string; danger?: boolean; run(): void }[] } | null>(null);
   const groups = useMemo(() => groupWorlds(worlds, filter, extraGroups), [worlds, filter, extraGroups]);
   const groupNames = useMemo(() => groups.map(([g]) => g), [groups]);
   const close = (): void => useUi.getState().openDialog(null);
@@ -444,8 +489,8 @@ export function WorldManager() {
   };
   const fail = (e: unknown): void => setErr(e instanceof Error ? e.message : String(e));
 
-  const save = async (e: FormEvent): Promise<void> => {
-    e.preventDefault();
+  const save = async (e: FormEvent | null, thenConnect = false): Promise<void> => {
+    e?.preventDefault();
     if (!engine || !draft) return;
     const lim = limitsOf(limits);
     if (lim.error) return setErr(lim.error);
@@ -472,10 +517,10 @@ export function WorldManager() {
           setErr(
             `Saved ${saved.name}, but not to ${worldFile?.name}: ${x instanceof Error ? x.message : String(x)}`,
           );
+          return;
         }
-        return;
-      }
-      setNote(`Saved ${saved.name}.`);
+      } else setNote(`Saved ${saved.name}.`);
+      if (thenConnect) await connect(saved);
     } catch (x) {
       fail(x);
     }
@@ -531,19 +576,19 @@ export function WorldManager() {
     }
   };
 
-  const remove = (): void => {
-    if (!engine || !draft?.id) return;
-    const id = draft.id;
+  const remove = (target: WorldConfig | null = draft): void => {
+    if (!engine || !target?.id) return;
+    const id = target.id;
     setAsk({
       text: liveSession(sessions, id)
-        ? `${draft.name} is connected. Delete it from your worlds anyway? The connection stays open until you close it.`
-        : `Delete ${draft.name} from your worlds? Its stored password goes too.`,
+        ? `${target.name} is connected. Delete it from your worlds anyway? The connection stays open until you close it.`
+        : `Delete ${target.name} from your worlds? Its stored password goes too.`,
       yes: 'Delete',
       run: () =>
         void (async () => {
           try {
             await engine.deleteWorld(id);
-            open(null);
+            if (draft?.id === id || !draft) open(null);
             await refresh();
           } catch (x) {
             fail(x);
@@ -577,16 +622,16 @@ export function WorldManager() {
     }
   };
 
-  const duplicate = (): void => {
-    if (!draft) return;
+  const duplicate = (src: WorldConfig | null = draft): void => {
+    if (!src) return;
     const copy: WorldConfig = {
-      ...draft,
+      ...src,
       id: '',
-      name: `Copy of ${draft.name}`,
+      name: `Copy of ${src.name}`,
       autoConnect: false,
-      login: draft.login ? { ...draft.login, hasPassword: false } : undefined,
+      login: src.login ? { ...src.login, hasPassword: false } : undefined,
     };
-    const lim = limits;
+    const lim = src === draft ? limits : limitTexts(src.scriptLimits);
     leave('copy it', () => {
       open(copy, null);
       setLimits(lim);
@@ -633,10 +678,9 @@ export function WorldManager() {
     return def ? (parseLimit(def, limits[n] ?? '').error ?? '') : '';
   };
 
-  return (
-    <Dialog title="Worlds" onClose={close} wide>
-      <div className="wm-quickbar" role="group" aria-label="Quick Connect">
-        <span className="wm-quickbar-title">Quick Connect</span>
+  // the parts both the wide window and the compact one show
+  const qcFields = (
+    <>
         <input
           aria-label="Quick connect host"
           placeholder="host"
@@ -662,185 +706,10 @@ export function WorldManager() {
             {qcErr}
           </span>
         )}
-      </div>
-      <div className="worlds">
-        <nav aria-label="World list" className="worldlist">
-          <input
-            type="search"
-            aria-label="Search worlds"
-            placeholder="Search worlds"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            data-autofocus
-          />
-          {(!isWebApp() || relays.length > 0) && <h2 className="wm-tree">{isWebApp() ? 'Your worlds' : 'Local'}</h2>}
-          {groups.map(([g, ws]) => (
-            <section
-              key={g}
-              aria-label={g}
-              className={dragOver === g ? 'dropping' : ''}
-              onDragOver={(e) => {
-                const t = e.dataTransfer.types;
-                if (!t.includes('text/x-squat-world') && !t.includes(DRAG_RELAY_WORLD)) return;
-                e.preventDefault();
-                setDragOver(g);
-              }}
-              onDragLeave={() => setDragOver((d) => (d === g ? null : d))}
-              onDrop={(e) => {
-                const id = e.dataTransfer.getData('text/x-squat-world');
-                const rw = e.dataTransfer.getData(DRAG_RELAY_WORLD);
-                setDragOver(null);
-                if (!id && !rw) return;
-                e.preventDefault();
-                if (id) void moveTo(id, g);
-                else {
-                  const { relay, name } = JSON.parse(rw) as { relay: string; name: string };
-                  void shortcutTo(relay, name, g);
-                }
-              }}
-            >
-              <h3>{g}</h3>
-              <ul>
-                {ws.length === 0 && <li className="hint dropHint">Drag a world here</li>}
-                {ws.map((w) => {
-                  const on = liveSession(sessions, w.id);
-                  const kind = on?.gameTypeName || gameTypeName(w.gameType);
-                  return (
-                    <li key={w.id}>
-                      <button
-                        type="button"
-                        draggable
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData('text/x-squat-world', w.id);
-                          e.dataTransfer.effectAllowed = 'move';
-                        }}
-                        className={draft?.id === w.id ? 'sel' : ''}
-                        title={w.notes || undefined}
-                        onClick={() => leave(`open ${w.name}`, () => open(w))}
-                        onDoubleClick={() => void connect(w)}
-                      >
-                        {on && (
-                          <span className="wm-live" role="img" aria-label="connected" title="Connected" />
-                        )}
-                        {w.name}{' '}
-                        <span className="dim">
-                          {w.relayWorld && w.via && w.via !== 'direct' ? (
-                            <span data-testid={`shortcut-${w.id}`}>
-                              {'\u2197 '}
-                              {w.relayWorld} @{squatters.find((q) => q.id === w.via)?.name ?? 'a relay'}
-                            </span>
-                          ) : (
-                            <>
-                              {w.host}:{w.port}
-                              {w.tls ? ' TLS' : ''}
-                              {w.via && w.via !== 'direct' && !isWebApp() ? ' relay' : ''}
-                            </>
-                          )}
-                        </span>
-                        {kind && <span className="wm-kind">{kind}</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-          {relays.map((q) => {
-            const book = relayBooks[q.id];
-            const admin = canEdit(book);
-            const tree = groupRelayWorlds(book, filter);
-            return (
-              <div key={q.id} className="wm-relay" role="group" aria-label={`Relay ${q.name}`}>
-                <h2 className="wm-tree">
-                  <button
-                    type="button"
-                    className={relaySel?.kind === 'group' && relaySel.relay === q.id ? 'sel' : ''}
-                    onClick={() => pickRelay({ kind: 'group', relay: q.id }, `open ${q.name}`)}
-                  >
-                    {q.name}
-                  </button>{' '}
-                  {q.state && <span className={`badge sqstate ${q.state}`}>{q.state}</span>}
-                </h2>
-                {book?.error && <p className="hint">{book.error}</p>}
-                {tree.map(([g, ws]) => (
-                  <section
-                    key={g}
-                    aria-label={`${g} on ${q.name}`}
-                    className={dragOver === `${q.id}/${g}` ? 'dropping' : ''}
-                    onDragOver={(e) => {
-                      if (!admin || !e.dataTransfer.types.includes(DRAG_RELAY_WORLD)) return;
-                      e.preventDefault();
-                      setDragOver(`${q.id}/${g}`);
-                    }}
-                    onDragLeave={() => setDragOver(null)}
-                    onDrop={(e) => {
-                      const rw = e.dataTransfer.getData(DRAG_RELAY_WORLD);
-                      setDragOver(null);
-                      if (!rw) return;
-                      const { relay, name } = JSON.parse(rw) as { relay: string; name: string };
-                      if (relay !== q.id) return;
-                      e.preventDefault();
-                      void regroup(relay, name, g);
-                    }}
-                  >
-                    <h3>{g}</h3>
-                    <ul>
-                      {ws.length === 0 && <li className="hint dropHint">No worlds</li>}
-                      {ws.map((w: RelayWorld) => (
-                        <li key={w.name}>
-                          <button
-                            type="button"
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData(
-                                DRAG_RELAY_WORLD,
-                                JSON.stringify({ relay: q.id, name: w.name }),
-                              );
-                              e.dataTransfer.effectAllowed = 'copyMove';
-                            }}
-                            className={
-                              relaySel?.kind === 'world' &&
-                              relaySel.relay === q.id &&
-                              relaySel.name === w.name
-                                ? 'sel'
-                                : ''
-                            }
-                            onClick={() =>
-                              pickRelay({ kind: 'world', relay: q.id, name: w.name }, `open ${w.name}`)
-                            }
-                            onDoubleClick={() => void openRelayWorld(q.id, w.name).catch(fail)}
-                          >
-                            {w.session && (
-                              <span
-                                className="wm-live"
-                                role="img"
-                                aria-label="connected on the relay"
-                                title="Connected on the relay"
-                              />
-                            )}
-                            {w.name}{' '}
-                            <span className="dim">
-                              {w.host}:{w.port}
-                              {w.tls ? ' TLS' : ''}
-                            </span>
-                            {w.gameType && <span className="wm-kind">{gameTypeName(w.gameType)}</span>}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            );
-          })}
-          {groups.length === 0 &&
-            (filter ? (
-              <p className="hint">No worlds match.</p>
-            ) : (
-              <EmptyArt art="worlds">
-                <p className="hint">No worlds yet.</p>
-              </EmptyArt>
-            ))}
+    </>
+  );
+  const newGroupUi = (
+    <>
           {groupKind ? (
             <div className="newgroup" role="group" aria-label="New group">
               <span className="hint">A new group: </span>
@@ -898,11 +767,10 @@ export function WorldManager() {
               />
             </form>
           )}
-          <button type="button" onClick={addWorld}>
-            + Add world
-          </button>
-        </nav>
-        <div className="worldedit">
+    </>
+  );
+  const askUi = (
+    <>
           {ask && (
             <div className="wm-ask" role="alertdialog" aria-label={ask.yes}>
               <p>{ask.text}</p>
@@ -924,6 +792,10 @@ export function WorldManager() {
               </div>
             </div>
           )}
+    </>
+  );
+  const editorUi = (
+    <>
           {relaySel ? (
             relaySel.kind === 'pair' ? (
               <RelayPairForm
@@ -953,7 +825,12 @@ export function WorldManager() {
               />
             )
           ) : draft ? (
-            <form className="form grid" onSubmit={(e) => void save(e)} aria-label="Edit world" noValidate>
+            <form
+              className={compact ? 'form wm-sheetform' : 'form grid'}
+              onSubmit={(e) => void save(e)}
+              aria-label="Edit world"
+              noValidate
+            >
               <Section title="Connection">
                 <Field label="Name">
                   <input required value={draft.name} onChange={(e) => set('name', e.target.value)} />
@@ -1228,6 +1105,7 @@ export function WorldManager() {
                 )}
               </Section>
 
+              <Advanced>
               <Section title="Display and sound">
                 <Choice
                   label="Local echo"
@@ -1372,6 +1250,7 @@ export function WorldManager() {
                   />
                 </Field>
               </Section>
+              </Advanced>
 
               {err && (
                 <p role="alert" className="err wide">
@@ -1383,14 +1262,33 @@ export function WorldManager() {
                   {note}
                 </p>
               )}
+              {compact ? (
+                <div className="actions wide wm-bar">
+                  {offerWorldFile && worldFile && (
+                    <label className="check wm-savefile" title={`Also write this world into ${worldFile.path}.`}>
+                      <input
+                        type="checkbox"
+                        checked={saveToFile}
+                        disabled={worldFile.restricted}
+                        onChange={(e) => setSaveToFile(e.target.checked)}
+                      />{' '}
+                      Save to {worldFile.name}
+                    </label>
+                  )}
+                  <button type="submit">Save</button>
+                  <button type="button" className="primary" onClick={() => void save(null, true)}>
+                    Save &amp; Connect
+                  </button>
+                </div>
+              ) : (
               <div className="actions wide">
                 {draft.id && (
-                  <button type="button" className="danger" onClick={remove}>
+                  <button type="button" className="danger" onClick={() => remove()}>
                     Delete
                   </button>
                 )}
                 {draft.id && (
-                  <button type="button" onClick={duplicate}>
+                  <button type="button" onClick={() => duplicate()}>
                     Duplicate
                   </button>
                 )}
@@ -1418,14 +1316,483 @@ export function WorldManager() {
                   Save
                 </button>
               </div>
+              )}
             </form>
           ) : worlds.length === 0 ? (
             <EmptyArt art="worlds">
               <p className="hint">No worlds yet: add one, or use Quick connect.</p>
             </EmptyArt>
           ) : (
-            <p className="hint">Select a world to edit, double-click to connect, or add a new one.</p>
+            <p className="hint">
+              {compact
+                ? 'Select a world to see its settings.'
+                : 'Select a world to edit, double-click to connect, or add a new one.'}
+            </p>
           )}
+    </>
+  );
+
+  // ---- compact: cards, a sheet, a menu ----
+  const sheetOpen = !!draft || !!relaySel;
+  const toggleGroup = (g: string): void =>
+    setFolded((f) => {
+      const n = new Set(f);
+      if (!n.delete(g)) n.add(g);
+      return n;
+    });
+  const back = (): void =>
+    leave('go back', () => {
+      open(null);
+      setRelaySel(null);
+    });
+  const worldItem = (w: WorldConfig): CardItem => {
+    const on = liveSession(sessions, w.id);
+    const shortcut = w.relayWorld && w.via && w.via !== 'direct';
+    return {
+      key: w.id,
+      name: w.name,
+      sub: shortcut
+        ? `↗ ${w.relayWorld} @${squatters.find((q) => q.id === w.via)?.name ?? 'a relay'}`
+        : `${w.host}:${w.port}${w.tls ? ' TLS' : ''}`,
+      kind: on?.gameTypeName || gameTypeName(w.gameType),
+      live: !!on,
+      unread: on?.unread,
+      selected: draft?.id === w.id,
+      note: w.notes || undefined,
+      connectLabel: on ? 'Show' : 'Connect',
+    };
+  };
+  const worldMenu = (w: WorldConfig): void =>
+    setMenu({
+      title: w.name,
+      items: [
+        { label: 'Connect', run: () => void connect(w) },
+        { label: 'Edit', run: () => leave(`open ${w.name}`, () => open(w)) },
+        { label: 'Duplicate', run: () => leave('copy it', () => duplicate(w)) },
+        { label: 'Delete', danger: true, run: () => remove(w) },
+      ],
+    });
+  const draftMenu = (): void => {
+    if (!draft?.id) return;
+    const d = draft;
+    setMenu({
+      title: d.name || 'World',
+      items: [
+        { label: live ? 'Show' : 'Connect', run: () => void connect(d) },
+        { label: 'Duplicate', run: () => duplicate(d) },
+        { label: 'Delete', danger: true, run: () => remove(d) },
+      ],
+    });
+  };
+  const cardList = (
+    <div className="wm-cards">
+      {groups.map(([g, ws]) => {
+        const open_ = !!filter.trim() || !folded.has(g);
+        return (
+          <section key={g} aria-label={g} className="wm-group">
+            <GroupHead name={g} count={ws.length} open={open_} onToggle={() => toggleGroup(g)} />
+            {open_ && (
+              <ul className="wm-wlist">
+                {ws.length === 0 && <li className="hint wm-empty">No worlds in this group</li>}
+                {ws.map((w) => (
+                  <WorldCard
+                    key={w.id}
+                    item={worldItem(w)}
+                    act={{
+                      open: () => leave(`open ${w.name}`, () => open(w)),
+                      connect: () => void connect(w),
+                      menu: () => worldMenu(w),
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+      {relays.map((q) => {
+        const book = relayBooks[q.id];
+        const tree = groupRelayWorlds(book, filter);
+        const key = `relay:${q.id}`;
+        const shown = !!filter.trim() || !folded.has(key);
+        return (
+          <section key={q.id} className="wm-group" aria-label={`Relay ${q.name}`}>
+            <GroupHead
+              name={q.name}
+              count={tree.reduce((n, [, ws]) => n + ws.length, 0)}
+              open={shown}
+              onToggle={() => toggleGroup(key)}
+            />
+            {shown && (
+              <>
+                {book?.error && <p className="hint">{book.error}</p>}
+                <ul className="wm-wlist">
+                  <li className="wm-relaybar">
+                    <button
+                      type="button"
+                      onClick={() => pickRelay({ kind: 'group', relay: q.id }, `open ${q.name}`)}
+                    >
+                      Relay settings
+                    </button>
+                  </li>
+                  {tree.flatMap(([, ws]) =>
+                    ws.map((w: RelayWorld) => (
+                      <WorldCard
+                        key={`${q.id}/${w.name}`}
+                        item={{
+                          key: w.name,
+                          name: w.name,
+                          sub: `${w.host}:${w.port}${w.tls ? ' TLS' : ''}`,
+                          kind: w.gameType ? gameTypeName(w.gameType) : undefined,
+                          live: !!w.session,
+                          selected:
+                            relaySel?.kind === 'world' && relaySel.relay === q.id && relaySel.name === w.name,
+                        }}
+                        act={{
+                          open: () =>
+                            pickRelay({ kind: 'world', relay: q.id, name: w.name }, `open ${w.name}`),
+                          connect: () => void openRelayWorld(q.id, w.name).catch(fail),
+                          menu: () =>
+                            setMenu({
+                              title: w.name,
+                              items: [
+                                { label: 'Connect', run: () => void openRelayWorld(q.id, w.name).catch(fail) },
+                                {
+                                  label: 'Edit',
+                                  run: () =>
+                                    pickRelay({ kind: 'world', relay: q.id, name: w.name }, `open ${w.name}`),
+                                },
+                              ],
+                            }),
+                        }}
+                      />
+                    )),
+                  )}
+                </ul>
+              </>
+            )}
+          </section>
+        );
+      })}
+      {groups.length === 0 &&
+        (filter ? (
+          <p className="hint">No worlds match.</p>
+        ) : (
+          <EmptyArt art="worlds">
+            <p className="hint">No worlds yet. Tap + to add one.</p>
+          </EmptyArt>
+        ))}
+      <div className="wm-newgroup">{newGroupUi}</div>
+    </div>
+  );
+  const listPane = (
+    <div className="wm-listpane">
+      <div className="wm-listtop">
+        <div className="wm-quick">
+          <button
+            type="button"
+            className="wm-quick-toggle"
+            data-autofocus
+            aria-expanded={qcOpen}
+            onClick={() => setQcOpen(!qcOpen)}
+          >
+            <span>Connect to a host…</span>
+            <span aria-hidden="true" className="wm-chev" />
+          </button>
+          {qcOpen && (
+            <div className="wm-quick-form" role="group" aria-label="Quick Connect">
+              {qcFields}
+            </div>
+          )}
+        </div>
+        <input
+          type="search"
+          aria-label="Search worlds"
+          placeholder="Search worlds"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </div>
+      <nav aria-label="World list" className="wm-listscroll">
+        {cardList}
+      </nav>
+      <button type="button" className="wm-fab" aria-label="Add world" title="Add world" onClick={addWorld}>
+        +
+      </button>
+    </div>
+  );
+  const sheetTitle = relaySel
+    ? relaySel.kind === 'pair'
+      ? 'Pair a relay'
+      : (relays.find((q) => q.id === relaySel.relay)?.name ?? 'Relay')
+    : draft?.id
+      ? draft.name || 'World'
+      : 'New world';
+  const detailPane = (
+    <div
+      className={`wm-detail${sheetOpen ? ' on' : ''}`}
+      role={mode === 'split' ? undefined : 'region'}
+      aria-label="World settings"
+      onFocusCapture={(e) => {
+        // the on-screen keyboard rises after the focus: bring the field into view once it is up
+        const t = e.target as HTMLElement;
+        if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))
+          setTimeout(() => t.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
+      }}
+    >
+      {sheetOpen ? (
+        <>
+          <div className="wm-sheethead">
+            {mode !== 'split' && (
+              <button type="button" className="wm-back" aria-label="Back to worlds" onClick={back}>
+                <span aria-hidden="true">&#8592;</span>
+              </button>
+            )}
+            <h2 className="wm-sheettitle">{sheetTitle}</h2>
+            {draft?.id && (
+              <button type="button" className="wm-more" aria-label="More actions" onClick={draftMenu}>
+                <span aria-hidden="true">&#8943;</span>
+              </button>
+            )}
+          </div>
+          <div className="wm-sheetbody">{editorUi}</div>
+        </>
+      ) : (
+        <div className="wm-placeholder">{editorUi}</div>
+      )}
+    </div>
+  );
+  const compactUi = (
+    <CompactCtx.Provider value={true}>
+      <div className={`wm-screen wm-${mode}${sheetOpen ? ' sheet-open' : ''}`}>
+        {listPane}
+        {(mode === 'split' || sheetOpen) && detailPane}
+        {ask && (
+          <div className="wm-ask-back">
+            <div className="wm-ask" role="alertdialog" aria-label={ask.yes}>
+              <p>{ask.text}</p>
+              <div className="actions">
+                <button type="button" onClick={() => setAsk(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => {
+                    const run = ask.run;
+                    setAsk(null);
+                    run();
+                  }}
+                >
+                  {ask.yes}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {menu && <WorldMenu title={menu.title} items={menu.items} onClose={() => setMenu(null)} />}
+      </div>
+    </CompactCtx.Provider>
+  );
+  if (compact)
+    return (
+      <Dialog title="Worlds" onClose={close} wide resizable={false} className={`wm-compact wm-m-${mode}`}>
+        {compactUi}
+      </Dialog>
+    );
+
+  return (
+    <Dialog title="Worlds" onClose={close} wide>
+      <div className="wm-quickbar" role="group" aria-label="Quick Connect">
+        <span className="wm-quickbar-title">Quick Connect</span>
+        {qcFields}
+      </div>
+      <div className="worlds">
+        <nav aria-label="World list" className="worldlist">
+          <input
+            type="search"
+            aria-label="Search worlds"
+            placeholder="Search worlds"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            data-autofocus
+          />
+          {(!isWebApp() || relays.length > 0) && <h2 className="wm-tree">{isWebApp() ? 'Your worlds' : 'Local'}</h2>}
+          {groups.map(([g, ws]) => (
+            <section
+              key={g}
+              aria-label={g}
+              className={dragOver === g ? 'dropping' : ''}
+              onDragOver={(e) => {
+                const t = e.dataTransfer.types;
+                if (!t.includes('text/x-squat-world') && !t.includes(DRAG_RELAY_WORLD)) return;
+                e.preventDefault();
+                setDragOver(g);
+              }}
+              onDragLeave={() => setDragOver((d) => (d === g ? null : d))}
+              onDrop={(e) => {
+                const id = e.dataTransfer.getData('text/x-squat-world');
+                const rw = e.dataTransfer.getData(DRAG_RELAY_WORLD);
+                setDragOver(null);
+                if (!id && !rw) return;
+                e.preventDefault();
+                if (id) void moveTo(id, g);
+                else {
+                  const { relay, name } = JSON.parse(rw) as { relay: string; name: string };
+                  void shortcutTo(relay, name, g);
+                }
+              }}
+            >
+              <h3>{g}</h3>
+              <ul>
+                {ws.length === 0 && <li className="hint dropHint">Drag a world here</li>}
+                {ws.map((w) => {
+                  const on = liveSession(sessions, w.id);
+                  const kind = on?.gameTypeName || gameTypeName(w.gameType);
+                  return (
+                    <li key={w.id}>
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/x-squat-world', w.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        className={draft?.id === w.id ? 'sel' : ''}
+                        title={w.notes || undefined}
+                        onClick={() => leave(`open ${w.name}`, () => open(w))}
+                        onDoubleClick={() => void connect(w)}
+                      >
+                        {on && (
+                          <span className="wm-live" role="img" aria-label="connected" title="Connected" />
+                        )}
+                        {w.name}{' '}
+                        <span className="dim">
+                          {w.relayWorld && w.via && w.via !== 'direct' ? (
+                            <span data-testid={`shortcut-${w.id}`}>
+                              {'\u2197 '}
+                              {w.relayWorld} @{squatters.find((q) => q.id === w.via)?.name ?? 'a relay'}
+                            </span>
+                          ) : (
+                            <>
+                              {w.host}:{w.port}
+                              {w.tls ? ' TLS' : ''}
+                              {w.via && w.via !== 'direct' && !isWebApp() ? ' relay' : ''}
+                            </>
+                          )}
+                        </span>
+                        {kind && <span className="wm-kind">{kind}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+          {relays.map((q) => {
+            const book = relayBooks[q.id];
+            const admin = canEdit(book);
+            const tree = groupRelayWorlds(book, filter);
+            return (
+              <div key={q.id} className="wm-relay" role="group" aria-label={`Relay ${q.name}`}>
+                <h2 className="wm-tree">
+                  <button
+                    type="button"
+                    className={relaySel?.kind === 'group' && relaySel.relay === q.id ? 'sel' : ''}
+                    onClick={() => pickRelay({ kind: 'group', relay: q.id }, `open ${q.name}`)}
+                  >
+                    {q.name}
+                  </button>{' '}
+                  {q.state && <span className={`badge sqstate ${q.state}`}>{q.state}</span>}
+                </h2>
+                {book?.error && <p className="hint">{book.error}</p>}
+                {tree.map(([g, ws]) => (
+                  <section
+                    key={g}
+                    aria-label={`${g} on ${q.name}`}
+                    className={dragOver === `${q.id}/${g}` ? 'dropping' : ''}
+                    onDragOver={(e) => {
+                      if (!admin || !e.dataTransfer.types.includes(DRAG_RELAY_WORLD)) return;
+                      e.preventDefault();
+                      setDragOver(`${q.id}/${g}`);
+                    }}
+                    onDragLeave={() => setDragOver(null)}
+                    onDrop={(e) => {
+                      const rw = e.dataTransfer.getData(DRAG_RELAY_WORLD);
+                      setDragOver(null);
+                      if (!rw) return;
+                      const { relay, name } = JSON.parse(rw) as { relay: string; name: string };
+                      if (relay !== q.id) return;
+                      e.preventDefault();
+                      void regroup(relay, name, g);
+                    }}
+                  >
+                    <h3>{g}</h3>
+                    <ul>
+                      {ws.length === 0 && <li className="hint dropHint">No worlds</li>}
+                      {ws.map((w: RelayWorld) => (
+                        <li key={w.name}>
+                          <button
+                            type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData(
+                                DRAG_RELAY_WORLD,
+                                JSON.stringify({ relay: q.id, name: w.name }),
+                              );
+                              e.dataTransfer.effectAllowed = 'copyMove';
+                            }}
+                            className={
+                              relaySel?.kind === 'world' &&
+                              relaySel.relay === q.id &&
+                              relaySel.name === w.name
+                                ? 'sel'
+                                : ''
+                            }
+                            onClick={() =>
+                              pickRelay({ kind: 'world', relay: q.id, name: w.name }, `open ${w.name}`)
+                            }
+                            onDoubleClick={() => void openRelayWorld(q.id, w.name).catch(fail)}
+                          >
+                            {w.session && (
+                              <span
+                                className="wm-live"
+                                role="img"
+                                aria-label="connected on the relay"
+                                title="Connected on the relay"
+                              />
+                            )}
+                            {w.name}{' '}
+                            <span className="dim">
+                              {w.host}:{w.port}
+                              {w.tls ? ' TLS' : ''}
+                            </span>
+                            {w.gameType && <span className="wm-kind">{gameTypeName(w.gameType)}</span>}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            );
+          })}
+          {groups.length === 0 &&
+            (filter ? (
+              <p className="hint">No worlds match.</p>
+            ) : (
+              <EmptyArt art="worlds">
+                <p className="hint">No worlds yet.</p>
+              </EmptyArt>
+            ))}
+          {newGroupUi}
+          <button type="button" onClick={addWorld}>
+            + Add world
+          </button>
+        </nav>
+        <div className="worldedit">
+          {askUi}
+          {editorUi}
         </div>
       </div>
     </Dialog>
