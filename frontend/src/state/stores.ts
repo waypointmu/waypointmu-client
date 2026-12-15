@@ -142,6 +142,7 @@ export const useSettings = create<SettingsState>((set) => ({
 // ---------------------------------------------------------------- ui
 
 export type DialogId =
+  | 'files' // the web client's File Manager
   | 'worlds'
   | 'quick'
   | 'settings'

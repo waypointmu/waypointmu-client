@@ -1096,7 +1096,7 @@ export function WorldManager() {
                   hint={
                     login.hasPassword
                       ? 'A password is stored. Type to replace it.'
-                      : 'Stored in the OS keychain.'
+                      : (host()?.passwordHint ?? 'Stored in the OS keychain.')
                   }
                 >
                   <input

@@ -14,6 +14,8 @@ export interface HostAdapter {
   relay?: string;
   /** The worlds the browser build starts with (Typhon Accords first). */
   firstWorlds?: WorldConfig[];
+  /** Where a world's password is kept, when not in the OS keychain. */
+  passwordHint?: string;
 
   /** Builds the page's engine, given the shared mock's class as a base. */
   createEngine?(base: unknown): EngineAPI;
