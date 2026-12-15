@@ -33,6 +33,7 @@ import type {
   LayoutBundle,
   LayoutInfo,
   WorldField,
+  MenuSection,
   LayoutStarter,
   Line,
   PermAnswer,
@@ -433,6 +434,8 @@ export class WailsEngine implements EngineAPI {
   suspend = () => call<number>('Suspend');
   resume = () => call<void>('Resume');
   worldFields = () => list(call<WorldField[] | null>('WorldFields')).catch(() => [] as WorldField[]);
+  menuSections = () => list(call<MenuSection[] | null>('MenuSections')).catch(() => [] as MenuSection[]);
+  runMenuSection = (pkg: string, section: string, item: string) => call<void>('RunMenuSection', pkg, section, item);
   listLayouts = () => list(call<LayoutInfo[] | null>('ListLayouts')).catch(() => [] as LayoutInfo[]);
   layoutStarters = () =>
     list(call<LayoutStarter[] | null>('LayoutStarters')).catch(() => [] as LayoutStarter[]);

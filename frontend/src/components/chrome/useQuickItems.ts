@@ -5,6 +5,7 @@ import { useSessions, useSettings, useUi } from '../../state/stores';
 import type { WorldConfig } from '../../api/types';
 import { MENUS } from '../menu/MenuBar';
 import { menuCommands, useMenuModel } from '../menu/worldMenus';
+import { useMenuSections } from '../menu/menuSections';
 import type { MenuItem } from '../menu/MenuBar';
 import { buildQuickItems } from './quickItems';
 import type { QuickItem } from './quickItems';
@@ -40,6 +41,7 @@ export function useQuickItems(open: boolean): QuickItem[] {
   // the items packages added to the menus: the model changes while a package adds, updates or removes one
   const model = useMenuModel();
   const packageCommands = useMemo(() => menuCommands(model), [model]);
+  const sections = useMenuSections();
 
   useEffect(() => {
     if (!open || !engine) return;
@@ -91,6 +93,8 @@ export function useQuickItems(open: boolean): QuickItem[] {
       commands,
       worlds,
       packageCommands,
+      sections,
+      runSection: (pkg, section, item) => void engine?.runMenuSection(pkg, section, item).catch(() => undefined),
       runPackage: (world, id) => void engine?.runMenuItem(world, id).catch(() => undefined),
       tabs: order.filter((id) => sessions[id]).map((id) => ({ id, name: sessions[id].name })),
       switchTab: (id) => controller?.switchTo(id),
@@ -107,5 +111,5 @@ export function useQuickItems(open: boolean): QuickItem[] {
           .catch((e: unknown) => useUi.getState().toast('error', String(e instanceof Error ? e.message : e)));
       },
     });
-  }, [controller, engine, order, sessions, worlds, packageCommands]);
+  }, [controller, engine, order, sessions, worlds, packageCommands, sections]);
 }

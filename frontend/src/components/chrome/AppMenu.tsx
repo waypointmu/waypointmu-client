@@ -4,7 +4,8 @@ import { handleMenuAction } from '../../state/controller';
 import { useControllerRef } from '../../state/controller-context';
 import { useSessions, useSettings, useUi } from '../../state/stores';
 import { BUILTIN_LAYOUTS } from '../../layout/builtin';
-import type { LayoutInfo } from '../../api/types';
+import type { LayoutInfo, MenuSection, MenuSectionItem } from '../../api/types';
+import { useMenuSections } from '../menu/menuSections';
 import { Items, useMenus } from '../menu/MenuBar';
 import type { MenuItem } from '../menu/MenuBar';
 import { useChromePrefs } from './prefs';
@@ -12,6 +13,91 @@ import { useChromePrefs } from './prefs';
 /** Focus the first (or n-th) enabled button of a container. */
 function buttons(root: HTMLElement | null, sel: string): HTMLButtonElement[] {
   return [...(root?.querySelectorAll<HTMLButtonElement>(`${sel} button:not(:disabled)`) ?? [])];
+}
+
+/**
+ * The built-in Layout block. It goes when the favlayouts package owns this part of the menu: remove
+ * its one use in MacPopover; contributed sections are drawn on their own.
+ */
+function LayoutBlock({
+  current,
+  mine,
+  pick,
+  act,
+}: {
+  current: string;
+  mine: LayoutInfo[];
+  pick: (id: string) => void;
+  act: (a: string) => void;
+}) {
+  return (
+    <>
+        <div className="dh-pop-h">Layout</div>
+        {BUILTIN_LAYOUTS.map((l) => (
+          <button key={l.id} type="button" role="menuitemradio" aria-checked={current === l.id} title={l.description} onClick={() => pick(l.id)}>
+            <span className="dh-check" aria-hidden="true">{current === l.id ? '✓' : ''}</span>
+            {l.name}
+          </button>
+        ))}
+        {mine
+          .filter((l) => !BUILTIN_LAYOUTS.some((b) => b.id === l.id))
+          .map((l) => (
+            <button key={l.id} type="button" role="menuitemradio" aria-checked={current === l.id} onClick={() => pick(l.id)}>
+              <span className="dh-check" aria-hidden="true">{current === l.id ? '✓' : ''}</span>
+              {l.name}
+            </button>
+          ))}
+        <button type="button" role="menuitem" onClick={() => act('layouts')}>
+          <span className="dh-check" aria-hidden="true" />
+          Layouts…
+        </button>
+        <hr role="separator" />
+    </>
+  );
+}
+
+/**
+ * The sections client-level extensions own (wpmu.ui.menu.section.set): a heading, the entries (a
+ * checkmark on the one in effect), and the fixed actions under a separator. Every entry is a plain
+ * menu button, so the menu's own arrow keys reach it. A section with nothing in it is not drawn.
+ */
+export function ContributedSections({ close }: { close(): void }) {
+  const engine = useUi((s) => s.engine);
+  const sections = useMenuSections();
+  const run = (s: MenuSection, id: string): void => {
+    close();
+    void engine
+      ?.runMenuSection(s.package, s.id, id)
+      .catch((e: unknown) => useUi.getState().toast('error', String(e instanceof Error ? e.message : e)));
+  };
+  const entry = (s: MenuSection, it: MenuSectionItem) => (
+    <button
+      key={it.id}
+      type="button"
+      role={it.checked === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={it.checked === undefined ? undefined : it.checked}
+      onClick={() => run(s, it.id)}
+    >
+      <span className="dh-check" aria-hidden="true">{it.checked ? '✓' : ''}</span>
+      {it.label}
+      {it.hint && <span className="dh-key">{it.hint}</span>}
+    </button>
+  );
+  return (
+    <>
+      {sections
+        .filter((s) => s.items.length + s.footer.length > 0)
+        .map((s) => (
+          <div key={`${s.package}/${s.id}`} role="group" aria-label={s.title} className="dh-pop-sec">
+            <div className="dh-pop-h">{s.title}</div>
+            {s.items.map((it) => entry(s, it))}
+            {s.items.length > 0 && s.footer.length > 0 && <hr role="separator" />}
+            {s.footer.map((it) => entry(s, it))}
+            <hr role="separator" />
+          </div>
+        ))}
+    </>
+  );
 }
 
 /** macOS: the compact popover behind the WaypointMU pill. The native application menu stays as it is. */
@@ -63,26 +149,8 @@ export function MacPopover({ close }: { close(): void }) {
   };
   return (
     <div ref={root} className="dh-pop" role="menu" aria-label="WaypointMU" onKeyDown={onKey}>
-      <div className="dh-pop-h">Layout</div>
-      {BUILTIN_LAYOUTS.map((l) => (
-        <button key={l.id} type="button" role="menuitemradio" aria-checked={current === l.id} title={l.description} onClick={() => pick(l.id)}>
-          <span className="dh-check" aria-hidden="true">{current === l.id ? '✓' : ''}</span>
-          {l.name}
-        </button>
-      ))}
-      {mine
-        .filter((l) => !BUILTIN_LAYOUTS.some((b) => b.id === l.id))
-        .map((l) => (
-          <button key={l.id} type="button" role="menuitemradio" aria-checked={current === l.id} onClick={() => pick(l.id)}>
-            <span className="dh-check" aria-hidden="true">{current === l.id ? '✓' : ''}</span>
-            {l.name}
-          </button>
-        ))}
-      <button type="button" role="menuitem" onClick={() => act('layouts')}>
-        <span className="dh-check" aria-hidden="true" />
-        Layouts…
-      </button>
-      <hr role="separator" />
+      <LayoutBlock current={current} mine={mine} pick={pick} act={act} />
+      <ContributedSections close={close} />
       <button type="button" role="menuitem" onClick={() => act('winnav-focus')}>
         <span className="dh-check" aria-hidden="true" />
         Focus Mode
@@ -180,6 +248,7 @@ export function MenuDropdown({ close }: { close(): void }) {
             <span className="mb-key">▸</span>
           </button>
         ))}
+        <ContributedSections close={close} />
         <hr role="separator" />
         <button
           type="button"

@@ -72,3 +72,22 @@ func (w appWorlds) SetWorldExt(world, key string, v any) error {
 	}
 	return cfg.SetWorldExt(x.ID, key, v)
 }
+
+// MenuSections lists the sections client-level extensions put in the brand menu (also sent as the
+// "menu-sections" event on every change).
+func (a *App) MenuSections() ([]js.MenuSection, error) {
+	e, err := a.engine()
+	if err != nil {
+		return []js.MenuSection{}, nil
+	}
+	return e.MenuSections(), nil
+}
+
+// RunMenuSection runs one entry of such a section.
+func (a *App) RunMenuSection(pkg, section, item string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.RunMenuSection(pkg, section, item)
+}

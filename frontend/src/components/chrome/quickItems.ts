@@ -29,6 +29,9 @@ export interface QuickSources {
    */
   packageCommands?: PackageCommand[];
   runPackage?: (world: string, id: number) => void;
+  /** the entries of the brand-menu sections extensions own, offered under Packages too */
+  sections?: SectionSource[];
+  runSection?: (pkg: string, section: string, item: string) => void;
   /** a saved world: show its tab if it is open, else connect */
   openWorld: (worldId: string) => void;
   switchTab: (sessionId: string) => void;
@@ -66,6 +69,31 @@ export function packageQuickItems(cmds: readonly PackageCommand[], run: (world: 
     }));
 }
 
+/** The part of a contributed brand-menu section the palette needs (api MenuSection). */
+export interface SectionSource {
+  package: string;
+  id: string;
+  title: string;
+  items: { id: string; label: string; hint?: string }[];
+  footer: { id: string; label: string; hint?: string }[];
+}
+
+export function sectionQuickItems(
+  sections: readonly SectionSource[],
+  run: (pkg: string, section: string, item: string) => void,
+): QuickItem[] {
+  return sections.flatMap((s) =>
+    [...s.items, ...s.footer].map((it) => ({
+      id: `section:${s.package}:${s.id}:${it.id}`,
+      group: 'Packages' as const,
+      label: it.label,
+      hint: it.hint || s.title,
+      words: `${s.title} ${s.package}`,
+      run: () => run(s.package, s.id, it.id),
+    })),
+  );
+}
+
 export function buildQuickItems(src: QuickSources): QuickItem[] {
   const worlds: QuickItem[] = src.worlds
     .filter((w) => w.id)
@@ -85,7 +113,8 @@ export function buildQuickItems(src: QuickSources): QuickItem[] {
     run: () => src.switchTab(t.id),
   }));
   const packages = src.runPackage ? packageQuickItems(src.packageCommands ?? [], src.runPackage) : [];
-  return [...src.commands, ...packages, ...worlds, ...tabs];
+  const sections = src.runSection ? sectionQuickItems(src.sections ?? [], src.runSection) : [];
+  return [...src.commands, ...packages, ...sections, ...worlds, ...tabs];
 }
 
 const ORDER: QuickGroup[] = ['Commands', 'Packages', 'Worlds', 'Open tabs'];

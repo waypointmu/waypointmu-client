@@ -41,6 +41,7 @@ type gplusSession struct {
 	view     window.State      // what the window has, and what its screens wait for
 	last     map[string]string // package id -> folder, as presented from the library
 	pending  bool              // a draw is queued
+	summary  string            // what scripts were last told GMCP+ presents (gplus.changed)
 	offSound []func()
 	// why the game's packages were not installed: the output's last reason
 	reason string
@@ -206,8 +207,38 @@ func (e *Engine) gplusChanged(id string) {
 		if v, ok := e.gplusView(id, false); ok {
 			e.emitEvent(ss.win, "gplus:"+ss.win, "gplus.model", v)
 		}
+		e.gplusTell(id, ss)
 		e.afterTask()
 	})
+}
+
+// gplusSummary is js.Options.GPlus: what GMCP+ presents in a world now.
+func (e *Engine) gplusSummary(world string) any {
+	if e.plus.c == nil {
+		return gplus.Summary{Views: []gplus.ViewRef{}}
+	}
+	return e.plus.c.Summary(e.attKey(world))
+}
+
+// gplusTell raises gplus.changed for scripts when what GMCP+ presents in the world changed: in the
+// world's session, and in the client's for the extensions that may see worlds.
+func (e *Engine) gplusTell(id string, ss *gplusSession) {
+	if e.sc == nil || e.sc.bus == nil || e.plus.c == nil {
+		return
+	}
+	sum := e.plus.c.Summary(id)
+	b, _ := json.Marshal(sum)
+	now := string(b)
+	if now == ss.summary || ss.summary == "" && !sum.Active && sum.Layout == nil && len(sum.Views) == 0 {
+		return
+	}
+	ss.summary = now
+	ev := map[string]any{"world": id, "active": sum.Active, "layout": sum.Layout, "views": sum.Views}
+	e.sc.bus.Raise(id, "gplus.changed", ev)
+	if e.luaActive(id) {
+		e.luaEvent(id, "gplus.changed", ev)
+	}
+	e.sc.bus.Raise("", "gplus.changed", ev)
 }
 
 // gplusWorld is the presentation of a world, named as the window or the engine names it.

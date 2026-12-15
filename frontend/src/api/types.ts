@@ -211,6 +211,24 @@ export interface WorldConfig {
   ext?: Record<string, string | boolean>;
 }
 
+/** One entry of a contributed brand-menu section. */
+export interface MenuSectionItem {
+  id: string;
+  label: string;
+  checked?: boolean;
+  hint?: string;
+}
+
+/** A section of the brand menu owned by a client-level extension (wpmu.ui.menu.section.set). */
+export interface MenuSection {
+  package: string;
+  id: string;
+  title: string;
+  items: MenuSectionItem[];
+  /** fixed actions under a separator ("Save Layout...") */
+  footer: MenuSectionItem[];
+}
+
 /** A field a client-level extension adds to the world dialog (wpmu.worlds.fields.register). */
 export interface WorldField {
   /** the registering package */
@@ -779,6 +797,7 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   'addon-commands': { session: string };
   /** The world menus changed, or another world came to the front: the new model. */
   menus: MenuModel;
+  'menu-sections': MenuSection[];
   /** A package or extension asks for a permission: one prompt at a time. */
   'perm-ask': PermQuestion;
   /** A permission question was answered (here or elsewhere): drop its prompt. */
@@ -1242,6 +1261,9 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   listLayouts(): Promise<LayoutInfo[]>;
   /** The fields client-level extensions add to the world dialog (its Extensions group). */
   worldFields(): Promise<WorldField[]>;
+  /** The brand-menu sections extensions own (also the "menu-sections" event) and running an entry. */
+  menuSections(): Promise<MenuSection[]>;
+  runMenuSection(pkg: string, section: string, item: string): Promise<void>;
   loadLayout(id: string): Promise<LayoutBundle>;
   allowLayout(id: string, hash: string, allow: boolean): Promise<void>;
   readLayout(id: string): Promise<string>;

@@ -51,6 +51,7 @@ import type {
   LayoutBundle,
   LayoutInfo,
   WorldField,
+  MenuSection,
   LayoutStarter,
   ThemeFile,
   DiagReport,
@@ -1458,6 +1459,19 @@ export class MockEngine implements EngineAPI {
   extensionWorldFields: WorldField[] = [];
   async worldFields(): Promise<WorldField[]> {
     return this.extensionWorldFields.map((f) => ({ ...f, options: f.options?.map((o) => ({ ...o })) }));
+  }
+  /** Brand-menu sections of client-level extensions (tests: setMenuSections). */
+  private sections: MenuSection[] = [];
+  readonly sectionRuns: { pkg: string; section: string; item: string }[] = [];
+  setMenuSections(s: MenuSection[]): void {
+    this.sections = s;
+    this.emit('menu-sections', s);
+  }
+  async menuSections(): Promise<MenuSection[]> {
+    return this.sections;
+  }
+  async runMenuSection(pkg: string, section: string, item: string): Promise<void> {
+    this.sectionRuns.push({ pkg, section, item });
   }
   async listLayouts(): Promise<LayoutInfo[]> {
     return [...this.layoutFiles.entries()].map(([id, f]) => ({

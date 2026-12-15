@@ -81,3 +81,33 @@ func (e *Engine) worldEvent(name, world string) {
 
 // worldIsOpen is js.Options.WorldOpen.
 func (e *Engine) worldIsOpen(world string) bool { return e.sessions[world] != nil }
+
+// menuSectionsChanged sends the window the brand-menu sections extensions own (wpmu.ui.menu.section);
+// it runs on the loop.
+func (e *Engine) menuSectionsChanged() {
+	if e.sc != nil && e.sc.rs != nil {
+		e.emitEvent("", "menu-sections", "menu-sections", e.sc.rs.MenuSections())
+	}
+}
+
+// MenuSections are the sections client-level extensions put in the brand menu.
+func (e *Engine) MenuSections() []js.MenuSection {
+	out := []js.MenuSection{}
+	_ = e.Do(func() {
+		if e.sc != nil && e.sc.rs != nil {
+			out = e.sc.rs.MenuSections()
+		}
+	})
+	return out
+}
+
+// RunMenuSection runs an entry of a contributed section, as the player's click.
+func (e *Engine) RunMenuSection(pkg, section, item string) error {
+	err := errors.New("no such menu item")
+	_ = e.Do(func() {
+		if e.sc != nil && e.sc.rs != nil {
+			err = e.sc.rs.RunMenuSection(pkg, section, item)
+		}
+	})
+	return err
+}

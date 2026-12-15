@@ -254,9 +254,11 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 	_, existed := ws.Lookup(world)
 	rt := ws.Get(world)
 	if !existed {
-		rt.SetWM(e.wmFor)                                          // wpmu.ui.el: the native window model (16 4.9)
-		rt.SetFocus(e.focusAPI)                                    // wpmu.ui.focus
-		rt.SetClipboard(func(owner, _ string, text string) error { // wpmu.clipboard.set
+		rt.SetWM(e.wmFor)                                                                    // wpmu.ui.el: the native window model (16 4.9)
+		rt.SetFocus(e.focusAPI)                                                              // wpmu.ui.focus
+		rt.SetLayouts(lua.LayoutsHost{Path: e.layoutsPath, WM: e.wmFor, Front: tf.FrontGUI}) // wpmu.ui.layouts
+		rt.SetGPlus(e.gplusSummary)                                                          // wpmu.world.gplus
+		rt.SetClipboard(func(owner, _ string, text string) error {                           // wpmu.clipboard.set
 			if owner != "console" && !strings.HasSuffix(owner, ".lua") {
 				return errors.New("permission: a package may not write to the clipboard without your consent")
 			}
@@ -503,25 +505,27 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Storage:   sc.stores.Open,
 		// the client's own extensions: the player's list of programs and the shared folder
 		// (waypointmu docs/design/28)
-		ExecList:    e.execList(),
-		SharedDir:   e.sharedDir(),
-		Dialogs:     e.dialogs(),
-		Loop:        e.loop,
-		Src:         srcEngine,
-		Limits:      e.limits,
-		Cache:       js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
-		Triggers:    sc.reg,
-		GMCP:        e.gm,
-		GNext:       e.gnextBinding().Client,
-		UI:          sc.trees,
-		Perm:        sc.pm,
-		Events:      sc.bus,
-		Front:       tf.FrontGUI,
-		Session:     func(world string) string { return world },
-		Worlds:      jsWorlds{e},   // wpmu.worlds (worlds.go)
-		LayoutsPath: e.layoutsPath, // wpmu.ui.layouts (panels.go)
-		WorldOpen:   e.worldIsOpen,
-		Display:     func(string) display.Caps { return e.caps },
+		ExecList:       e.execList(),
+		SharedDir:      e.sharedDir(),
+		Dialogs:        e.dialogs(),
+		Loop:           e.loop,
+		Src:            srcEngine,
+		Limits:         e.limits,
+		Cache:          js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
+		Triggers:       sc.reg,
+		GMCP:           e.gm,
+		GNext:          e.gnextBinding().Client,
+		UI:             sc.trees,
+		Perm:           sc.pm,
+		Events:         sc.bus,
+		Front:          tf.FrontGUI,
+		Session:        func(world string) string { return world },
+		OnMenuSections: e.menuSectionsChanged, // wpmu.ui.menu.section (worlds.go)
+		GPlus:          e.gplusSummary,
+		Worlds:         jsWorlds{e},   // wpmu.worlds (worlds.go)
+		LayoutsPath:    e.layoutsPath, // wpmu.ui.layouts (panels.go)
+		WorldOpen:      e.worldIsOpen,
+		Display:        func(string) display.Caps { return e.caps },
 		Fetch: func(p perm.Principal) *fetch.Client {
 			return fetch.New(fetch.Config{CacheDir: filepath.Join(e.data, "cache", "fetch"),
 				AllowHTTP: e.allowHTTP(p), UserAgent: WireName + "/" + e.o.Version})
