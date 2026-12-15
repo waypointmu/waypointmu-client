@@ -12,6 +12,8 @@ import { useSessions, useSettings, useUi } from './state/stores';
 import { useTheme } from './state/hooks';
 import { applyTheme } from './themes';
 import { LiveRegion } from './components/output/LiveRegion';
+import { BusyAnnouncer } from './components/busy/BusyIndicator';
+import { applyBusy, followConnecting } from './state/busy';
 import { getOutput } from './components/output/handle';
 import { ConsoleView } from './components/console/ConsoleView';
 import { LayoutHost } from './layout/host';
@@ -199,6 +201,8 @@ export function App({ engine }: { engine: EngineAPI }) {
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     const off = engine.on('quit', () => window.close());
+    const offBusy = engine.on('busy', applyBusy);
+    const offConnecting = followConnecting();
     const offHelp = engine.on('help', (p) => openHelp(p.topic));
     const offInput = engine.on('input', (p) => insertIntoInput(p.text));
     const offDialog = engine.on('dialog', (p) => {
@@ -250,6 +254,8 @@ export function App({ engine }: { engine: EngineAPI }) {
     return () => {
       dead = true;
       off();
+      offBusy();
+      offConnecting();
       offHelp();
       offInput();
       offDialog();
@@ -360,6 +366,7 @@ export function App({ engine }: { engine: EngineAPI }) {
           <AddonCommandsBar />
           <StatusBar />
           <LiveRegion />
+          <BusyAnnouncer />
           <Toasts />
           <Dialogs />
           <UploadHost />

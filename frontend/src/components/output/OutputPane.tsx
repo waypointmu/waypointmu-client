@@ -11,6 +11,7 @@ import { measureCells } from '../../lib/measure';
 import { useSearchHighlights } from '../search/search-state';
 import { useControllerRef } from '../../state/controller-context';
 import { WorldStartArt, WORLD_START_ART_HEIGHT } from '../brand/Brand';
+import { BusyLine } from '../busy/BusyIndicator';
 import { MudletOverlay, useMudletInsetStyle } from '../../mudlet/MudletLayer';
 
 const OVERSCAN = 20;
@@ -252,6 +253,7 @@ export function OutputPane({ sessionId }: { sessionId: string }) {
         </div>
       </div>
       <MudletOverlay session={sessionId} />
+      <BusyLine />
       {pause.paused && (
         <button type="button" className="jump-live" onClick={() => getOutputJump(dispatch, scrollToBottom)}>
           {pause.unread > 0 ? `${pause.unread} new line${pause.unread === 1 ? '' : 's'}` : 'Paused'} &middot;

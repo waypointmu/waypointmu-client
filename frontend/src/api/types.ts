@@ -734,7 +734,22 @@ export interface ScreenInfo {
   menu?: string;
 }
 
+/** What the busy indicator says: a label ("Loading Typhon packages…") and, when known, item `n` of `count`. */
+export interface BusyInfo {
+  label: string;
+  n?: number;
+  count?: number;
+}
+
+/** Busy state from the engine (state/busy.ts). `id` names one piece of work from its begin to its end. */
+export type BusyEvent =
+  | ({ phase: 'begin'; id: string } & BusyInfo)
+  | ({ phase: 'update'; id: string } & Partial<BusyInfo>)
+  | { phase: 'end'; id: string };
+
 export interface EngineEvents extends MudletEvents, GplusEvents {
+  /** Work in progress: it drives the busy indicator. */
+  busy: BusyEvent;
   /** The screens packages offer changed. */
   screens: ScreenInfo[];
   /** A package brought its screen to the front. */
