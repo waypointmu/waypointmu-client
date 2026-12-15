@@ -67,6 +67,9 @@ func engineVersion() string {
 }
 
 func main() {
+	if isPreviewHost(os.Args[1:]) { // no window: the client served to an editor's preview (previewhost.go)
+		os.Exit(runPreviewHost())
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--remote-bridge" { // what Claude Code starts: no window
 		os.Exit(remotecontrol.BridgeMain(remoteSocket()))
 	}

@@ -83,6 +83,11 @@ package-linux: frontend $(WAILS)
 	@if [ -n "$(SHIPPED)" ]; then mkdir -p build/bin/$(LINUX_PKG)/libs && cp $(SHIPPED) build/bin/$(LINUX_PKG)/libs/; fi
 	tar -C build/bin -czf build/bin/$(LINUX_PKG).tar.gz $(LINUX_PKG)
 
+# The client without its window, for WaypointMU Studio's Preview (previewhost.go).
+.PHONY: preview-host
+preview-host: frontend
+	go build -o build/bin/waypointmu-client-preview .
+
 frontend: $(FRONTEND)/node_modules
 	cd $(FRONTEND) && npm run build
 
