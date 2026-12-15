@@ -1,12 +1,16 @@
 # The WaypointMU Client (Wails v2 desktop app). Requires Go 1.27 and Node >= 20. The engine is the
-# tagged github.com/waypointmu/waypointmu module (no replace, no committed go.work).
+# tagged github.com/waypointmu/waypointmu module (no replace, no committed go.work). Inside a checkout
+# that has a go.work next to this folder (../go.work: the engine's checkout and our forks) the build uses
+# that workspace, so unreleased engine code builds; `make build GOWORK=off` builds against the tagged
+# modules only (a release build), and GOWORK=<file> picks another workspace.
 #
 # The Wails CLI (v2.10.2) is built into .tools/wails from tools/wails with this Go: a CLI built
 # with an older Go cannot load Go 1.27 packages. WAILS=... uses another one.
 WAILS       ?= .tools/wails
 FRONTEND    := frontend
 # -m below: wails would run `go mod tidy`, which cannot see unpublished packages of a workspace engine
-export GOWORK := off
+GOWORK ?= $(if $(wildcard ../go.work),$(abspath ../go.work),off)
+export GOWORK
 
 # Speech to text is opt-in at compile time (waypointmu docs/design/18, B4): every build here sets it.
 # A plain `go build` leaves it out and the window then shows no microphone.
