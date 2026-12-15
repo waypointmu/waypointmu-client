@@ -1,0 +1,95 @@
+/*
+ * Quick access (the header's "Quick" pill, Cmd/Ctrl+K): the pure part. buildQuickItems turns the app's
+ * own actions, the saved worlds and the open tabs into one flat list; filterQuick narrows it and puts
+ * the most recently used first. Nothing here touches the DOM or the stores: the header supplies the
+ * handlers, so every item runs the same code its menu or button runs.
+ */
+export type QuickGroup = 'Commands' | 'Worlds' | 'Open tabs';
+
+export interface QuickItem {
+  /** stable across sessions: what the recent list stores */
+  id: string;
+  group: QuickGroup;
+  label: string;
+  /** small text on the right (a shortcut, an address) */
+  hint?: string;
+  /** extra words the filter matches besides the label */
+  words?: string;
+  run: () => void;
+}
+
+export interface QuickSources {
+  commands: QuickItem[];
+  worlds: { id: string; name: string; host: string; port: number; group?: string }[];
+  tabs: { id: string; name: string }[];
+  /** a saved world: show its tab if it is open, else connect */
+  openWorld: (worldId: string) => void;
+  switchTab: (sessionId: string) => void;
+}
+
+export function buildQuickItems(src: QuickSources): QuickItem[] {
+  const worlds: QuickItem[] = src.worlds
+    .filter((w) => w.id)
+    .map((w) => ({
+      id: `world:${w.id}`,
+      group: 'Worlds',
+      label: w.name,
+      hint: `${w.host}:${w.port}`,
+      words: w.group ?? '',
+      run: () => src.openWorld(w.id),
+    }));
+  const tabs: QuickItem[] = src.tabs.map((t) => ({
+    id: `tab:${t.id}`,
+    group: 'Open tabs',
+    label: t.name,
+    hint: 'switch to',
+    run: () => src.switchTab(t.id),
+  }));
+  return [...src.commands, ...worlds, ...tabs];
+}
+
+const ORDER: QuickGroup[] = ['Commands', 'Worlds', 'Open tabs'];
+export const MAX_SHOWN = 40;
+
+/**
+ * Every word typed must appear (substring, any case) in the label, hint or extra words. With no input the
+ * recent items come first (in recent order), then the rest; with input, matches keep their group order.
+ * The result is grouped (Commands, Worlds, Open tabs) except for the recent block, which leads.
+ */
+export function filterQuick(items: QuickItem[], query: string, recent: string[] = []): QuickItem[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = items.filter((it) => {
+    const hay = `${it.label} ${it.hint ?? ''} ${it.words ?? ''}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  const rank = (it: QuickItem): number => {
+    const r = recent.indexOf(it.id);
+    return r < 0 ? Infinity : r;
+  };
+  const byGroup = (a: QuickItem, b: QuickItem): number => ORDER.indexOf(a.group) - ORDER.indexOf(b.group);
+  const recents = hit.filter((it) => rank(it) !== Infinity).sort((a, b) => rank(a) - rank(b));
+  const rest = hit.filter((it) => rank(it) === Infinity).sort(byGroup); // stable: keeps list order inside a group
+  return [...recents, ...rest].slice(0, MAX_SHOWN);
+}
+
+export const RECENT_KEY = 'waypointmu.quick.recent';
+export const RECENT_MAX = 8;
+
+export function loadRecent(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, RECENT_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function pushRecent(id: string): string[] {
+  const next = [id, ...loadRecent().filter((x) => x !== id)].slice(0, RECENT_MAX);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    /* storage refused: the list is only a convenience */
+  }
+  return next;
+}

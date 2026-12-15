@@ -8,6 +8,8 @@
  */
 
 .dh-row {
+  /* the header's teal: the theme's accent, except the default WaypointMU theme, which uses the browser client's teal */
+  --dh-accent: var(--ui-accent);
   position: relative;
   z-index: 40;
   display: flex;
@@ -71,7 +73,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   cursor: pointer;
 }
 .dh-row .dh-main button:focus-visible {
-  outline: 2px solid var(--ui-accent);
+  outline: 2px solid var(--dh-accent);
   outline-offset: 1px;
 }
 
@@ -90,12 +92,12 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
 }
 .dh-row .dh-main .dh-brand:hover:not(:disabled),
 .dh-row .dh-main .dh-brand[aria-expanded='true'] {
-  border-color: var(--ui-accent);
+  border-color: var(--dh-accent);
 }
 .dh-row .dh-mark {
   width: 20px;
   height: 20px;
-  color: var(--ui-accent);
+  color: var(--dh-accent);
   flex: none;
 }
 .dh-row .dh-brand-name {
@@ -147,21 +149,21 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   background: var(--ui-panel-alt);
 }
 .dh-row .dh-main .dh-tool.is-active {
-  border-color: var(--ui-accent);
-  box-shadow: inset 0 0 0 1px var(--ui-accent);
-  background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-panel-alt));
+  border-color: var(--dh-accent);
+  box-shadow: inset 0 0 0 1px var(--dh-accent);
+  background: color-mix(in srgb, var(--dh-accent) 16%, var(--ui-panel-alt));
 }
 /* Worlds: the accent pill */
 .dh-row .dh-main .dh-worlds {
   padding: 0 14px;
-  border-color: var(--ui-accent);
+  border-color: var(--dh-accent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-panel-alt));
-  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--dh-accent) 14%, var(--ui-panel-alt));
+  color: var(--dh-accent);
   font-weight: 600;
 }
 .dh-row .dh-main .dh-worlds:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ui-accent) 24%, var(--ui-panel-alt));
+  background: color-mix(in srgb, var(--dh-accent) 24%, var(--ui-panel-alt));
 }
 
 /* ---- the world tabs as pills in a scrolling track ---- */
@@ -202,13 +204,13 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   overflow: hidden;
 }
 .dh-row .dh-main .tabbar .tab:hover {
-  border-color: var(--ui-accent);
+  border-color: var(--dh-accent);
   background: var(--ui-panel-alt);
 }
 .dh-row .dh-main .tabbar .tab.active {
-  border-color: var(--ui-accent);
-  box-shadow: inset 0 0 0 1px var(--ui-accent);
-  background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-panel-alt));
+  border-color: var(--dh-accent);
+  box-shadow: inset 0 0 0 1px var(--dh-accent);
+  background: color-mix(in srgb, var(--dh-accent) 16%, var(--ui-panel-alt));
 }
 .dh-row .dh-main .tabbar .tab button {
   display: inline-flex;
@@ -258,7 +260,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   background: var(--ui-panel-alt);
 }
 .dh-row .dh-main .tabbar .tabadd:hover {
-  border-color: var(--ui-accent);
+  border-color: var(--dh-accent);
 }
 .dh-row .dh-main .tabbar .tabadd svg {
   width: 18px;
@@ -398,7 +400,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
 .dh-pop .dh-check {
   width: 16px;
   text-align: center;
-  color: var(--ui-accent);
+  color: var(--dh-accent);
 }
 .dh-pop .dh-key {
   margin-left: auto;
@@ -509,4 +511,140 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   .dh-row .dh-chev {
     display: none;
   }
+}
+
+/* ---- Quick access: the pill (after the WaypointMU pill) and its palette (Cmd/Ctrl+K) ---- */
+.dh-row .dh-main .dh-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-panel-alt);
+}
+.dh-row .dh-main .dh-quick:hover {
+  border-color: var(--dh-accent);
+}
+.dh-row .dh-quick svg {
+  width: 18px;
+  height: 18px;
+  opacity: 0.75;
+}
+.dh-row .dh-quick kbd {
+  font: inherit;
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  opacity: 0.65;
+}
+/* a touch-only device has no shortcut to hint at */
+@media (hover: none) and (pointer: coarse) {
+  .dh-row .dh-quick kbd {
+    display: none;
+  }
+}
+/* narrow windows: keep the icon, drop the words (as the browser client does) */
+@media (max-width: 980px) {
+  .dh-row .dh-quick-text,
+  .dh-row .dh-quick kbd,
+  .dh-row .dh-brand-name {
+    display: none;
+  }
+}
+
+.dh-qp-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: #000a;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  --wails-draggable: no-drag;
+}
+.dh-qp {
+  width: min(620px, 94vw);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  box-shadow: 0 30px 80px #000b;
+}
+.dh-qp input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 16px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--ui-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.05rem;
+  outline: none;
+}
+.dh-qp ul {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+.dh-qp-h {
+  padding: 8px 12px 2px;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-text-dim);
+}
+.dh-qp li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dh-qp li button small {
+  opacity: 0.55;
+  font-size: 0.8rem;
+}
+.dh-qp li button.sel,
+.dh-qp li button:hover {
+  background: var(--ui-panel-alt);
+}
+.dh-qp-none {
+  padding: 14px;
+  opacity: 0.6;
+}
+
+html[data-theme='waypointmu'] .dh-row {
+  --dh-accent: #5fd0e0;
+}
+.dh-row .dh-homemark {
+  width: 16px;
+  height: 16px;
+  color: var(--dh-accent);
+  flex: none;
+}
+.dh-row .dh-main .tabbar .tabadd svg {
+  width: 20px;
+  height: 20px;
 }

@@ -12,7 +12,7 @@ import { BeaconLoader } from '../brand/Brand';
 import { MicMark } from '../input/icons';
 import { listeningAnywhere, useSpeech } from '../../state/speech';
 import { hostSupport } from '../../lib/host';
-import { CloseIcon, PlusIcon } from '../chrome/icons';
+import { CloseIcon, HomeMark, PlusIcon } from '../chrome/icons';
 
 /** The hover text of a tab: the world, its address and where it lives (this computer, or the relay that holds it). */
 export function tabTitle(s: SessionInfo, i: number, squatters: SquatterConfig[]): string {
@@ -60,6 +60,7 @@ export function TabBar({ variant }: { variant?: 'header' } = {}) {
           data-testid="console-tab"
           onClick={() => useUi.getState().showConsole(true)}
         >
+          {variant === 'header' && <HomeMark className="dh-homemark" />}
           <span className="tabname">Home</span>
           {micOwner === CONSOLE_ID && <MicMark />}
         </button>

@@ -51,3 +51,25 @@ the `@client` alias: `App`, `state/*`, `api`, `lib/{ui,titlebar,platform,runs,pr
   would not fit one row), restyled as pills.
 * The bottom StatusBar stays: it carries the scripts' status fields, --More--, suspended/resume, activity,
   timestamps and the clock; only its state text overlaps the status pill.
+
+## Quick access (the "Quick" pill and Cmd/Ctrl+K)
+
+Order in the row, as in the browser client: WaypointMU pill, Quick pill, Home pill, world tabs, the round +,
+(draggable space), then Worlds, sound, scrollback search, settings, help and the connection chip. The
+header's teal is `--dh-accent`: the theme's `--ui-accent`, except in the default WaypointMU theme, which
+uses the browser client's teal (#5fd0e0) so the two read as one family.
+
+* The pill (`aria-label` "Quick access") shows the magnifier, "Quick" and the shortcut hint (Cmd+K on macOS,
+  `Ctrl K` elsewhere). The words and the hint are hidden below 980px; the hint is also hidden on touch-only
+  devices (`@media (hover: none) and (pointer: coarse)`, plus a matchMedia check). It sits in the row's
+  no-drag set, so dragging and the traffic-light room are unchanged.
+* Cmd+K (macOS) or Ctrl+K opens the palette from anywhere, except over another dialog. Ctrl+K inside the
+  input line stays kill-to-end (the terminal-style editing keys), so on Windows/Linux use the pill there.
+  Escape closes; arrows move, Enter or a click runs.
+* The list: Commands (the menus' own actions through `handleMenuAction`: New Connection, Worlds,
+  Connection Settings, Settings, Search scrollback, Object Editor, Layouts, Script Log, Developer Tools,
+  Package Manager, Libraries, Bug report, Help, Diagnostics, About, plus Toggle sound), Worlds (saved worlds:
+  Enter shows the open tab or connects) and Open tabs. With no input the last 8 chosen items lead
+  (`localStorage` key `waypointmu.quick.recent`); typing filters by substring, every word must match.
+* Code: `quickItems.ts` (pure: `buildQuickItems`, `filterQuick`, recent list), `useQuickItems.ts` (gathers
+  the handlers), `QuickPalette.tsx` (presentational). The Home pill gets the diamond mark.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { openHelp } from '../../help/command';
 import { detectPlatform } from '../../lib/platform';
@@ -11,6 +12,8 @@ import { MenuBar, useMenus } from '../menu/MenuBar';
 import { TabBar } from '../tabs/TabBar';
 import { WindowControls } from '../window/WindowControls';
 import { MenuDropdown, MacPopover } from './AppMenu';
+import { QuickPalette } from './QuickPalette';
+import { useQuickItems } from './useQuickItems';
 import { EditorIcon, GearIcon, GlobeIcon, HelpIcon, LogoIcon, SearchIcon } from './icons';
 import { useChromePrefs } from './prefs';
 import { StatusPill } from './StatusPill';
@@ -35,6 +38,11 @@ export function DesktopHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [bar, setBar] = useState<{ index: number; n: number } | null>(null);
   const [barShown, setBarShown] = useState(false);
+  const [quick, setQuick] = useState(false);
+  const quickItems = useQuickItems(quick);
+  const closeQuick = useCallback(() => setQuick(false), []);
+  const touchOnly = typeof window.matchMedia === 'function' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  const hint = mac ? '⌘K' : 'Ctrl K';
   const wrap = useRef<HTMLSpanElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -62,6 +70,22 @@ export function DesktopHeader() {
       window.removeEventListener('keydown', esc);
     };
   }, [menuOpen]);
+
+  // Cmd+K (macOS) / Ctrl+K opens Quick access. In the input line Ctrl+K stays kill-to-end (the terminal-style
+  // editing keys); Cmd+K there is free. Not over another dialog.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key.toLowerCase() !== 'k' || e.shiftKey || e.altKey) return;
+      if (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return;
+      if (!mac && (e.target as HTMLElement | null)?.closest?.('.inputline')) return;
+      if (useUi.getState().dialog) return;
+      e.preventDefault();
+      setMenuOpen(false);
+      setQuick((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mac]);
 
   // Windows and Linux: Alt alone shows the classic bar, Alt+letter opens that menu in it, Escape hides it
   useEffect(() => {
@@ -148,6 +172,18 @@ export function DesktopHeader() {
           {menuOpen && (mac ? <MacPopover close={() => setMenuOpen(false)} /> : <MenuDropdown close={() => setMenuOpen(false)} />)}
         </span>
 
+        <button
+          type="button"
+          className="dh-quick"
+          aria-label="Quick access"
+          title={`Quick access to commands and worlds (${hint})`}
+          onClick={() => setQuick(true)}
+        >
+          <SearchIcon />
+          <span className="dh-quick-text">Quick</span>
+          {!touchOnly && <kbd>{hint}</kbd>}
+        </button>
+
         {view === 'terminal' && (
           <div className="dh-track">
             <TabBar variant="header" />
@@ -190,6 +226,7 @@ export function DesktopHeader() {
         <StatusPill />
         {tb.known && frameless && tb.buttons !== 'left' && <WindowControls />}
       </div>
+      {quick && <QuickPalette items={quickItems} onClose={closeQuick} />}
       {showBar && (
         <div ref={barRef} className={`dh-barwrap ${always ? 'flow' : 'overlay'}`}>
           <MenuBar platform={platform as 'windows' | 'linux'} openMenu={bar} onDone={() => setBarShown(false)} />

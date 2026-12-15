@@ -1,0 +1,105 @@
+import { useEffect, useMemo, useState } from 'react';
+import { showConnected, handleMenuAction } from '../../state/controller';
+import { useControllerRef } from '../../state/controller-context';
+import { useSessions, useSettings, useUi } from '../../state/stores';
+import type { WorldConfig } from '../../api/types';
+import { MENUS } from '../menu/MenuBar';
+import type { MenuItem } from '../menu/MenuBar';
+import { buildQuickItems } from './quickItems';
+import type { QuickItem } from './quickItems';
+
+/** Menu actions the palette offers, reusing the menus' own labels, shortcuts and handler (handleMenuAction). */
+const OFFER = [
+  'quick-connect',
+  'worlds',
+  'settings',
+  'session-settings',
+  'search',
+  'help',
+  'packages',
+  'libraries',
+  'scriptlog',
+  'layouts',
+  'devtools',
+  'editor',
+  'diagnostics',
+  'bugreport',
+  'about',
+];
+
+const clean = (s: string): string => s.replace(/\.\.\.$/, '');
+
+/** The palette's items: commands (the menus' actions), saved worlds (loaded when it opens) and open tabs. */
+export function useQuickItems(open: boolean): QuickItem[] {
+  const controller = useControllerRef();
+  const engine = useUi((s) => s.engine);
+  const order = useSessions((s) => s.order);
+  const sessions = useSessions((s) => s.sessions);
+  const [worlds, setWorlds] = useState<WorldConfig[]>([]);
+
+  useEffect(() => {
+    if (!open || !engine) return;
+    let live = true;
+    void engine
+      .listWorlds()
+      .then((w) => live && setWorlds(w))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [open, engine]);
+
+  return useMemo(() => {
+    const hasSession = order.length > 0;
+    const commands: QuickItem[] = [];
+    for (const m of MENUS)
+      for (const it of m.items) {
+        if (it === 'sep') continue;
+        const mi: MenuItem = it;
+        if (!mi.action || !OFFER.includes(mi.action) || (mi.needsSession && !hasSession)) continue;
+        const action = mi.action;
+        commands.push({
+          id: `cmd:${action}`,
+          group: 'Commands',
+          label: clean(action === 'search' ? 'Search scrollback' : mi.label),
+          hint: mi.shortcut,
+          words: m.label,
+          run: () => {
+            if (action === 'search') useUi.getState().setSearch(true);
+            else if (controller) handleMenuAction(action, controller);
+          },
+        });
+      }
+    commands.push({
+      id: 'cmd:mute',
+      group: 'Commands',
+      label: 'Toggle sound (mute all)',
+      hint: 'Alt+Shift+M',
+      words: 'sound audio mute unmute',
+      run: () => {
+        const st = useSettings.getState();
+        const next = { ...st.settings, soundMuted: !st.settings.soundMuted };
+        st.set(next);
+        void engine?.saveSettings(next).catch((e: unknown) => useUi.getState().toast('error', String(e instanceof Error ? e.message : e)));
+      },
+    });
+    return buildQuickItems({
+      commands,
+      worlds,
+      tabs: order.filter((id) => sessions[id]).map((id) => ({ id, name: sessions[id].name })),
+      switchTab: (id) => controller?.switchTo(id),
+      openWorld: (worldId) => {
+        const open = Object.values(useSessions.getState().sessions).find((s) => s.worldId === worldId && s.state !== 'ended');
+        if (open) {
+          controller?.switchTo(open.id);
+          return;
+        }
+        if (!engine) return;
+        void engine
+          .connect({ worldId })
+          .then((info) => showConnected(engine, info))
+          .catch((e: unknown) => useUi.getState().toast('error', String(e instanceof Error ? e.message : e)));
+      },
+    });
+  }, [controller, engine, order, sessions, worlds]);
+}

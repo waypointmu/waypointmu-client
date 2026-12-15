@@ -84,3 +84,10 @@ export const PlugIcon = (p: P) => (
     <path d="M12 17v4" />
   </svg>
 );
+
+/** the Home pill's diamond (the browser client uses a ◇ there) */
+export const HomeMark = (p: P) => (
+  <svg {...S} {...p}>
+    <rect x="7" y="7" width="10" height="10" rx="1.6" transform="rotate(45 12 12)" />
+  </svg>
+);
