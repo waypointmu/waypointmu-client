@@ -22,6 +22,8 @@ export interface DialogProps {
    * of the window. Without one (short prompts) the dialog fits its content.
    */
   size?: DialogSizeName;
+  /** Extra class names for the dialog frame (a screen of its own on a phone, say). */
+  className?: string;
 }
 
 export type DialogSizeName = 'prefs' | 'large' | 'medium' | 'small';
@@ -58,7 +60,7 @@ const NUDGE = 24;
  * Drag it by its title bar (double-click the title bar to put it back); Alt+Shift+Arrow keys move
  * it too. Large dialogs can be resized from the bottom-right corner.
  */
-export function Dialog({ title, onClose, children, wide, footer, resizable = wide, size }: DialogProps) {
+export function Dialog({ title, onClose, children, wide, footer, resizable = wide, size, className }: DialogProps) {
   const fixed: DialogSizeName | undefined = size ?? (wide ? 'large' : undefined);
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -210,7 +212,7 @@ export function Dialog({ title, onClose, children, wide, footer, resizable = wid
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
-        className={`dialog${wide ? ' wide' : ''}${fixed ? ` fixed size-${fixed}` : ''}${resizable ? ' resizable' : ''}${dragging ? ' dragging' : ''}`}
+        className={`dialog${wide ? ' wide' : ''}${fixed ? ` fixed size-${fixed}` : ''}${resizable ? ' resizable' : ''}${dragging ? ' dragging' : ''}${className ? ` ${className}` : ''}`}
         style={pos.x || pos.y ? { transform: `translate(${pos.x}px, ${pos.y}px)` } : undefined}
         role="dialog"
         aria-modal="true"
