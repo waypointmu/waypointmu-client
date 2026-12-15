@@ -208,6 +208,7 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 	s.cap = e.newCapturer(s)
 	e.gameTypeStart(s)
 	e.sessions[w.Name] = s
+	e.worldEvent("world.opened", w.Name)
 	// the window hears of the session before it is brought forward: a "foreground" event for a
 	// session the window does not know yet is one it cannot show
 	e.publish(s)
@@ -300,6 +301,7 @@ func (e *Engine) connected(s *session, conn *gnet.Conn, err error) {
 	e.fireWorld(s, gtfparser.HookEvent{Name: "CONNECT", Args: []string{w.Name}, World: w.Name})
 	e.packagesConnect(w.Name)
 	e.luaEvent(w.Name, "connect", map[string]any{"world": w.Name})
+	e.worldEvent("world.connected", w.Name)
 	e.fireWorld(s, gtfparser.HookEvent{Name: "WORLD_READY", Args: []string{w.Name}, World: w.Name})
 	if !s.opts.NoLogin && w.Character != "" && loginOn(e.in.Var("login")) {
 		if s.login != "" {

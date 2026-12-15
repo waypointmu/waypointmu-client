@@ -6,7 +6,13 @@
 // internal/secrets); only a HasPassword flag is.
 package config
 
-import "github.com/waypointmu/waypointmu/core"
+import (
+	"fmt"
+	"strings"
+	"unicode"
+
+	"github.com/waypointmu/waypointmu/core"
+)
 
 // Login mirrors the UI contract's WorldConfig.login.
 type Login struct {
@@ -82,6 +88,39 @@ type World struct {
 	// or "off" (waypointmu docs/design/18, A6).
 	Emoji     string `json:"emoji,omitempty"`
 	EmojiType string `json:"emojiType,omitempty"`
+	// Ext holds the values of the fields client-level extensions add to the world dialog
+	// (wpmu.worlds.fields), keyed "<package id>.<field id>": a string or a boolean. They travel with
+	// the world record (saved, exported and imported with it).
+	Ext map[string]any `json:"ext,omitempty"`
+}
+
+// Limits of World.Ext: the number of values and the length of a key or a text.
+const (
+	MaxWorldExt     = 128
+	maxWorldExtKey  = 160
+	maxWorldExtText = 4096
+)
+
+// ValidWorldExt checks the values of a world's Ext: strings and booleans only, bounded.
+func ValidWorldExt(m map[string]any) error {
+	if len(m) > MaxWorldExt {
+		return fmt.Errorf("a world keeps up to %d extension values", MaxWorldExt)
+	}
+	for k, v := range m {
+		if k == "" || len(k) > maxWorldExtKey || strings.ContainsFunc(k, unicode.IsControl) {
+			return fmt.Errorf("bad extension value name %q", k)
+		}
+		switch x := v.(type) {
+		case bool:
+		case string:
+			if len(x) > maxWorldExtText {
+				return fmt.Errorf("extension value %q is longer than %d characters", k, maxWorldExtText)
+			}
+		default:
+			return fmt.Errorf("extension value %q: a string or a boolean expected", k)
+		}
+	}
+	return nil
 }
 
 // Squatter is an engine this client attaches to as a head (internal/attach): a wpmu with

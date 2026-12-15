@@ -204,6 +204,25 @@ export interface WorldConfig {
   emoji?: '' | 'on' | 'off';
   /** Typed emoticons in this world: '' follows the global setting. */
   emojiType?: '' | 'on' | 'off';
+  /**
+   * The values of the fields client-level extensions add to this dialog (the Extensions group), keyed
+   * "<package id>.<field id>": text, or a boolean for a toggle. Kept and exported with the world.
+   */
+  ext?: Record<string, string | boolean>;
+}
+
+/** A field a client-level extension adds to the world dialog (wpmu.worlds.fields.register). */
+export interface WorldField {
+  /** the registering package */
+  package: string;
+  /** "<package>.<id>": the key in WorldConfig.ext */
+  key: string;
+  id: string;
+  label: string;
+  type: 'select' | 'text' | 'toggle';
+  help?: string;
+  /** a select's choices, resolved when the dialog asked */
+  options?: { value: string; label: string }[];
 }
 
 /** MXP and Pueblo: auto (the game turns it on), on or off. */
@@ -1221,6 +1240,8 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   setGameType(sessionId: string, gameType: string): Promise<void>;
   /** Layout files (docs/LAYOUTS.md). `loadLayout` compiles; a layout nobody allowed comes back with `needsConsent`. */
   listLayouts(): Promise<LayoutInfo[]>;
+  /** The fields client-level extensions add to the world dialog (its Extensions group). */
+  worldFields(): Promise<WorldField[]>;
   loadLayout(id: string): Promise<LayoutBundle>;
   allowLayout(id: string, hash: string, allow: boolean): Promise<void>;
   readLayout(id: string): Promise<string>;

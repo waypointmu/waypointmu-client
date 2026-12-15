@@ -31,6 +31,7 @@ func (a *App) startAttach(cfg *config.Store) {
 	if eng != nil {
 		eng.SetAttachedShow(s.Show) // what those scripts write goes to the world's tab
 		eng.SetPackageWorlds(a.packageWorlds)
+		eng.SetWorldRecords(appWorlds{a}) // wpmu.worlds for the client's own extensions (app_worldext.go)
 		// /package answers for an attached world go to that world's window
 		eng.SetAttachedNote(func(world, text string) {
 			if w := a.windowOf(world); attach.IsRemote(w) {

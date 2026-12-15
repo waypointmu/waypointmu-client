@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -306,6 +307,9 @@ func cloneWorlds(in []World) []World {
 			l := *w.ScriptLimits
 			out[i].ScriptLimits = &l
 		}
+		if w.Ext != nil {
+			out[i].Ext = maps.Clone(w.Ext)
+		}
 	}
 	return out
 }
@@ -424,6 +428,9 @@ func (w *World) Validate(defaultEncoding string) error {
 	if err := validPlace(w.UIPlace); err != nil {
 		return err
 	}
+	if err := ValidWorldExt(w.Ext); err != nil {
+		return err
+	}
 	if w.GameType == "auto" {
 		w.GameType = ""
 	}
@@ -511,6 +518,39 @@ func (s *Store) SaveWorld(w World) (World, error) {
 		return World{}, err
 	}
 	return cloneWorlds([]World{w})[0], nil
+}
+
+// SetWorldExt stores one extension value of a world (nil removes it) without touching the rest of
+// the record. The key is "<package id>.<field id>".
+func (s *Store) SetWorldExt(id, key string, v any) error {
+	s.mu.Lock()
+	_ = s.reloadWorlds(false)
+	var w World
+	found := false
+	for _, x := range s.worlds {
+		if x.ID == id {
+			w, found = cloneWorlds([]World{x})[0], true
+		}
+	}
+	s.mu.Unlock()
+	if !found {
+		return ErrNotFound
+	}
+	ext := maps.Clone(w.Ext)
+	if ext == nil {
+		ext = map[string]any{}
+	}
+	if v == nil {
+		delete(ext, key)
+	} else {
+		ext[key] = v
+	}
+	if len(ext) == 0 {
+		ext = nil
+	}
+	w.Ext = ext
+	_, err := s.SaveWorld(w)
+	return err
 }
 
 // SeedWorlds saves the given worlds only on a first run (no world file and no client file yet).

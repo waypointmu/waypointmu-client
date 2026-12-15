@@ -32,6 +32,7 @@ import type {
   AskQuestion,
   LayoutBundle,
   LayoutInfo,
+  WorldField,
   LayoutStarter,
   Line,
   PermAnswer,
@@ -431,6 +432,7 @@ export class WailsEngine implements EngineAPI {
   reconnectSquatter = (id: string) => call<void>('ReconnectSquatter', id);
   suspend = () => call<number>('Suspend');
   resume = () => call<void>('Resume');
+  worldFields = () => list(call<WorldField[] | null>('WorldFields')).catch(() => [] as WorldField[]);
   listLayouts = () => list(call<LayoutInfo[] | null>('ListLayouts')).catch(() => [] as LayoutInfo[]);
   layoutStarters = () =>
     list(call<LayoutStarter[] | null>('LayoutStarters')).catch(() => [] as LayoutStarter[]);

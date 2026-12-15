@@ -154,6 +154,7 @@ type Engine struct {
 	caps        display.Caps
 	sc          *scripts                  // Lua, JS, the trigger registry, trees and window managers (scripts.go)
 	inputs      map[string]*guiInput      // each world's input box as the window reported it (scriptinput.go)
+	worldRecs   WorldRecords              // the saved worlds (worlds.go)
 	wsets       *world.Book               // the worlds' script settings (scriptinput.go), loaded on first use
 	http        *httpState                // scripts' web requests (http.go)
 	items       map[string]*itemtree.Tree // each world's item tree, shared by Lua, Mudlet and JS (scriptdata.go)

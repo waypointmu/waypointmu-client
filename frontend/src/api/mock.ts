@@ -50,6 +50,7 @@ import type {
   ConnectTarget,
   LayoutBundle,
   LayoutInfo,
+  WorldField,
   LayoutStarter,
   ThemeFile,
   DiagReport,
@@ -1452,6 +1453,11 @@ export class MockEngine implements EngineAPI {
   }
   private layoutHash(id: string): string {
     return `h-${id}-${this.layoutFiles.get(id)?.source.length ?? 0}`;
+  }
+  /** The fields extensions add to the world dialog (tests set it). */
+  extensionWorldFields: WorldField[] = [];
+  async worldFields(): Promise<WorldField[]> {
+    return this.extensionWorldFields.map((f) => ({ ...f, options: f.options?.map((o) => ({ ...o })) }));
   }
   async listLayouts(): Promise<LayoutInfo[]> {
     return [...this.layoutFiles.entries()].map(([id, f]) => ({

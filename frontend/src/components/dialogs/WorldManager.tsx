@@ -10,6 +10,7 @@ import type {
   ScriptLimits,
   SessionInfo,
   WorldConfig,
+  WorldField,
   WorldFileInfo,
   WorldPin,
   WorldTypes,
@@ -18,6 +19,7 @@ import { useSessions, useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
 import { squatterLabel } from '../../lib/tfcontrol';
 import { Dialog, Field } from './Dialog';
+import { fieldValue, selectOptions, withFieldValue } from '../../lib/worldFields';
 import { host, hostSupport, isWebApp } from '../../lib/host';
 import { SHOW_MUDLET } from '../../lib/features';
 import { EmptyArt } from '../brand/Brand';
@@ -195,6 +197,47 @@ function Choice<T extends string>({
   );
 }
 
+/** One field an extension added to the editor: a select, a text or a toggle, over WorldConfig.ext. */
+export function ExtensionField({
+  field,
+  world,
+  onChange,
+}: {
+  field: WorldField;
+  world: WorldConfig;
+  onChange: (v: string | boolean) => void;
+}) {
+  const v = fieldValue(world, field);
+  const label = field.label;
+  if (field.type === 'toggle')
+    return (
+      <Field label={label} hint={field.help}>
+        <label className="check">
+          <input type="checkbox" aria-label={label} checked={v === true} onChange={(e) => onChange(e.target.checked)} />
+        </label>
+      </Field>
+    );
+  if (field.type === 'text')
+    return (
+      <Field label={label} hint={field.help}>
+        <input aria-label={label} value={String(v)} maxLength={4096} onChange={(e) => onChange(e.target.value)} />
+      </Field>
+    );
+  const opts = selectOptions(field, String(v));
+  return (
+    <Field label={label} hint={field.help}>
+      <select aria-label={label} value={String(v)} onChange={(e) => onChange(e.target.value)}>
+        {!opts.some((o) => o.value === '') && <option value="">None</option>}
+        {opts.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label || 'None'}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 const FOLLOW_ON_OFF = [
   ['', 'Follow preferences'],
   ['on', 'On'],
@@ -322,6 +365,17 @@ export function WorldManager() {
       .then(setUserLayouts)
       .catch(() => undefined);
   }, [engine]);
+  // the fields client-level extensions add (the Extensions group), asked each time a world is opened
+  // in the editor so a select's choices are current
+  const [extFields, setExtFields] = useState<WorldField[]>([]);
+  const editingId = draft?.id ?? null;
+  useEffect(() => {
+    if (editingId === null) return;
+    void engine
+      ?.worldFields()
+      .then(setExtFields)
+      .catch(() => setExtFields([]));
+  }, [engine, editingId]);
   // TinyFugue's world file, when it is not the world list's own worlds.tf: "Save to <file>" (as wpmu's form)
   const [worldFile, setWorldFile] = useState<WorldFileInfo | null>(null);
   const [saveToFile, setSaveToFile] = useState(true);
@@ -1251,6 +1305,19 @@ export function WorldManager() {
                 </Field>
               </Section>
               </Advanced>
+
+              {extFields.length > 0 && (
+                <Section title="Extensions" hint="Added by the extensions you run.">
+                  {extFields.map((f) => (
+                    <ExtensionField
+                      key={f.key}
+                      field={f}
+                      world={draft}
+                      onChange={(v) => setDraft((d) => (d ? withFieldValue(d, f, v) : d))}
+                    />
+                  ))}
+                </Section>
+              )}
 
               {err && (
                 <p role="alert" className="err wide">
