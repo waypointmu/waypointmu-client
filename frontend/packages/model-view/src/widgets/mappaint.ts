@@ -645,6 +645,57 @@ interface Town {
   of: Map<Cell, Building>;
   all: Building[];
   lamps: Array<[number, number]>;
+  /** Roofs and standing things of a region, baked at the pack's resolution. */
+  still?: { key: string; x0: number; y0: number; x1: number; y1: number; a: number; b: number; img: HTMLCanvasElement; lamps: Thing[] };
+}
+
+/** How far a baked region reaches past the view, in cells, and past its own cells, for tall things. */
+const AHEAD = 6;
+const TALL = 3;
+
+function still(grid: Grid, town: Town, pack: Pack, v: View, lifted: Building | undefined, clear: Set<Cell>) {
+  const key = `${lifted?.id ?? -1}|${[...clear].map((c) => c.room.id).sort().join(' ')}|${v.k >= 14}`;
+  const had = town.still;
+  if (had && had.key === key && had.x0 <= v.x0 && had.y0 <= v.y0 && had.x1 >= v.x1 && had.y1 >= v.y1) return had;
+  const [x0, y0, x1, y1] = [v.x0 - AHEAD, v.y0 - AHEAD, v.x1 + AHEAD, v.y1 + AHEAD];
+  let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const cell of grid.cells.values())
+    if (cell.x >= x0 && cell.x <= x1 && cell.y >= y0 && cell.y <= y1) {
+      a = Math.min(a, cell.x);
+      b = Math.min(b, cell.y);
+      c = Math.max(c, cell.x);
+      d = Math.max(d, cell.y);
+    }
+  if (a > c) [a, b, c, d] = [v.x0, v.y0, v.x0, v.y0];
+  const S = pack.cell;
+  const img = document.createElement('canvas');
+  img.width = Math.min(8192, (c - a + 1 + 2 * TALL) * S);
+  img.height = Math.min(8192, (d - b + 1 + 2 * TALL) * S);
+  const g = img.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  const ox = (n: number) => (n - a + TALL + 0.5) * S;
+  const oy = (n: number) => (n - b + TALL + 0.5) * S;
+  for (const bd of town.all) {
+    if (bd === lifted || bd.x1 < a || bd.x0 > c || bd.y1 < b || bd.y0 > d) continue;
+    bd.roof ??= bakeRoof(grid, town, bd, pack);
+    g.drawImage(bd.roof, ox(bd.x0 - 0.5) - 4, oy(bd.y0 - 0.5) - 4);
+  }
+  const roofed = (cell: Cell) => {
+    const bd = town.of.get(cell);
+    return !!bd && bd !== lifted;
+  };
+  const things = v.k >= 14 ? decor(grid, town, pack, { ...v, x0: a, y0: b, x1: c, y1: d }, clear, roofed) : [];
+  things.sort((p, q) => p.y - q.y);
+  for (const o of things) {
+    const x = Math.round(ox(o.x));
+    const y = Math.round(oy(o.y));
+    g.beginPath();
+    g.ellipse(x, y, Math.min(o.s.img.width * 0.36, S * 0.42), Math.min(o.s.img.width * 0.14, S * 0.14), 0, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(0,0,0,0.32)';
+    g.fill();
+    g.drawImage(o.s.img, x - Math.round(o.s.ax), y - Math.round(o.s.ay));
+  }
+  return (town.still = { key, x0, y0, x1, y1, a, b, img, lamps: things.filter((o) => o.lamp) });
 }
 
 const ROOFED: ReadonlySet<Material> = new Set(['floor', 'wood']);
@@ -884,11 +935,6 @@ export function paintWorld(g: G, grid: Grid, pack: Pack, v: View, all: Figure[],
     return !c || !roofed(c);
   });
   g.imageSmoothingEnabled = scale < 1;
-  for (const b of town.all) {
-    if (b === lifted || b.x1 < v.x0 || b.x0 > v.x1 || b.y1 < v.y0 || b.y0 > v.y1) continue;
-    b.roof ??= bakeRoof(grid, town, b, pack);
-    g.drawImage(b.roof, v.px(b.x0 - 0.5) - 4 * scale, v.py(b.y0 - 0.5) - 4 * scale, b.roof.width * scale, b.roof.height * scale);
-  }
   const clear = new Set<Cell>();
   for (const id of route) {
     const c = grid.byId.get(id);
@@ -898,24 +944,14 @@ export function paintWorld(g: G, grid: Grid, pack: Pack, v: View, all: Figure[],
     const c = grid.byId.get(f.m.room.id);
     if (c) clear.add(c);
   }
-  const things = v.k >= 14 ? decor(grid, town, pack, v, clear, roofed) : [];
-  things.sort((a, b) => a.y - b.y);
+  const baked = still(grid, town, pack, v, lifted, clear);
+  g.drawImage(baked.img, v.px(baked.a - TALL - 0.5), v.py(baked.b - TALL - 0.5), baked.img.width * scale, baked.img.height * scale);
   const shadow = (x: number, y: number, w: number) => {
     g.beginPath();
     g.ellipse(x, y, Math.min(w * 0.36, v.k * 0.42), Math.min(w * 0.14, v.k * 0.14), 0, 0, Math.PI * 2);
     g.fillStyle = 'rgba(0,0,0,0.32)';
     g.fill();
   };
-  for (const o of things) {
-    const { s } = o;
-    const x = v.px(o.x);
-    const y = v.py(o.y);
-    const w = s.img.width * scale;
-    const h = s.img.height * scale;
-    if (x + w < 0 || x - w > v.w || y + h < 0 || y - h > v.h) continue;
-    shadow(x, y, w);
-    g.drawImage(s.img, x - s.ax * scale, y - s.ay * scale, w, h);
-  }
   // characters stand in front of everything that does not move
   const sc = scale * 0.95;
   for (const f of [...figs].sort((a, b) => a.y - b.y)) {
@@ -958,9 +994,11 @@ export function paintWorld(g: G, grid: Grid, pack: Pack, v: View, all: Figure[],
   const amb = ambientAt(hour);
   const dark = 1 - luminance(amb);
   g.save();
-  g.globalCompositeOperation = 'multiply';
-  g.fillStyle = rgba(amb, 1);
-  g.fillRect(0, 0, v.w, v.h);
+  if (dark > 0.04) {
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = rgba(amb, 1);
+    g.fillRect(0, 0, v.w, v.h);
+  }
   if (dark > 0.15) {
     g.globalCompositeOperation = 'lighter';
     const warm = mix(parts(th.warn), [255, 190, 110], 0.6);
@@ -973,8 +1011,8 @@ export function paintWorld(g: G, grid: Grid, pack: Pack, v: View, all: Figure[],
       g.fillStyle = gr;
       g.fillRect(x - r, y - r, 2 * r, 2 * r);
     };
-    for (const o of things)
-      if (o.lamp && o.s.light) {
+    for (const o of baked.lamps)
+      if (o.s.light) {
         const flicker = 1 + 0.05 * Math.sin(t * 5.3 + o.x) + 0.03 * Math.sin(t * 8.1 + o.y);
         glow(v.px(o.x) + (o.s.light[0] - o.s.ax) * scale, v.py(o.y) + (o.s.light[1] - o.s.ay) * scale, v.k * 1.9 * flicker, 0.62 * dark);
       }
