@@ -162,12 +162,13 @@ type Engine struct {
 	items       map[string]*itemtree.Tree // each world's item tree, shared by Lua, Mudlet and JS (scriptdata.go)
 	quitting    bool
 	help        helpData
-	timer       timerState // the interpreter's next /repeat or /quote
-	statusDirty bool       // something asked for a redraw: send the TF status fields again if they changed (statusline.go)
-	statusSig   string     // what was sent last
-	asks        permAsks   // permission prompts waiting for the window
-	qs          askState   // /wpask and /lib questions waiting for the window (boot.go)
-	boot        *boot.Boot // start-up: cairn-tf's entry point or the fixed order (boot.go)
+	timer       timerState  // the interpreter's next /repeat or /quote
+	statusDirty bool        // something asked for a redraw: send the TF status fields again if they changed (statusline.go)
+	statusSig   string      // what was sent last
+	asks        permAsks    // permission prompts waiting for the window
+	prompts     promptState // wpmu.dialog.prompt questions waiting for the window (prompt.go)
+	qs          askState    // /wpask and /lib questions waiting for the window (boot.go)
+	boot        *boot.Boot  // start-up: cairn-tf's entry point or the fixed order (boot.go)
 	led         *ledger.Ledger
 	// the restore step (boot.go): reached, and claimed by the window
 	restoreReady, restoreClaimed bool

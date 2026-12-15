@@ -240,6 +240,7 @@ func (e *Engine) luaWorlds() *lua.Worlds {
 			Front:    tf.FrontGUI,
 			GNext:    e.gnextBinding(),
 			GMCP:     e.gm,
+			Prompt:   e.promptFor,
 		})
 		sc.lua.SetContexts(e.ctx.cs, e.confinedAt) // each world's state in its context (contexts.go)
 		_ = sc.reg.RegisterMatcher(lua.Matcher{Worlds: sc.lua})
@@ -515,6 +516,7 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Cache:     js.NewCache(filepath.Join(e.data, "cache", "js"), nil),
 		Triggers:  sc.reg,
 		GMCP:      e.gm,
+		Prompt:    e.promptFor,
 		Echo: func(world, text string) { // wpmu.echo
 			luaHost{e: e, w: world}.Echo(world, []proto.Span{{S: text}})
 		},
