@@ -45,9 +45,22 @@ function lazyWebHelp(): Plugin {
   };
 }
 
+// The web package has no node_modules: its CodeMirror imports, tests included, resolve as this package's own do, so that
+// there is one copy of CodeMirror.
+function webCodeMirror(): Plugin {
+  return {
+    name: 'web-codemirror',
+    enforce: 'pre',
+    resolveId(source, importer, options) {
+      if (!/^@(codemirror|lezer)\//.test(source) || !importer?.startsWith(path.dirname(webuiSrc) + path.sep)) return null;
+      return this.resolve(source, path.join(clientSrc, 'main.tsx'), { ...options, skipSelf: true });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [lazyWebHelp(), react()],
+  plugins: [lazyWebHelp(), webCodeMirror(), react()],
   resolve: {
     dedupe: ['react', 'react-dom', 'zustand'],
     alias: [
