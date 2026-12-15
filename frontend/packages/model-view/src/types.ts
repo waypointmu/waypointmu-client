@@ -67,7 +67,7 @@ export interface Snapshot {
   source?: string;
 }
 
-export type PatchOp = 'mount' | 'unmount' | 'replace' | 'set_prop' | 'set_layout' | 'insert' | 'remove' | 'bind';
+export type PatchOp = 'mount' | 'unmount' | 'replace' | 'set_prop' | 'merge_prop' | 'set_layout' | 'insert' | 'remove' | 'bind';
 
 export interface Patch {
   op: PatchOp;
