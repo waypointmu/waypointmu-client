@@ -44,3 +44,8 @@
 body:has(.mw-popped) {
   min-width: 0;
 }
+
+/* a package window's content fills the window, so a list or a chat can use its full height */
+.model-window { display: flex; flex-direction: column; }
+.model-window > .mw-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mw-body > .mw-root { flex: 1; min-height: 0 !important; }
