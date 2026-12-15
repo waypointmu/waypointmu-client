@@ -872,6 +872,11 @@ export function InputLine({
     e.preventDefault();
     const cmd = keymap[name];
     if (res.submit !== undefined) {
+      // an editor draft shown in the small window's plain input is still sent as the editor sends it
+      if (compact && wantsEditor && res.submit.includes('\n')) {
+        sendBuffer();
+        return;
+      }
       setSt(res.state);
       submit(res.submit);
       return;
@@ -956,6 +961,23 @@ export function InputLine({
     );
   }
 
+  const unbalanced = confirm && (
+    <UnbalancedDialog
+      confirm={confirm}
+      text={st.text}
+      onSend={() => {
+        const go = confirm.go;
+        setConfirm(null);
+        go();
+      }}
+      onFix={() => {
+        const i = confirm.issues[0];
+        setConfirm(null);
+        setTimeout(() => edRef.current?.goTo(confirm.at + i.index), 0);
+      }}
+    />
+  );
+
   if (editor) {
     return (
       <DockHome>
@@ -990,22 +1012,7 @@ export function InputLine({
             onExit={() => setEditor(false)}
             onHistory={openHistory}
           />
-          {confirm && (
-            <UnbalancedDialog
-              confirm={confirm}
-              text={st.text}
-              onSend={() => {
-                const go = confirm.go;
-                setConfirm(null);
-                go();
-              }}
-              onFix={() => {
-                const i = confirm.issues[0];
-                setConfirm(null);
-                setTimeout(() => edRef.current?.goTo(confirm.at + i.index), 0);
-              }}
-            />
-          )}
+          {unbalanced}
         </div>
       </div>
       </DockHome>
@@ -1167,6 +1174,7 @@ export function InputLine({
           ))}
         </ul>
       )}
+      {unbalanced}
       {picker && flags.emoji && !compact && (
         <EmojiPicker
           table={table}
