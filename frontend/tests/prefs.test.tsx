@@ -168,7 +168,7 @@ describe('Preferences: script limits', () => {
     await waitFor(() => expect(useUi.getState().worlds[0].scriptLimits).toBeUndefined());
     // a setting that cannot vary per world is dimmed with the reason
     fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
-    expect(screen.getByLabelText('Theme')).toBeDisabled();
+    expect(screen.getByLabelText('Title bar')).toBeDisabled();
     expect(screen.getAllByText('The same in every world.').length).toBeGreaterThan(0);
   });
 
