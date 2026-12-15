@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,9 +25,29 @@ const render = renderFolders
 if (!render) throw new Error(`wp-mudart-render not found in: ${renderFolders.join(', ')}`);
 const renderBase = render.endsWith('/') ? render : render + '/';
 
+// The help content is big, so it must arrive with the help browser and not with the app: where App loads
+// the shared HelpBrowser on first use, load the web package's one, which brings the topics along.
+function lazyWebHelp(): Plugin {
+  let used = false;
+  return {
+    name: 'web-lazy-help',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (source !== './components/help/HelpBrowser' || !importer?.endsWith('/src/App.tsx')) return null;
+      used = true;
+      return path.join(webuiSrc, 'help', 'HelpBrowser.tsx');
+    },
+    buildEnd(error) {
+      // without it the web app would have no help at all
+      if (!error && !used) this.error('App.tsx no longer imports ./components/help/HelpBrowser: update lazyWebHelp');
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [react()],
+  plugins: [lazyWebHelp(), react()],
   resolve: {
     dedupe: ['react', 'react-dom', 'zustand'],
     alias: [
