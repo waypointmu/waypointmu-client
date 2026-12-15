@@ -22,6 +22,8 @@ const OFFER = [
   'libraries',
   'scriptlog',
   'layouts',
+  'snap-regions',
+  'widgets',
   'devtools',
   'editor',
   'diagnostics',

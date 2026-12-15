@@ -15,6 +15,7 @@ import { useShape } from './shape';
 import { CompactWidgets } from './CompactWidgets';
 import { isWebApp } from '../lib/host';
 import { LayoutButton } from './LayoutPanel';
+import { useWidgetsOwned } from '../widgets/owned';
 import '../../packages/model-view/src/model.css';
 import '../../packages/model-view/src/gplus/gplus.css';
 import './gplus.css';
@@ -268,7 +269,9 @@ function Stage({
   }, [engine, compact]);
 
   // what the player hid stays mounted, unseen, so that it comes back as it was
-  const widgets = model.presentation === 'text' ? [] : (model.widgets ?? []).filter((w) => !w.window);
+  // in the desktop window the widgets are the widget container's (src/widgets), in the player's snap regions
+  const owned = useWidgetsOwned();
+  const widgets = owned || model.presentation === 'text' ? [] : (model.widgets ?? []).filter((w) => !w.window);
   const dock = (z: GpZone): GpWidget[][] => (compact ? [] : groups(widgets, z));
   const [left, right, top, bottom] = [dock('left'), dock('right'), dock('top'), dock('bottom')];
   const floats = dock('float');

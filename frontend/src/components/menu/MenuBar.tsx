@@ -96,6 +96,8 @@ export const MENUS: readonly Menu[] = [
       { label: 'Find...', key: 'F', shortcut: 'Ctrl+Shift+F', action: 'search' },
       { label: 'Object Editor', key: 'O', shortcut: 'Ctrl+E', action: 'editor', needsSession: true },
       { label: 'Layouts...', key: 'L', action: 'layouts' },
+      { label: 'Show Snap Regions', action: 'snap-regions', needsSession: true },
+      { label: 'Widgets...', action: 'widgets', needsSession: true },
       { label: 'Script Log...', key: 'S', action: 'scriptlog' },
       'sep',
       { label: 'Next Panel', key: 'N', shortcut: 'Ctrl+X N', action: 'winnav-next' },

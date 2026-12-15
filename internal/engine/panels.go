@@ -8,6 +8,7 @@ package engine
 // manager is made, changed by the player's moves (dock, float, tab, hide, size) and saved at once.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -373,4 +374,61 @@ func (e *Engine) SetHintSettings(hs HintSettings) error {
 		cats[k] = v
 	}
 	return led.Set(ledger.GUI, []string{"hints", "categories"}, cats)
+}
+
+// maxWidgetLayout bounds what the window may keep as its widget arrangement.
+const maxWidgetLayout = 256 << 10
+
+// WidgetLayout is the player's arrangement of a world's widget container (snap regions, tabs,
+// floats, closed widgets), "" when they never arranged it. It is part of the world's GUI profile,
+// so wpmu.ui.layouts saves and loads it with the panels.
+func (e *Engine) WidgetLayout(world string) (string, error) {
+	var out string
+	err := e.Do(func() {
+		world := e.attKey(world)
+		if e.sc != nil && e.sc.wms[world] != nil {
+			out = string(e.sc.wms[world].Profile(guiHead).Widgets)
+			return
+		}
+		if e.data != "" {
+			out = string(wm.LoadProfile(e.layoutsPath(world), wm.DefaultProfile, "gui").Widgets)
+		}
+	})
+	return out, err
+}
+
+// SetWidgetLayout keeps the arrangement. Only the window calls it, for the player's own moves: no
+// game or package reaches it.
+func (e *Engine) SetWidgetLayout(world, data string) error {
+	if len(data) > maxWidgetLayout {
+		return fmt.Errorf("widget layout is larger than %d bytes", maxWidgetLayout)
+	}
+	if data != "" && !json.Valid([]byte(data)) {
+		return errors.New("widget layout is not JSON")
+	}
+	var err error
+	derr := e.Do(func() {
+		world := e.attKey(world)
+		var raw json.RawMessage
+		if data != "" {
+			raw = json.RawMessage(data)
+		}
+		if e.sc != nil && e.sc.wms[world] != nil {
+			m := e.sc.wms[world]
+			m.Profile(guiHead).Widgets = raw
+			err = e.savePanelProfile(world, m)
+			return
+		}
+		if e.data == "" {
+			return
+		}
+		path := e.layoutsPath(world)
+		p := wm.LoadProfile(path, wm.DefaultProfile, "gui")
+		p.Widgets = raw
+		err = wm.SaveProfile(path, world, wm.DefaultProfile, "gui", p, nil, time.Now())
+	})
+	if derr != nil {
+		return derr
+	}
+	return err
 }

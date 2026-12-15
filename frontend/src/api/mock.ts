@@ -2131,6 +2131,13 @@ export class MockEngine implements EngineAPI {
   }
   /** Drags handed to the window manager (a test reads them); the mock has no gesture model, so the window places the panel itself. */
   drags: { session: string; window: string; zone: string; dx: number; dy: number }[] = [];
+  widgetLayouts: Record<string, string> = {};
+  async widgetLayout(session: string): Promise<string> {
+    return this.widgetLayouts[session] ?? '';
+  }
+  async setWidgetLayout(session: string, data: string): Promise<void> {
+    this.widgetLayouts[session] = data;
+  }
   async panelDrag(session: string, window: string, zone: string, dx: number, dy: number): Promise<void> {
     this.drags.push({ session, window, zone, dx, dy });
     throw new Error('the mock has no window manager gestures');

@@ -1,4 +1,5 @@
 import { toggleDevTools, winnav } from '../devtools/winnav';
+import { openWidgetMenu, showSnapRegions } from '../widgets/store';
 import { toggleHints } from '../devtools/hints';
 import {
   installDiagHooks,
@@ -562,6 +563,14 @@ export function handleMenuAction(action: string, controller: Controller): void {
       break;
     case 'mudletrepo':
       if (SHOW_MUDLET) u.openDialog('mudletrepo');
+      break;
+    case 'snap-regions':
+      u.openDialog(null);
+      showSnapRegions();
+      break;
+    case 'widgets':
+      u.openDialog(null);
+      openWidgetMenu();
       break;
     case 'layouts':
       u.openDialog('layouts');

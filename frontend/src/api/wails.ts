@@ -283,6 +283,8 @@ export class WailsEngine implements EngineAPI {
   emojiTable = () => call<string>('EmojiTable');
   panelPlace = (session: string, window: string, op: string, arg: string) =>
     call<void>('PanelPlace', session, window, op, arg);
+  widgetLayout = (session: string) => call<string>('WidgetLayout', session);
+  setWidgetLayout = (session: string, data: string) => call<void>('SetWidgetLayout', session, data);
   panelDrag = (session: string, window: string, zone: string, dx: number, dy: number) =>
     call<void>('PanelDrag', session, window, zone, dx, dy);
   acceptPanels = (session: string, owner: string, always: boolean) =>

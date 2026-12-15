@@ -1,0 +1,571 @@
+/* The widget container. Colours are the theme's, except the snap region editor's yellow. */
+.ws {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+}
+body.ws-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+body.ws-dragging iframe {
+  pointer-events: none;
+}
+.ws-text {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ws-text > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ws-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel, var(--bg));
+  overflow: hidden;
+}
+.ws-frame.ws-empty {
+  border-style: dashed;
+  background: transparent;
+}
+.ws-frame.ws-floating {
+  box-shadow: 0 8px 28px color-mix(in srgb, #000 38%, transparent);
+}
+.ws-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 0 4px 0 10px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ws-locked .ws-title {
+  cursor: default;
+}
+.ws-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.ws-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-self: stretch;
+  gap: 2px;
+  margin-left: -6px;
+  padding-top: 3px;
+  overflow: hidden;
+}
+.ws-tab {
+  flex: 0 1 auto;
+  min-width: 34px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--fg) 62%, transparent);
+  font: inherit;
+  font-size: 12px;
+  cursor: grab;
+  touch-action: none;
+}
+.ws-tab:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.ws-tab[aria-selected='true'] {
+  color: var(--fg);
+  font-weight: 600;
+  background: var(--panel, var(--bg));
+  border-color: var(--border);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.ws-tools {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+.ws-tools button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: color-mix(in srgb, var(--fg) 60%, transparent);
+  cursor: pointer;
+}
+.ws-tools button:hover,
+.ws-tools button:focus-visible {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  outline: none;
+}
+
+/* a widget's content: it fills the box; smaller than the box, it is centred */
+.ws-body {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  overflow: auto;
+  border-radius: 0 0 7px 7px;
+  color: var(--fg);
+}
+.ws-body > .mw-root {
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+}
+.ws-body > .mw-root:has(.ui-scroll, .ui-log, textarea, canvas, iframe) {
+  flex: 1 1 auto;
+}
+.ws-body > .gpf-content {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.ws-divider {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+}
+.ws-divider-row {
+  cursor: col-resize;
+}
+.ws-divider-col {
+  cursor: row-resize;
+}
+.ws-divider::after {
+  content: '';
+  position: absolute;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.12s;
+}
+.ws-divider-row::after {
+  left: 2px;
+  width: 3px;
+  top: 6px;
+  bottom: 6px;
+}
+.ws-divider-col::after {
+  top: 2px;
+  height: 3px;
+  left: 6px;
+  right: 6px;
+}
+.ws-divider:hover::after {
+  background: var(--accent);
+}
+.ws-grip {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  touch-action: none;
+  border-radius: 0 0 7px 0;
+  background: linear-gradient(135deg, transparent 55%, color-mix(in srgb, var(--fg) 35%, transparent) 55% 63%, transparent 63% 76%, color-mix(in srgb, var(--fg) 35%, transparent) 76% 84%, transparent 84%);
+}
+
+.ws-closed {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 8;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel, var(--bg));
+  color: color-mix(in srgb, var(--fg) 75%, transparent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ws-closed:hover {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
+.ws-menu {
+  position: absolute;
+  z-index: 70;
+  top: 10px;
+  right: 10px;
+  min-width: 210px;
+  max-height: calc(100% - 20px);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel, var(--bg));
+  color: var(--fg);
+  box-shadow: 0 10px 30px color-mix(in srgb, #000 40%, transparent);
+  font-size: 12.5px;
+}
+.ws-menu-head {
+  padding: 3px 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--fg) 55%, transparent);
+}
+.ws-menu-empty {
+  margin: 0;
+  padding: 2px 8px 6px;
+  color: color-mix(in srgb, var(--fg) 60%, transparent);
+}
+.ws-menu button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ws-menu button:hover,
+.ws-menu button:focus-visible {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: none;
+}
+.ws-check {
+  width: 14px;
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+.ws-menu hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 5px 4px;
+}
+
+/* while a widget is dragged: the regions light up */
+.ws-drop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.ws-target {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 2px dashed color-mix(in srgb, var(--accent) 65%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  transition:
+    background 0.1s,
+    border-color 0.1s;
+}
+.ws-target.on {
+  border-style: solid;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.ws-target span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--panel, var(--bg));
+  border: 1px solid var(--border);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ws-target small {
+  font-weight: 400;
+  font-size: 10.5px;
+  opacity: 0.75;
+}
+.ws-split {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.ws-chip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--panel, var(--bg));
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px color-mix(in srgb, #000 35%, transparent);
+}
+.ws-chip small {
+  font-weight: 400;
+  font-size: 10.5px;
+  opacity: 0.75;
+}
+
+/* "Show snap regions" */
+.wse {
+  --wse-yellow: #f5c400;
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  background: rgb(0 0 0 / 28%);
+  outline: none;
+  overflow: hidden;
+}
+.wse-leaf {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px dotted var(--wse-yellow);
+  border-radius: 9px;
+  background: rgb(245 196 0 / 7%);
+  cursor: move;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.wse-leaf:hover {
+  background: rgb(245 196 0 / 13%);
+}
+.wse-leaf.wse-moving {
+  opacity: 0.45;
+}
+.wse-textleaf {
+  background: transparent;
+}
+.wse-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgb(18 18 14 / 88%);
+  border: 1px solid rgb(245 196 0 / 45%);
+  color: #fff;
+  font-size: 12px;
+}
+.wse-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wse-yellow);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: text;
+}
+button.wse-name:hover,
+button.wse-name:focus-visible {
+  border-color: rgb(245 196 0 / 55%);
+  outline: none;
+}
+.wse-name.wse-fixed {
+  cursor: inherit;
+}
+.wse-input {
+  width: 140px;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--wse-yellow);
+  border-radius: 6px;
+  background: #000;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.wse-held {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  opacity: 0.75;
+}
+.wse-tools {
+  display: flex;
+  gap: 4px;
+}
+.wse-tools button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgb(245 196 0 / 40%);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wse-yellow);
+  cursor: pointer;
+}
+.wse-tools button:hover,
+.wse-tools button:focus-visible {
+  background: rgb(245 196 0 / 20%);
+  outline: none;
+}
+.wse-divider {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.wse-divider-row {
+  cursor: col-resize;
+}
+.wse-divider-col {
+  cursor: row-resize;
+}
+.wse-divider i {
+  border-radius: 4px;
+  background: var(--wse-yellow);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%);
+}
+.wse-divider-row i {
+  width: 6px;
+  height: min(44px, 60%);
+}
+.wse-divider-col i {
+  height: 6px;
+  width: min(44px, 60%);
+}
+.wse-draw {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: crosshair;
+  touch-action: none;
+}
+.wse-rubber {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  border: 1px solid #fff;
+  background: rgb(255 255 255 / 8%);
+}
+.wse-lands {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px solid var(--wse-yellow);
+  border-radius: 9px;
+  background: rgb(245 196 0 / 30%);
+}
+.wse-bar {
+  position: absolute;
+  z-index: 5;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  padding: 7px 8px 7px 14px;
+  border-radius: 11px;
+  background: rgb(18 18 14 / 94%);
+  border: 1px solid rgb(245 196 0 / 55%);
+  color: #fff;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 45%);
+}
+.wse-hint {
+  min-width: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.wse-buttons {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.wse-buttons button {
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.wse-buttons button:hover {
+  background: rgb(255 255 255 / 10%);
+}
+.wse-buttons button[aria-pressed='true'] {
+  border-color: var(--wse-yellow);
+  color: var(--wse-yellow);
+}
+.wse-buttons button.wse-done {
+  background: var(--wse-yellow);
+  border-color: var(--wse-yellow);
+  color: #111;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-target,
+  .ws-divider::after {
+    transition: none;
+  }
+}

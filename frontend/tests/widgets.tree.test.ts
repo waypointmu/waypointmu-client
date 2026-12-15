@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addRegion,
+  close,
+  defaultArrangement,
+  defaultRoot,
+  deleteRegion,
+  dropAt,
+  dropBeside,
+  dropInto,
+  floatAt,
+  leaves,
+  leafKey,
+  moveLeaf,
+  parse,
+  place,
+  regions,
+  renameRegion,
+  reopen,
+  resizeSplit,
+  solve,
+  splitRegion,
+  TEXT,
+  type Arrangement,
+  type TreeNode,
+} from '../src/widgets/tree';
+import { landing } from '../src/widgets/RegionEditor';
+
+const PKG = 'win:vitals';
+const GP = 'gp:ship/status';
+const box = { x: 0, y: 0, w: 1000, h: 600 };
+const tabs = (a: Arrangement, id: string): string[] => regions(a.root).find((r) => r.id === id)!.tabs;
+const where = (a: Arrangement, w: string): string | undefined => regions(a.root).find((r) => r.tabs.includes(w))?.id;
+const occupied = (a: Arrangement) => solve(a.root, box, (r) => r.tabs.some((t) => !a.closed.includes(t)));
+
+describe('placing offered widgets', () => {
+  it('puts each new one in the first empty default region, whichever kind it is', () => {
+    const a = place(defaultArrangement(), [PKG, GP, 'win:map']);
+    expect(where(a, PKG)).toBe('right-top');
+    expect(where(a, GP)).toBe('right-middle');
+    expect(where(a, 'win:map')).toBe('right-bottom');
+  });
+  it('tabs into the emptiest region once all are taken', () => {
+    const a = place(defaultArrangement(), ['a', 'b', 'c', 'd']);
+    expect(tabs(a, 'right-top')).toEqual(['a', 'd']);
+  });
+  it('leaves what the player placed, closed or floated alone, and keeps ones not offered now', () => {
+    let a = place(defaultArrangement(), [PKG, GP]);
+    a = dropInto(a, GP, 'right-bottom');
+    a = close(a, PKG);
+    expect(place(a, [PKG, GP])).toBe(a);
+    expect(place(a, [])).toBe(a);
+    expect(where(a, GP)).toBe('right-bottom');
+  });
+  it('makes a region when the player deleted them all', () => {
+    const a = place({ ...defaultArrangement(), root: { kind: 'text' } }, [PKG]);
+    expect(where(a, PKG)).toBe('right-top');
+  });
+});
+
+describe('what shows', () => {
+  it('gives the text everything while no region is occupied', () => {
+    const s = occupied(defaultArrangement());
+    expect(s.leaves).toEqual([{ leaf: { kind: 'text' }, box }]);
+    expect(s.dividers).toEqual([]);
+  });
+  it('shows only occupied regions, sharing the column', () => {
+    const s = occupied(place(defaultArrangement(), [PKG]));
+    expect(s.leaves.map((p) => leafKey(p.leaf))).toEqual([TEXT, 'right-top']);
+    expect(s.leaves[1].box).toEqual({ x: 700, y: 0, w: 300, h: 600 });
+  });
+  it('gives a collapsed region its fixed height and no divider against it', () => {
+    const a = place(defaultArrangement(), [PKG, GP]);
+    const s = solve(a.root, box, (r) => r.tabs.length > 0, (r) => (r.id === 'right-top' ? 32 : undefined));
+    expect(s.leaves.find((p) => leafKey(p.leaf) === 'right-top')!.box.h).toBe(32);
+    expect(s.leaves.find((p) => leafKey(p.leaf) === 'right-middle')!.box.h).toBe(568);
+    expect(s.dividers.map((d) => d.dir)).toEqual(['row']);
+  });
+  it('tiles the space exactly', () => {
+    const s = solve(defaultRoot(), box, () => true);
+    expect(s.leaves.reduce((n, p) => n + p.box.w * p.box.h, 0)).toBe(box.w * box.h);
+  });
+});
+
+describe('moving widgets', () => {
+  const a = place(defaultArrangement(), [PKG, GP]);
+  it('tabs onto an occupied region and comes to the front', () => {
+    const b = dropInto(a, GP, 'right-top');
+    expect(tabs(b, 'right-top')).toEqual([PKG, GP]);
+    expect(regions(b.root)[0].active).toBe(GP);
+    expect(tabs(b, 'right-middle')).toEqual([]);
+  });
+  it('floats, kept inside the space, and docks again', () => {
+    let b = floatAt(a, GP, { x: 0.9, y: -1, w: 0.3, h: 0.4 });
+    expect(b.floats[GP]).toEqual({ x: 0.7, y: 0, w: 0.3, h: 0.4 });
+    expect(where(b, GP)).toBeUndefined();
+    b = dropInto(b, GP, 'right-bottom');
+    expect(b.floats).toEqual({});
+  });
+  it('closes and reopens in the same region', () => {
+    let b = dropInto(a, GP, 'right-bottom');
+    b = close(b, GP);
+    expect(b.closed).toEqual([GP]);
+    expect(occupied(b).leaves.map((p) => leafKey(p.leaf))).toEqual([TEXT, 'right-top']);
+    b = reopen(b, GP);
+    expect(where(b, GP)).toBe('right-bottom');
+  });
+  it('a free drop splits a region on the side asked for', () => {
+    const b = dropBeside(a, GP, 'right-top', 'left');
+    const r = regions(b.root).find((x) => x.tabs.includes(GP))!;
+    expect(r.auto).toBe(true);
+    const s = occupied(b);
+    const made = s.leaves.find((p) => leafKey(p.leaf) === r.id)!.box;
+    const was = s.leaves.find((p) => leafKey(p.leaf) === 'right-top')!.box;
+    expect(made.x + made.w).toBe(was.x);
+  });
+  it('a free drop on the text makes a region there, which goes with its last widget', () => {
+    let b = dropBeside(a, GP, TEXT, 'bottom');
+    expect(regions(b.root)).toHaveLength(4);
+    b = dropInto(b, GP, 'right-top');
+    expect(regions(b.root)).toHaveLength(3);
+    expect(regions(b.root).map((r) => r.id)).toEqual(['right-top', 'right-middle', 'right-bottom']);
+  });
+  it('a free drop onto a side of the region it is alone in does nothing harmful', () => {
+    const b = dropBeside(a, GP, 'right-middle', 'left');
+    expect(regions(b.root).some((r) => r.tabs.includes(GP))).toBe(true);
+    const c = dropBeside(dropBeside(a, GP, TEXT, 'top'), GP, 'region-1', 'left');
+    expect([PKG, GP].every((id) => place(c, [PKG, GP]).root && (where(place(c, [PKG, GP]), id) ?? '') !== '')).toBe(true);
+  });
+});
+
+describe('drop targets', () => {
+  const s = solve(defaultRoot(), box, () => true);
+  it('snap: anywhere in a region is that region, over the text it floats', () => {
+    expect(dropAt(s.leaves, 'snap', 705, 10)).toMatchObject({ op: 'tab', region: 'right-top' });
+    expect(dropAt(s.leaves, 'snap', 350, 300)).toEqual({ op: 'float' });
+  });
+  it('free: the middle tabs, a side splits', () => {
+    expect(dropAt(s.leaves, 'free', 850, 300)).toMatchObject({ op: 'tab', region: 'right-middle' });
+    expect(dropAt(s.leaves, 'free', 705, 300)).toMatchObject({ op: 'split', target: 'right-middle', edge: 'left' });
+    expect(dropAt(s.leaves, 'free', 350, 595)).toMatchObject({ op: 'split', target: TEXT, edge: 'bottom' });
+    expect(dropAt(s.leaves, 'free', 350, 300)).toEqual({ op: 'float' });
+  });
+});
+
+describe('the region editor', () => {
+  const root = defaultRoot();
+  const keys = (n: TreeNode) => leaves(n).map(leafKey);
+  it('splits', () => {
+    expect(keys(splitRegion(root, 'right-top', 'row'))).toEqual([TEXT, 'right-top', 'region-1', 'right-middle', 'right-bottom']);
+  });
+  it('deletes, handing the widgets to another region', () => {
+    const a = place(defaultArrangement(), [PKG, GP]);
+    const r = deleteRegion(a.root, 'right-middle');
+    expect(regions(r).find((x) => x.id === 'right-top')!.tabs).toEqual([PKG, GP]);
+  });
+  it('deletes the last region down to the text', () => {
+    let r: TreeNode = root;
+    for (const x of regions(root)) r = deleteRegion(r, x.id);
+    expect(r).toEqual({ kind: 'text' });
+  });
+  it('moves a region, and the game text', () => {
+    expect(keys(moveLeaf(root, 'right-bottom', TEXT, 'left'))).toEqual(['right-bottom', TEXT, 'right-top', 'right-middle']);
+    expect(keys(moveLeaf(root, TEXT, 'right-bottom', 'bottom'))).toEqual(['right-top', 'right-middle', 'right-bottom', TEXT]);
+    expect(moveLeaf(root, TEXT, TEXT, 'left')).toBe(root);
+  });
+  it('renames, ignoring an empty name', () => {
+    expect(regions(renameRegion(root, 'right-top', '  Vitals  '))[0].name).toBe('Vitals');
+    expect(renameRegion(root, 'right-top', '   ')).toBe(root);
+  });
+  it('resizes between two neighbours only, with a floor', () => {
+    const r = resizeSplit(root, [1], 0, 1, 0.1) as Extract<TreeNode, { kind: 'split' }>;
+    const col = r.kids[1] as Extract<TreeNode, { kind: 'split' }>;
+    expect(col.sizes[0]).toBeCloseTo(1 / 3 + 0.1);
+    expect(col.sizes[2]).toBeCloseTo(1 / 3);
+    const far = resizeSplit(root, [], 0, 1, 5) as Extract<TreeNode, { kind: 'split' }>;
+    expect(far.sizes[1]).toBeCloseTo(0.05);
+  });
+  it('a drawn rectangle becomes a region on the nearest side, as deep as it was drawn', () => {
+    const s = solve(root, box, () => true);
+    const l = landing(s, { x: 10, y: 20, w: 175, h: 540 })!;
+    expect(l).toMatchObject({ target: TEXT, edge: 'left' });
+    expect(l.share).toBeCloseTo(0.25);
+    expect(keys(addRegion(root, l.target, l.edge, l.share))[0]).toBe('region-1');
+    expect(landing(s, { x: 100, y: 450, w: 500, h: 140 })).toMatchObject({ target: TEXT, edge: 'bottom' });
+    expect(landing(s, { x: 100, y: 450, w: 10, h: 10 })).toBeUndefined();
+  });
+});
+
+describe('saved arrangements', () => {
+  it('round-trip, mode included, so switching mode loses nothing', () => {
+    let a = dropBeside(place(defaultArrangement(), [PKG, GP]), GP, TEXT, 'bottom');
+    a = { ...a, mode: 'free', locked: true };
+    expect(parse(JSON.stringify(a))).toEqual(a);
+    expect(parse(JSON.stringify({ ...a, mode: 'snap' })).root).toEqual(a.root);
+  });
+  it('a damaged or foreign one is the default', () => {
+    for (const t of ['', 'nope', '{}', '{"v":1,"root":{"kind":"split"}}', '{"v":1,"root":{"kind":"region","id":"a","name":"a","tabs":[]}}']) expect(parse(t)).toEqual(defaultArrangement());
+  });
+});

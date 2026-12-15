@@ -1401,6 +1401,9 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
    * an edge or corner (resize it) or divider (a dock's depth); dx, dy in cells. Rejects when the
    * manager refuses or has no such panel here; the window then places it itself (panelPlace).
    */
+  /** The player's arrangement of a world's widgets (snap regions, tabs, floats), "" when none; kept in the world's layout profile. */
+  widgetLayout?(session: string): Promise<string>;
+  setWidgetLayout?(session: string, data: string): Promise<void>;
   panelDrag(session: string, window: string, zone: string, dx: number, dy: number): Promise<void>;
   /** Shows a package's pending panels in a world; always: its panels are placed from now on (the world's uiPlaceAllow). */
   acceptPanels(session: string, owner: string, always: boolean): Promise<void>;

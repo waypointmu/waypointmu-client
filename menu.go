@@ -56,6 +56,8 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 	view.AddText("Find...", nil, act("search"))
 	view.AddText("Object Editor", nil, act("editor")) // Cmd-E is handled by the page
 	view.AddText("Layouts...", nil, act("layouts"))
+	view.AddText("Show Snap Regions", nil, act("snap-regions"))
+	view.AddText("Widgets...", nil, act("widgets"))
 	// Lua and JavaScript errors (Preferences > Scripting > Errors)
 	view.AddText("Script Log...", nil, act("scriptlog"))
 	// panel focus (waypointmu docs/design/13-ui-api.md): the page also takes Ctrl-O and the Ctrl-X keys
