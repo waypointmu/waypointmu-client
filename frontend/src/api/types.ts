@@ -840,6 +840,10 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   'input-set': { session: string; text: string; select: boolean };
   /** A world command or script asks for a window ("worlds", "settings", "layouts", ...; "gfx" shows the graphics layer). */
   dialog: { name: string };
+  /** a /widget command about placing or looks, for the window's widget container */
+  'widget-command': { world: string; args: string };
+  /** a named layout was loaded over a world's: its widget arrangement is to be read again */
+  'widget-layout': { session: string };
   /** Scene operations of the graphics language (docs/GFX.md). */
   gfx: GfxOp[];
   /** A TinyFugue variable that shapes the output window changed (wrap, wrapsize, wrapspace, wrappunct, visual, more). */
@@ -1401,6 +1405,9 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
    * an edge or corner (resize it) or divider (a dock's depth); dx, dy in cells. Rejects when the
    * manager refuses or has no such panel here; the window then places it itself (panelPlace).
    */
+  /** The player's arrangement of a world's widgets (snap regions, tabs, floats), "" when none; kept in the world's layout profile. */
+  widgetLayout?(session: string): Promise<string>;
+  setWidgetLayout?(session: string, data: string): Promise<void>;
   panelDrag(session: string, window: string, zone: string, dx: number, dy: number): Promise<void>;
   /** Shows a package's pending panels in a world; always: its panels are placed from now on (the world's uiPlaceAllow). */
   acceptPanels(session: string, owner: string, always: boolean): Promise<void>;

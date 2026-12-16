@@ -3,7 +3,9 @@
 package engine
 
 import (
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/waypointmu/waypointmu/ledger"
 	"github.com/waypointmu/waypointmu/ui/wm"
@@ -67,5 +69,20 @@ func TestHintSettingsInStateJSON(t *testing.T) {
 	// no data folder: nothing written, defaults read
 	if err := (&Engine{}).SetHintSettings(HintSettings{Mode: "on"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The window's widget arrangement is part of the world's GUI profile.
+func TestWidgetLayoutInProfile(t *testing.T) {
+	dir := t.TempDir()
+	path := wm.LayoutPath(dir, "w")
+	p := wm.LoadProfile(path, wm.DefaultProfile, "gui")
+	p.Widgets = []byte(`{"v":1,"input":"full"}`)
+	if err := wm.SaveProfile(path, "w", wm.DefaultProfile, "gui", p, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(wm.LoadProfile(path, wm.DefaultProfile, "gui").Widgets, &got); err != nil || got["input"] != "full" {
+		t.Fatalf("widgets: %v %v", got, err)
 	}
 }

@@ -95,3 +95,22 @@ func (a *App) SetDeveloperMode(world string, on bool) error {
 	}
 	return e.SetDeveloperMode(world, on)
 }
+
+// WidgetLayout is the player's arrangement of a world's widgets ("" when there is none). It is kept
+// on this machine, also for a relay's world.
+func (a *App) WidgetLayout(id string) (string, error) {
+	e, err := a.engine()
+	if err != nil {
+		return "", err
+	}
+	return e.WidgetLayout(id)
+}
+
+// SetWidgetLayout keeps it in the world's layout profile.
+func (a *App) SetWidgetLayout(id, data string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.SetWidgetLayout(id, data)
+}

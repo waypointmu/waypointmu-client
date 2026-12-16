@@ -8,6 +8,7 @@ import { drawnStyle, nodeStyle } from './theme';
 import { isObj, list, text } from './values';
 import { WIDGETS, unknownWidget } from './widgets';
 import { MenuPopup } from './widgets/menu';
+import { partRoles, partWidget } from './widgets/parts';
 
 export type Activate = (session: string, a: Activation) => void;
 
@@ -66,11 +67,12 @@ export function NodeView(props: NodeProps): ReactNode {
   const items = list(p.menu);
   const a11y = isObj(p.a11y) ? p.a11y : {};
   const live = text(p.live) || text(a11y.announce);
+  const roles = partRoles(p.role);
   const base: BaseProps = {
     'data-node': node.id,
     className: `mw-w mw-w-${node.widget.replace(/\./g, '-')}${p.tone ? ` mw-tone-${String(p.tone)}` : ''}${
       p.enabled === false ? ' mw-disabled' : ''
-    }`,
+    }${roles.map((r) => ` mw-r-${r}`).join('')}`,
     style: {
       ...childStyle(node, parentDir),
       ...nodeStyle(node, resolve),
@@ -79,7 +81,7 @@ export function NodeView(props: NodeProps): ReactNode {
     title: typeof p.tip === 'string' ? p.tip : undefined,
     'aria-label': typeof p.label === 'string' && p.label ? p.label : undefined,
     'aria-live': live === 'polite' || live === 'assertive' || live === 'off' ? live : undefined,
-    role: text(p.role) || text(a11y.role) || undefined,
+    role: (roles.length ? '' : text(p.role)) || text(a11y.role) || (roles.length && p.label ? 'group' : undefined),
     onContextMenu:
       items.length > 0 || node.on?.menu
         ? (e: MouseEvent) => {
@@ -106,7 +108,7 @@ export function NodeView(props: NodeProps): ReactNode {
     ));
 
   const custom = host.renderWidget?.({ ...props, node }, base);
-  const draw = WIDGETS[node.widget] ?? unknownWidget;
+  const draw = partWidget(node) ?? WIDGETS[node.widget] ?? unknownWidget;
   const Widget = draw;
   return (
     <Fragment>

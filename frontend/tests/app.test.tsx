@@ -88,7 +88,8 @@ describe('App smoke (mock mode)', () => {
       multi: within(root).getByRole('button', { name: 'Multi-line mode' }),
       handle: root.querySelector('.inputdock .resize-handle'),
     });
-    const world = bar(screen.getByRole('main'));
+    // the widget container pins the input bar, beside the world's <main>
+    const world = bar(document.querySelector<HTMLElement>('.ws-input')!);
     expect(world.handle).not.toBeNull();
     await userEvent.click(screen.getByTestId('console-tab'));
     const home = bar(await screen.findByTestId('console'));

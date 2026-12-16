@@ -69,6 +69,21 @@ func (e *Engine) scr() *scripts {
 		pending: map[string][]func(*js.Realm){}, files: map[string]map[string]*js.Realm{},
 		noted: map[string]bool{}}
 	sc.bus = newEventBus()
+	// a named layout loaded over a world's also carries its widget arrangement, which only the window
+	// reads: tell it, or the widgets stay where they are until the next start (a world whose widgets
+	// are all a game's has no window manager to announce the change)
+	sc.bus.Subscribe("", "layout.changed", func(args ...any) {
+		if len(args) == 0 {
+			return
+		}
+		b, err := json.Marshal(args[0])
+		var ev struct{ World, Name, Op string }
+		if err != nil || json.Unmarshal(b, &ev) != nil || ev.Op != "load" || ev.World == "" {
+			return
+		}
+		win := e.attWin(ev.World)
+		e.emitOnce(win, "widget-layout", map[string]any{"session": win})
+	})
 	sc.reg = trigger.New(trigger.Options{Timers: e.loop})
 	sc.trees = ui.NewTrees(ui.Options{
 		Events: uiSink(func(o ui.Owner, ev ui.Event) {

@@ -14,6 +14,8 @@ import { focusPlace, placePanel, popOutPanel } from '../devtools/winnav';
 import { useHints } from '../devtools/hints';
 import { useUi } from '../state/stores';
 import { PanelMenu } from './PanelMenu';
+import { useWidgetsOwned } from '../widgets/owned';
+import { containable } from '../widgets/sources';
 import { NodeView, themeProps, type Activate } from '../../packages/model-view/src';
 import { AppHost } from './appHost';
 import {
@@ -104,7 +106,9 @@ export function DockFrame({
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
-  const wins = modelWindows(layout);
+  // docked widgets are the widget container's where there is one (src/widgets)
+  const owned = useWidgetsOwned();
+  const wins = modelWindows(layout).filter((p) => !owned || !containable(p, panels));
 
   // a drag the engine's window manager can do is done by its gesture model (wm.BeginDrag, 16 4.9:
   // minimum sizes, the column floor, what a locked window allows); otherwise the window places it
