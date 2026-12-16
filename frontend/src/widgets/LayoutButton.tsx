@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useSessions, useUi } from '../state/stores';
 import { useWidgets } from './store';
 import { useOfferedWidgets } from './sources';
-import { defaultArrangement, place, reopen } from './tree';
+import { defaultArrangement, edgeName, edgeOn, EDGES, place, reopen, setEdge } from './tree';
 import { useGplus } from '../gplus/store';
 import { Panel as GamePanel } from '../gplus/LayoutPanel';
 import './widgets.css';
@@ -45,6 +45,12 @@ function Menu({ session, close, at }: { session: string; close: () => void; at: 
   return (
     <div className="ws-menu" role="menu" aria-label="Layout" style={at}>
       {item('Edit snap regions', () => useWidgets.getState().startEdit(session))}
+      <div className="ws-menu-head">Snap regions</div>
+      {EDGES.map((e) => (
+        <span key={e} style={{ display: 'contents' }}>
+          {item(edgeName(e), () => change(session, (x) => ({ ...x, root: setEdge(place(x, ids).root, e, !edgeOn(x.root, e)) })), 'menuitemcheckbox', edgeOn(a.root, e))}
+        </span>
+      ))}
       <hr />
       {item('Snap', () => change(session, (x) => ({ ...x, mode: 'snap' })), 'menuitemradio', a.mode === 'snap')}
       {item('Free', () => change(session, (x) => ({ ...x, mode: 'free' })), 'menuitemradio', a.mode === 'free')}
