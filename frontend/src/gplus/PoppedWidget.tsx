@@ -1,7 +1,8 @@
 // The page of a widget's own window: the one widget, from the main window's stream.
 import { StrictMode, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GpNodeView, drawingAspect } from '../../packages/model-view/src/gplus';
+import { drawingAspect } from '../../packages/model-view/src/gplus';
+import { WidgetBody } from '../widgets/WidgetBody';
 import { lockWindow } from './aspect';
 import type { GplusView, GpEvent } from '../api/gplus';
 import { useGplus } from './store';
@@ -40,14 +41,13 @@ export function PoppedWidget({ app, session, widget, title }: { app: PoppedApp; 
           <RemoveButton w={w} remove={() => void app.GplusRemove().catch(() => undefined)} />
         </header>
       )}
-      <div className={`gpf-content${w?.unavailable ? ' gp-unavailable' : ''}`} style={w?.textSize ? { fontSize: w.textSize } : undefined}>
-        {w?.unavailable && <p className="gp-why">{w.unavailable}</p>}
-        {w?.content ? (
-          <GpNodeView node={w.content} frames={screens?.frames ?? {}} activate={(e) => void app.GplusActivate(e).catch(() => undefined)} />
-        ) : (
+      {w ? (
+        <WidgetBody source={{ from: 'server', widget: w, textSize: w.textSize, frames: screens?.frames ?? {}, activate: (e) => void app.GplusActivate(e).catch(() => undefined) }} />
+      ) : (
+        <div className="gpf-content">
           <p className="gp-why">{name}</p>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

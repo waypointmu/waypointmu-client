@@ -3,6 +3,7 @@
 // from it goes through the renderer's own checks (paint, cssLength, the SVG sanitiser).
 import type { Node, NodeLayout } from '../types';
 import { isObj, num, text } from '../values';
+import { partRoles } from '../widgets/parts';
 import type { GpDrawing, GpEvent, GpFrame, GpNode } from './types';
 
 export interface ConvertContext {
@@ -25,6 +26,7 @@ export interface Index {
 
 export const newIndex = (): Index => ({ nodes: new Map(), drawings: new Map(), rowKeys: new WeakMap() });
 
+const METERS = new Set(['health', 'mana', 'moves', 'xp', 'foe']);
 const CONTAINERS: Record<string, string> = { vbox: 'col', hbox: 'row', grid: 'grid', stack: 'stack' };
 export const OPTIONAL = new Set(['joystick', 'radar', 'lights', 'viewscreen']);
 
@@ -123,6 +125,7 @@ export function convert(n: GpNode, ctx: ConvertContext, ix: Index, parentDir = '
   for (const e of n.events ?? []) on[e] = { callback: e };
   if (n.disabled) props.enabled = false;
   if (n.unavailable) props.tip = n.unavailable;
+  if (ctx.natural && partRoles(src.style).length) props.role = text(src.style);
   ix.nodes.set(n.id, n);
 
   const out: Node = { id: n.id, widget: n.widget, props, layout, on };
@@ -137,6 +140,13 @@ export function convert(n: GpNode, ctx: ConvertContext, ix: Index, parentDir = '
     return out;
   }
   const rows = (): unknown[] => rowList(src.rows, ix.rowKeys);
+  // a widget's nodes may name the style roles a package's widget names; the same parts draw them
+  if (ctx.natural && props.role) {
+    const roles = partRoles(props.role);
+    if ((n.widget === 'gauge' || n.widget === 'bar') && roles.some((r) => METERS.has(r))) {
+      return { ...out, widget: 'gauge', props: { ...props, value: src.value, max: src.max, text: label || n.name } };
+    }
+  }
   switch (n.widget) {
     case 'textport':
     case 'slot':

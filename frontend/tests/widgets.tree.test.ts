@@ -1,3 +1,5 @@
+import { convert, newIndex } from '../packages/model-view/src/gplus';
+import { partWidget } from '../packages/model-view/src/widgets/parts';
 import { runWidgetCommand } from '../src/widgets/command';
 import type { OfferedWidget } from '../src/widgets/sources';
 import { migrate, toMigrate, type SavedWidget } from '../src/widgets/migrate';
@@ -355,7 +357,7 @@ describe('/widget acts on a package widget and a game widget alike', () => {
     });
   }
   it('tabs one kind onto the other, sizes a docked one, and asks for undo', () => {
-    let a = run(start(), 'tab ship vitals').next!;
+    const a = run(start(), 'tab ship vitals').next!;
     expect(regions(a.root).find((r) => r.tabs.includes(PKG))!.tabs).toEqual([PKG, GP]);
     const wide = run(a, 'size vitals 400').next!;
     const s = solve(wide.root, { x: 0, y: 0, ...size }, (r) => r.tabs.length > 0);
@@ -364,5 +366,19 @@ describe('/widget acts on a package widget and a game widget alike', () => {
     expect(run(a, 'pin vitals').say).toMatch(/every place/);
     expect(run(a, 'move nothing left').refused).toBe(true);
     expect(run(a, 'list').say).toMatch(/Vitals: /);
+  });
+});
+
+describe('a GMCP+ widget is drawn with the same parts as a package widget', () => {
+  const gauge = { id: 'hp', widget: 'gauge', props: { value: 64, max: 100, label: 'HP', style: 'health' } };
+  const list = { id: 'g', widget: 'list', props: { rows: [{ name: 'Ann', value: 3, max: 5 }], style: 'members' } };
+  it('a gauge and a list that name style roles', () => {
+    const g = convert(gauge as never, { frames: {}, scale: 1, natural: true }, newIndex());
+    expect(partWidget(g)?.name).toBe('MeterPart');
+    expect(partWidget(convert(list as never, { frames: {}, scale: 1, natural: true }, newIndex()))?.name).toBe('Members');
+  });
+  it('nothing changes without roles, or in a screen', () => {
+    expect(convert({ ...gauge, props: { value: 1, max: 2 } } as never, { frames: {}, scale: 1, natural: true }, newIndex()).widget).toBe('meter');
+    expect(partWidget(convert(gauge as never, { frames: {}, scale: 1 }, newIndex()))).toBeUndefined();
   });
 });

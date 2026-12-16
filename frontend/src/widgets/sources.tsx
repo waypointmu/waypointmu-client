@@ -7,13 +7,10 @@ import type { Layout, Placement } from '../model/types';
 import type { PanelView } from '../api/types';
 import { edgeOf } from '../model/dock';
 import { attentionMark, modelWindows } from '../model/ModelWindows';
-import { AppHost } from '../model/appHost';
-import { NodeView, themeProps } from '../../packages/model-view/src';
+import { ServerWidgetBody, WidgetBody } from './WidgetBody';
 import { arrange, isHidden, removeWidget, useGplus } from '../gplus/store';
 import type { SourceActions } from './WidgetMenu';
-import { WidgetContent } from '../gplus/WidgetBox';
 import { popOutPanel } from '../devtools/winnav';
-import { useUi } from '../state/stores';
 import '../../packages/model-view/src/model.css';
 import '../model/model.css';
 import '../../packages/model-view/src/gplus/gplus.css';
@@ -72,13 +69,7 @@ export function useOfferedWidgets(session: string): OfferedWidget[] {
             </span>
           ),
           popOut: () => popOutPanel(session, win, title),
-          content: (
-            <div {...themeProps(layout.theme, layout.state)} className="mw-root">
-              <AppHost>
-                <NodeView node={t.root} tree={tid} window={win} session={session} activate={(sid, x) => void useUi.getState().engine?.activate(sid, x).catch(() => undefined)} />
-              </AppHost>
-            </div>
-          ),
+          content: <WidgetBody source={{ from: 'package', session, window: win, tree: tid, root: t.root, theme: layout.theme, state: layout.state }} />,
         });
       }
     }
@@ -102,7 +93,7 @@ export function useOfferedWidgets(session: string): OfferedWidget[] {
             remove: () => void removeWidget(session, w.id),
           },
           popOut: () => void arrange(session, { op: 'options', id: w.id, window: true }),
-          content: <WidgetContent session={session} w={w} />,
+          content: <ServerWidgetBody session={session} widget={w} />,
         });
       }
     }

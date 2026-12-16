@@ -2,11 +2,11 @@
 // player's own gestures arrange; the engine keeps them.
 import { useCallback, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointer } from 'react';
 import { WidgetMenu, widgetMenu, type MenuEntry } from '../widgets/WidgetMenu';
-import { GpNodeView, drawingAspect, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
+import { drawingAspect, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
 import { chromeOf, keepAspect } from './aspect';
-import { activate, arrange, removeWidget, useGplus } from './store';
+import { arrange, removeWidget, useGplus } from './store';
 import { RemoveButton } from './RemoveButton';
-import { Viewscreen } from './Viewscreen';
+import { ServerWidgetBody } from '../widgets/WidgetBody';
 import { GRID, snap } from './geometry';
 
 const ZONES: [GpZone, string][] = [
@@ -63,25 +63,6 @@ function Menu({ session, w, others, close }: { session: string; w: GpWidget; oth
     remove: () => void removeWidget(session, w.id),
   });
   return <WidgetMenu name={w.name} groups={groups} close={close} />;
-}
-
-export function WidgetContent({ session, w }: { session: string; w: GpWidget }) {
-  const frames = useGplus((s) => s.by[session]?.frames);
-  const gameEvent = useGplus((s) => s.gameEvent[session]);
-  return (
-    <div className={`gpf-content${w.unavailable ? ' gp-unavailable' : ''}`} style={w.textSize ? { fontSize: w.textSize } : undefined}>
-      {w.unavailable && (
-        <p className="gp-why" role="status">
-          {w.unavailable}
-        </p>
-      )}
-      {w.content ? (
-        <GpNodeView node={w.content} frames={frames ?? {}} gameEvent={gameEvent} activate={(e) => activate(session, e)} surface={(p) => <Viewscreen session={session} {...p} />} />
-      ) : (
-        <p className="gp-why">{w.name}</p>
-      )}
-    </div>
-  );
 }
 
 export function WidgetBox({
@@ -231,7 +212,7 @@ export function WidgetBox({
         {tools}
       </header>
       {menu && <Menu session={session} w={w} others={others.filter((o) => o.id !== w.id && (!w.tab || o.tab !== w.tab))} close={closeMenu} />}
-      {!w.collapsed && <WidgetContent session={session} w={w} />}
+      {!w.collapsed && <ServerWidgetBody session={session} widget={w} textSize={w.textSize} />}
       {!w.collapsed && !w.locked && <span className="gpf-grip" aria-hidden="true" onPointerDown={resize} />}
     </section>
   );
