@@ -218,3 +218,65 @@
   font-size: 12.5px;
   font-style: italic;
 }
+
+/* the icon picker */
+.uw-iconpick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.uw-iconpick-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.uw-iconpick-top input {
+  flex: 1;
+}
+.uw-icon-preview {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+}
+.uw-symgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 4px;
+}
+.uw-symscroll {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.uw-sym,
+.uw-symbol-more,
+.uw-symtabs button {
+  padding: 6px 0;
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-panel-alt);
+  color: var(--ui-text);
+  cursor: pointer;
+}
+.uw-symbol-more {
+  padding: 6px 12px;
+}
+.uw-sym[aria-pressed='true'],
+.uw-symtabs button[aria-selected='true'] {
+  background: color-mix(in srgb, var(--ui-accent) 22%, transparent);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+}
+.uw-symfull {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.uw-symtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.uw-symtabs button {
+  padding: 4px 10px;
+  font-size: 12px;
+}

@@ -146,7 +146,8 @@ body.ws-dragging iframe {
   padding: calc(8px * var(--ui-space, 1)) calc(10px * var(--ui-space, 1));
   color: var(--ui-text, var(--fg));
 }
-.ws-body > .mw-root {
+.ws-body > .mw-root,
+.ws-body > .ws-content > .mw-root {
   flex: 0 0 auto;
   min-height: 0;
   max-height: 100%;
@@ -155,10 +156,12 @@ body.ws-dragging iframe {
   flex-direction: column;
   justify-content: safe center;
 }
-.ws-body > .mw-root:has(.ui-scroll, .ui-log, textarea, canvas, iframe) {
+.ws-body > .mw-root:has(.ui-scroll, .ui-log, .mw-w-log, textarea, canvas, iframe),
+.ws-body > .ws-content > .mw-root:has(.ui-scroll, .ui-log, .mw-w-log, textarea, canvas, iframe) {
   flex: 1 1 auto;
 }
-.ws-body > .gpf-content {
+.ws-body > .gpf-content,
+.ws-body > .ws-content > .gpf-content {
   flex: 0 1 auto;
   min-height: 0;
   max-height: 100%;

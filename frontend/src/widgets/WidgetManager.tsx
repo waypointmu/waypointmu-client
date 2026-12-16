@@ -7,6 +7,7 @@ import { LazyCodeEditor } from '../components/codeeditor';
 import { useUi } from '../state/stores';
 import type { UserWidget, UserWidgetDef } from '../api/types';
 import { frontWorld, titleOf, useUserWidgets } from './userWidgets';
+import { IconPicker } from './IconPicker';
 import './userWidgets.css';
 
 type Loads = 'script' | 'package' | 'new';
@@ -197,7 +198,7 @@ export function WidgetManager() {
             </div>
             <div className="uw-field">
               <label htmlFor="uw-icon">Icon</label>
-              <input id="uw-icon" type="text" value={draft.icon} placeholder="One character, such as ♥" disabled={fixed} onChange={(e) => set({ icon: e.target.value })} />
+              <IconPicker value={draft.icon} fallback={(draft.name || draft.id || '?').slice(0, 1).toUpperCase()} disabled={fixed} onChange={(icon) => set({ icon })} />
             </div>
             <div className="uw-field">
               <span className="uw-label">Loads</span>
