@@ -7,6 +7,7 @@ import { MENUS } from '../menu/MenuBar';
 import { menuCommands, useMenuModel } from '../menu/worldMenus';
 import { useMenuSections } from '../menu/menuSections';
 import type { MenuItem } from '../menu/MenuBar';
+import { collectsScriptErrors } from '../../lib/scriptErrors';
 import { buildQuickItems } from './quickItems';
 import { openWidgetMenu, showSnapRegions } from '../../widgets/store';
 import type { QuickItem } from './quickItems';
@@ -45,6 +46,7 @@ export function useQuickItems(open: boolean): QuickItem[] {
   const model = useMenuModel();
   const packageCommands = useMemo(() => menuCommands(model), [model]);
   const sections = useMenuSections();
+  const logged = useSettings((s) => collectsScriptErrors(s.settings));
 
   useEffect(() => {
     if (!open || !engine) return;
@@ -66,6 +68,7 @@ export function useQuickItems(open: boolean): QuickItem[] {
         if (it === 'sep') continue;
         const mi: MenuItem = it;
         if (!mi.action || !OFFER.includes(mi.action) || (mi.needsSession && !hasSession)) continue;
+        if (mi.action === 'scriptlog' && !logged) continue;
         const action = mi.action;
         commands.push({
           id: `cmd:${action}`,
@@ -121,5 +124,5 @@ export function useQuickItems(open: boolean): QuickItem[] {
           .catch((e: unknown) => useUi.getState().toast('error', String(e instanceof Error ? e.message : e)));
       },
     });
-  }, [controller, engine, order, sessions, worlds, packageCommands, sections]);
+  }, [controller, engine, order, sessions, worlds, packageCommands, sections, logged]);
 }
