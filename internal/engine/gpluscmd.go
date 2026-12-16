@@ -5,6 +5,7 @@ package engine
 // gpluscmd.go: /widget, the player's arrangement of a world's GMCP+ widgets by typing.
 
 import (
+	"github.com/waypointmu/waypointmu/widgetset"
 	"fmt"
 	"github.com/waypointmu/waypointmu/gplus/window"
 	"strconv"
@@ -158,13 +159,18 @@ func widgetOp(args string) (*GplusOp, error) {
 func (e *Engine) cmdWidget(args string) {
 	world := e.scriptWorld()
 	first, _, _ := strings.Cut(strings.TrimSpace(args), " ")
+	// definitions and switches: new, on, off, delete, and the first part of list
+	handled, mine := e.userWidgetCommand(world, args)
+	if handled {
+		return
+	}
 	if e.widgetWindow && windowVerbs[strings.ToLower(first)] {
 		e.emitOnce("", "widget-command", map[string]any{"world": world, "args": strings.TrimSpace(args)})
 		return
 	}
 	switch strings.ToLower(first) {
 	case "help":
-		for _, l := range widgetUsage {
+		for _, l := range append(append([]string(nil), widgetset.Usage...), widgetUsage...) {
 			e.echo(l)
 		}
 		return
@@ -174,7 +180,9 @@ func (e *Engine) cmdWidget(args string) {
 	}
 	w, _, err := e.gplusWorld(world)
 	if err != nil {
-		e.echo("% /widget: " + err.Error())
+		if mine == 0 {
+			e.echo("% /widget: " + err.Error())
+		}
 		return
 	}
 	o, err := widgetOp(args)

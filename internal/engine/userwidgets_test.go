@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package engine
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A widget that loads a script of the player's: nothing of it runs while it is off, on loads it
+// for the world and off unloads it live, in JavaScript and in Lua.
+func TestUserWidgetScripts(t *testing.T) {
+	for lang, src := range map[string]string{
+		"js":  `export function start() { wpmu.triggers.add({ pattern: "Bridge", fn: () => { wpmu.echo("widget saw it"); } }); wpmu.echo("widget started"); }`,
+		"lua": `wpmu.trigger{match = "Bridge", fn = function() wpmu.echo("widget saw it") end}`,
+	} {
+		t.Run(lang, func(t *testing.T) {
+			g := newFakeGame(t)
+			e, r := newEngine(t)
+			if _, err := e.Connect(WorldSpec{Name: "w", Host: "127.0.0.1", Port: g.port()}); err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, r, "greeting", func() bool { return r.has("w|game|Welcome to the test game.") })
+			p := filepath.Join(t.TempDir(), "hp."+lang)
+			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			type_ := func(s string) { e.PlayerSend("w", s) }
+			type_("/widget new hp " + p)
+			eventually(t, r, "defined", func() bool { return r.has("Widget hp is defined") })
+
+			e.Head().SendLine("w", "/widget on hp")
+			eventually(t, r, "a line that is not the player's is refused", func() bool { return r.has("works only when you type it yourself") })
+			loaded := func() bool {
+				l, err := e.UserWidgetList("w")
+				if err != nil || len(l.Widgets) == 0 {
+					t.Fatalf("%v %+v", err, l)
+				}
+				return l.Widgets[0].Loaded
+			}
+			if loaded() {
+				t.Fatal("loaded while off")
+			}
+			type_("/widget on hp")
+			eventually(t, r, "on", loaded)
+			seen := func() int { return strings.Count(r.dump(), "widget saw it") }
+			eventually(t, r, "it runs", func() bool {
+				e.Head().SendLine("w", "look")
+				time.Sleep(100 * time.Millisecond)
+				return seen() > 0
+			})
+			type_("/widget off hp")
+			eventually(t, r, "off", func() bool { return !loaded() && r.has("hp is off in w") })
+			time.Sleep(300 * time.Millisecond)
+			before, views := seen(), strings.Count(r.dump(), "You see a viewscreen.")
+			e.Head().SendLine("w", "look")
+			eventually(t, r, "another look", func() bool { return strings.Count(r.dump(), "You see a viewscreen.") > views })
+			time.Sleep(300 * time.Millisecond)
+			if seen() != before {
+				t.Fatalf("it still runs after /widget off\n%s", r.dump())
+			}
+
+			// wpmu.use from the player's own code switches it on again
+			if lang == "js" {
+				type_(`/js wpmu.use("hp")`)
+			} else {
+				type_(`/lua wpmu.use("hp")`)
+			}
+			eventually(t, r, "wpmu.use", loaded)
+		})
+	}
+}
