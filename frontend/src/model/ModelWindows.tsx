@@ -52,7 +52,15 @@ export function modelWindows(l: Layout | undefined): Placement[] {
         !!l.trees?.[p.window] &&
         !isMudletWindow(p.window), // Mudlet's layer, user windows and toolbars: mudlet/MudletLayer.tsx
     )
-    .sort((a, b) => a.layer - b.layer || a.z - b.z);
+    .sort(drawOrder);
+}
+
+/** Docked windows keep the places the window manager gave them: focusing one raises its z and must not move it.
+ * Above the docks (floats, overlays) z is the stacking order. */
+export function drawOrder(a: Placement, b: Placement): number {
+  if (a.layer !== b.layer) return a.layer - b.layer;
+  if (a.layer > 0) return a.z - b.z;
+  return a.box.X - b.box.X || a.box.Y - b.box.Y || (a.window < b.window ? -1 : a.window > b.window ? 1 : 0);
 }
 
 /** The world's attention flag and state for a window (model.panels). */
