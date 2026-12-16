@@ -28,7 +28,6 @@ import (
 	"github.com/waypointmu/waypointmu-client/internal/config"
 	"github.com/waypointmu/waypointmu-client/internal/diag"
 	"github.com/waypointmu/waypointmu-client/internal/engine"
-	"github.com/waypointmu/waypointmu-client/internal/layouts"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
 	"github.com/waypointmu/waypointmu/diaglog"
 	"github.com/waypointmu/waypointmu/front/gui"
@@ -53,8 +52,6 @@ type App struct {
 	// (the first start installs the bundled packages, which can take seconds on a slow disk).
 	starting chan struct{}
 
-	layOnce sync.Once
-	lay     *layouts.Manager
 	help    helpClient      // the help window's process (helpwin.go)
 	dtv     devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
 	pops    panelPops       // a world's panels popped out into windows of their own (panelwin.go)

@@ -208,7 +208,6 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 	s.cap = e.newCapturer(s)
 	e.gameTypeStart(s)
 	e.sessions[w.Name] = s
-	e.worldEvent("world.opened", w.Name)
 	// the window hears of the session before it is brought forward: a "foreground" event for a
 	// session the window does not know yet is one it cannot show
 	e.publish(s)
@@ -216,6 +215,17 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 	if o.Foreground || (!o.Background && (e.fg == nil || cw == "" || cw == e.fg.id())) {
 		e.foreground(s, false)
 	}
+	// nothing is dialled until the client's extensions and the world's packages have started, so
+	// that the hooks they register see this world open and connect (extstart.go)
+	e.whenExtensionsReady(s, func() {
+		e.worldEvent("world.opened", w.Name)
+		e.dial(s, w)
+	})
+	return nil
+}
+
+// dial opens the connection of a session connect made. On the loop.
+func (e *Engine) dial(s *session, w gtfparser.WorldInfo) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	s.cancel = cancel
 	tr := &DialTrace{
@@ -260,7 +270,6 @@ func (e *Engine) connect(w gtfparser.WorldInfo, o gtfparser.ConnectOptions) erro
 			e.connected(s, conn, err)
 		})
 	}()
-	return nil
 }
 
 // connEnv is the telnet environment of a new connection: terminal type, colours and the client's

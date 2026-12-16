@@ -69,16 +69,16 @@ func (e *Engine) scr() *scripts {
 		pending: map[string][]func(*js.Realm){}, files: map[string]map[string]*js.Realm{},
 		noted: map[string]bool{}}
 	sc.bus = newEventBus()
-	// a named layout loaded over a world's also carries its widget arrangement, which only the window
-	// reads: tell it, or the widgets stay where they are until the next start (a world whose widgets
-	// are all a game's has no window manager to announce the change)
-	sc.bus.Subscribe("", "layout.changed", func(args ...any) {
-		if len(args) == 0 {
+	// an arrangement a script set also carries the widgets', which only the window reads: tell it,
+	// or the widgets stay where they are until the next start (a world whose widgets are all a
+	// game's has no window manager to announce the change)
+	sc.bus.Subscribe("", "arrangement.changed", func(args ...any) {
+		if len(args) == 0 || e.playerArranging {
 			return
 		}
 		b, err := json.Marshal(args[0])
-		var ev struct{ World, Name, Op string }
-		if err != nil || json.Unmarshal(b, &ev) != nil || ev.Op != "load" || ev.World == "" {
+		var ev struct{ World string }
+		if err != nil || json.Unmarshal(b, &ev) != nil || ev.World == "" {
 			return
 		}
 		win := e.attWin(ev.World)
@@ -271,11 +271,11 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 	_, existed := ws.Lookup(world)
 	rt := ws.Get(world)
 	if !existed {
-		rt.SetWM(e.wmFor)                                                                    // wpmu.ui.el: the native window model (16 4.9)
-		rt.SetFocus(e.focusAPI)                                                              // wpmu.ui.focus
-		rt.SetLayouts(lua.LayoutsHost{Path: e.layoutsPath, WM: e.wmFor, Front: tf.FrontGUI}) // wpmu.ui.layouts
-		rt.SetGPlus(e.gplusSummary)                                                          // wpmu.world.gplus
-		rt.SetClipboard(func(owner, _ string, text string) error {                           // wpmu.clipboard.set
+		rt.SetWM(e.wmFor)                                                                                                           // wpmu.ui.el: the native window model (16 4.9)
+		rt.SetFocus(e.focusAPI)                                                                                                     // wpmu.ui.focus
+		rt.SetArrangement(lua.ArrangementHost{Path: e.layoutsPath, WM: e.wmFor, Front: tf.FrontGUI, Changed: e.arrangementChanged}) // wpmu.ui.arrangement
+		rt.SetGPlus(e.gplusSummary)                                                                                                 // wpmu.world.gplus
+		rt.SetClipboard(func(owner, _ string, text string) error {                                                                  // wpmu.clipboard.set
 			if owner != "console" && !strings.HasSuffix(owner, ".lua") {
 				return errors.New("permission: a package may not write to the clipboard without your consent")
 			}
@@ -535,18 +535,18 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 		Echo: func(world, text string) { // wpmu.echo
 			luaHost{e: e, w: world}.Echo(world, []proto.Span{{S: text}})
 		},
-		GNext:          e.gnextBinding().Client,
-		UI:             sc.trees,
-		Perm:           sc.pm,
-		Events:         sc.bus,
-		Front:          tf.FrontGUI,
-		Session:        func(world string) string { return world },
-		OnMenuSections: e.menuSectionsChanged, // wpmu.ui.menu.section (worlds.go)
-		GPlus:          e.gplusSummary,
-		Worlds:         jsWorlds{e},   // wpmu.worlds (worlds.go)
-		LayoutsPath:    e.layoutsPath, // wpmu.ui.layouts (panels.go)
-		WorldOpen:      e.worldIsOpen,
-		Display:        func(string) display.Caps { return e.caps },
+		GNext:           e.gnextBinding().Client,
+		UI:              sc.trees,
+		Perm:            sc.pm,
+		Events:          sc.bus,
+		Front:           tf.FrontGUI,
+		Session:         func(world string) string { return world },
+		OnMenuSections:  e.menuSectionsChanged, // wpmu.ui.menu.section (worlds.go)
+		GPlus:           e.gplusSummary,
+		Worlds:          jsWorlds{e},   // wpmu.worlds (worlds.go)
+		ArrangementPath: e.layoutsPath, // wpmu.ui.arrangement (panels.go)
+		WorldOpen:       e.worldIsOpen,
+		Display:         func(string) display.Caps { return e.caps },
 		Fetch: func(p perm.Principal) *fetch.Client {
 			return fetch.New(fetch.Config{CacheDir: filepath.Join(e.data, "cache", "fetch"),
 				AllowHTTP: e.allowHTTP(p), UserAgent: WireName + "/" + e.o.Version})

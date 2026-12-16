@@ -2248,3 +2248,16 @@ h3.lay-panel-title {
 .wm-quickbar .err {
   flex-basis: 100%;
 }
+
+/* a package's screen shown as a dialog: the frame fills the dialog's body and shows its panel through */
+.dialog.screen-dialog .body {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.dialog.screen-dialog iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}

@@ -30,7 +30,7 @@ function setup(sections: MenuSection[]): MockEngine {
 }
 
 describe('contributed brand-menu sections', () => {
-  it('draws the entries with a checkmark and the footer under a separator, beside the old Layout block', async () => {
+  it('draws the entries with a checkmark and the footer under a separator, and there is no other Layout block', async () => {
     const engine = setup([recent]);
     const close = vi.fn();
     render(<MacPopover close={close} />);
@@ -38,7 +38,8 @@ describe('contributed brand-menu sections', () => {
     expect(within(g).getByRole('menuitemradio', { name: /Night/ })).toHaveAttribute('aria-checked', 'true');
     expect(within(g).getByRole('menuitemradio', { name: /Combat/ })).toHaveAttribute('aria-checked', 'false');
     expect(within(g).getByRole('menuitem', { name: 'Manage Layouts...' })).toBeInTheDocument();
-    expect(screen.getByText('Layout')).toBeInTheDocument();
+    expect(screen.queryByText('Layout')).toBeNull();
+    expect(screen.queryByText(/^Layouts/)).toBeNull();
     await userEvent.click(within(g).getByRole('menuitem', { name: 'Save Layout...' }));
     expect(close).toHaveBeenCalled();
     expect(engine.sectionRuns).toEqual([{ pkg: 'waypointmu/favlayouts', section: 'recent', item: 'save' }]);
@@ -50,7 +51,7 @@ describe('contributed brand-menu sections', () => {
     const g = await screen.findByRole('group', { name: 'Recent' });
     const night = within(g).getByRole('menuitemradio', { name: /Night/ });
     const all = [...screen.getByRole('menu', { name: 'WaypointMU' }).querySelectorAll('button')];
-    all[all.indexOf(night as HTMLButtonElement) - 1].focus();
+    all[(all.indexOf(night as HTMLButtonElement) + all.length - 1) % all.length].focus(); // the list wraps
     await userEvent.keyboard('{ArrowDown}');
     expect(night).toHaveFocus();
   });

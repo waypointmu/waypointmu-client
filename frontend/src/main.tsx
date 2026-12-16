@@ -11,11 +11,10 @@ installProblemCapture();
 // macOS uses an integrated title bar by default (titlebar.go): reserve the traffic-light area at once;
 // initTitleBar then applies the title bar the window really has (Preferences > Appearance > Title bar).
 if (hasWails() && /Mac/.test(navigator.userAgent)) document.documentElement.classList.add('mac-titlebar');
-// dev only (vite serve): lets a browser preview feed recorded game data into the layouts
+// dev only (vite serve): lets a browser preview reach the stores
 if (import.meta.env.DEV || import.meta.env.MODE === 'hook') {
-  void Promise.all([import('./layout/store'), import('./state/stores')]).then(([l, st]) => {
+  void import('./state/stores').then((st) => {
     (window as unknown as Record<string, unknown>).__squat = {
-      layoutData: l.useLayoutData,
       sessions: st.useSessions,
       settings: st.useSettings,
       ui: st.useUi,

@@ -30,7 +30,6 @@ The editor has sections. Everything marked "follow" uses the matching setting in
 | | Character name, Password | fill in `{name}` and `{password}`; the password is stored in the OS keychain (**Remove stored password** drops it) |
 | | Login delay | milliseconds between the lines of a login |
 | Game | Game type | what kind of game it is: detected, or chosen here; see below |
-| | Layout | how the window is arranged for this world; see [Layouts](help:layouts) |
 | | MXP, Pueblo | markup the game may send: follow, automatic, on or off |
 | | Local development game | a game on this computer that serves its files over plain http |
 | Display and sound | Local echo | whether what you type is shown in the output |

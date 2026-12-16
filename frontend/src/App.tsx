@@ -18,7 +18,7 @@ import { BusyAnnouncer } from './components/busy/BusyIndicator';
 import { applyBusy, followConnecting } from './state/busy';
 import { getOutput } from './components/output/handle';
 import { ConsoleView } from './components/console/ConsoleView';
-import { LayoutHost } from './layout/host';
+import { SessionView } from './components/session/SessionView';
 import { StatusBar } from './components/statusbar/StatusBar';
 import { RemoteControl } from './remote/RemoteControl';
 import { AddonCommandsBar } from './components/AddonCommandsBar';
@@ -38,7 +38,6 @@ import { DiagnosticsDialog } from './components/dialogs/DiagnosticsDialog';
 import { DiagLogDialog } from './components/dialogs/DiagLogDialog';
 import { BugReportDialog } from './components/dialogs/BugReportDialog';
 import { ScriptLogDialog } from './components/dialogs/ScriptLogDialog';
-import { LayoutsDialog } from './components/dialogs/LayoutsDialog';
 import { LibrariesDialog, checkLibrariesAtStart } from './components/dialogs/LibrariesDialog';
 import { RenameDialog } from './components/dialogs/RenameDialog';
 import { AwayDialog } from './components/dialogs/AwayDialog';
@@ -110,8 +109,6 @@ function Dialogs() {
       return <DiagLogDialog />;
     case 'bugreport':
       return <BugReportDialog />;
-    case 'layouts':
-      return <LayoutsDialog />;
     case 'libraries':
       return <LibrariesDialog />;
     case 'gplus':
@@ -165,7 +162,7 @@ function Workspace({ engine }: { engine: EngineAPI }) {
     // GMCP+ screens around the output and input line; without any it is just those
     <GplusFrame session={fg}>
       <MudletFrame session={fg}>
-        <LayoutHost session={session} />
+        <SessionView session={session} />
       </MudletFrame>
     </GplusFrame>
   );
@@ -222,7 +219,6 @@ export function App({ engine }: { engine: EngineAPI }) {
         'help',
         'history',
         'about',
-        'layouts',
         'libraries',
         'gplus',
         'packages',

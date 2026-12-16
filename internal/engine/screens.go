@@ -43,6 +43,8 @@ type ScreenInfo struct {
 	// Menu is the item the package put in the menu bar for it ("" none); the menu itself is built from the
 	// offers (screenMenuAdd), so the client names no package here.
 	Menu string `json:"menu,omitempty"`
+	// Dialog: the window shows it as a dialog over the game
+	Dialog bool `json:"dialog,omitempty"`
 }
 
 type screenKey struct{ world, pkg, id string }
@@ -140,7 +142,7 @@ func (e *Engine) screenList() []ScreenInfo {
 	out := []ScreenInfo{}
 	for k, s := range e.screens.offers {
 		f := append([]string{}, s.Families...)
-		info := ScreenInfo{Session: e.attWin(k.world), Package: k.pkg, ID: k.id, Title: s.Title, Command: s.Command, Families: f}
+		info := ScreenInfo{Session: e.attWin(k.world), Package: k.pkg, ID: k.id, Title: s.Title, Command: s.Command, Families: f, Dialog: s.Dialog}
 		if s.Menu != nil {
 			info.Menu = s.Menu.Label
 		}

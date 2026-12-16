@@ -491,6 +491,11 @@ func (s *Store) SaveWorld(w World) (World, error) {
 	if idx >= 0 {
 		oldName := order[idx]
 		prev = s.tf[oldName]
+		// an edit that does not mention the extensions' values keeps them: they belong to the
+		// extensions, installed or not, and only SetWorldExt removes one
+		if w.Ext == nil && s.worlds[idx].Ext != nil {
+			w.Ext = maps.Clone(s.worlds[idx].Ext)
+		}
 		if w.Login != nil && s.worlds[idx].Login != nil {
 			w.Login.HasPassword = s.worlds[idx].Login.HasPassword
 		} else if w.Login != nil {

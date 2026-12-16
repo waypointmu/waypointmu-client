@@ -381,7 +381,7 @@ const maxWidgetLayout = 256 << 10
 
 // WidgetLayout is the player's arrangement of a world's widget container (snap regions, tabs,
 // floats, closed widgets), "" when they never arranged it. It is part of the world's GUI profile,
-// so wpmu.ui.layouts saves and loads it with the panels.
+// so wpmu.ui.arrangement reads and replaces it with the panels'.
 func (e *Engine) WidgetLayout(world string) (string, error) {
 	var out string
 	err := e.Do(func() {
@@ -417,7 +417,9 @@ func (e *Engine) SetWidgetLayout(world, data string) error {
 		if e.sc != nil && e.sc.wms[world] != nil {
 			m := e.sc.wms[world]
 			m.Profile(guiHead).Widgets = raw
-			err = e.savePanelProfile(world, m)
+			if err = e.savePanelProfile(world, m); err == nil {
+				e.arrangedByPlayer(world)
+			}
 			return
 		}
 		if e.data == "" {
@@ -426,10 +428,26 @@ func (e *Engine) SetWidgetLayout(world, data string) error {
 		path := e.layoutsPath(world)
 		p := wm.LoadProfile(path, wm.DefaultProfile, "gui")
 		p.Widgets = raw
-		err = wm.SaveProfile(path, world, wm.DefaultProfile, "gui", p, nil, time.Now())
+		if err = wm.SaveProfile(path, world, wm.DefaultProfile, "gui", p, nil, time.Now()); err == nil {
+			e.arrangedByPlayer(world)
+		}
 	})
 	if derr != nil {
 		return derr
 	}
 	return err
+}
+
+// arrangementChanged tells the packages that world's arrangement is another now. On the loop.
+func (e *Engine) arrangementChanged(world string) {
+	if e.sc != nil && e.sc.rs != nil {
+		e.sc.rs.ArrangementChanged(world)
+	}
+}
+
+// arrangedByPlayer is arrangementChanged for a move the window made itself, which it is not told of.
+func (e *Engine) arrangedByPlayer(world string) {
+	e.playerArranging = true
+	defer func() { e.playerArranging = false }()
+	e.arrangementChanged(world)
 }

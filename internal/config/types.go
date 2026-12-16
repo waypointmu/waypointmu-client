@@ -44,7 +44,6 @@ type World struct {
 	AutoConnect bool   `json:"autoConnect,omitempty"`
 	MacrosFile  string `json:"macrosFile,omitempty"`
 	// Layout is the layout this world uses (a built-in or user layout id); empty = the default.
-	Layout string `json:"layout,omitempty"`
 	// Theme is the theme this world is shown in (a built-in or themes-folder id); empty = the All worlds theme.
 	Theme string `json:"theme,omitempty"`
 	// GameType overrides detection of the kind of game (see engine.GameKinds: pennmush, cobramush,
@@ -180,7 +179,6 @@ type Settings struct {
 	Theme string `json:"theme"`
 	// BrandTheme records that the one-time switch to the WaypointMU theme has run (see migrate).
 	BrandTheme      bool    `json:"brandTheme,omitempty"`
-	Layout          string  `json:"layout,omitempty"` // the default layout id (empty = classic)
 	FontFamily      string  `json:"fontFamily"`
 	FontSize        float64 `json:"fontSize"`
 	ScrollbackLines int     `json:"scrollbackLines"`

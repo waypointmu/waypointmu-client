@@ -2,11 +2,7 @@
 
 package main
 
-// Layouts and themes (carried over from squatClient's internal/app/layouts.go). A layout is a user
-// file in <data folder>/layouts that arranges the window's built-in components; it is compiled here
-// (esbuild) when the window asks, and runs only after the user allowed that exact content
-// (layout-consent.json). Layouts never come from the network. Themes are JSON files in the themes
-// folder (Preferences > Appearance), validated by the window.
+// Themes are JSON files in the themes folder (Preferences > Appearance), validated by the window.
 
 import (
 	"errors"
@@ -18,101 +14,9 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"github.com/waypointmu/waypointmu-client/internal/config"
-	"github.com/waypointmu/waypointmu-client/internal/layouts"
 	"github.com/waypointmu/waypointmu-client/internal/themes"
 	engineThemes "github.com/waypointmu/waypointmu/themes"
 )
-
-func (a *App) layoutMgr() (*layouts.Manager, error) {
-	cfg, err := a.config()
-	if err != nil {
-		return nil, err
-	}
-	a.layOnce.Do(func() {
-		dir := cfg.Dir()
-		a.lay = layouts.New(filepath.Join(dir, "layouts"), filepath.Join(dir, "layout-consent.json"))
-	})
-	return a.lay, nil
-}
-
-// ListLayouts lists the layout files in the user's folder.
-func (a *App) ListLayouts() ([]layouts.Info, error) {
-	m, err := a.layoutMgr()
-	if err != nil {
-		return nil, err
-	}
-	l, err := m.List()
-	return nonNil(l), err
-}
-
-// LoadLayout compiles a layout for the window (or says the user has to allow it first).
-func (a *App) LoadLayout(id string) (layouts.Bundle, error) {
-	m, err := a.layoutMgr()
-	if err != nil {
-		return layouts.Bundle{}, err
-	}
-	return m.Load(id)
-}
-
-// AllowLayout records that the user allows (or refuses) the layout with this content hash.
-func (a *App) AllowLayout(id, hash string, allow bool) error {
-	m, err := a.layoutMgr()
-	if err != nil {
-		return err
-	}
-	if err := m.Allow(id, hash, allow); err != nil {
-		return err
-	}
-	a.emit("layouts-changed", struct{}{})
-	return nil
-}
-
-// ReadLayout returns a layout's source (for the editor).
-func (a *App) ReadLayout(id string) (string, error) {
-	m, err := a.layoutMgr()
-	if err != nil {
-		return "", err
-	}
-	return m.Read(id)
-}
-
-// SaveLayout writes a layout the user made in the app (it must compile) and allows it to run.
-func (a *App) SaveLayout(id, source string) (layouts.Info, error) {
-	m, err := a.layoutMgr()
-	if err != nil {
-		return layouts.Info{}, err
-	}
-	info, err := m.Save(id, source)
-	if err == nil {
-		a.emit("layouts-changed", struct{}{})
-	}
-	return info, err
-}
-
-// DeleteLayout removes a layout file.
-func (a *App) DeleteLayout(id string) error {
-	m, err := a.layoutMgr()
-	if err != nil {
-		return err
-	}
-	err = m.Delete(id)
-	if err == nil {
-		a.emit("layouts-changed", struct{}{})
-	}
-	return err
-}
-
-// LayoutStarters returns the layouts that ship with the app, as source to copy and edit.
-func (a *App) LayoutStarters() []layouts.Starter { return layouts.Starters() }
-
-// LayoutsDir is the folder the user's layouts live in.
-func (a *App) LayoutsDir() (string, error) {
-	m, err := a.layoutMgr()
-	if err != nil {
-		return "", err
-	}
-	return m.Dir(), nil
-}
 
 func (a *App) themeMgr() (*themes.Manager, error) {
 	cfg, err := a.config()
@@ -193,32 +97,26 @@ func (a *App) DeleteTheme(id string) error {
 	return nil
 }
 
-// watchFolders tells the window when the layouts or themes folder changes, so an edit shows at once.
+// watchFolders tells the window when the themes folder changes, so an edit shows at once.
 func (a *App) watchFolders(done <-chan struct{}) {
 	go func() {
 		t := time.NewTicker(time.Second)
 		defer t.Stop()
-		var lastL, lastT string
+		var lastT string
 		started := false
 		for {
 			select {
 			case <-done:
 				return
 			case <-t.C:
-				var l, th string
-				if m, err := a.layoutMgr(); err == nil {
-					l = dirSig(m.Dir())
-				}
+				var th string
 				if m, err := a.themeMgr(); err == nil {
 					th = dirSig(m.Dir())
-				}
-				if started && l != lastL {
-					a.emit("layouts-changed", struct{}{})
 				}
 				if started && th != lastT {
 					a.emit("themes-changed", struct{}{})
 				}
-				lastL, lastT, started = l, th, true
+				lastT, started = th, true
 			}
 		}
 	}()

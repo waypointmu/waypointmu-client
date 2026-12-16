@@ -21,7 +21,7 @@ func TestWorldManagerFieldsRoundTrip(t *testing.T) {
 		Name: "Typhon", Group: "Trek", Host: "typhon.example.org", Port: 1701, TLS: true, TLSVerify: "pin",
 		Encoding: "latin1", Via: "direct", Notes: "line one\nline two", AutoConnect: true,
 		Login:      &Login{Template: "connect {name} {password}", CharName: "Kirk", DelayMs: 500},
-		MacrosFile: "~/typhon.tf", Layout: "classic", GameType: "cobramush", SoundMuted: true, LocalEcho: "on",
+		MacrosFile: "~/typhon.tf", GameType: "cobramush", SoundMuted: true, LocalEcho: "on",
 		DevHTTP: true, ScriptLimits: &core.ScriptLimits{Memory: 64 << 20}, Mxp: "on", Pueblo: "off",
 		Lua: "on", JS: "off", LuaMode: "mudlet", MudletPush: "ask", UIPlace: "deny", Emoji: "off", EmojiType: "on",
 	}
