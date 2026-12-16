@@ -200,7 +200,7 @@ describe('dock frame', () => {
     }
   });
 
-  it('marks attention after titles and puts the oldest in the hint strip', () => {
+  it('marks attention after titles and puts the oldest in the notice strip', () => {
     act(() =>
       useModel.getState().setPanels({
         session: 'w',
@@ -210,9 +210,9 @@ describe('dock frame', () => {
     render(<DockFrame session="w" activate={() => undefined} main={null} />);
     expect(screen.getByLabelText('new content')).toHaveTextContent('•');
     expect(screen.getByLabelText('Map: under attack')).toHaveTextContent('◆');
-    expect(attentionNotice('w')).toBe('◆ Map: under attack · {^X a}');
+    expect(attentionNotice('w')).toBe('◆ Map: under attack');
     act(() => useModel.getState().setPanels({ session: 'w', panels: [pv('notes', { attention: 'activity', count: 3 })] }));
-    expect(attentionNotice('w')).toBe('● notes 3 · {^X a}');
+    expect(attentionNotice('w')).toBe('● notes 3');
   });
 
   it('^X a shows and focuses the flagged panel', () => {
@@ -255,7 +255,7 @@ describe('dock frame', () => {
     const bar = await screen.findByRole('menubar', { name: /menu$/ });
     expect(bar).toBeInTheDocument();
     const labels = panelMenus('w', 'notes', 'Notes').map((m) => m.label);
-    expect(labels).toEqual(['Panel', 'Arrange', 'Layout', 'View']);
+    expect(labels).toEqual(['Panel', 'Arrange', 'Layout']);
     await userEvent.keyboard('{ArrowRight}');
     await userEvent.keyboard('l'); // Arrange > Dock Left
     expect(engine.places.at(-1)).toMatchObject({ op: 'dock', arg: 'left' });

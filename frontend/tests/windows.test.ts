@@ -2,7 +2,7 @@
 // the focus ring over the world's panels (a game's skipped by next/prev, reached by number), and
 // window mode's moves applied on Enter only.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { chooseHint, hintSpans, toggleHints, useHints } from '../src/devtools/hints';
+import { useHints } from '../src/devtools/hints';
 import { focusRing, useDevTools } from '../src/devtools/store';
 import { winnav, panelKey } from '../src/devtools/winnav';
 import { useModel } from '../src/model/store';
@@ -44,21 +44,6 @@ describe('window model', () => {
     useModel.setState({ layouts: { w: layout() } } as never);
     useDevTools.setState({ open: false, popped: false, focus: 'world', arrangeWin: '', pending: null, hints: false });
     useHints.setState({ mode: 'auto', off: {}, prefix: false });
-  });
-
-  it('chooses hints like the engine: a mode beats the world, auto hides the generic one with nothing open', () => {
-    expect(chooseHint(['world'], 1, 'auto', {})).toBeNull();
-    expect(chooseHint(['world'], 2, 'auto', {})).toContain('switch');
-    expect(chooseHint(['world', 'prefix:^X'], 1, 'auto', {})).toMatch(/^\^X:/);
-    expect(chooseHint(['world'], 2, 'auto', { windows: true })).toBeNull();
-    expect(chooseHint(['world'], 2, 'off', {})).toBeNull();
-    expect(hintSpans('a {b} c')).toEqual([
-      { text: 'a ', key: false },
-      { text: 'b', key: true },
-      { text: ' c', key: false },
-    ]);
-    toggleHints();
-    expect(useHints.getState().mode).toBe('off');
   });
 
   it("rings the world's panels; next skips a game's, numbers reach it", () => {

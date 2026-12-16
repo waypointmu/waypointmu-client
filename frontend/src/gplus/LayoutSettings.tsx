@@ -1,4 +1,4 @@
-// Tools > Layout Settings: the default view, offer notices, where the game text goes beside a
+// Preferences > Display > GMCP+ > Layout Settings: the default view, offer notices, where the game text goes beside a
 // screen, its hide key, and putting a world's layouts back.
 import { useState } from 'react';
 import type { Settings } from '../api/types';

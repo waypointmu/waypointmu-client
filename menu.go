@@ -56,24 +56,22 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 	view.AddText("Find...", nil, act("search"))
 	view.AddText("Object Editor", nil, act("editor")) // Cmd-E is handled by the page
 	// Lua and JavaScript errors (Preferences > Scripting > Errors)
-	view.AddText("Script Log...", nil, act("scriptlog"))
+	if a.scriptLogOffered() {
+		view.AddText("Script Log...", nil, act("scriptlog"))
+	}
 	// panel focus (waypointmu docs/design/13-ui-api.md): the page also takes Ctrl-O and the Ctrl-X keys
 	view.AddSeparator()
 	view.AddText("Next Panel", nil, act("winnav-next"))
 	view.AddText("Previous Panel", nil, act("winnav-prev"))
 	view.AddText("Back to World", nil, act("winnav-world"))
 	view.AddText("Close Panel", nil, act("winnav-close"))
-	view.AddText("Show Panel Numbers", nil, act("winnav-hints"))
-	view.AddText("Focus Mode", nil, act("winnav-focus"))
 	view.AddText("Arrange Panel", nil, act("winnav-mode"))
-	view.AddText("Show Hints", nil, act("hints-toggle")) // the hint strip above the input line (19-window-management.md)
 	tools := m.AddSubmenu("Tools")
 	tools.AddText("Developer Tools", keys.Combo("i", keys.CmdOrCtrlKey, keys.OptionOrAltKey), act("devtools"))
 	tools.AddSeparator()
 	// packages and libraries: what runs in the worlds (View keeps what shows or hides)
 	tools.AddText("Packages...", nil, act("packages"))               // the foreground world's Package Manager
 	tools.AddText("Libraries...", nil, act("libraries"))             // the script libraries dialog (download, status)
-	tools.AddText("Layout Settings...", nil, act("layout-settings")) // GMCP+ screens
 	tools.AddSeparator()
 	tools.AddText("Report a Bug...", nil, act("bugreport")) // BugReportDialog.tsx; bugreport.go
 	if tips == nil {
@@ -107,4 +105,15 @@ func (a *App) closeSession() {
 	if ctx != nil {
 		wailsruntime.Quit(ctx)
 	}
+}
+
+// scriptLogOffered is whether View > Script Log is listed: only while script errors are collected
+// (Preferences > Scripting > Errors: the Script log window, or both).
+func (a *App) scriptLogOffered() bool {
+	cfg, err := a.config()
+	if err != nil || cfg == nil {
+		return false
+	}
+	where := cfg.Settings().ScriptErrors
+	return where == "log" || where == "both"
 }

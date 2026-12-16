@@ -659,6 +659,24 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
       ],
     },
     {
+      id: 'gmcp-plus',
+      title: 'GMCP+',
+      rows: [
+        {
+          id: 'layout-settings',
+          label: 'Layout Settings',
+          hint: 'For games that speak GMCP+: the default view, new-widget notices, where the game text goes beside a screen, its size and the hide key.',
+          keys: ['gmcp+', 'gmcp', 'widgets', 'screens', 'layout'],
+          group: true,
+          control: (cid) => (
+            <button id={cid} type="button" onClick={() => c.openDialog('gplus')}>
+              Layout Settings...
+            </button>
+          ),
+        },
+      ],
+    },
+    {
       id: 'colour',
       title: 'Colour',
       rows: [

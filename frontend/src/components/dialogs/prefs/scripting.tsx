@@ -514,7 +514,7 @@ function desktopScriptingSections(c: PrefsCtx): SectionDef[] {
         {
           id: 'errors-where',
           label: 'Where script errors show',
-          hint: 'Lua and JavaScript errors and warnings. The Script log is a window of its own (Tools > Script log).',
+          hint: 'Lua and JavaScript errors and warnings. The Script log is a window of its own (View > Script Log, listed while errors go there).',
           keys: ['scriptErrors', 'errors', 'log'],
           control: (cid) => (
             <span className="pref-buttons">

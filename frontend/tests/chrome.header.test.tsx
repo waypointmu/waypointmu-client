@@ -116,7 +116,7 @@ describe('the desktop header', () => {
     expect(screen.queryByRole('menubar')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Main menu' }));
     const pop = screen.getByRole('menu', { name: 'WaypointMU' });
-    for (const n of ['Focus Mode', 'Developer Mode', 'Settings…', 'About WaypointMU']) expect(pop.textContent).toContain(n);
+    for (const n of ['Developer Mode', 'Settings…', 'About WaypointMU']) expect(pop.textContent).toContain(n);
     expect(pop.textContent).not.toMatch(/New Window|profile|bundle/i);
     await userEvent.click(within(pop).getByRole('menuitem', { name: /^Settings/ }));
     expect(useUi.getState().dialog).toBe('settings');

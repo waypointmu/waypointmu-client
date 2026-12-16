@@ -1,5 +1,4 @@
 import { toggleDevTools, winnav } from '../devtools/winnav';
-import { toggleHints } from '../devtools/hints';
 import {
   installDiagHooks,
   logEnvironment,
@@ -513,9 +512,6 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'winnav-focus':
       winnav('focus', 'toggle');
       break;
-    case 'hints-toggle': // View > Show Hints: the hint strip above the input line
-      toggleHints();
-      break;
     case 'about':
       u.openDialog('about');
       break;
@@ -531,7 +527,7 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'libraries':
       u.openDialog('libraries');
       break;
-    case 'layout-settings': // Tools > Layout Settings (GMCP+ screens)
+    case 'layout-settings': // Preferences > Display > GMCP+, /widget settings
       u.openDialog('gplus');
       break;
     case 'safe-restart': // no libraries, startup files or extensions: for repairs

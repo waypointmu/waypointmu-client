@@ -9,7 +9,7 @@ A game that speaks **GMCP+** can offer a package with screens and widgets. You a
 
 ## Your text and input line
 
-A screen or widget never makes the game text and input line smaller than a size you pick (**Tools > Layout Settings > Game text size**), never covers them unless you float a widget there yourself, and never takes the keyboard from the input line.
+A screen or widget never makes the game text and input line smaller than a size you pick (**Preferences > Display > GMCP+ > Layout Settings > Game text size**), never covers them unless you float a widget there yourself, and never takes the keyboard from the input line.
 
 Raise or lower the input line by dragging the grip on its top edge, or with `Alt+Shift+Up` and `Alt+Shift+Down`; each world remembers its own size. Double-click the grip to go back to automatic. **Multi-line** opens the editor, as in every world.
 
@@ -27,7 +27,7 @@ Control letters of a screen work with `Alt+Shift+letter`, or the letter alone wh
 
 Drag a widget by its title to an edge to dock it, or into the middle to float it. Its menu (the three dots, or a right click) has the same moves for the keyboard, tabs, a window of its own, title bar, lock, text size and see-through. Drag the corner to size it; `Alt+arrows` move a floating widget and `Alt+Shift+arrows` size it. A package cannot move, size or reopen what you arranged.
 
-**Tools > Layout Settings** has the default view, new-widget notices, where the text goes, the hide key and reset.
+**Preferences > Display > GMCP+ > Layout Settings** has the default view, new-widget notices, where the text goes, the hide key and reset.
 
 ## The /widget command
 

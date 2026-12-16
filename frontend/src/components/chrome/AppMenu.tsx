@@ -95,10 +95,6 @@ export function MacPopover({ close }: { close(): void }) {
   return (
     <div ref={root} className="dh-pop" role="menu" aria-label="WaypointMU" onKeyDown={onKey}>
       <ContributedSections close={close} />
-      <button type="button" role="menuitem" onClick={() => act('winnav-focus')}>
-        <span className="dh-check" aria-hidden="true" />
-        Focus Mode
-      </button>
       <button type="button" role="menuitemcheckbox" aria-checked={dev} onClick={toggleDev}>
         <span className="dh-check" aria-hidden="true">{dev ? '✓' : ''}</span>
         Developer Mode
