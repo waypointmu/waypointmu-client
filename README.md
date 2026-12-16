@@ -45,7 +45,7 @@ Everything typed goes through TinyFugue first (`/def`, `/bind`, `/set`, history,
 
 **Help** opens in a window of its own (a second process of the app on a local socket, so it can sit beside the game or on another monitor; its place is remembered). `/help <topic>` switches it; an example from a help page is put on the active world's input line, never run. The pages are WaypointMU's help, the same as wpmu's: the `help` library package, installed like the other libraries (offered at first start; `/lib install help`) and read at run time, so nothing of it is bundled into the app, plus this client's own topics in `frontend/src/help/topics`. Without the package the window says `Help is not installed: /lib install help`. The tests read `testdata/libs/help`, the minimum help version this client requires (`make help-fixture`). TinyFugue's manual is not used; `/help copyright` from a script prints only the tf-lib library's notice.
 
-**Layouts** (View > Layouts...) arrange the window's built-in components per world or per connection, as in squatClient: user files in `layouts/` in the data folder, compiled locally, never fetched, and run only after you allow that exact content.
+The client keeps one arrangement of widgets per world. Named layouts come with the waypoint-favlayouts extension.
 
 **Permissions.** A script or package asking for more than its world's sandbox (06) gets a prompt: Allow once, Always allow in this world, Deny. Remembered grants are listed in Preferences > Security, where they can be revoked.
 
@@ -88,7 +88,7 @@ Tests: `go test ./...`; `WPMU_LIVE=127.0.0.1:4101:alice:test go test -run TestLi
 | part | what it does |
 |---|---|
 | `fullscreen` | starts the window full screen |
-| `dialog=<id>` | opens a dialog about 3 s after start, once the page listens: `settings`, `worlds`, `quick`, `squatters`, `history`, `about`, `layouts`, `libraries`, `packages`, `mudletrepo`, `diagnostics`, `bugreport`, `scriptlog`, `help`, or a Preferences link such as `prefs:security` |
+| `dialog=<id>` | opens a dialog about 3 s after start, once the page listens: `settings`, `worlds`, `quick`, `squatters`, `history`, `about`, `libraries`, `packages`, `mudletrepo`, `diagnostics`, `bugreport`, `scriptlog`, `help`, or a Preferences link such as `prefs:security` |
 | `capture=<file.png>` | a second after that, writes a PNG of the window to the file and prints `WAYPOINTMU_SCREENSHOT: wrote <file>` on stderr. It is the capture Tools > Report a Bug uses (`bugreport.go`): the web view's own rendering at the screen's pixel density on macOS (WKWebView snapshot, no Screen Recording permission), PrintWindow on Windows; not available on Linux yet |
 
 ```

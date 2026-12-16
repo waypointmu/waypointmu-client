@@ -7,4 +7,4 @@ aliases: gfx, canvas, lcars, graphics
 
 The scriptable graphics layer of the old client (`/gfx`, `/canvas`, `/lcars`) is **not available in the WaypointMU Client yet**.
 
-Scripts can arrange the window with [Layouts](help:layouts).
+

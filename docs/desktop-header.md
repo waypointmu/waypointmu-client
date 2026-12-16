@@ -31,7 +31,7 @@ the `@client` alias: `App`, `state/*`, `api`, `lib/{ui,titlebar,platform,runs,pr
   system = the same row under the OS title bar, no spacer, no window buttons. Dragging: the integrated row
   sets `--wails-draggable: drag`; every pill, button and the tab track set `no-drag`; the `.dh-grow`
   spacer between tabs and tools stays draggable, double-click there still maximises (`titleBarDoubleClick`).
-* macOS: the WaypointMU pill opens a popover: layouts (built-in and the user's), Layouts..., Focus Mode,
+* macOS: the WaypointMU pill opens a popover: the sections extensions add, Focus Mode,
   Developer Mode, Settings, About. The native menu is untouched. No "New Window" (the client has none) and
   no profile switcher (does not exist).
 * Windows/Linux: the pill opens the existing menu model (`useMenus()`: File, Edit, View, Tools, world menus,
@@ -67,7 +67,7 @@ uses the browser client's teal (#5fd0e0) so the two read as one family.
   input line stays kill-to-end (the terminal-style editing keys), so on Windows/Linux use the pill there.
   Escape closes; arrows move, Enter or a click runs.
 * The list: Commands (the menus' own actions through `handleMenuAction`: New Connection, Worlds,
-  Connection Settings, Settings, Search scrollback, Object Editor, Layouts, Script Log, Developer Tools,
+  Connection Settings, Settings, Search scrollback, Object Editor, Script Log, Developer Tools,
   Package Manager, Libraries, Bug report, Help, Diagnostics, About, plus Toggle sound), Worlds (saved worlds:
   Enter shows the open tab or connects) and Open tabs. With no input the last 8 chosen items lead
   (`localStorage` key `waypointmu.quick.recent`); typing filters by substring, every word must match.
