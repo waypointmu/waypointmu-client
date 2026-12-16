@@ -44,8 +44,8 @@
   color: var(--ui-accent);
 }
 .pext-badge.pext-dev {
-  border-color: #d08a1a;
-  color: #d08a1a;
+  border-color: var(--ui-warn);
+  color: var(--ui-warn);
   font-weight: 600;
 }
 .pext-facts {
@@ -63,7 +63,7 @@
   min-width: 0;
 }
 .pext-confirm {
-  border: 1px solid #d08a1a;
+  border: 1px solid var(--ui-warn);
   border-radius: 6px;
   padding: 6px 8px;
 }
@@ -88,8 +88,8 @@
   color: var(--ui-text-dim);
 }
 .slog-list .slog-error .slog-level {
-  color: #e06060;
+  color: var(--ui-danger);
 }
 .slog-list .slog-warn .slog-level {
-  color: #d08a1a;
+  color: var(--ui-warn);
 }

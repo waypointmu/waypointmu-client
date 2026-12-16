@@ -10,7 +10,7 @@
   line-height: 0;
 }
 .inputline .micbtn.on {
-  color: #fff;
+  color: var(--ui-danger-text);
   background: var(--ui-danger);
   border-color: var(--ui-danger);
   animation: mic-pulse 1.2s ease-in-out infinite;
@@ -59,7 +59,7 @@
   background: var(--ui-panel);
   border: 1px solid var(--ui-border);
   border-radius: 4px;
-  box-shadow: 0 2px 8px #0008;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ui-shadow) 53%, transparent);
   font-size: 13px;
 }
 .emoji-pop li {
@@ -97,7 +97,7 @@
   background: var(--ui-panel);
   border: 1px solid var(--ui-border);
   border-radius: 8px;
-  box-shadow: 0 6px 24px #000a;
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--ui-shadow) 67%, transparent);
   font-size: 13px;
 }
 .emoji-picker .ep-head {

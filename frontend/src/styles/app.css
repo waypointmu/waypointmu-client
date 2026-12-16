@@ -14,6 +14,15 @@
   --ui-danger: #e5484d;
   --ui-warn: #e5a13b;
   --ui-ok: #46a758;
+  --ui-shadow: #000;
+  --ui-scrim: #000;
+  --ui-danger-text: #fff;
+  --ui-warn-text: #000;
+  --ui-edit: #e5a13b;
+  --ui-edit-text: #000;
+  --ui-tertiary: #af87d7;
+  --ui-quaternary: #87d7af;
+  --ui-header-accent: var(--ui-accent);
   --font: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
   --font-size: 14px;
   --ui-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -211,12 +220,12 @@ textarea {
 }
 .badge.ended {
   background: var(--ui-danger);
-  color: #fff;
+  color: var(--ui-danger-text);
 }
 .badge.link,
 .badge.sqstate {
   background: var(--ui-warn);
-  color: #000;
+  color: var(--ui-warn-text);
 }
 .badge.sqstate.connected {
   background: var(--ui-ok);
@@ -224,7 +233,7 @@ textarea {
 .badge.sqstate.refused,
 .badge.link.unreachable {
   background: var(--ui-danger);
-  color: #fff;
+  color: var(--ui-danger-text);
 }
 
 /* output */
@@ -324,12 +333,12 @@ textarea {
   cursor: pointer;
 }
 .hl {
-  background: #f5d78e55;
-  outline: 1px solid #f5d78e88;
+  background: color-mix(in srgb, var(--ui-warn) 33%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ui-warn) 53%, transparent);
 }
 .hl-cur {
-  background: #ff9d0099;
-  outline: 1px solid #ff9d00;
+  background: color-mix(in srgb, var(--ui-warn) 60%, transparent);
+  outline: 1px solid var(--ui-warn);
 }
 .jump-live {
   position: absolute;
@@ -338,7 +347,7 @@ textarea {
   background: var(--ui-accent);
   color: var(--ui-accent-text);
   border-color: var(--ui-accent);
-  box-shadow: 0 2px 8px #0008;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ui-shadow) 53%, transparent);
 }
 
 /* input */
@@ -480,7 +489,7 @@ textarea {
 .backdrop {
   position: fixed;
   inset: 0;
-  background: #0009;
+  background: color-mix(in srgb, var(--ui-shadow) 60%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -494,7 +503,7 @@ textarea {
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 10px 40px #000a;
+  box-shadow: 0 10px 40px color-mix(in srgb, var(--ui-shadow) 67%, transparent);
 }
 .dialog.wide {
   width: min(860px, 96vw);
@@ -797,8 +806,8 @@ html.mac-titlebar .titlestrip {
 
 .crash {
   padding: 24px;
-  color: var(--fg, #ddd);
-  background: var(--bg, #14161a);
+  color: var(--fg);
+  background: var(--bg);
   height: 100vh;
   overflow: auto;
   font:
@@ -811,7 +820,7 @@ html.mac-titlebar .titlestrip {
 }
 .crash-details {
   white-space: pre-wrap;
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
   padding: 12px;
   border-radius: 6px;
   font-size: 12px;
@@ -1074,11 +1083,11 @@ body.resizing {
   z-index: 60;
   min-width: 190px;
   padding: 4px;
-  background: var(--bg-elev, #2b2b2b);
-  color: var(--fg, #ddd);
-  border: 1px solid var(--border, #555);
+  background: var(--bg-elev);
+  color: var(--fg);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--ui-shadow) 40%, transparent);
 }
 .tabmenu button {
   display: block;
@@ -1094,14 +1103,14 @@ body.resizing {
 }
 .tabmenu button:hover,
 .tabmenu button:focus {
-  background: var(--accent, #3a6ea5);
-  color: #fff;
+  background: var(--accent);
+  color: var(--ui-accent-text);
   outline: none;
 }
 .tabmenu hr {
   margin: 4px 0;
   border: 0;
-  border-top: 1px solid var(--border, #555);
+  border-top: 1px solid var(--border);
 }
 .sset fieldset {
   margin: 0 0 10px;
@@ -1124,8 +1133,8 @@ body.resizing {
   display: flex;
   align-items: stretch;
   flex: none;
-  background: var(--bg-elev, #232323);
-  border-bottom: 1px solid var(--border, #3a3a3a);
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--border);
   font-family: system-ui, 'Segoe UI', 'Cantarell', 'Ubuntu', sans-serif;
   font-size: 13px;
   user-select: none;
@@ -1144,7 +1153,7 @@ body.resizing {
 }
 .menubar .mb-top:hover,
 .menubar .mb-top.on {
-  background: var(--hover, rgba(255, 255, 255, 0.1));
+  background: var(--hover);
 }
 .menubar .mb-drop {
   position: absolute;
@@ -1153,9 +1162,9 @@ body.resizing {
   z-index: 70;
   min-width: 300px;
   padding: 4px 0;
-  background: var(--bg-elev, #2b2b2b);
-  border: 1px solid var(--border, #555);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ui-shadow) 45%, transparent);
 }
 .menubar .mb-drop button {
   display: flex;
@@ -1172,8 +1181,8 @@ body.resizing {
 }
 .menubar .mb-drop button:hover:not(:disabled),
 .menubar .mb-drop button:focus {
-  background: var(--accent, #3a6ea5);
-  color: #fff;
+  background: var(--accent);
+  color: var(--ui-accent-text);
   outline: none;
 }
 .menubar .mb-drop button:disabled {
@@ -1189,7 +1198,7 @@ body.resizing {
 .menubar .mb-drop hr {
   margin: 4px 0;
   border: 0;
-  border-top: 1px solid var(--border, #555);
+  border-top: 1px solid var(--border);
 }
 /* world menus: Tools > <world> > <package> (waypointmu 25 5.4) */
 .menubar .mb-subwrap {
@@ -1202,7 +1211,7 @@ body.resizing {
 /* Windows 11 look: rounded, softer */
 .menubar.windows {
   font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
-  background: var(--bg, #1f1f1f);
+  background: var(--bg);
   border-bottom: 0;
 }
 .menubar.windows .mb-top {
@@ -1221,7 +1230,7 @@ body.resizing {
 }
 .menubar.windows .mb-drop button:hover:not(:disabled),
 .menubar.windows .mb-drop button:focus {
-  background: var(--hover, rgba(255, 255, 255, 0.12));
+  background: var(--hover);
   color: inherit;
 }
 /* GTK / GNOME look: flat, square, accent-coloured selection */
@@ -1358,7 +1367,7 @@ body.resizing {
 .lay-dock-float {
   border-width: 1px;
   border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--ui-shadow) 35%, transparent);
 }
 .lay-spacer {
   flex: 1;
@@ -1636,7 +1645,7 @@ h3.lay-panel-title {
   color: var(--ui-text);
   border: 1px solid var(--ui-border);
   border-radius: 8px;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 34px color-mix(in srgb, var(--ui-shadow) 45%, transparent);
   overflow: hidden;
   resize: both;
 }
@@ -1724,7 +1733,7 @@ h3.lay-panel-title {
 
 /* a connection that runs through TinyFugue: (tf) in orange after the name */
 .tfmark {
-  color: #e8890c;
+  color: var(--ui-warn);
   font-size: 0.85em;
   font-weight: 600;
   margin-left: 0.25em;
@@ -1799,15 +1808,15 @@ h3.lay-panel-title {
 .gfx-scene { pointer-events: none; overflow: hidden; z-index: 5; outline: none; } /* the canvas never takes events: the text pane keeps wheel, selection and links */
 .gfx-scene.passthrough { pointer-events: none; }
 .gfx-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.gfx-close { position: absolute; top: 4px; right: 8px; pointer-events: auto; background: rgba(0, 0, 0, 0.55); color: #fc9; border: 1px solid #fc9; border-radius: 4px; width: 26px; height: 26px; cursor: pointer; z-index: 2; }
-.gfx-msg { position: absolute; left: 12px; top: 12px; padding: 8px 12px; background: #200; color: #fcc; border: 1px solid #a44; border-radius: 4px; pointer-events: auto; }
+.gfx-close { position: absolute; top: 4px; right: 8px; pointer-events: auto; background: color-mix(in srgb, var(--ui-shadow) 55%, transparent); color: var(--ui-warn); border: 1px solid var(--ui-warn); border-radius: 4px; width: 26px; height: 26px; cursor: pointer; z-index: 2; }
+.gfx-msg { position: absolute; left: 12px; top: 12px; padding: 8px 12px; background: var(--ui-panel); color: var(--ui-danger); border: 1px solid var(--ui-danger); border-radius: 4px; pointer-events: auto; }
 
 /* sound mute buttons: the global speaker in the tab strip, the world's speaker next to the connection state */
 .soundbtn { display: inline-flex; align-items: center; justify-content: center; }
-.soundbtn.muted { color: var(--danger, #e5534b); }
+.soundbtn.muted { color: var(--danger); }
 .statusbar button.seg.soundbtn { background: transparent; border: 0; padding: 0 6px; color: inherit; cursor: pointer; }
 .statusbar button.seg.soundbtn.globalmuted { opacity: 0.55; }
-.statusbar button.seg.soundbtn:focus-visible, .soundbtn:focus-visible { outline: 2px solid var(--accent, #4aa3ff); outline-offset: 1px; }
+.statusbar button.seg.soundbtn:focus-visible, .soundbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* the ship-wide alert look when no console screen is up: an edge and a soft glow around the window, never over text or input */
 .alert-ambient { position: fixed; inset: 0; pointer-events: none; z-index: 40; transition: box-shadow 0.06s linear; }
@@ -1848,7 +1857,7 @@ h3.lay-panel-title {
   opacity: 0.65;
 }
 .diaglog-warn {
-  border-left: 3px solid var(--warn, #c9a227);
+  border-left: 3px solid var(--warn);
   padding: 4px 10px;
   margin: 10px 0;
 }
@@ -2177,7 +2186,7 @@ h3.lay-panel-title {
   flex-wrap: wrap;
   gap: 4px;
   padding: 2px 6px;
-  border-top: 1px solid var(--border, #444);
+  border-top: 1px solid var(--border);
   font-size: 0.9em;
 }
 .addon-commands .addon-cmd.checked {
@@ -2187,13 +2196,13 @@ h3.lay-panel-title {
   animation: addon-cmd-pulse 1s ease-in-out infinite alternate;
 }
 @keyframes addon-cmd-pulse {
-  from { background: #ff4444; }
-  to { background: #cc0000; }
+  from { background: var(--ui-danger); }
+  to { background: color-mix(in srgb, var(--ui-danger) 80%, var(--ui-shadow)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .addon-commands .addon-cmd.pulse {
     animation: none;
-    outline: 2px solid #ff4444;
+    outline: 2px solid var(--ui-danger);
   }
 }
 

@@ -33,7 +33,7 @@
   pointer-events: auto;
 }
 .ml-console {
-  color: #c0c0c0;
+  color: #c0c0c0; /* theme-ok: Mudlet's own console default, for Mudlet scripts */
   font-family: var(--font, monospace);
   line-height: 1.25;
   padding: 2px 4px;
@@ -85,14 +85,14 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--border, #333);
-  background: #000;
+  border: 1px solid var(--border);
+  background: #000; /* theme-ok: Mudlet's own console default, for Mudlet scripts */
 }
 .ml-userwin-title {
   font-size: 0.8em;
   padding: 1px 6px;
-  background: var(--panel, #1b1b1b);
-  color: var(--fg-dim, #aaa);
+  background: var(--panel);
+  color: var(--fg-dim);
 }
 .ml-userwin-body {
   flex: 1;

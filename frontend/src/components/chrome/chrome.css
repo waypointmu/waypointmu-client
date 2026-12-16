@@ -9,7 +9,7 @@
 
 .dh-row {
   /* the header's teal: the theme's accent, except the default WaypointMU theme, which uses the browser client's teal */
-  --dh-accent: var(--ui-accent);
+  --dh-accent: var(--ui-header-accent);
   position: relative;
   z-index: 40;
   display: flex;
@@ -332,7 +332,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   border-radius: 12px;
   background: var(--ui-panel);
   color: var(--ui-text);
-  box-shadow: 0 18px 50px #000a;
+  box-shadow: 0 18px 50px color-mix(in srgb, var(--ui-shadow) 67%, transparent);
   user-select: text;
   -webkit-user-select: text;
 }
@@ -564,7 +564,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   justify-content: center;
   align-items: flex-start;
   padding-top: 12vh;
-  background: #000a;
+  background: color-mix(in srgb, var(--ui-shadow) 67%, transparent);
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
   --wails-draggable: no-drag;
@@ -579,7 +579,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   color: var(--ui-text);
   border: 1px solid var(--ui-border);
   border-radius: 16px;
-  box-shadow: 0 30px 80px #000b;
+  box-shadow: 0 30px 80px color-mix(in srgb, var(--ui-shadow) 73%, transparent);
 }
 .dh-qp input {
   width: 100%;
@@ -635,9 +635,6 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   opacity: 0.6;
 }
 
-html[data-theme='waypointmu'] .dh-row {
-  --dh-accent: #5fd0e0;
-}
 .dh-row .dh-homemark {
   width: 16px;
   height: 16px;

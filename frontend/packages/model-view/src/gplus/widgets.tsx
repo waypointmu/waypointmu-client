@@ -29,8 +29,8 @@ const items = (v: unknown): Item[] =>
 const angle = (v: unknown): number => num(isObj(v) ? v.az : v, 0);
 const distance = (c: Item): number => num(c.range ?? c.distance_m ?? c.distance, 0);
 const nameOf = (c: Item): string => text(c.name ?? c.label ?? c.id) || `contact ${c._key}`;
-const IFF: Record<string, string> = { hostile: 'var(--mw-alert, #e5484d)', friendly: 'var(--mw-ok, #46a758)' };
-const colourOf = (c: Item): string => paint(c.color) ?? IFF[text(c.iff).toLowerCase()] ?? 'var(--mw-accent, #ffd75f)';
+const IFF: Record<string, string> = { hostile: 'var(--mw-alert, var(--ui-danger))', friendly: 'var(--mw-ok, var(--ui-ok))' };
+const colourOf = (c: Item): string => paint(c.color) ?? IFF[text(c.iff).toLowerCase()] ?? 'var(--mw-accent, var(--ui-accent))';
 
 const strip = ({ _key, ...c }: Item): Record<string, unknown> => ({ id: _key, ...c });
 

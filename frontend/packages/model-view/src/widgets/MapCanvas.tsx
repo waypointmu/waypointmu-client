@@ -72,7 +72,7 @@ class Symbols {
     let svg = text(s.svg);
     let key = `${id}|${size}`;
     for (const [name, c] of Object.entries(isObj(s.colors) ? s.colors : {})) {
-      const to = this.colour(slots[name]) ?? this.colour(c.default) ?? '#888888';
+      const to = this.colour(slots[name]) ?? this.colour(c.default) ?? '#888888'; // theme-ok: art, a symbol's own colour slot
       key += `|${to}`;
       svg = svg.split(text(c.key)).join(to);
     }
@@ -102,10 +102,13 @@ class Symbols {
 function terrainColour(name: string): string {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
-  return `hsl(${h} 35% 38%)`;
+  return `hsl(${h} 35% 38%)`; // theme-ok: art, terrain inside the map picture
 }
 
 const DRAG = 4;
+
+/** Where no colour can be computed at all (no stylesheet, as in tests). */
+const NONE = 'gray';
 
 const MODES = [
   ['rpg', 'World'],
@@ -228,9 +231,10 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
     probe.style.display = 'none';
     el.appendChild(probe);
     // a theme role, tone, "@color.x" or colour, as the colour it is here
-    const colour = (v: unknown): string | undefined => {
-      const css = paint(v);
+    const colour = (v: unknown, fallback?: string): string | undefined => {
+      let css = paint(v);
       if (!css) return undefined;
+      if (fallback) css = css.replace(/\)$/, `, var(${fallback}))`);
       let c = colours.current.get(css);
       if (c === undefined && !colours.current.has(css)) {
         probe.style.color = '';
@@ -249,15 +253,15 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let last = 0;
     const themeColours = (): Colours => ({
-      // roles with their fallbacks: a bare token a theme leaves unset would compute to the text colour
-      bg: colour('background') ?? '#0b0f18',
-      panel: colour('panel') ?? '#141a26',
-      border: colour('border') ?? '#2a3444',
-      text: colour('text') ?? '#c8ccd4',
-      accent: colour('accent') ?? '#4c8dff',
-      warn: colour('warn') ?? '#e5a13b',
-      danger: colour('alert') ?? '#e5484d',
-      ok: colour('ok') ?? '#46a758',
+      // the world's role, else the client theme's token
+      bg: colour('background') ?? NONE,
+      panel: colour('@color.panel', '--mwd-panel') ?? NONE,
+      border: colour('@color.border', '--mwd-border') ?? NONE,
+      text: colour('text') ?? NONE,
+      accent: colour('accent') ?? NONE,
+      warn: colour('warn') ?? NONE,
+      danger: colour('alert') ?? NONE,
+      ok: colour('ok') ?? NONE,
     });
     /** Where each marker of the floor is now, and whether anything is still on its way. */
     const figures = (now: number): { figs: Figure[]; gliding: boolean } => {
@@ -356,8 +360,8 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       const t = animate ? now / 1000 : 0;
       const cells = s.mode !== 'nodes' || !s.art;
       const seen = visible(s.scene, cam.z, cam.x - w / 2 / k, cam.y - h / 2 / k, cam.x + w / 2 / k, cam.y + h / 2 / k);
-      const ink = colour('text') ?? '#c8ccd4';
-      const accent = colour('accent') ?? '#4c8dff';
+      const ink = colour('text') ?? NONE;
+      const accent = colour('accent') ?? NONE;
       const lod = k < 10;
       const d = k * ROOM;
       const sym = syms.current!;
@@ -425,7 +429,7 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
         return !!pic;
       };
       const room = (r: Room, x: number, y: number) => {
-        const fill = colour(r.slots.fill) ?? (r.terrain ? terrainColour(r.terrain) : '#4a5160');
+        const fill = colour(r.slots.fill) ?? (r.terrain ? terrainColour(r.terrain) : '#4a5160'); // theme-ok: art, a room with no terrain
         if (lod) {
           g.fillStyle = fill;
           const dot = Math.max(2, d);
@@ -452,7 +456,7 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
         if (r.states.includes('locked')) {
           g.beginPath();
           g.arc(x + d * 0.38, y - d * 0.38, d * 0.13, 0, Math.PI * 2);
-          g.fillStyle = colour('alert') ?? '#e5484d';
+          g.fillStyle = colour('alert') ?? NONE;
           g.fill();
         }
       };
@@ -519,11 +523,11 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
           g.fillStyle = colour(m.color) ?? accent;
           g.fill();
           g.lineWidth = 1.5;
-          g.strokeStyle = '#ffffff';
+          g.strokeStyle = ink;
           g.stroke();
         }
         if (m.count > 1 && k >= 18) {
-          g.fillStyle = '#ffffff';
+          g.fillStyle = colour('@color.bg', '--mwd-background') ?? NONE;
           g.font = `bold ${Math.round(side * 0.6)}px system-ui, sans-serif`;
           g.fillText(String(m.count), x, y, side);
         }

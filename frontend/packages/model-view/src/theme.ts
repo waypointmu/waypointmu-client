@@ -59,11 +59,11 @@ export function paint(v: unknown): string | undefined {
 }
 
 export const TONES: Record<string, string> = {
-  ok: 'var(--mw-ok, var(--ui-ok, #46a758))',
-  warn: 'var(--mw-warn, var(--mw-accent, var(--ui-warn, #e5a13b)))',
-  alert: 'var(--mw-alert, var(--ui-danger, #e5484d))',
-  accent: 'var(--mw-accent, var(--ui-accent, #4c8dff))',
-  dim: 'var(--ui-text-dim, #8a919c)',
+  ok: 'var(--mw-ok, var(--ui-ok, currentcolor))',
+  warn: 'var(--mw-warn, var(--mw-accent, var(--ui-warn, currentcolor)))',
+  alert: 'var(--mw-alert, var(--ui-danger, currentcolor))',
+  accent: 'var(--mw-accent, var(--ui-accent, currentcolor))',
+  dim: 'var(--ui-text-dim, currentcolor)',
 };
 
 const TOKEN_VARS: Record<string, string> = {

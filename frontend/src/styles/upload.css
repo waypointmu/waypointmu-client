@@ -16,7 +16,7 @@
   color: var(--ui-text-dim);
 }
 .cw-bad {
-  color: var(--ui-danger, #e5484d);
+  color: var(--ui-danger);
 }
 .cw-tabs {
   display: flex;

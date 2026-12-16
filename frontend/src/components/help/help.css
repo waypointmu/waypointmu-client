@@ -229,7 +229,7 @@
 }
 mark.hit {
   background: var(--ui-warn);
-  color: #000;
+  color: var(--ui-warn-text);
   border-radius: 2px;
   padding: 0 1px;
 }

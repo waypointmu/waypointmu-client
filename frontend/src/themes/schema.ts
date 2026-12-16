@@ -10,6 +10,15 @@ export interface ThemeChrome {
   danger: string;
   warn: string;
   ok: string;
+  // optional: derived from the colours above when a theme does not say (themes/index.ts themeTokens)
+  shadow?: string;
+  scrim?: string;
+  dangerText?: string;
+  edit?: string;
+  editText?: string;
+  tertiary?: string;
+  quaternary?: string;
+  headerAccent?: string;
 }
 
 export interface Theme {
@@ -24,6 +33,17 @@ export interface Theme {
   ansi: string[]; // exactly 16
   chrome: ThemeChrome;
 }
+
+const CHROME_OPTIONAL = [
+  'shadow',
+  'scrim',
+  'dangerText',
+  'edit',
+  'editText',
+  'tertiary',
+  'quaternary',
+  'headerAccent',
+] as const;
 
 const HEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 const CHROME_KEYS: (keyof ThemeChrome)[] = [
@@ -62,6 +82,7 @@ export function parseTheme(input: unknown): Theme {
   if (typeof o.chrome !== 'object' || o.chrome === null) throw new Error('theme: chrome is required');
   const chrome = {} as ThemeChrome;
   for (const k of CHROME_KEYS) chrome[k] = color(chromeIn[k], `chrome.${k}`);
+  for (const k of CHROME_OPTIONAL) if (chromeIn[k] !== undefined) chrome[k] = color(chromeIn[k], `chrome.${k}`);
   return {
     id: str(o.id, 'id')
       .toLowerCase()

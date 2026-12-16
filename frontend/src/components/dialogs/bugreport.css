@@ -65,12 +65,12 @@
   box-sizing: border-box;
 }
 .bug-shot-sel.redact {
-  background: rgba(0, 0, 0, 0.75);
+  background: color-mix(in srgb, var(--ui-shadow) 75%, transparent);
   outline: 1px dashed var(--ui-warn);
 }
 .bug-shot-sel.crop {
   outline: 2px dashed var(--ui-accent);
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 9999px color-mix(in srgb, var(--ui-shadow) 45%, transparent);
 }
 
 .bug-review h4 {
@@ -130,7 +130,7 @@
   color: var(--ui-danger);
 }
 .bug-public {
-  border-left: 3px solid var(--warn, #c9a227);
+  border-left: 3px solid var(--warn);
   padding: 4px 10px;
   margin: 10px 0;
 }

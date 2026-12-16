@@ -36,12 +36,12 @@
   background: color-mix(in srgb, var(--ui-text) 18%, transparent);
 }
 .wincontrols.win .wc-close:hover {
-  background: #c42b1c;
-  color: #fff;
+  background: #c42b1c; /* theme-ok: the system close button */
+  color: #fff; /* theme-ok: the system close button */
 }
 .wincontrols.win .wc-close:active {
-  background: #c84031;
-  color: #fff;
+  background: #c84031; /* theme-ok: the system close button */
+  color: #fff; /* theme-ok: the system close button */
 }
 /* GTK: small round buttons */
 .wincontrols.gtk {
