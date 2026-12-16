@@ -11,6 +11,7 @@ export const PART_ROLES = new Set([
   'widget', 'card', 'section', 'identity', 'meters', 'danger', 'title', 'dim', 'strong', 'badge', 'avatar',
   'members', 'health', 'mana', 'moves', 'xp', 'foe', 'percent', 'low',
   'chat', 'tabs', 'tab', 'on', 'muted', 'actions', 'quiet', 'say', 'messages',
+  'mapper', 'tools', 'where', 'map',
   'hue0', 'hue1', 'hue2', 'hue3', 'hue4', 'hue5',
 ]);
 
