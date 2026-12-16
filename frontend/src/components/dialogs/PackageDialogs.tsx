@@ -486,8 +486,8 @@ export function PackageManager() {
         case 'world':
           return (
             p.worlds.some((w) => w.world === world) ||
-            (!!p.global?.on && !p.global.excluded.includes(world)) ||
-            !!p.global?.included.includes(world)
+            (!!p.global?.on && !p.global.excluded?.includes(world)) ||
+            !!p.global?.included?.includes(world)
           );
         case 'problems':
           return problem(p);
