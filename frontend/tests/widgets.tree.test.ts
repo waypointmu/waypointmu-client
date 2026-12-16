@@ -1,3 +1,5 @@
+import { widgetMenu } from '../src/widgets/WidgetMenu';
+import { setLook } from '../src/widgets/tree';
 import { describe, expect, it } from 'vitest';
 import {
   addRegion,
@@ -225,5 +227,28 @@ describe('the input bar', () => {
   it('takes everything while nothing is docked, and is kept in the saved arrangement', () => {
     expect(solve(defaultRoot(), box, () => false, undefined, { h: 80, full: false }).input).toEqual({ x: 0, y: 520, w: 1000, h: 80 });
     expect(parse(JSON.stringify({ ...defaultArrangement(), input: 'full' })).input).toBe('full');
+  });
+});
+
+describe('a widget\'s look', () => {
+  it('is kept per widget, whoever supplies it, and drops what is back to usual', () => {
+    for (const id of ['win:vitals', 'gp:ship/status']) {
+      let a = setLook(defaultArrangement(), id, { text: 16, opacity: 0.7 });
+      expect(parse(JSON.stringify(a)).look?.[id]).toEqual({ text: 16, opacity: 0.7 });
+      a = setLook(a, id, { text: 0, opacity: 0 });
+      expect(a.look).toEqual({});
+    }
+  });
+  it('gives both kinds the same menu, plus what only the source has', () => {
+    const nothing = (): void => undefined;
+    const labels = (source?: Parameters<typeof widgetMenu>[0]['source']): string[] =>
+      widgetMenu({ look: {}, setLook: nothing, floating: true, source, remove: nothing }).flatMap(([, items]) => items.map((i) => i.label));
+    const pkg = labels();
+    const gp = labels({ styles: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], setStyle: nothing, setPinned: nothing });
+    for (const l of ['Larger text', 'Smaller text', 'Opacity 70%', 'Remove', 'Title bar', 'Locked']) {
+      expect(pkg).toContain(l);
+      expect(gp).toContain(l);
+    }
+    expect(gp).toEqual(expect.arrayContaining(['Style: A', 'Style: B', 'Keep at every place']));
   });
 });

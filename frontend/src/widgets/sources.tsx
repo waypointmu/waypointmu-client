@@ -9,7 +9,8 @@ import { edgeOf } from '../model/dock';
 import { attentionMark, modelWindows } from '../model/ModelWindows';
 import { AppHost } from '../model/appHost';
 import { NodeView, themeProps } from '../../packages/model-view/src';
-import { arrange, isHidden, useGplus } from '../gplus/store';
+import { arrange, isHidden, removeWidget, useGplus } from '../gplus/store';
+import type { SourceActions } from './WidgetMenu';
 import { WidgetContent } from '../gplus/WidgetBox';
 import { popOutPanel } from '../devtools/winnav';
 import { useUi } from '../state/stores';
@@ -24,6 +25,8 @@ export interface OfferedWidget {
   title: string;
   mark?: ReactNode;
   popOut?: () => void;
+  /** what only its source can do for it, for the widget's menu */
+  actions?: SourceActions;
   content: ReactNode;
 }
 
@@ -85,6 +88,19 @@ export function useOfferedWidgets(session: string): OfferedWidget[] {
         out.push({
           id: `gp:${w.id}`,
           title: w.name || w.id,
+          mark: w.pinned && (
+            <span className="ws-pin" role="img" aria-label="Kept at every place" title="Kept at every place">
+              ●
+            </span>
+          ),
+          actions: {
+            styles: w.styles ?? undefined,
+            style: w.style,
+            setStyle: (id) => void arrange(session, { op: 'style', id: w.id, value: id }),
+            pinned: !!w.pinned,
+            setPinned: (on) => void arrange(session, { op: 'pin', id: w.id, on }),
+            remove: () => void removeWidget(session, w.id),
+          },
           popOut: () => void arrange(session, { op: 'options', id: w.id, window: true }),
           content: <WidgetContent session={session} w={w} />,
         });

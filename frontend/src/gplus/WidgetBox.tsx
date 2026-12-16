@@ -1,6 +1,7 @@
 // One widget (or a tab group of them) as the player has it: title bar, menu, drag, resize. Only the
 // player's own gestures arrange; the engine keeps them.
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointer, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointer } from 'react';
+import { WidgetMenu, widgetMenu, type MenuEntry } from '../widgets/WidgetMenu';
 import { GpNodeView, drawingAspect, type GpWidget, type GpZone } from '../../packages/model-view/src/gplus';
 import { chromeOf, keepAspect } from './aspect';
 import { activate, arrange, removeWidget, useGplus } from './store';
@@ -20,85 +21,48 @@ export interface DragStart {
   (widget: GpWidget, e: ReactPointer): void;
 }
 
-function WidgetMenu({ session, w, others, close }: { session: string; w: GpWidget; others: GpWidget[]; close: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('button')?.focus();
-    const away = (e: PointerEvent): void => {
-      if (!ref.current?.contains(e.target as Node)) close();
-    };
-    document.addEventListener('pointerdown', away, true);
-    return () => document.removeEventListener('pointerdown', away, true);
-  }, [close]);
-  const keys = (e: KeyboardEvent): void => {
-    const all = Array.from(ref.current?.querySelectorAll<HTMLElement>('button') ?? []);
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'Escape') close();
-    else if (e.key === 'ArrowDown') all[(at + 1) % all.length]?.focus();
-    else if (e.key === 'ArrowUp') all[(at - 1 + all.length) % all.length]?.focus();
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  const item = (label: string, fn: () => void, checked?: boolean, disabled?: boolean): ReactNode => (
-    <button
-      key={label}
-      type="button"
-      role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => {
-        close();
-        fn();
-      }}
-    >
-      <span aria-hidden="true" className="gpf-check">
-        {checked ? '✓' : ''}
-      </span>
-      {label}
-    </button>
-  );
+function Menu({ session, w, others, close }: { session: string; w: GpWidget; others: GpWidget[]; close: () => void }) {
   const op = (o: Parameters<typeof arrange>[1]) => () => void arrange(session, o);
   const options = (o: Omit<Parameters<typeof arrange>[1], 'op' | 'id'>) => op({ op: 'options', id: w.id, ...o });
-  const size = w.textSize || 13;
-  return (
-    <div className="gpf-menu" role="menu" aria-label={`${w.name} options`} ref={ref} onKeyDown={keys}>
-      {(w.styles?.length ?? 0) > 1 && (
-        <div role="group" aria-label="Style">
-          {w.styles!.map((s) => item(`Style: ${s.name}`, op({ op: 'style', id: w.id, value: s.id }), s.id === w.style))}
-        </div>
-      )}
-      <div role="group" aria-label="Place">
-        {ZONES.map(([z, label]) =>
-          item(label, op({ op: 'move', id: w.id, zone: z, x: w.x || 3 * GRID, y: w.y || 6 * GRID }), w.zone === z && !w.window, w.locked),
-        )}
-        {item('In its own window', options({ window: !w.window }), !!w.window)}
-        {others.map((o) => item(`Tab with ${o.name}`, () => {
-          const tab = o.tab || o.id;
-          void arrange(session, { op: 'options', id: o.id, tab })
-            .then(() => arrange(session, { op: 'move', id: w.id, zone: o.zone, x: o.x, y: o.y }))
-            .then(() => arrange(session, { op: 'options', id: w.id, tab }));
-        }, undefined, w.locked))}
-        {w.tab && item('Leave the tabs', options({ tab: '' }))}
-      </div>
-      <div role="group" aria-label="Shape">
-        {item('Collapsed', options({ collapsed: !w.collapsed }), !!w.collapsed)}
-        {item('Title bar', options({ titlebar: !w.titlebar }), w.titlebar)}
-        {item('Locked', options({ locked: !w.locked }), !!w.locked)}
-        {item('Larger text', options({ textSize: Math.min(32, size + 1) }))}
-        {item('Smaller text', options({ textSize: Math.max(8, size - 1) }))}
-        {item('Usual text size', options({ textSize: 0 }))}
-        {w.zone === 'float' &&
-          [1, 0.85, 0.7, 0.5].map((v) =>
-            item(`Opacity ${v * 100}%`, options({ opacity: v === 1 ? 0 : v }), (w.opacity || 1) === v),
-          )}
-      </div>
-      <div role="group" aria-label="Widget">
-        {item('Keep at every place', op({ op: 'pin', id: w.id, on: !w.pinned }), !!w.pinned)}
-        {item('Remove', () => void removeWidget(session, w.id))}
-      </div>
-    </div>
-  );
+  const place: MenuEntry[] = [
+    ...ZONES.map(([z, label]) => ({ label, checked: w.zone === z && !w.window, disabled: w.locked, run: op({ op: 'move', id: w.id, zone: z, x: w.x || 3 * GRID, y: w.y || 6 * GRID }) })),
+    { label: 'In its own window', checked: !!w.window, run: options({ window: !w.window }) },
+    ...others.map((o) => ({
+      label: `Tab with ${o.name}`,
+      disabled: w.locked,
+      run: () => {
+        const tab = o.tab || o.id;
+        void arrange(session, { op: 'options', id: o.id, tab })
+          .then(() => arrange(session, { op: 'move', id: w.id, zone: o.zone, x: o.x, y: o.y }))
+          .then(() => arrange(session, { op: 'options', id: w.id, tab }));
+      },
+    })),
+    ...(w.tab ? [{ label: 'Leave the tabs', run: options({ tab: '' }) }] : []),
+  ];
+  const groups = widgetMenu({
+    look: { text: w.textSize, opacity: w.opacity, locked: w.locked, bare: !w.titlebar },
+    setLook: (c) =>
+      void arrange(session, {
+        op: 'options',
+        id: w.id,
+        ...('text' in c ? { textSize: c.text } : {}),
+        ...('opacity' in c ? { opacity: c.opacity } : {}),
+        ...('locked' in c ? { locked: c.locked } : {}),
+        ...('bare' in c ? { titlebar: !c.bare } : {}),
+      }),
+    floating: w.zone === 'float',
+    place,
+    collapsed: { on: !!w.collapsed, toggle: options({ collapsed: !w.collapsed }) },
+    source: {
+      styles: w.styles ?? undefined,
+      style: w.style,
+      setStyle: (id) => void arrange(session, { op: 'style', id: w.id, value: id }),
+      pinned: !!w.pinned,
+      setPinned: (on) => void arrange(session, { op: 'pin', id: w.id, on }),
+    },
+    remove: () => void removeWidget(session, w.id),
+  });
+  return <WidgetMenu name={w.name} groups={groups} close={close} />;
 }
 
 export function WidgetContent({ session, w }: { session: string; w: GpWidget }) {
@@ -139,6 +103,7 @@ export function WidgetBox({
 }) {
   const [active, setActive] = useState('');
   const [menu, setMenu] = useState(false);
+  const closeMenu = useCallback(() => setMenu(false), []);
   const [sizing, setSizing] = useState<{ w: number; h: number } | null>(null);
   const ref = useRef<HTMLElement>(null);
   const w = group.find((x) => x.id === active) ?? group[0]!;
@@ -265,7 +230,7 @@ export function WidgetBox({
         )}
         {tools}
       </header>
-      {menu && <WidgetMenu session={session} w={w} others={others.filter((o) => o.id !== w.id && (!w.tab || o.tab !== w.tab))} close={() => setMenu(false)} />}
+      {menu && <Menu session={session} w={w} others={others.filter((o) => o.id !== w.id && (!w.tab || o.tab !== w.tab))} close={closeMenu} />}
       {!w.collapsed && <WidgetContent session={session} w={w} />}
       {!w.collapsed && !w.locked && <span className="gpf-grip" aria-hidden="true" onPointerDown={resize} />}
     </section>

@@ -93,9 +93,7 @@
   flex: 0 0 auto;
 }
 .gpf-panel button,
-.gpf-menu button {
-  font: inherit;
-}
+
 .gpf-bar button[aria-pressed='true'],
 .gpf-panel button[aria-pressed='true'] {
   background: var(--ui-accent, #4c8dff);
@@ -435,50 +433,6 @@
   top: 0;
   cursor: nesw-resize;
   background: linear-gradient(45deg, transparent 50%, var(--ui-text-dim, #8a919c) 50%);
-}
-.gpf-menu {
-  position: absolute;
-  right: 0;
-  top: 22px;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  min-width: 180px;
-  max-height: 320px;
-  overflow: auto;
-  padding: 4px;
-  font-size: 12px;
-  border: 1px solid var(--ui-border, #3a4049);
-  border-radius: 6px;
-  background: var(--ui-panel, #1b1e23);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-}
-.gpf-menu [role='group'] {
-  display: flex;
-  flex-direction: column;
-  padding: 2px 0;
-}
-.gpf-menu [role='group'] + [role='group'] {
-  border-top: 1px solid var(--ui-border, #3a4049);
-}
-.gpf-menu button {
-  text-align: left;
-  background: none;
-  border: 0;
-  padding: 3px 6px;
-  color: inherit;
-  cursor: pointer;
-}
-.gpf-menu button:hover,
-.gpf-menu button:focus-visible {
-  background: var(--ui-panel-alt, #22262c);
-}
-.gpf-menu button:disabled {
-  opacity: 0.45;
-}
-.gpf-check {
-  display: inline-block;
-  width: 1.4em;
 }
 .gpf-drop {
   position: absolute;

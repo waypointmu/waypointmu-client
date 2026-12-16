@@ -1,5 +1,7 @@
 // The player's arrangement of a world's widgets: a tree of client-owned snap regions beside the game
 // text. Base-GMCP package windows and GMCP+ widgets are only ids here, so both are arranged alike.
+import type { Look } from './WidgetMenu';
+
 // Nothing a game or a package sends changes a region or a placement. Pure: no DOM, no store.
 
 export interface Region {
@@ -43,6 +45,35 @@ export interface Arrangement {
   collapsed: string[];
   /** where the input bar is: under the game text's column, or its own bar across the whole bottom */
   input: 'text' | 'full';
+  /** how the player has each widget look: text size, opacity, title bar, lock */
+  look?: Record<string, Look>;
+}
+
+export function setLook(a: Arrangement, id: string, change: Look): Arrangement {
+  const l: Look = { ...a.look?.[id], ...change };
+  if (!l.text) delete l.text;
+  if (!l.opacity) delete l.opacity;
+  if (!l.locked) delete l.locked;
+  if (!l.bare) delete l.bare;
+  const look = { ...a.look };
+  if (Object.keys(l).length) look[id] = l;
+  else delete look[id];
+  return { ...a, look };
+}
+
+function parseLooks(v: unknown): Record<string, Look> {
+  const out: Record<string, Look> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, x] of Object.entries(v as Record<string, Record<string, unknown>>)) {
+    if (!x || typeof x !== 'object') continue;
+    const l: Look = {};
+    if (typeof x.text === 'number' && x.text >= 6 && x.text <= 200) l.text = x.text;
+    if (typeof x.opacity === 'number' && x.opacity > 0 && x.opacity < 1) l.opacity = x.opacity;
+    if (x.locked === true) l.locked = true;
+    if (x.bare === true) l.bare = true;
+    if (Object.keys(l).length) out[k] = l;
+  }
+  return out;
 }
 
 export type Edge = 'left' | 'right' | 'top' | 'bottom';
@@ -443,7 +474,7 @@ export function parse(text: string): Arrangement {
     for (const [k, b] of Object.entries(o.floats ?? {})) {
       if (b && [b.x, b.y, b.w, b.h].every((n) => typeof n === 'number' && Number.isFinite(n))) floats[k] = { x: b.x, y: b.y, w: b.w, h: b.h };
     }
-    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed), input: o.input === 'full' ? 'full' : 'text' };
+    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed), input: o.input === 'full' ? 'full' : 'text', ...(Object.keys(parseLooks(o.look)).length ? { look: parseLooks(o.look) } : {}) };
   } catch {
     return d;
   }
