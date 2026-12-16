@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
 	wsession "github.com/waypointmu/waypointmu/session"
 	"github.com/waypointmu/waypointmu/world"
 
@@ -65,6 +66,13 @@ type App struct {
 
 	emitHook func(name string, payload any) // tests: receives what emit would send the window
 }
+
+// The parts of the Wails runtime the engine is built with; --preview-host has its own (previewhost.go).
+var (
+	eventsEmit   = wailsruntime.EventsEmit
+	quitApp      = wailsruntime.Quit
+	newClipboard = func(ctx context.Context) mudlet.Clipboard { return wailsClipboard{ctx} }
+)
 
 // NewApp creates the App; the engine is built in startup.
 func NewApp() *App {
@@ -134,7 +142,7 @@ func (a *App) startup(ctx context.Context) {
 	eng.Start()
 	a.startAttach(cfg)
 	a.watchFolders(ctx.Done())
-	startDesktop(func(name string, payload any) { wailsruntime.EventsEmit(ctx, name, payload) })
+	startDesktop(func(name string, payload any) { eventsEmit(ctx, name, payload) })
 }
 
 // configDir is the data folder shared with wpmu (waypointmu/paths: ~/.wpmu, %APPDATA%\WaypointMU
@@ -181,7 +189,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	st := cfg.Settings()
 	eng, err := engine.New(engine.Options{
 		Emit: gui.EmitFunc(func(name string, data any) {
-			wailsruntime.EventsEmit(ctx, name, data)
+			eventsEmit(ctx, name, data)
 			a.pops.tee(name, data)   // popped-out panels follow the model stream (panelwin.go)
 			a.menusEvent(name, data) // the native menu follows the world menus (app_menus.go)
 		}),
@@ -192,13 +200,13 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		NoSystemRC: noSystemRC(), // app_boot.go: only root or developer mode
 		LocalEcho:  st.LocalEcho,
 		EmojiType:  st.EmojiType,
-		Quit:       func() { wailsruntime.Quit(ctx) },
+		Quit:       func() { quitApp(ctx) },
 		DataDir:    dir,
 		Worlds:     func() []gtfparser.WorldInfo { return tfWorlds(cfg) },
 		PermFile:   filepath.Join(dir, "client-grants.json"),
 		HistoryDir: config.HistoryDir(dir),
 		HistoryMax: func() int { return cfg.Settings().HistoryMax },
-		Clipboard:  wailsClipboard{ctx},
+		Clipboard:  newClipboard(ctx),
 		Screens:    screenIsolation(),                // frameguard_darwin.m: packages' screens
 		Dialogs:    newWailsDialogs(a.windowContext), // wpmu.dialog: the file panels (app_dialogs.go)
 		// speech to text (internal/engine/speech.go)
@@ -218,7 +226,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		applyEngineSettings(eng, cfg)
 		// wpmu.ui.focus: panel focus lives in the window, which carries the /winnav operation out
 		eng.SetFocusFunc(func(world, op, arg string) (any, error) {
-			wailsruntime.EventsEmit(ctx, "winnav", map[string]string{"op": op, "arg": arg})
+			eventsEmit(ctx, "winnav", map[string]string{"op": op, "arg": arg})
 			return nil, nil
 		})
 	}
@@ -331,7 +339,7 @@ func (a *App) emit(name string, payload any) {
 		return
 	}
 	if ctx != nil {
-		wailsruntime.EventsEmit(ctx, name, payload)
+		eventsEmit(ctx, name, payload)
 	}
 }
 
