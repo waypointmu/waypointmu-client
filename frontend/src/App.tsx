@@ -60,6 +60,7 @@ import { DockFrame, hasPanels } from './model/ModelWindows';
 import { followModel, useModel } from './model/store';
 import { WidgetSpace } from './widgets/WidgetSpace';
 import { WidgetManager } from './widgets/WidgetManager';
+import { useWidgetSpace } from './widgets/owned';
 import { WindowControls } from './components/window/WindowControls';
 import {
   isTitleBarDrag,
@@ -158,6 +159,7 @@ function Workspace({ engine }: { engine: EngineAPI }) {
   const consoleOpen = useUi((s) => s.consoleOpen);
   // windows a script or extension opened in this world's window manager (waypointmu ui/wm)
   const hasWindows = useModel(() => (fg ? hasPanels(fg) : false));
+  const space = useWidgetSpace((s) => s.on);
 
   // the Console is the screen while no world is open, and whenever its tab is picked
   if (consoleOpen || !fg || !session) return <ConsoleView />;
@@ -180,7 +182,7 @@ function Workspace({ engine }: { engine: EngineAPI }) {
     />
   );
   // the desktop window keeps every docked widget, a package's or a game's, in the player's snap regions
-  return isWebApp() ? inner : <WidgetSpace session={fg} main={inner} />;
+  return space ? <WidgetSpace session={fg} main={inner} /> : inner;
 }
 
 export function App({ engine }: { engine: EngineAPI }) {

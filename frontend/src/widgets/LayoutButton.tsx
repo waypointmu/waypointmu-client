@@ -105,7 +105,8 @@ function Menu({ session, close, at }: { session: string; close: () => void; at: 
   );
 }
 
-export function LayoutToolButton() {
+/** iconClass: the header's own class for an icon button (the browser build's differs). */
+export function LayoutToolButton({ iconClass = 'dh-icon' }: { iconClass?: string }) {
   const fg = useSessions((s) => (s.fg && s.sessions[s.fg] ? s.fg : ''));
   const consoleOpen = useUi((s) => s.consoleOpen);
   const open = useWidgets((s) => s.menu);
@@ -136,7 +137,7 @@ export function LayoutToolButton() {
     <span className="ws-tool" ref={wrap}>
       <button
         type="button"
-        className={`dh-icon${usable && !locked ? ' ws-unlocked' : ''}`}
+        className={`${iconClass}${usable && !locked ? ' ws-unlocked' : ''}`}
         aria-label="Layout"
         aria-haspopup="menu"
         aria-expanded={open}
