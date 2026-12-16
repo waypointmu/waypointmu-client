@@ -767,6 +767,8 @@ export interface ScreenInfo {
   families: string[];
   /** the menu item the package asked for ("" none): the engine adds it to Tools itself */
   menu?: string;
+  /** shown as a dialog over the game, not in place of it */
+  dialog?: boolean;
 }
 
 /** What the busy indicator says: a label ("Loading Typhon packages…") and, when known, item `n` of `count`. */

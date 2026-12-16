@@ -4,6 +4,7 @@
 // by the message, and a frame may only name the worlds that offer its screen.
 import { useEffect, useRef, useState } from 'react';
 import type { EngineAPI, ScreenInfo, SessionInfo } from '../api/types';
+import { Dialog } from '../components/dialogs/Dialog';
 import { toggleDevTools } from '../devtools/winnav';
 import { openHelp } from '../help/command';
 import { useControllerRef } from '../state/controller-context';
@@ -97,6 +98,7 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
   const view = useUi((s) => s.view);
   const offers = useScreens((s) => s.offers);
   const current = useScreens((s) => s.current);
+  const dialog = useScreens((s) => s.dialog);
   const order = useSessions((s) => s.order);
   const sessions = useSessions((s) => s.sessions);
   const fg = useSessions((s) => s.fg);
@@ -122,6 +124,21 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
     else if (f.queue.length < 200) f.queue.push(message);
   };
 
+  const isUp = (key: string): boolean => {
+    const s = useScreens.getState();
+    if (s.dialog && screenKey(s.dialog) === key) return true;
+    return useUi.getState().view === 'screen' && !!s.current && screenKey(s.current) === key;
+  };
+  const isDialog = (ref: ScreenRef): boolean =>
+    useScreens.getState().offers.some((o) => o.package === ref.package && o.id === ref.id && o.dialog);
+  const closeDialog = (): void => {
+    const d = useScreens.getState().dialog;
+    if (!d) return;
+    frames.current.delete(screenKey(d)); // the frame goes with the dialog; the next one says ready again
+    useScreens.setState({ dialog: null });
+    setMounted((m) => m.filter((x) => screenKey(x) !== screenKey(d)));
+  };
+
   const stateFor = (ref: ScreenRef) => {
     const s = useScreens.getState();
     const x = useSessions.getState();
@@ -143,7 +160,7 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
       fg: x.fg,
       settings: { theme: theme.id, fontFamily, fontSize, boldAsBright, minContrast, linkify },
       theme,
-      visible: useUi.getState().view === 'screen' && !!s.current && screenKey(s.current) === screenKey(ref),
+      visible: isUp(screenKey(ref)),
     };
   };
 
@@ -158,6 +175,10 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
     const show = (ref: ScreenRef, session: string): void => {
       // a client-level screen (no world named) is shown as it is, in the world in front
       if (session && useSessions.getState().fg !== session) controllerRef.current?.switchTo(session);
+      if (isDialog(ref)) {
+        useScreens.setState({ dialog: ref });
+        return;
+      }
       useScreens.setState({ current: ref });
       useUi.getState().setView('screen');
       elements.current.get(screenKey(ref))?.focus();
@@ -212,8 +233,7 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
       const [pkg, id] = key.split(' ');
       const ref = { package: pkg, id };
       const ui = useUi.getState();
-      const cur = useScreens.getState().current;
-      const visible = ui.view === 'screen' && !!cur && screenKey(cur) === key;
+      const visible = isUp(key);
       const offered = (world: unknown): world is string => {
         const x = useSessions.getState();
         return screenWorlds(ref, useScreens.getState().offers, x.order, x.sessions).some((s) => s.id === world);
@@ -232,7 +252,8 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
           }
           break;
         case 'close':
-          if (visible) closeScreen();
+          if (visible && isDialog(ref)) closeDialog();
+          else if (visible) closeScreen();
           break;
         case 'switch':
           if (visible && offered(m.world)) controllerRef.current?.switchTo(m.world);
@@ -269,7 +290,7 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
     }
   // post and stateFor read refs and stores; theme, their one render value, is listed where used
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, offers, current, view, order, sessions, fg, settings, theme]);
+  }, [mounted, offers, current, dialog, view, order, sessions, fg, settings, theme]);
 
   // a screen nobody offers any more goes; one without a world left falls back to the terminal
   useEffect(() => {
@@ -299,11 +320,9 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
   }, [view, current, mounted]);
 
   if (mounted.length === 0) return null;
-  return (
-    <main className="screen-host" hidden={view !== 'screen'}>
-      {mounted.map((x) => {
-        const key = screenKey(x);
-        return (
+  const frameFor = (x: Mounted, hidden: boolean) => {
+    const key = screenKey(x);
+    return (
           <iframe
             key={key}
             ref={(el) => {
@@ -315,11 +334,23 @@ export function ScreenHost({ engine }: { engine: EngineAPI | null }) {
             referrerPolicy="no-referrer"
             allow=""
             srcDoc={x.html}
-            hidden={!current || screenKey(current) !== key}
+            hidden={hidden}
           />
-        );
-      })}
-    </main>
+    );
+  };
+  const asDialog = dialog ? mounted.find((x) => screenKey(x) === screenKey(dialog)) : undefined;
+  const pages = mounted.filter((x) => !offers.some((o) => o.package === x.package && o.id === x.id && o.dialog));
+  return (
+    <>
+      <main className="screen-host" hidden={view !== 'screen'}>
+        {pages.map((x) => frameFor(x, !current || screenKey(current) !== screenKey(x)))}
+      </main>
+      {asDialog && (
+        <Dialog title={asDialog.title} onClose={closeDialog} wide size="prefs" className="screen-dialog">
+          {frameFor(asDialog, false)}
+        </Dialog>
+      )}
+    </>
   );
 }
 
