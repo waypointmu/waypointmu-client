@@ -95,6 +95,18 @@ export function MacPopover({ close }: { close(): void }) {
   return (
     <div ref={root} className="dh-pop" role="menu" aria-label="WaypointMU" onKeyDown={onKey}>
       <ContributedSections close={close} />
+      <div role="group" aria-label="Scripts & Packages" className="dh-pop-sec">
+        <div className="dh-pop-h">Scripts &amp; Packages</div>
+        <button type="button" role="menuitem" onClick={() => act('packages')}>
+          <span className="dh-check" aria-hidden="true" />
+          Package Manager…
+        </button>
+        <button type="button" role="menuitem" onClick={() => act('widget-manager')}>
+          <span className="dh-check" aria-hidden="true" />
+          Widget Manager…
+        </button>
+        <hr role="separator" />
+      </div>
       <button type="button" role="menuitem" onClick={() => act('winnav-focus')}>
         <span className="dh-check" aria-hidden="true" />
         Focus Mode

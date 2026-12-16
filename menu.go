@@ -72,6 +72,7 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 	tools.AddSeparator()
 	// packages and libraries: what runs in the worlds (View keeps what shows or hides)
 	tools.AddText("Packages...", nil, act("packages"))               // the foreground world's Package Manager
+	tools.AddText("Widget Manager...", nil, act("widget-manager"))   // the player's widgets (WidgetManager.tsx)
 	tools.AddText("Libraries...", nil, act("libraries"))             // the script libraries dialog (download, status)
 	tools.AddText("Layout Settings...", nil, act("layout-settings")) // GMCP+ screens
 	tools.AddSeparator()

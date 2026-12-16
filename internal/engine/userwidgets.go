@@ -7,6 +7,7 @@ package engine
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -147,21 +148,38 @@ func (e *Engine) luaUse(world, _ string, player bool, id string) error {
 
 // ---- the window's Widget Manager and + menu ----
 
+// UserWidget is a widget as a world sees it, with the windows its script has open there (the
+// window puts them in the region the player chose).
+type UserWidget struct {
+	widgetset.Status
+	Windows []string `json:"windows,omitempty"`
+}
+
 // UserWidgets is every widget as world sees it, with the packages a new one could load.
 type UserWidgets struct {
-	World    string             `json:"world"`
-	Widgets  []widgetset.Status `json:"widgets"`
-	Packages []string           `json:"packages"`
+	World    string       `json:"world"`
+	Widgets  []UserWidget `json:"widgets"`
+	Packages []string     `json:"packages"`
 }
 
 // UserWidgetList lists the player's widgets for the window.
 func (e *Engine) UserWidgetList(world string) (UserWidgets, error) {
-	out := UserWidgets{World: world, Widgets: []widgetset.Status{}, Packages: []string{}}
+	out := UserWidgets{World: world, Widgets: []UserWidget{}, Packages: []string{}}
 	var err error
 	if derr := e.Do(func() {
 		var l []widgetset.Status
-		if l, err = e.userWidgets().List(world); err == nil && l != nil {
-			out.Widgets = l
+		if l, err = e.userWidgets().List(world); err == nil {
+			for _, st := range l {
+				w := UserWidget{Status: st}
+				if st.Script != "" && st.Loaded && e.sc != nil && e.sc.wms[world] != nil {
+					for _, win := range e.sc.wms[world].Windows("") {
+						if o := string(win.Owner); o == "pkg:loadjs:"+filepath.Base(st.Script) || o == "pkg:user~lua:"+st.Script {
+							w.Windows = append(w.Windows, win.Spec.ID)
+						}
+					}
+				}
+				out.Widgets = append(out.Widgets, w)
+			}
 		}
 		for _, it := range e.pkgManager().LibraryItems() {
 			if it.Kind == mpkg.KindWPK || it.Kind == mpkg.KindMudlet || mpkg.IsStdID(it.ID) {
@@ -221,4 +239,57 @@ func (e *Engine) UserWidgetSwitch(world, id string, on, all bool) (string, error
 // UserWidgetNewScript makes a starter script file for a new widget and returns its path.
 func (e *Engine) UserWidgetNewScript(id, lang string) (string, error) {
 	return widgetset.NewScript(e.data, id, lang)
+}
+
+// maxWidgetScript bounds a script the Widget Manager's editor opens or saves.
+const maxWidgetScript = 1 << 20
+
+func widgetScriptPath(path string) error {
+	if x := strings.ToLower(filepath.Ext(path)); !filepath.IsAbs(path) || x != ".js" && x != ".lua" {
+		return errors.New("a widget's script is a .js or .lua file")
+	}
+	return nil
+}
+
+// UserWidgetScriptRead is a widget script's text, for the Widget Manager's editor.
+func (e *Engine) UserWidgetScriptRead(path string) (string, error) {
+	if err := widgetScriptPath(path); err != nil {
+		return "", err
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if st.Size() > maxWidgetScript {
+		return "", errors.New("the file is too large to edit here")
+	}
+	b, err := os.ReadFile(path)
+	return string(b), err
+}
+
+// UserWidgetScriptSave writes a widget script from the editor and loads it again in the worlds
+// where it runs.
+func (e *Engine) UserWidgetScriptSave(path, text string) error {
+	if err := widgetScriptPath(path); err != nil {
+		return err
+	}
+	if len(text) > maxWidgetScript {
+		return errors.New("the script is too large")
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		return err
+	}
+	return e.Do(func() {
+		h := widgetHost{e}
+		for _, w := range h.Worlds() {
+			if h.ScriptLoaded(w, path) {
+				h.UnloadScript(w, path)
+				if err := h.LoadScript(w, path); err != nil {
+					e.echo("% " + err.Error())
+				}
+			}
+		}
+		e.userWidgetsChanged()
+		e.afterTask()
+	})
 }

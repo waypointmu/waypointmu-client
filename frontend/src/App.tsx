@@ -59,6 +59,7 @@ import { setMudletBindings } from './mudlet/keys';
 import { DockFrame, hasPanels } from './model/ModelWindows';
 import { followModel, useModel } from './model/store';
 import { WidgetSpace } from './widgets/WidgetSpace';
+import { WidgetManager } from './widgets/WidgetManager';
 import { WindowControls } from './components/window/WindowControls';
 import {
   isTitleBarDrag,
@@ -119,6 +120,8 @@ function Dialogs() {
       return <PackageManager />;
     case 'mudletrepo':
       return <MudletRepoBrowser />;
+    case 'widget-manager':
+      return <WidgetManager />;
     default:
       return null;
   }

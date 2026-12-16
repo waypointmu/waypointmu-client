@@ -4,6 +4,7 @@ import { ansiSpans } from './ansi';
 import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
 import type { Activation, ModelState } from '../model/types';
 import { MockMudlet } from './mock-mudlet';
+import type { UserWidget, UserWidgets, UserWidgetDef } from './types';
 import type {
   LibraryItem,
   LibraryOp,
@@ -1649,6 +1650,47 @@ export class MockEngine implements EngineAPI {
   async mudletRepoIcon(): Promise<string> {
     throw new Error('no icons in the mock');
   }
+  // ------------------------------------------------ the player's own widgets (widgets/userWidgets.ts)
+  private widgetDefs: UserWidget[] = [
+    { id: 'vitals', name: 'Vitals', icon: '♥', script: '/Users/you/.wpmu/js/vitals.js', region: 'right', suggest: [], enabled: true, loaded: true, all: false, suggested: false },
+    { id: 'party', name: 'Party', icon: '☺', script: '/Users/you/.wpmu/lua/party.lua', region: 'left', suggest: [], enabled: false, loaded: false, all: false, suggested: false },
+    { id: 'map', name: 'Map', icon: '◈', package: 'example/map', builtIn: true, region: 'right', suggest: ['Room.Info'], enabled: false, loaded: false, all: false, suggested: true },
+  ];
+  private widgetScripts = new Map<string, string>();
+  async userWidgets(world: string): Promise<UserWidgets> {
+    return { world, widgets: this.widgetDefs.map((w) => ({ ...w })), packages: ['example/map', 'example/chat'] };
+  }
+  async userWidgetSave(def: UserWidgetDef, replacing: string): Promise<void> {
+    if (!replacing && this.widgetDefs.some((w) => w.id === def.id)) throw new Error(`there is a widget "${def.id}" already`);
+    if (!def.script && !def.package) throw new Error('a widget loads one thing: a package or a script file');
+    const was = this.widgetDefs.find((w) => w.id === replacing);
+    this.widgetDefs = [...this.widgetDefs.filter((w) => w.id !== replacing), { enabled: false, loaded: false, all: false, suggested: false, ...was, ...def }];
+    this.emit('widgets-changed', {});
+  }
+  async userWidgetDelete(id: string): Promise<void> {
+    this.widgetDefs = this.widgetDefs.filter((w) => w.id !== id);
+    this.emit('widgets-changed', {});
+  }
+  async userWidgetSwitch(_world: string, id: string, on: boolean, all: boolean): Promise<string> {
+    this.widgetDefs = this.widgetDefs.map((w) => (w.id === id ? { ...w, enabled: on, loaded: on, all: on && all, suggested: false } : w));
+    this.emit('widgets-changed', {});
+    return `${id} is ${on ? 'on' : 'off'}.`;
+  }
+  async userWidgetNewScript(id: string, lang: 'js' | 'lua'): Promise<string> {
+    const path = `/Users/you/.wpmu/${lang}/${id}.${lang}`;
+    this.widgetScripts.set(path, lang === 'lua' ? `wpmu.echo("${id} is running")\n` : `export function start() {\n  wpmu.echo("${id} is running");\n}\n`);
+    return path;
+  }
+  async userWidgetScriptRead(path: string): Promise<string> {
+    return this.widgetScripts.get(path) ?? '';
+  }
+  async userWidgetScriptSave(path: string, text: string): Promise<void> {
+    this.widgetScripts.set(path, text);
+  }
+  async pickWidgetScript(): Promise<string> {
+    return '/Users/you/.wpmu/js/picked.js';
+  }
+
   async pickPackageFile(): Promise<string> {
     return '';
   }

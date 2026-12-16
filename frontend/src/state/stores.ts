@@ -159,6 +159,7 @@ export type DialogId =
   | 'scriptlog'
   | 'packages'
   | 'mudletrepo'
+  | 'widget-manager'
   | 'gplus'
   | null;
 

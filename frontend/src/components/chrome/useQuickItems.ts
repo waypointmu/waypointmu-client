@@ -10,6 +10,7 @@ import type { MenuItem } from '../menu/MenuBar';
 import { buildQuickItems } from './quickItems';
 import { openWidgetMenu, showSnapRegions } from '../../widgets/store';
 import type { QuickItem } from './quickItems';
+import { openAddMenu } from '../../widgets/userWidgets';
 
 /** Menu actions the palette offers, reusing the menus' own labels, shortcuts and handler (handleMenuAction). */
 const OFFER = [
@@ -20,6 +21,7 @@ const OFFER = [
   'search',
   'help',
   'packages',
+  'widget-manager',
   'libraries',
   'scriptlog',
   'layouts',
@@ -80,6 +82,7 @@ export function useQuickItems(open: boolean): QuickItem[] {
     if (hasSession) {
       commands.push(
         { id: 'cmd:snap-regions', group: 'Commands', label: 'Edit snap regions', words: 'show snap regions widgets layout', run: showSnapRegions },
+        { id: 'cmd:add-widget', group: 'Commands', label: 'Add a widget to this world', words: 'widget add on off map plus', run: openAddMenu },
         { id: 'cmd:widgets', group: 'Commands', label: 'Widget layout', words: 'widgets snap free lock reopen closed layout', run: openWidgetMenu },
       );
     }
