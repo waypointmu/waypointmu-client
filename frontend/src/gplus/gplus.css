@@ -538,3 +538,13 @@ body:has(.gpf-popped) {
 .gpc-head small { opacity: 0.65; font-weight: 400; }
 .gpc-head button { flex: none; width: 44px; height: 44px; border: 1px solid var(--ui-border); border-radius: 50%; background: var(--ui-panel-alt); color: inherit; font-size: 22px; }
 .gpc-grid.gpc-of-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+
+/* the same panel as a section of the header's Layout menu */
+.gpf-panel.gpf-panel-embedded {
+  position: static;
+  width: auto;
+  max-width: 280px;
+  max-height: none;
+  margin: 2px 0 4px;
+  box-shadow: none;
+}

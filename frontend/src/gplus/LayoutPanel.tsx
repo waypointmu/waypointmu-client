@@ -11,7 +11,8 @@ const VIEWS: [GpPresentation, string][] = [
   ['text', 'Text only'],
 ];
 
-function Panel({ session, model, close }: { session: string; model: GpModel; close: () => void }) {
+/** `embedded`: a section of the header's Layout menu, which closes itself. */
+export function Panel({ session, model, close, embedded }: { session: string; model: GpModel; close: () => void; embedded?: boolean }) {
   const engine = useUi((s) => s.engine);
   const ref = useRef<HTMLDivElement>(null);
   const [list, setList] = useState<GplusWidgetInfo[]>([]);
@@ -24,6 +25,7 @@ function Panel({ session, model, close }: { session: string; model: GpModel; clo
   }, [engine, session]);
   useEffect(read, [read, model.rev]);
   useEffect(() => {
+    if (embedded) return () => void arrange(session, { op: 'editKind', on: false });
     ref.current?.querySelector<HTMLElement>('input,button')?.focus();
     const away = (e: PointerEvent): void => {
       const t = e.target as Element;
@@ -34,7 +36,7 @@ function Panel({ session, model, close }: { session: string; model: GpModel; clo
       document.removeEventListener('pointerdown', away, true);
       void arrange(session, { op: 'editKind', on: false });
     };
-  }, [close, session]);
+  }, [close, session, embedded]);
 
   const groups = new Map<string, GplusWidgetInfo[]>();
   for (const w of list) groups.set(w.group ?? '', [...(groups.get(w.group ?? '') ?? []), w]);
@@ -43,9 +45,9 @@ function Panel({ session, model, close }: { session: string; model: GpModel; clo
 
   return (
     <div
-      className="gpf-panel"
-      role="dialog"
-      aria-label="Layout"
+      className={embedded ? 'gpf-panel gpf-panel-embedded' : 'gpf-panel'}
+      role={embedded ? 'group' : 'dialog'}
+      aria-label={embedded ? 'Game widgets and views' : 'Layout'}
       ref={ref}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
