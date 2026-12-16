@@ -126,9 +126,13 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
 .dh-row .dh-main .dh-icon {
   width: 40px;
 }
+/* the browser client's sizes: 20px icons in the 40px boxes and the Worlds pill; the tool pill keeps 18px */
 .dh-row .dh-icon svg,
-.dh-row .dh-tool svg,
 .dh-row .dh-worlds svg {
+  width: 20px;
+  height: 20px;
+}
+.dh-row .dh-tool svg {
   width: 18px;
   height: 18px;
 }
@@ -242,7 +246,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   height: 16px;
 }
 .dh-row .dh-main .tabbar .tab.home .tabname {
-  font-weight: 600;
+  font-weight: 400; /* the browser client's Home pill is the same weight as the world pills */
 }
 .dh-row .dh-main .tabbar .tabadd {
   position: sticky; /* the + stays in view when the tabs scroll */
@@ -490,8 +494,8 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   border-radius: 999px;
 }
 
-/* narrow windows: the pills keep their icons and give up their words so the tabs keep their room */
-@media (max-width: 1280px) {
+/* narrow windows: the pills keep their icons and give up their words so the tabs keep their room (the browser client's 1180px and 980px steps) */
+@media (max-width: 1180px) {
   .dh-row .dh-main .dh-worlds,
   .dh-row .dh-main .dh-tool {
     width: 40px;
@@ -506,7 +510,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
     display: none;
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 980px) {
   .dh-row .dh-brand-name,
   .dh-row .dh-chev {
     display: none;
@@ -644,4 +648,26 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
 .dh-row .dh-main .tabbar .tabadd svg {
   width: 20px;
   height: 20px;
+}
+
+/* the Add-widget and Layout buttons: the same 40px icon box as the other header icons */
+.dh-row .dh-main .ws-tool > button,
+.dh-row .dh-main .ws-tool > .dh-icon {
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
+  background: none;
+}
+.dh-row .dh-main .ws-tool > button svg {
+  width: 20px;
+  height: 20px;
+}
+.dh-row .dh-main .ws-tool > button:hover:not(:disabled) {
+  border-color: var(--ui-border);
+  background: var(--ui-panel-alt);
 }
