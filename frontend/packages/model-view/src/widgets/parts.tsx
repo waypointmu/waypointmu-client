@@ -2,15 +2,55 @@
 // layout names roles ("card danger", "health low", "badge", "members"); how they look is here and
 // in parts.css, so every widget that uses them looks the same. The terminal's counterpart is
 // waypointmu front/tui/parts.go.
-import type { ComponentType } from 'react';
+import { useLayoutEffect, useRef, type ComponentType } from 'react';
 import type { WidgetProps } from '../NodeView';
 import type { Node } from '../types';
 import { clamp, isObj, list, num, text } from '../values';
 
-const PART_ROLES = new Set([
+export const PART_ROLES = new Set([
   'widget', 'card', 'section', 'identity', 'meters', 'danger', 'title', 'dim', 'strong', 'badge', 'avatar',
   'members', 'health', 'mana', 'moves', 'xp', 'foe', 'percent', 'low',
+  'chat', 'tabs', 'tab', 'on', 'muted', 'actions', 'quiet', 'say', 'messages',
+  'hue0', 'hue1', 'hue2', 'hue3', 'hue4', 'hue5',
 ]);
+
+/** A numbered hue: a channel or a speaker. parts.css draws each in a theme colour. */
+const hue = (v: unknown): string => `mw-r-hue${Math.abs(Math.trunc(num(v, 0))) % 6}`;
+
+/** A log with the role "messages": rows {time, tag, tagHue, before, who, whoHue, text}. */
+function Messages({ p, base }: WidgetProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const rows = list(p.rows).filter(isObj);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && atEnd.current) el.scrollTop = el.scrollHeight;
+  });
+  return (
+    <div
+      {...base}
+      ref={ref}
+      role="log"
+      className={`${base.className} mw-part-messages`}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+      }}
+    >
+      {rows.map((m, i) => (
+        <div key={i} className="mw-part-message">
+          <time className="mw-part-time">{text(m.time)}</time>
+          <span className="mw-part-said">
+            {text(m.tag) && <span className={`mw-part-tag ${hue(m.tagHue)}`}>{text(m.tag)}</span>}
+            {text(m.before)}
+            {text(m.who) && <span className={`mw-part-who ${hue(m.whoHue)}`}>{text(m.who)}</span>}
+            {text(m.text)}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** The words of a node's role prop that are style roles; none means the prop is an ARIA role. */
 export function partRoles(role: unknown): string[] {
@@ -131,5 +171,6 @@ export function partWidget(node: Node): ComponentType<WidgetProps> | undefined {
   if (roles.length === 0) return undefined;
   if (node.widget === 'gauge' && METERS.some((m) => roles.includes(m))) return MeterPart;
   if (node.widget === 'list' && roles.includes('members')) return Members;
+  if (node.widget === 'log' && roles.includes('messages')) return Messages;
   return undefined;
 }
