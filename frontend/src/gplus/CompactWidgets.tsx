@@ -5,7 +5,7 @@
 import { useRef, useState, type TouchEvent } from 'react';
 import type { GpModel, GpWidget } from '../../packages/model-view/src/gplus';
 import { arrange } from './store';
-import { WidgetContent } from './WidgetBox';
+import { ServerWidgetBody } from '../widgets/WidgetBody';
 import { widgetsAtOnce, type Shape } from './shape';
 
 const SWIPE = 50;
@@ -70,7 +70,7 @@ export function CompactWidgets({ session, model, widgets, shape, hidden }: { ses
   const box = (w: GpWidget, header: boolean) => (
     <section key={w.id} className="gpc-widget" aria-label={w.name || w.id} data-widget={w.id}>
       {header && <h2>{w.name || w.id}</h2>}
-      <WidgetContent session={session} w={w} />
+      <ServerWidgetBody session={session} widget={w} textSize={w.textSize} />
     </section>
   );
 

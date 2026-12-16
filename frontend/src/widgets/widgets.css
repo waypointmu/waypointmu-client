@@ -629,3 +629,40 @@ button.wse-name:focus-visible {
 .ws-bar-target.ws-bar-full:not(.on) {
   background: transparent;
 }
+
+.ws-wmenu [role='group'] + [role='group'] {
+  border-top: 1px solid var(--ui-border);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.ws-wmenu button {
+  padding: 4px 8px;
+}
+.ws-wmenu-here {
+  position: absolute;
+  right: 0;
+  top: 22px;
+  max-height: 60vh;
+}
+.ws-content {
+  display: contents;
+}
+.ws-content[style] {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.ws-pin {
+  color: var(--ui-accent);
+  font-size: 8px;
+  margin-left: 5px;
+  vertical-align: middle;
+}
+.ws-frame.ws-bare > .ws-title {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.ws-frame.ws-bare > .ws-title:hover,
+.ws-frame.ws-bare > .ws-title:focus-within {
+  opacity: 1;
+}

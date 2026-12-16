@@ -117,6 +117,8 @@ export interface GpWidget {
   pinned?: boolean;
   collapsed?: boolean;
   titlebar: boolean;
+  /** how it is placed comes from the player's choices file, not a package's defaults */
+  saved?: boolean;
   textSize?: number;
   opacity?: number;
   locked?: boolean;

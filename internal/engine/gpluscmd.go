@@ -13,6 +13,13 @@ import (
 	"github.com/waypointmu/waypointmu/gplus"
 )
 
+// windowVerbs are the /widget commands about where a widget is and how it looks. In a window with
+// the widget container they act there, on a package's widgets and a game's alike; the syntax is
+// wpmu's.
+var windowVerbs = map[string]bool{"list": true, "add": true, "remove": true, "undo": true, "move": true, "float": true,
+	"size": true, "fold": true, "unfold": true, "collapse": true, "open": true, "lock": true, "unlock": true,
+	"title": true, "tab": true, "pin": true, "unpin": true, "window": true, "text": true, "opacity": true}
+
 var widgetUsage = []string{
 	"% /widget                          the widgets offered here",
 	"% /widget add|remove|pin|unpin|lock|unlock|collapse|open <id>",
@@ -23,6 +30,10 @@ var widgetUsage = []string{
 	"% /widget tab <id> [group]              /widget offer|never <id>",
 	"% /widget view immersive|widgets|text   /widget reset [all]",
 	"% /widget settings                      the Layout Settings dialog",
+	"% In the desktop window these act on every widget, a package's too; NAME is its title:",
+	"% /widget move NAME left|right|top|bottom|float|REGION [N]    /widget float NAME [X Y]",
+	"% /widget size NAME WIDTH [HEIGHT]      /widget fold|unfold NAME   /widget tab NAME [OTHER]",
+	"% /widget list                          /widget undo               /widget remove NAME",
 }
 
 // widgetOp reads /widget's arguments. A nil op with no error lists the widgets.
@@ -147,6 +158,10 @@ func widgetOp(args string) (*GplusOp, error) {
 func (e *Engine) cmdWidget(args string) {
 	world := e.scriptWorld()
 	first, _, _ := strings.Cut(strings.TrimSpace(args), " ")
+	if e.widgetWindow && windowVerbs[strings.ToLower(first)] {
+		e.emitOnce("", "widget-command", map[string]any{"world": world, "args": strings.TrimSpace(args)})
+		return
+	}
 	switch strings.ToLower(first) {
 	case "help":
 		for _, l := range widgetUsage {

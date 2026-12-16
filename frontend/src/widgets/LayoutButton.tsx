@@ -5,7 +5,9 @@ import { createPortal } from 'react-dom';
 import { useSessions, useUi } from '../state/stores';
 import { useWidgets } from './store';
 import { useOfferedWidgets } from './sources';
-import { defaultArrangement, place, reopen } from './tree';
+import { defaultArrangement, edgeName, edgeOn, EDGES, place, reopen, setEdge } from './tree';
+import { useGplus } from '../gplus/store';
+import { Panel as GamePanel } from '../gplus/LayoutPanel';
 import './widgets.css';
 
 const GridIcon = () => (
@@ -19,6 +21,8 @@ function Menu({ session, close, at }: { session: string; close: () => void; at: 
   const offered = useOfferedWidgets(session);
   const a = useWidgets((s) => s.by[session]) ?? defaultArrangement();
   const [sub, setSub] = useState(false);
+  const [game, setGame] = useState(false);
+  const model = useGplus((s) => s.by[session]?.model);
   const change = useWidgets.getState().change;
   const closed = offered.filter((w) => a.closed.includes(w.id));
   const ids = offered.map((w) => w.id);
@@ -41,6 +45,12 @@ function Menu({ session, close, at }: { session: string; close: () => void; at: 
   return (
     <div className="ws-menu" role="menu" aria-label="Layout" style={at}>
       {item('Edit snap regions', () => useWidgets.getState().startEdit(session))}
+      <div className="ws-menu-head">Snap regions</div>
+      {EDGES.map((e) => (
+        <span key={e} style={{ display: 'contents' }}>
+          {item(edgeName(e), () => change(session, (x) => ({ ...x, root: setEdge(place(x, ids).root, e, !edgeOn(x.root, e)) })), 'menuitemcheckbox', edgeOn(a.root, e))}
+        </span>
+      ))}
       <hr />
       {item('Snap', () => change(session, (x) => ({ ...x, mode: 'snap' })), 'menuitemradio', a.mode === 'snap')}
       {item('Free', () => change(session, (x) => ({ ...x, mode: 'free' })), 'menuitemradio', a.mode === 'free')}
@@ -76,7 +86,21 @@ function Menu({ session, close, at }: { session: string; close: () => void; at: 
           ))}
         </div>
       )}
-      {item('Reset layout', () => change(session, () => defaultArrangement()))}
+      {item('Reset layout', () => change(session, (x) => ({ ...defaultArrangement(), ...(x.migrated ? { migrated: x.migrated } : {}) })))}
+      {model && (
+        <>
+          <hr />
+          <button type="button" role="menuitem" aria-expanded={game} onClick={() => setGame((v) => !v)}>
+            <span className="ws-check" aria-hidden="true" />
+            Game widgets and views
+            {(model.notices?.length ?? 0) > 0 && <span className="gpf-dot" role="img" aria-label="New widgets" />}
+            <span className="ws-more" aria-hidden="true">
+              {game ? '▾' : '▸'}
+            </span>
+          </button>
+          {game && <GamePanel session={session} model={model} close={close} embedded />}
+        </>
+      )}
     </div>
   );
 }

@@ -169,6 +169,8 @@ function UndoNotice({ session, model }: { session: string; model: GpModel }) {
 const UNDO_MS = 12_000;
 
 function Bar({ session, model }: { session: string; model: GpModel }) {
+  // in the desktop window the header's Layout button holds all of this
+  const owned = useWidgetsOwned();
   const hidden = useGplus((s) => isHidden(s, session));
   const hideKey = useSettings((s) => s.settings.gplusOffKey || 'F4');
   const what = model.presentation === 'widgets' ? 'widgets' : 'screen';
@@ -200,7 +202,7 @@ function Bar({ session, model }: { session: string; model: GpModel }) {
           {hidden ? 'Show' : 'Hide'} {what} {hideKey}
         </button>
       )}
-      <LayoutButton session={session} model={model} />
+      {!owned && <LayoutButton session={session} model={model} />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // A world's widget container: the game text and the player's snap regions, with every docked widget
 // (a package's window or a GMCP+ widget) in the same frame. Everything is absolutely placed from the
 // tree and keyed by what it is, so moving a widget or re-splitting never remounts it or the text.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointer, type ReactNode } from 'react';
 import { loadArrangement, useWidgets } from './store';
 import {
   activate as activateTab,
@@ -16,6 +16,7 @@ import {
   resizeSplit,
   solve,
   toggleCollapsed,
+  setLook,
   TEXT,
   type Arrangement,
   type Box,
@@ -27,6 +28,11 @@ import { useOfferedWidgets, type OfferedWidget } from './sources';
 import { useModel } from '../model/store';
 import { RegionEditor } from './RegionEditor';
 import { WidgetsOwned } from './owned';
+import { migrate, toMigrate } from './migrate';
+import { runWidgetCommand } from './command';
+import { undoRemove, useGplus } from '../gplus/store';
+import { useUi } from '../state/stores';
+import { WidgetMenu, widgetMenu, USUAL_TEXT, type Look } from './WidgetMenu';
 import { DockSlot } from '../gplus/dockSlot';
 import './widgets.css';
 
@@ -107,18 +113,20 @@ interface FrameProps {
   collapsed: boolean;
   floating: boolean;
   locked: boolean;
+  look: Look | undefined;
   onDrag: (w: OfferedWidget, e: ReactPointer) => void;
   onTab: (id: string) => void;
   onFloat: (id: string) => void;
   onClose: (id: string) => void;
   onCollapse: (id: string) => void;
-  onMenu: () => void;
+  onMenu: (id: string, x: number, y: number) => void;
   z: number;
 }
 
 /** The frame of one region or float: its title bar, and the border round the body. */
-function Frame({ box, tabs, active, collapsed, floating, locked, onDrag, onTab, onFloat, onClose, onCollapse, onMenu, z }: FrameProps) {
+function Frame({ box, tabs, active, collapsed, floating, locked: layoutLocked, look, onDrag, onTab, onFloat, onClose, onCollapse, onMenu, z }: FrameProps) {
   const w = active;
+  const locked = layoutLocked || !!look?.locked;
   const tool = (label: string, ic: ReactNode, run: () => void): ReactNode => (
     <button type="button" aria-label={label} title={label} onClick={run}>
       {ic}
@@ -126,11 +134,18 @@ function Frame({ box, tabs, active, collapsed, floating, locked, onDrag, onTab, 
   );
   return (
     <div
-      className={`ws-frame${floating ? ' ws-floating' : ''}${w ? '' : ' ws-empty'}${locked ? ' ws-locked' : ''}`}
-      style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: z }}
+      className={`ws-frame${floating ? ' ws-floating' : ''}${w ? '' : ' ws-empty'}${locked ? ' ws-locked' : ''}${look?.bare ? ' ws-bare' : ''}`}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: z, opacity: floating ? look?.opacity : undefined }}
     >
       {w && (
-        <header className="ws-title" style={{ height: HEAD }} onPointerDown={(e) => !locked && !(e.target as Element).closest('button:not(.ws-tab)') && onDrag(w, e)}>
+        <header
+          className="ws-title"
+          style={{ height: HEAD }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onMenu(w.id, e.clientX, e.clientY);
+          }}
+          onPointerDown={(e) => !locked && !(e.target as Element).closest('button:not(.ws-tab)') && onDrag(w, e)}>
           {tabs.length > 1 ? (
             <div className="ws-tabs" role="tablist">
               {tabs.map((t) => (
@@ -163,7 +178,18 @@ function Frame({ box, tabs, active, collapsed, floating, locked, onDrag, onTab, 
             {tool(collapsed ? `Open ${w.title}` : `Collapse ${w.title}`, collapsed ? ICONS.open : ICONS.collapse, () => onCollapse(w.id))}
             {!locked && !floating && tool(`Float ${w.title}`, ICONS.float, () => onFloat(w.id))}
             {!locked && w.popOut && tool(`Pop out ${w.title}`, ICONS.popout, w.popOut)}
-            {tool('Widget layout options', ICONS.more, onMenu)}
+            <button
+              type="button"
+              aria-label={`${w.title} options`}
+              title={`${w.title} options`}
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                onMenu(w.id, r.right - 210, r.bottom + 4);
+              }}
+            >
+              {ICONS.more}
+            </button>
             {!locked && tool(`Close ${w.title}`, ICONS.close, () => onClose(w.id))}
           </span>
         </header>
@@ -193,6 +219,8 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     o.observe(slot);
     return () => o.disconnect();
   }, [slot]);
+  const [wmenu, setWmenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const closeWmenu = useCallback(() => setWmenu(null), []);
   const [barDrag, setBarDrag] = useState<Arrangement['input'] | null>(null);
 
   // read the world's arrangement, and again when its layout profile may have changed under us
@@ -205,10 +233,41 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     [session],
   );
 
+  // where the player had a game's widgets before there was one container, taken over once
+  const gameWidgets = useGplus((s) => s.by[session]?.model.widgets);
+  useEffect(() => {
+    if (!stored || !size.w || !size.h || !gameWidgets || !toMigrate(stored, gameWidgets)) return;
+    useWidgets.getState().change(session, (x) => migrate(x, gameWidgets, size));
+  }, [session, stored, gameWidgets, size]);
+
   const ids = offered.map((w) => w.id).join('\n');
   const a = useMemo(() => place(stored ?? defaultArrangement(), ids ? ids.split('\n') : []), [stored, ids]);
   const byId = useMemo(() => new Map(offered.map((w) => [w.id, w])), [offered]);
   const change = (f: (x: Arrangement) => Arrangement, keep = true): void => useWidgets.getState().change(session, () => f(a), keep);
+
+  // /widget, typed or from a script
+  const engine = useUi((s) => s.engine);
+  const commandRef = useRef<(args: string) => void>(() => undefined);
+  commandRef.current = (args) => {
+    const r = runWidgetCommand(a, offered, args, { w: size.w || 1000, h: size.h || 700 });
+    if (r.undo) {
+      const gp = useGplus.getState();
+      if (gp.removed[session]) void undoRemove(session);
+      else if (!useWidgets.getState().undo(session)) useUi.getState().toast('warn', '/widget: nothing to put back');
+      return;
+    }
+    if (r.next) useWidgets.getState().change(session, () => r.next!);
+    if (r.say) useUi.getState().toast(r.refused ? 'warn' : 'info', r.say);
+  };
+  useEffect(() => engine?.on?.('widget-command', (p) => commandRef.current(p.args)), [engine]);
+  // a saved layout was loaded (Recent, Load Layout, a world's Use Layout)
+  useEffect(
+    () =>
+      engine?.on?.('widget-layout', (p) => {
+        if (p.session === session) loadArrangement(session);
+      }),
+    [engine, session],
+  );
 
   const tabsOf = (r: Region): OfferedWidget[] => r.tabs.filter((t) => !a.closed.includes(t)).map((t) => byId.get(t)).filter((w): w is OfferedWidget => !!w);
   const activeOf = (r: Region, tabs: OfferedWidget[]): OfferedWidget | undefined => tabs.find((w) => w.id === r.active) ?? tabs[0];
@@ -243,7 +302,7 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
   aRef.current = a;
 
   const startDrag = (w: OfferedWidget, e: ReactPointer): void => {
-    if (e.button !== 0 || !el || edit) return;
+    if (e.button !== 0 || !el || edit || aRef.current.look?.[w.id]?.locked) return;
     const r = el.getBoundingClientRect();
     const from = { x: e.clientX, y: e.clientY };
     const wasFloat = aRef.current.floats[w.id];
@@ -354,7 +413,7 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     onFloat: floatOut,
     onClose: (id: string) => change((x) => close(x, id)),
     onCollapse: (id: string) => change((x) => toggleCollapsed(x, id)),
-    onMenu: () => setMenu(true),
+    onMenu: (id: string, x: number, y: number) => setWmenu({ id, x, y }),
   };
 
   // where each widget's content is drawn
@@ -369,13 +428,13 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     const box = { x: p.box.x + GAP, y: p.box.y + GAP, w: Math.max(0, p.box.w - 2 * GAP), h: Math.max(0, p.box.h - 2 * GAP) };
     const collapsed = !!w && a.collapsed.includes(w.id);
     if (collapsed && !all) box.h = HEAD;
-    frames.push(<Frame key={`r:${p.leaf.id}`} {...frameProps} box={box} tabs={tabs} active={w} collapsed={collapsed} floating={false} z={2} />);
+    frames.push(<Frame key={`r:${p.leaf.id}`} {...frameProps} look={w && a.look?.[w.id]} box={box} tabs={tabs} active={w} collapsed={collapsed} floating={false} z={2} />);
     if (w && !collapsed) bodies.set(w.id, { box: inside(box), z: 3 });
   }
   floats.forEach((f, n) => {
     const collapsed = a.collapsed.includes(f.w.id);
     const box = collapsed ? { ...f.box, h: HEAD } : f.box;
-    frames.push(<Frame key={`f:${f.w.id}`} {...frameProps} box={box} tabs={[f.w]} active={f.w} collapsed={collapsed} floating z={10 + n * 2} />);
+    frames.push(<Frame key={`f:${f.w.id}`} {...frameProps} look={a.look?.[f.w.id]} box={box} tabs={[f.w]} active={f.w} collapsed={collapsed} floating z={10 + n * 2} />);
     if (!collapsed) bodies.set(f.w.id, { box: inside(box), z: 11 + n * 2 });
   });
 
@@ -415,6 +474,7 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
           .filter((w) => !a.closed.includes(w.id))
           .map((w) => {
             const b = bodies.get(w.id);
+            const look = a.look?.[w.id];
             return (
               <div
                 key={w.id}
@@ -422,9 +482,12 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
                 data-widget-id={w.id}
                 role="region"
                 aria-label={w.title}
-                style={b ? { left: b.box.x, top: b.box.y, width: b.box.w, height: b.box.h, zIndex: b.z } : { display: 'none' }}
+                style={b ? { left: b.box.x, top: b.box.y, width: b.box.w, height: b.box.h, zIndex: b.z, opacity: a.floats[w.id] ? look?.opacity : undefined } : { display: 'none' }}
               >
-                {w.content}
+                {/* text size scales the whole content: a package's parts are sized in pixels */}
+                <div className="ws-content" style={look?.text ? { zoom: look.text / USUAL_TEXT } : undefined}>
+                  {w.content}
+                </div>
               </div>
             );
           })}
@@ -465,6 +528,26 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
               {target?.op === 'split' && <small>new region {target.edge === 'top' ? 'above' : target.edge === 'bottom' ? 'below' : `on the ${target.edge}`}</small>}
             </div>
           </div>
+        )}
+        {wmenu && byId.get(wmenu.id) && (
+          <WidgetMenu
+            key={wmenu.id}
+            name={byId.get(wmenu.id)!.title}
+            at={wmenu}
+            close={closeWmenu}
+            groups={widgetMenu({
+              look: a.look?.[wmenu.id] ?? {},
+              setLook: (c) => change((x) => setLook(x, wmenu.id, c)),
+              floating: !!a.floats[wmenu.id],
+              source: byId.get(wmenu.id)!.actions,
+              remove: () => change((x) => close(x, wmenu.id)),
+              collapsed: { on: a.collapsed.includes(wmenu.id), toggle: () => change((x) => toggleCollapsed(x, wmenu.id)) },
+              place: [
+                ...(a.floats[wmenu.id] ? [] : [{ label: 'Float', disabled: a.locked, run: () => floatOut(wmenu.id) }]),
+                ...(byId.get(wmenu.id)!.popOut ? [{ label: 'In its own window', disabled: a.locked, run: byId.get(wmenu.id)!.popOut! }] : []),
+              ],
+            })}
+          />
         )}
         {edit && <RegionEditor solved={solved} onDivider={startDivider} names={(id) => (regions(edit.root).find((r) => r.id === id)?.tabs ?? []).map((t) => byId.get(t)?.title).filter((t): t is string => !!t)} />}
       </div>

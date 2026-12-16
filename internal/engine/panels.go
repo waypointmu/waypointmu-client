@@ -385,6 +385,7 @@ const maxWidgetLayout = 256 << 10
 func (e *Engine) WidgetLayout(world string) (string, error) {
 	var out string
 	err := e.Do(func() {
+		e.widgetWindow = true
 		world := e.attKey(world)
 		if e.sc != nil && e.sc.wms[world] != nil {
 			out = string(e.sc.wms[world].Profile(guiHead).Widgets)

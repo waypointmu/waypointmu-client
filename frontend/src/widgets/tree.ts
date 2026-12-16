@@ -1,5 +1,7 @@
 // The player's arrangement of a world's widgets: a tree of client-owned snap regions beside the game
 // text. Base-GMCP package windows and GMCP+ widgets are only ids here, so both are arranged alike.
+import type { Look } from './WidgetMenu';
+
 // Nothing a game or a package sends changes a region or a placement. Pure: no DOM, no store.
 
 export interface Region {
@@ -43,6 +45,37 @@ export interface Arrangement {
   collapsed: string[];
   /** where the input bar is: under the game text's column, or its own bar across the whole bottom */
   input: 'text' | 'full';
+  /** how the player has each widget look: text size, opacity, title bar, lock */
+  look?: Record<string, Look>;
+  /** GMCP+ widgets whose placement from the old choices file has been taken over (migrate.ts) */
+  migrated?: string[];
+}
+
+export function setLook(a: Arrangement, id: string, change: Look): Arrangement {
+  const l: Look = { ...a.look?.[id], ...change };
+  if (!l.text) delete l.text;
+  if (!l.opacity) delete l.opacity;
+  if (!l.locked) delete l.locked;
+  if (!l.bare) delete l.bare;
+  const look = { ...a.look };
+  if (Object.keys(l).length) look[id] = l;
+  else delete look[id];
+  return { ...a, look };
+}
+
+function parseLooks(v: unknown): Record<string, Look> {
+  const out: Record<string, Look> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, x] of Object.entries(v as Record<string, Record<string, unknown>>)) {
+    if (!x || typeof x !== 'object') continue;
+    const l: Look = {};
+    if (typeof x.text === 'number' && x.text >= 6 && x.text <= 200) l.text = x.text;
+    if (typeof x.opacity === 'number' && x.opacity > 0 && x.opacity < 1) l.opacity = x.opacity;
+    if (x.locked === true) l.locked = true;
+    if (x.bare === true) l.bare = true;
+    if (Object.keys(l).length) out[k] = l;
+  }
+  return out;
 }
 
 export type Edge = 'left' | 'right' | 'top' | 'bottom';
@@ -52,13 +85,15 @@ export const leafKey = (l: Leaf): string => (l.kind === 'text' ? TEXT : l.id);
 
 const region = (id: string, name: string): Region => ({ kind: 'region', id, name, tabs: [] });
 
+/** Top, right and left are on to begin with; bottom is there to be turned on. An empty region takes no room. */
 export function defaultRoot(): TreeNode {
   return {
     kind: 'split',
     dir: 'row',
-    sizes: [0.7, 0.3],
+    sizes: [0.2, 0.56, 0.24],
     kids: [
-      { kind: 'text' },
+      region('left', 'Left'),
+      { kind: 'split', dir: 'col', sizes: [0.22, 0.78], kids: [region('top', 'Top'), { kind: 'text' }] },
       {
         kind: 'split',
         dir: 'col',
@@ -68,6 +103,37 @@ export function defaultRoot(): TreeNode {
     ],
   };
 }
+
+export const EDGES: readonly Edge[] = ['top', 'right', 'left', 'bottom'];
+const EDGE_NAMES: Record<Edge, string> = { top: 'Top', right: 'Right', left: 'Left', bottom: 'Bottom' };
+export const edgeName = (e: Edge): string => EDGE_NAMES[e];
+
+/** Which side's snap region this is, by its id (right-top is one of the right's); null for the player's own. */
+export function regionEdge(id: string): Edge | null {
+  return EDGES.find((e) => id === e || (e === 'right' && /^right-(top|middle|bottom)$/.test(id))) ?? null;
+}
+
+export function edgeOn(root: TreeNode, edge: Edge): boolean {
+  return regions(root).some((r) => regionEdge(r.id) === edge);
+}
+
+/** Turns a side's snap regions on or off. Off, their widgets become tabs of a region that stays. */
+export function setEdge(root: TreeNode, edge: Edge, on: boolean): TreeNode {
+  if (on === edgeOn(root, edge)) return root;
+  if (!on) return regions(root).reduce((t, r) => (regionEdge(r.id) === edge ? deleteRegion(t, r.id) : t), root);
+  const add = region(edge, EDGE_NAMES[edge]);
+  if (edge === 'top') return insertBeside(root, TEXT, 'top', add, 0.22);
+  const dir = edge === 'bottom' ? 'col' : 'row';
+  const s = edge === 'right' ? 0.24 : 0.2;
+  return normalize(edge === 'left' ? { kind: 'split', dir, kids: [add, root], sizes: [s, 1 - s] } : { kind: 'split', dir, kids: [root, add], sizes: [1 - s, s] });
+}
+
+/** The order regions are filled and inherit in: the right's first, then left, top, the player's own, bottom. */
+const rank = (r: Region): number => {
+  const e = regionEdge(r.id);
+  return e === 'right' ? 0 : e === 'left' ? 1 : e === 'top' ? 2 : e === 'bottom' ? 4 : 3;
+};
+const ranked = (n: TreeNode): Region[] => regions(n).sort((a, b) => rank(a) - rank(b));
 
 export function defaultArrangement(): Arrangement {
   return { v: 1, mode: 'snap', locked: false, root: defaultRoot(), floats: {}, closed: [], collapsed: [], input: 'text' };
@@ -168,10 +234,10 @@ export function place(a: Arrangement, offered: readonly string[]): Arrangement {
   const here = new Set(offered);
   let root = a.root;
   for (const id of fresh) {
-    let rs = regions(root);
+    let rs = ranked(root);
     if (rs.length === 0) {
       root = insertBeside(root, TEXT, 'right', region('right-top', 'Right top'), 0.3);
-      rs = regions(root);
+      rs = ranked(root);
     }
     const load = (r: Region): number => r.tabs.filter((t) => here.has(t)).length;
     const to = rs.reduce((best, r) => (load(r) < load(best) ? r : best), rs[0]);
@@ -253,7 +319,7 @@ export function deleteRegion(root: TreeNode, id: string): TreeNode {
   const gone = regions(root).find((r) => r.id === id);
   if (!gone) return root;
   const rest = without(root, (l) => l.kind === 'region' && l.id === id) ?? { kind: 'text' as const };
-  const heir = regions(rest)[0];
+  const heir = ranked(rest)[0];
   if (!heir || gone.tabs.length === 0) return rest;
   return mapRegions(rest, (r) => (r.id === heir.id ? { ...r, tabs: [...r.tabs, ...gone.tabs], active: r.active ?? gone.active } : r));
 }
@@ -443,7 +509,7 @@ export function parse(text: string): Arrangement {
     for (const [k, b] of Object.entries(o.floats ?? {})) {
       if (b && [b.x, b.y, b.w, b.h].every((n) => typeof n === 'number' && Number.isFinite(n))) floats[k] = { x: b.x, y: b.y, w: b.w, h: b.h };
     }
-    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed), input: o.input === 'full' ? 'full' : 'text' };
+    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed), input: o.input === 'full' ? 'full' : 'text', ...(Object.keys(parseLooks(o.look)).length ? { look: parseLooks(o.look) } : {}), ...(strings(o.migrated).length ? { migrated: strings(o.migrated) } : {}) };
   } catch {
     return d;
   }
