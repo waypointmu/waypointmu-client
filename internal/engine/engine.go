@@ -122,6 +122,8 @@ type Options struct {
 // Engine is the running assembly.
 type Engine struct {
 	widgetWindow bool // the window keeps the widget arrangement, so /widget's placing is its job
+	// loop-owned: the arrangement.changed being raised is the player's own move, which the window has
+	playerArranging bool
 
 	clientTheme clientThemes // the window's theme, for the worlds' packages (clienttheme.go)
 
@@ -292,6 +294,8 @@ func (e *Engine) Start() {
 	go func() {
 		e.installShipped() // shipped.go: the packages that came with the client
 		e.adoptShared()    // shipped.go: the packages installed for everyone, read in place
+		// client-level extensions belong to the client: they run from here, with no world open
+		_ = e.Do(e.startClientWide)
 	}()
 }
 
