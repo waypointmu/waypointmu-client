@@ -199,3 +199,32 @@ describe('mapview figures', () => {
     expect(sum(ambientAt(2))).toBeLessThan(sum(ambientAt(12)) * 0.6);
   });
 });
+
+describe('mapview ways between rooms that are apart', () => {
+  const at = (x: number, y: number, link: object) =>
+    grid(
+      [
+        { id: 'a', x: 0, y: 0 },
+        { id: 'b', x, y },
+      ],
+      [{ id: 'ab', from: 'a', to: 'b', ...link }],
+    );
+  it('is a corridor when there are cells between them', () => {
+    for (const [x, y] of [[0, 6], [-3, 0], [3, 3], [4, 1]]) {
+      const g = at(x, y, {});
+      expect(g.corridors).toEqual([{ x1: 0, y1: 0, x2: x, y2: y }]);
+      expect(g.joins).toEqual([]);
+    }
+  });
+  it('stays a join at a corner and an opening at a side', () => {
+    expect(at(1, 1, {}).joins).toHaveLength(1);
+    expect(at(1, 1, {}).corridors).toEqual([]);
+    expect(at(1, 0, {}).byId.get('a')!.sides[1]).toBe(OPEN);
+  });
+  it('is only a labelled way when the link is named, and opens no wall', () => {
+    const near = at(1, 0, { named: true, label: 'TF' });
+    expect(near.named).toEqual([{ x1: 0, y1: 0, x2: 1, y2: 0, label: 'TF' }]);
+    expect(near.byId.get('a')!.sides).toEqual([WALL, WALL, WALL, WALL]);
+    expect(at(2, 5, { named: true, label: 'sickbay door' }).corridors).toEqual([]);
+  });
+});

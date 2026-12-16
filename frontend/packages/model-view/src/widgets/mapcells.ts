@@ -3,8 +3,25 @@
 import type { Room, Scene } from './mapscene';
 
 export type Material =
-  | 'floor' | 'wood' | 'street' | 'ruins' | 'dirt' | 'grass' | 'hills' | 'forest' | 'swamp' | 'water' | 'deep'
-  | 'sand' | 'snow' | 'rock' | 'cave' | 'sewer' | 'catacomb' | 'lava' | 'sky';
+  | 'floor'
+  | 'wood'
+  | 'street'
+  | 'ruins'
+  | 'dirt'
+  | 'grass'
+  | 'hills'
+  | 'forest'
+  | 'swamp'
+  | 'water'
+  | 'deep'
+  | 'sand'
+  | 'snow'
+  | 'rock'
+  | 'cave'
+  | 'sewer'
+  | 'catacomb'
+  | 'lava'
+  | 'sky';
 
 const words: Record<Material, string> = {
   floor: 'indoors indoor inside building metal room hall shop house chamber',
@@ -32,8 +49,17 @@ const byWord = new Map<string, Material>();
 for (const [m, list] of Object.entries(words)) for (const w of list.split(' ')) byWord.set(w, m as Material);
 
 const sectors: Record<string, Material> = {
-  inside: 'floor', city: 'street', field: 'grass', forest: 'forest', hills: 'hills', mountain: 'rock',
-  water_swim: 'water', water_noswim: 'water', underwater: 'deep', air: 'sky', desert: 'sand',
+  inside: 'floor',
+  city: 'street',
+  field: 'grass',
+  forest: 'forest',
+  hills: 'hills',
+  mountain: 'rock',
+  water_swim: 'water',
+  water_noswim: 'water',
+  underwater: 'deep',
+  air: 'sky',
+  desert: 'sand',
 };
 
 export const MATERIALS = Object.keys(words) as Material[];
@@ -102,30 +128,45 @@ export interface Cell {
 }
 
 export interface Join {
-  /** Exits between rooms that are not neighbours by a side: diagonals and stretched links. */
+  /** An exit between two rooms that are not neighbours by a side. */
   x1: number;
   y1: number;
   x2: number;
   y2: number;
 }
 
+/** An exit with no known direction, and the name it goes by. */
+export interface Named extends Join {
+  label: string;
+}
+
 export interface Grid {
   cells: Map<string, Cell>;
+  /** Rooms touching at a corner. */
   joins: Join[];
+  /** Ways between rooms with cells between them: drawn as corridors. */
+  corridors: Join[];
+  named: Named[];
   byId: Map<string, Cell>;
 }
 
 export const at = (x: number, y: number): string => `${x},${y}`;
 
 export function deriveFloor(s: Scene, z: number, table?: Record<string, string>): Grid {
-  const g: Grid = { cells: new Map(), joins: [], byId: new Map() };
+  const g: Grid = { cells: new Map(), joins: [], corridors: [], named: [], byId: new Map() };
   for (const r of s.byId.values()) {
     if (r.z !== z) continue;
     const x = Math.round(r.x);
     const y = Math.round(r.y);
     const given = (MATERIALS as string[]).includes(r.material) ? (r.material as Material) : null;
     const own = table?.[r.terrain.trim().toLowerCase()] ? materialFor(r.terrain, table) : null;
-    const c: Cell = { x, y, room: r, mat: own ?? given ?? materialFor(r.terrain, table), sides: [WALL, WALL, WALL, WALL] };
+    const c: Cell = {
+      x,
+      y,
+      room: r,
+      mat: own ?? given ?? materialFor(r.terrain, table),
+      sides: [WALL, WALL, WALL, WALL],
+    };
     g.cells.set(at(x, y), c);
     g.byId.set(r.id, c);
   }
@@ -146,7 +187,8 @@ export function deriveFloor(s: Scene, z: number, table?: Record<string, string>)
     }
     for (const [d, v] of Object.entries(c.room.exits)) {
       const i = DIR[d.toLowerCase()];
-      if (i !== undefined) said.push([c, i, doorState(c.room.doors[d] === 'open' ? 'door' : (c.room.doors[d] ?? v))]);
+      if (i !== undefined)
+        said.push([c, i, doorState(c.room.doors[d] === 'open' ? 'door' : (c.room.doors[d] ?? v))]);
     }
   }
   for (const l of s.links) {
@@ -155,8 +197,17 @@ export function deriveFloor(s: Scene, z: number, table?: Record<string, string>)
     if (!a || !b) continue;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
+    if (l.named) {
+      g.named.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, label: l.label });
+      continue;
+    }
     if (Math.abs(dx) + Math.abs(dy) !== 1) {
-      g.joins.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+      (Math.max(Math.abs(dx), Math.abs(dy)) > 1 ? g.corridors : g.joins).push({
+        x1: a.x,
+        y1: a.y,
+        x2: b.x,
+        y2: b.y,
+      });
       continue;
     }
     const i = dx === 1 ? 1 : dx === -1 ? 3 : dy === 1 ? 2 : 0;

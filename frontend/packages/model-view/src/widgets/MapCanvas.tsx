@@ -9,6 +9,7 @@ import {
   arrange,
   kindColour,
   paintHere,
+  paintNamed,
   paintNodes,
   paintOrb,
   paintPlain,
@@ -298,7 +299,12 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
           y: r(s.cam.y),
           z: s.cam.z,
           zoom: r(s.cam.zoom),
-          bounds: [r(s.cam.x - w / 2 / k), r(s.cam.y - h / 2 / k), r(s.cam.x + w / 2 / k), r(s.cam.y + h / 2 / k)],
+          bounds: [
+            r(s.cam.x - w / 2 / k),
+            r(s.cam.y - h / 2 / k),
+            r(s.cam.x + w / 2 / k),
+            r(s.cam.y + h / 2 / k),
+          ],
         });
       }, 250);
     };
@@ -332,7 +338,10 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
           const dx = f.x - s.cam.x;
           const dy = f.y - s.cam.y;
           const far = Math.hypot(dx, dy);
-          const a = !animate || far > 12 || far < 0.004 ? 1 : 1 - Math.exp(-Math.min(64, now - (last || now - 16)) / 140);
+          const a =
+            !animate || far > 12 || far < 0.004
+              ? 1
+              : 1 - Math.exp(-Math.min(64, now - (last || now - 16)) / 140);
           chasing = a < 1;
           if (dx || dy) s.cam = { ...s.cam, x: s.cam.x + dx * a, y: s.cam.y + dy * a };
         }
@@ -345,7 +354,12 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       const px = (x: number) => (x - cam.x) * k + w / 2;
       const py = (y: number) => (y - cam.y) * k + h / 2;
       const view: View = {
-        w, h, dpr, k, px, py,
+        w,
+        h,
+        dpr,
+        k,
+        px,
+        py,
         x0: Math.floor(cam.x - w / 2 / k - 0.5),
         y0: Math.floor(cam.y - h / 2 / k - 0.5),
         x1: Math.ceil(cam.x + w / 2 / k + 0.5),
@@ -354,7 +368,14 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       const th = themeColours();
       const t = animate ? now / 1000 : 0;
       const cells = s.mode !== 'nodes' || !s.art;
-      const seen = visible(s.scene, cam.z, cam.x - w / 2 / k, cam.y - h / 2 / k, cam.x + w / 2 / k, cam.y + h / 2 / k);
+      const seen = visible(
+        s.scene,
+        cam.z,
+        cam.x - w / 2 / k,
+        cam.y - h / 2 / k,
+        cam.x + w / 2 / k,
+        cam.y + h / 2 / k,
+      );
       const ink = colour('text') ?? '#c8ccd4';
       const accent = colour('accent') ?? '#4c8dff';
       const lod = k < 10;
@@ -365,7 +386,13 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       if (cells) {
         grid = gridOf(cam.z);
         if (s.mode === 'nodes') {
-          paintNodes(g, grid, view, th, seen.links.filter((l) => !l.slots.stroke).map((l) => [l.x1, l.y1, l.x2, l.y2]));
+          paintNodes(
+            g,
+            grid,
+            view,
+            th,
+            seen.links.filter((l) => !l.slots.stroke && !l.named).map((l) => [l.x1, l.y1, l.x2, l.y2]),
+          );
         } else if (s.mode === 'plain' || !s.pack || k < 6) {
           paintPlain(g, grid, view, th);
         } else {
@@ -397,6 +424,7 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       g.beginPath();
       const painted: typeof seen.links = [];
       for (const l of seen.links) {
+        if (l.named) continue;
         if (l.slots.stroke) {
           // over cells the walls and openings say it already; only a door's colour is drawn
           if (!cells || l.slots.door) painted.push(l);
@@ -416,7 +444,13 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
         g.stroke();
       }
 
-      const symbol = (id: string, slots: Record<string, unknown>, x: number, y: number, side: number): boolean => {
+      const symbol = (
+        id: string,
+        slots: Record<string, unknown>,
+        x: number,
+        y: number,
+        side: number,
+      ): boolean => {
         if (!sym.has(id)) return false;
         const pic = sym.get(id, slots, side * dpr);
         if (pic) g.drawImage(pic, x - side / 2, y - side / 2, side, side);
@@ -469,7 +503,9 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
         const lit = reach(grid, you.m.room.id, s.effects.sight);
         paintSight(g, grid, view, lit, th);
         const byId = grid.byId;
-        figs = placed.filter((f) => (f.m.kind !== 'npc' && f.m.kind !== 'hostile') || lit.has(byId.get(f.m.room.id)!));
+        figs = placed.filter(
+          (f) => (f.m.kind !== 'npc' && f.m.kind !== 'hostile') || lit.has(byId.get(f.m.room.id)!),
+        );
       }
 
       const hl = s.highlight;
@@ -497,7 +533,11 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       if (you) paintHere(g, view, you.x, you.y, th, t);
       const world = s.mode === 'rpg' && !!s.pack && k >= 6;
       const { shown, more } = arrange(figs);
-      const visibleFigs = world ? paintWorld(g, grid!, s.pack!, view, shown, th, t, s.effects.hour, s.order) : shown;
+      const visibleFigs = world
+        ? paintWorld(g, grid!, s.pack!, view, shown, th, t, s.effects.hour, s.order)
+        : shown;
+      // over the rooms and any roofs, under the figures' names
+      paintNamed(g, grid ?? gridOf(cam.z), view, th);
       for (const f of visibleFigs) {
         const m = f.m;
         const x = px(f.x);
@@ -506,7 +546,14 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
         const crowd = shown.length > 1 && (f.x !== m.room.x || f.y !== m.room.y);
         const side = Math.max(8, d * (crowd ? 0.42 : 0.6));
         if (m.kind && !m.symbol) {
-          if (!world) paintOrb(g, x, y, Math.min(16, Math.max(3.5, k * 0.135)), colour(m.color) ?? kindColour(m.kind, th));
+          if (!world)
+            paintOrb(
+              g,
+              x,
+              y,
+              Math.min(16, Math.max(3.5, k * 0.135)),
+              colour(m.color) ?? kindColour(m.kind, th),
+            );
           continue;
         }
         if (!symbol(m.symbol, { fill: m.color }, x, y, side)) {
@@ -596,7 +643,9 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
         id: t?.id ?? null,
         room: t?.room ?? null,
         button: e.button,
-        mods: [e.shiftKey && 'shift', e.ctrlKey && 'ctrl', e.altKey && 'alt', e.metaKey && 'meta'].filter(Boolean),
+        mods: [e.shiftKey && 'shift', e.ctrlKey && 'ctrl', e.altKey && 'alt', e.metaKey && 'meta'].filter(
+          Boolean,
+        ),
         x: Math.round(at.x * 1000) / 1000,
         y: Math.round(at.y * 1000) / 1000,
         z: s.cam.z,
@@ -650,7 +699,10 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       e.preventDefault();
       e.stopPropagation();
       const at = cellAt(e);
-      events.current.fire('menu', detail(e, hitTest(s.scene, s.cam.z, at.x, at.y, s.mode === 'nodes' ? ROOM : 1)));
+      events.current.fire(
+        'menu',
+        detail(e, hitTest(s.scene, s.cam.z, at.x, at.y, s.mode === 'nodes' ? ROOM : 1)),
+      );
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -706,7 +758,10 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
             s.redraw();
           });
     for (let n: HTMLElement | null = el.parentElement; n; n = n.parentElement)
-      themed?.observe(n, { attributes: true, attributeFilter: ['style', 'data-theme', 'data-theme-name', 'data-theme-state', 'class'] });
+      themed?.observe(n, {
+        attributes: true,
+        attributeFilter: ['style', 'data-theme', 'data-theme-name', 'data-theme-state', 'class'],
+      });
     s.redraw();
     return () => {
       cancelAnimationFrame(frame);
@@ -794,7 +849,16 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
           }
         }
         const far = Math.hypot(m.room.x - fx, m.room.y - fy);
-        glides.set(m.id, { room: m.room.id, x: m.room.x, y: m.room.y, z: m.room.z, fx, fy, t0: now, ms: far ? 300 * Math.sqrt(far) : 1 });
+        glides.set(m.id, {
+          room: m.room.id,
+          x: m.room.x,
+          y: m.room.y,
+          z: m.room.z,
+          fx,
+          fy,
+          t0: now,
+          ms: far ? 300 * Math.sqrt(far) : 1,
+        });
       }
       s.glides = glides;
     }
@@ -811,14 +875,20 @@ export function MapCanvas({ p, base, fire, listens }: WidgetProps) {
       if (v) {
         s.follow = text(v.follow);
         s.fitting = s.autofit = v.fit === true;
-        s.cam = { x: num(v.x, s.cam.x), y: num(v.y, s.cam.y), z: Math.round(num(v.z, s.cam.z)), zoom: clampZoom(num(v.zoom, s.cam.zoom)) };
+        s.cam = {
+          x: num(v.x, s.cam.x),
+          y: num(v.y, s.cam.y),
+          z: Math.round(num(v.z, s.cam.z)),
+          zoom: clampZoom(num(v.zoom, s.cam.zoom)),
+        };
         s.placed = true;
       }
     }
     if (s.follow) {
       const m = scene.markers.find((m) => m.id === s.follow);
       // on the same floor the camera follows the walk, frame by frame (draw)
-      if (m && (m.room.z !== s.cam.z || !s.placed)) s.cam = { ...s.cam, x: m.room.x, y: m.room.y, z: m.room.z };
+      if (m && (m.room.z !== s.cam.z || !s.placed))
+        s.cam = { ...s.cam, x: m.room.x, y: m.room.y, z: m.room.z };
     }
     if (!s.placed && scene.floors.size && host.current) {
       s.placed = true;
