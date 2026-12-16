@@ -842,6 +842,8 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   dialog: { name: string };
   /** a /widget command about placing or looks, for the window's widget container */
   'widget-command': { world: string; args: string };
+  /** a named layout was loaded over a world's: its widget arrangement is to be read again */
+  'widget-layout': { session: string };
   /** Scene operations of the graphics language (docs/GFX.md). */
   gfx: GfxOp[];
   /** A TinyFugue variable that shapes the output window changed (wrap, wrapsize, wrapspace, wrappunct, visual, more). */

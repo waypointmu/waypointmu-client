@@ -260,6 +260,14 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     if (r.say) useUi.getState().toast(r.refused ? 'warn' : 'info', r.say);
   };
   useEffect(() => engine?.on?.('widget-command', (p) => commandRef.current(p.args)), [engine]);
+  // a saved layout was loaded (Recent, Load Layout, a world's Use Layout)
+  useEffect(
+    () =>
+      engine?.on?.('widget-layout', (p) => {
+        if (p.session === session) loadArrangement(session);
+      }),
+    [engine, session],
+  );
 
   const tabsOf = (r: Region): OfferedWidget[] => r.tabs.filter((t) => !a.closed.includes(t)).map((t) => byId.get(t)).filter((w): w is OfferedWidget => !!w);
   const activeOf = (r: Region, tabs: OfferedWidget[]): OfferedWidget | undefined => tabs.find((w) => w.id === r.active) ?? tabs[0];
