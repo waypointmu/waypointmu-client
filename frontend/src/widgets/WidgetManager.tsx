@@ -198,7 +198,7 @@ export function WidgetManager() {
             </div>
             <div className="uw-field">
               <label htmlFor="uw-icon">Icon</label>
-              <IconPicker value={draft.icon} fallback={(draft.name || draft.id || '?').slice(0, 1).toUpperCase()} disabled={fixed} onChange={(icon) => set({ icon })} />
+              <IconPicker id="uw-icon" value={draft.icon} fallback={(draft.name || draft.id || '?').slice(0, 1).toUpperCase()} disabled={fixed} onChange={(icon) => set({ icon })} />
             </div>
             <div className="uw-field">
               <span className="uw-label">Loads</span>
