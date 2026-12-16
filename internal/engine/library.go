@@ -24,6 +24,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/perm"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
+	"github.com/waypointmu/waypointmu/pkg/stdlib"
 )
 
 // LibWorld is one world's activation of a library package (frontend contract: LibWorld).
@@ -128,7 +129,29 @@ func (e *Engine) Library(worlds []string) []LibItem {
 			}
 			out = append(out, e.libItem(m, it, known))
 		}
+		out = append(out, stdlibItems(out)...)
 	})
+	return out
+}
+
+// stdlibItems are the standard library the engine carries (cairn, for JavaScript and for Lua): not
+// files in the library, but present, and what a package's "libraries" entry asks for. A row is added
+// only when the list has none with that id.
+func stdlibItems(have []LibItem) []LibItem {
+	var out []LibItem
+	for _, lang := range []string{"js", "lua"} {
+		src, ok := stdlib.Sources[lang]
+		id := "cairn-" + lang
+		if !ok || slices.ContainsFunc(have, func(x LibItem) bool { return x.ID == id }) {
+			continue
+		}
+		name := map[string]string{"js": "JavaScript", "lua": "Lua"}[lang]
+		out = append(out, LibItem{ID: id, Title: "Cairn (" + name + ")", Kind: mpkg.KindLib, Lang: lang, Version: src.Version,
+			Scope: mpkg.ScopeGlobal, Scopes: []string{mpkg.ScopeGlobal}, Trust: "official", Source: "built in to this client", Builtin: true,
+			State: mpkg.LibActive, StateText: "Running", Where: "every " + name + " package", ActiveIn: []string{}, Worlds: []LibWorld{},
+			Versions: []string{src.Version}, CanGlobal: true,
+			Note: "The standard library, carried by the engine. Packages ask for it as \"cairn\"."})
+	}
 	return out
 }
 
