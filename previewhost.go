@@ -278,7 +278,7 @@ func (h *previewHub) control(a *App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "a JSON object", http.StatusBadRequest)
 		return
 	}
-	// these two need no page: the editor uses them between scenes, when none may be open
+	// these need no page: the editor uses them between scenes, when none may be open
 	var req struct {
 		Op   string `json:"op"`
 		Text string `json:"text"`
@@ -287,6 +287,23 @@ func (h *previewHub) control(a *App, w http.ResponseWriter, r *http.Request) {
 		switch req.Op {
 		case "clear":
 			h.clear(a)
+			_, _ = w.Write([]byte(`{"ok":true}`))
+			return
+		case "layout":
+			// the scene's arrangement of the widget container; "" is the client's own
+			info, err := a.Hello()
+			if err == nil {
+				for _, s := range info.Sessions {
+					if err = a.SetWidgetLayout(s.ID, req.Text); err != nil {
+						break
+					}
+					h.emit(nil, "widget-layout", map[string]string{"session": s.ID})
+				}
+			}
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusConflict)
+				return
+			}
 			_, _ = w.Write([]byte(`{"ok":true}`))
 			return
 		case "input":
