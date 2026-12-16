@@ -47,6 +47,8 @@ export interface Arrangement {
   input: 'text' | 'full';
   /** how the player has each widget look: text size, opacity, title bar, lock */
   look?: Record<string, Look>;
+  /** GMCP+ widgets whose placement from the old choices file has been taken over (migrate.ts) */
+  migrated?: string[];
 }
 
 export function setLook(a: Arrangement, id: string, change: Look): Arrangement {
@@ -507,7 +509,7 @@ export function parse(text: string): Arrangement {
     for (const [k, b] of Object.entries(o.floats ?? {})) {
       if (b && [b.x, b.y, b.w, b.h].every((n) => typeof n === 'number' && Number.isFinite(n))) floats[k] = { x: b.x, y: b.y, w: b.w, h: b.h };
     }
-    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed), input: o.input === 'full' ? 'full' : 'text', ...(Object.keys(parseLooks(o.look)).length ? { look: parseLooks(o.look) } : {}) };
+    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed), input: o.input === 'full' ? 'full' : 'text', ...(Object.keys(parseLooks(o.look)).length ? { look: parseLooks(o.look) } : {}), ...(strings(o.migrated).length ? { migrated: strings(o.migrated) } : {}) };
   } catch {
     return d;
   }

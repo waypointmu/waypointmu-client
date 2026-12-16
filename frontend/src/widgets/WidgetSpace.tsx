@@ -28,6 +28,8 @@ import { useOfferedWidgets, type OfferedWidget } from './sources';
 import { useModel } from '../model/store';
 import { RegionEditor } from './RegionEditor';
 import { WidgetsOwned } from './owned';
+import { migrate, toMigrate } from './migrate';
+import { useGplus } from '../gplus/store';
 import { WidgetMenu, widgetMenu, USUAL_TEXT, type Look } from './WidgetMenu';
 import { DockSlot } from '../gplus/dockSlot';
 import './widgets.css';
@@ -228,6 +230,13 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     },
     [session],
   );
+
+  // where the player had a game's widgets before there was one container, taken over once
+  const gameWidgets = useGplus((s) => s.by[session]?.model.widgets);
+  useEffect(() => {
+    if (!stored || !size.w || !size.h || !gameWidgets || !toMigrate(stored, gameWidgets)) return;
+    useWidgets.getState().change(session, (x) => migrate(x, gameWidgets, size));
+  }, [session, stored, gameWidgets, size]);
 
   const ids = offered.map((w) => w.id).join('\n');
   const a = useMemo(() => place(stored ?? defaultArrangement(), ids ? ids.split('\n') : []), [stored, ids]);

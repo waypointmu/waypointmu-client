@@ -86,7 +86,7 @@ function Menu({ session, close, at }: { session: string; close: () => void; at: 
           ))}
         </div>
       )}
-      {item('Reset layout', () => change(session, () => defaultArrangement()))}
+      {item('Reset layout', () => change(session, (x) => ({ ...defaultArrangement(), ...(x.migrated ? { migrated: x.migrated } : {}) })))}
       {model && (
         <>
           <hr />

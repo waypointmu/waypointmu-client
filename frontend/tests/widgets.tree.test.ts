@@ -1,3 +1,4 @@
+import { migrate, toMigrate, type SavedWidget } from '../src/widgets/migrate';
 import { EDGES, edgeOn, setEdge } from '../src/widgets/tree';
 import { widgetMenu } from '../src/widgets/WidgetMenu';
 import { setLook } from '../src/widgets/tree';
@@ -282,5 +283,44 @@ describe('the sides\' snap regions', () => {
     const a = place(defaultArrangement(), [PKG]);
     const s = solve(a.root, box, (r) => r.tabs.length > 0);
     expect(s.leaves.map((p) => leafKey(p.leaf))).toEqual([TEXT, 'right-top']);
+  });
+});
+
+describe('taking over a GMCP+ widget\'s old placement', () => {
+  const space = { w: 1000, h: 600 };
+  const old: SavedWidget[] = [
+    { id: 'health', zone: 'top', h: 120, saved: true },
+    { id: 'contacts', zone: 'left', w: 250, saved: true, textSize: 16, locked: true },
+    { id: 'hail', zone: 'left', tab: 'a', saved: true, collapsed: true },
+    { id: 'log', zone: 'left', tab: 'a', saved: true, titlebar: false },
+    { id: 'map', zone: 'bottom', saved: true },
+    { id: 'radar', zone: 'float', x: 400, y: 120, w: 300, h: 240, opacity: 0.7, saved: true },
+    { id: 'stock', zone: 'right' },
+  ];
+  const a = migrate(defaultArrangement(), old, space);
+  const where = (id: string) => regions(a.root).find((r) => r.tabs.includes(`gp:${id}`));
+  it('keeps the zone, the tabs and the float', () => {
+    expect(where('health')?.id).toBe('top');
+    expect(where('contacts')?.id).toBe('left');
+    expect(where('hail')?.id).toBe(where('log')?.id);
+    expect(where('hail')?.id).not.toBe('left');
+    expect(edgeOn(a.root, 'bottom')).toBe(true);
+    expect(where('map')?.id).toBe('bottom');
+    expect(a.floats['gp:radar']).toEqual({ x: 0.4, y: 0.2, w: 0.3, h: 0.4 });
+  });
+  it('keeps the fold and the look', () => {
+    expect(a.collapsed).toEqual(['gp:hail']);
+    expect(a.look).toEqual({ 'gp:contacts': { text: 16, locked: true }, 'gp:log': { bare: true }, 'gp:radar': { opacity: 0.7 } });
+  });
+  it('keeps the width of a dock', () => {
+    const root = a.root as Extract<TreeNode, { kind: 'split' }>;
+    const s = solve(root, box, (r) => r.id === 'left');
+    expect(s.leaves.find((p) => leafKey(p.leaf) === 'left')!.box.w).toBeCloseTo(250, -1);
+  });
+  it('leaves what was never arranged, and happens once', () => {
+    expect(where('stock')).toBeUndefined();
+    expect(toMigrate(a, old)).toBe(false);
+    const moved = dropInto(a, 'gp:health', 'right-top');
+    expect(migrate(parse(JSON.stringify(moved)), old, space).root).toEqual(parse(JSON.stringify(moved)).root);
   });
 });
