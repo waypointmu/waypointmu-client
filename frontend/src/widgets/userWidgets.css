@@ -261,28 +261,28 @@
   height: 380px;
   margin: 4px 0 0;
 }
-.uw-iconpop .ep-tabs {
+.emoji-picker.uw-iconpop .ep-tabs {
   flex-wrap: wrap;
 }
-.uw-iconpop .ep-tabs button {
+.emoji-picker.uw-iconpop .ep-tabs button {
   flex: 0 0 auto;
   min-width: 0;
   height: auto;
   padding: 3px 7px;
   font-size: 12px;
 }
-.uw-iconpop .ep-grid button[aria-pressed='true'] {
+.emoji-picker.uw-iconpop .ep-grid button[aria-pressed='true'] {
   border-color: var(--ui-accent);
   background: color-mix(in srgb, var(--ui-accent) 22%, transparent);
 }
-.uw-iconpop .ep-typed {
+.emoji-picker.uw-iconpop .ep-typed {
   align-items: center;
 }
-.uw-iconpop .ep-typed label {
+.emoji-picker.uw-iconpop .ep-typed label {
   white-space: nowrap;
   color: var(--ui-text-dim);
 }
-.uw-iconpop .ep-typed input {
+.emoji-picker.uw-iconpop .ep-typed input {
   flex: 1;
   min-width: 0;
   font-size: 14px;
