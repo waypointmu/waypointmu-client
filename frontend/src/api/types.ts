@@ -584,6 +584,8 @@ export interface UserWidget extends UserWidgetDef {
   missing?: string;
   /** the windows its script has open in the world */
   windows?: string[];
+  /** the window it opens once its data arrives (the browser build's compiled-in packages): shown as "waiting for data" until then */
+  expect?: string[];
 }
 
 export interface UserWidgets {

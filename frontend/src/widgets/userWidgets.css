@@ -210,3 +210,11 @@
   text-align: center;
   color: color-mix(in srgb, var(--ui-text, var(--fg)) 62%, transparent);
 }
+/* an enabled widget whose data has not arrived yet */
+.uw-waiting {
+  margin: 0;
+  padding: 14px;
+  color: var(--ui-muted);
+  font-size: 12.5px;
+  font-style: italic;
+}
