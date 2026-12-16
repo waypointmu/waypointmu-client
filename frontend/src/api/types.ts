@@ -436,7 +436,7 @@ export interface AwayItem {
 
 export interface Settings {
   theme: string;
-  /** GMCP+ screens (Tools > Layout Settings): the default view of a place not chosen for. */
+  /** GMCP+ screens (Preferences > Display > GMCP+): the default view of a place not chosen for. */
   gplusView?: '' | 'immersive' | 'widgets';
   /** The input line's (and editor's) height of each world, in pixels. */
   inputHeights?: Record<string, number>;

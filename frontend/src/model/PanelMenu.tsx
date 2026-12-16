@@ -3,8 +3,7 @@
 // underlined one), arrows move, Enter runs, Esc closes. The same items as the Window menu.
 import { useEffect, useRef, useState } from 'react';
 import { useDevTools } from '../devtools/store';
-import { toggleHints } from '../devtools/hints';
-import { placePanel, popOutPanel, showNumbers, winnav } from '../devtools/winnav';
+import { placePanel, popOutPanel, winnav } from '../devtools/winnav';
 import { useModel } from './store';
 
 interface Item {
@@ -27,7 +26,7 @@ export function panelMenus(session: string, window: string, title: string): Menu
   const flagged = panels.filter((p) => !!p.attention);
   const name = (p: { title: string; window: string }): string => p.title || p.window;
   const place = (op: string, arg = '') => () => void placePanel(window, op, arg);
-  return [
+  const menus = [
     {
       label: 'Panel',
       key: 'P',
@@ -61,15 +60,13 @@ export function panelMenus(session: string, window: string, title: string): Menu
       label: 'View',
       key: 'V',
       items: [
-        { label: 'Focus Mode', key: 'F', run: () => void winnav('focus') },
-        { label: 'Window Hints', key: 'H', run: toggleHints },
-        { label: 'Panel Numbers', key: 'N', run: showNumbers },
         ...hidden.map((p) => ({ label: `Show ${name(p)}`, key: '', run: () => void placePanel(p.window, 'show') })),
         ...pending.map((p) => ({ label: `Show pending ${name(p)}`, key: '', run: () => void placePanel(p.window, 'show') })),
         ...flagged.map((p) => ({ label: `Go to ${name(p)} (${p.attention})`, key: '', run: () => void winnav('goto', p.window) })),
       ],
     },
   ];
+  return menus.filter((m) => m.items.length > 0); // View lists only hidden, pending and flagged panels
 }
 
 const underline = (label: string, key: string) => {

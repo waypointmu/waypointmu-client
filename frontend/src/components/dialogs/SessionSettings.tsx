@@ -8,6 +8,7 @@ import { squatterLabel } from '../../lib/tfcontrol';
 import type { RelayBook, WorldConfig } from '../../api/types';
 import { isGameTypeChoice } from '../../api/types';
 import { detectedLabel } from './WorldManager';
+import { useGplus } from '../../gplus/store';
 
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div className="sset-row">
@@ -29,6 +30,7 @@ export function SessionSettings() {
   const worlds = useUi((s) => s.worlds);
   const s = useSessions((st) => (sid ? st.sessions[sid] : undefined));
   const [name, setName] = useState(s?.name ?? '');
+  const gplus = useGplus((st) => !!(sid && st.by[sid]));
   const [route, setRoute] = useState(s?.via ?? 'direct');
   const [msg, setMsg] = useState('');
   // a relay's world: its record on the relay is what a game type chosen here is saved in
@@ -197,6 +199,14 @@ export function SessionSettings() {
               : "Changing it affects this connection only; a world's own setting is in Worlds."}
           </p>
         </fieldset>
+
+        {gplus && (
+          <p>
+            <button type="button" onClick={() => useUi.getState().openDialog('gplus')}>
+              GMCP+ Layout Settings...
+            </button>
+          </p>
+        )}
 
         {record && (
           <p>

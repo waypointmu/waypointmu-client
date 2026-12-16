@@ -1,8 +1,9 @@
+import { collectsScriptErrors } from '../../lib/scriptErrors';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { handleMenuAction } from '../../state/controller';
 import { useControllerRef } from '../../state/controller-context';
-import { useSessions, useUi } from '../../state/stores';
+import { useSessions, useUi, useSettings } from '../../state/stores';
 import { NOT_OFFERED, useEditorOffered } from '../../screens/objectEditor';
 import type { Platform } from '../../lib/platform';
 import type { EngineAPI as Engine, MenuEntry, MenuModel, WindowEntry } from '../../api/types';
@@ -97,14 +98,11 @@ export const MENUS: readonly Menu[] = [
       { label: 'Object Editor', key: 'O', shortcut: 'Ctrl+E', action: 'editor', needsSession: true },
       { label: 'Script Log...', key: 'S', action: 'scriptlog' },
       'sep',
-      { label: 'Next Panel', key: 'N', shortcut: 'Ctrl+X N', action: 'winnav-next' },
-      { label: 'Previous Panel', key: 'v', shortcut: 'Ctrl+X P', action: 'winnav-prev' },
-      { label: 'Back to World', key: 'W', shortcut: 'Ctrl+X Ctrl+X', action: 'winnav-world' },
-      { label: 'Close Panel', key: 'C', shortcut: 'Ctrl+X 0', action: 'winnav-close' },
-      { label: 'Show Panel Numbers', key: 'u', shortcut: 'Ctrl+X /', action: 'winnav-hints' },
-      { label: 'Focus Mode', key: 'd', shortcut: 'Ctrl+X F', action: 'winnav-focus' },
-      { label: 'Arrange Panel', key: 'A', shortcut: 'Ctrl+X W', action: 'winnav-mode' },
-      { label: 'Show Hints', key: 'H', action: 'hints-toggle' },
+      { label: 'Next Panel', key: 'N', action: 'winnav-next' },
+      { label: 'Previous Panel', key: 'v', action: 'winnav-prev' },
+      { label: 'Back to World', key: 'W', action: 'winnav-world' },
+      { label: 'Close Panel', key: 'C', action: 'winnav-close' },
+      { label: 'Arrange Panel', key: 'A', action: 'winnav-mode' },
     ],
   },
   {
@@ -117,7 +115,6 @@ export const MENUS: readonly Menu[] = [
       { label: 'Package Manager...', key: 'P', action: 'packages' },
       { label: 'Widget Manager...', key: 'W', action: 'widget-manager' },
       { label: 'Libraries...', key: 'L', action: 'libraries' },
-      { label: 'Layout Settings...', key: 'y', action: 'layout-settings' },
       'sep',
       { label: 'Report a Bug...', key: 'R', action: 'bugreport' },
     ],
@@ -390,14 +387,25 @@ export function Items({
  * access keys and Alt+letter all work.
  */
 /** The menus of the in-window menu bar, composed from the world menus and the window list (shared by the bar and the header's dropdown). */
+/** View > Script Log is offered only while script errors are collected (Preferences > Scripting > Errors). */
+function gateScriptLog(menus: Menu[], collected: boolean): Menu[] {
+  if (collected) return menus;
+  return menus.map((m) => ({ ...m, items: m.items.filter((it) => it === 'sep' || it.action !== 'scriptlog') }));
+}
+
 export function useMenus(): Menu[] {
+  const logged = useSettings((s) => collectsScriptErrors(s.settings));
   const engine = useUi((s) => s.engine);
   const editorOffered = useEditorOffered();
   const model = useMenuModel();
   const windows = useWindowList();
   return useMemo(
-    () => gateEditorItems(withWindowMenu(composeMenus(MENUS, model, engine), windows, engine), editorOffered),
-    [model, windows, engine, editorOffered],
+    () =>
+      gateScriptLog(
+        gateEditorItems(withWindowMenu(composeMenus(MENUS, model, engine), windows, engine), editorOffered),
+        logged,
+      ),
+    [model, windows, engine, editorOffered, logged],
   );
 }
 

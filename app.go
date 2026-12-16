@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -972,8 +973,12 @@ func (a *App) SaveSettings(s config.Settings) error {
 	if err != nil {
 		return err
 	}
+	logWas := a.scriptLogOffered()
 	if err := cfg.SaveSettings(s); err != nil {
 		return err
+	}
+	if runtime.GOOS == "darwin" && logWas != a.scriptLogOffered() {
+		go a.applyNativeMenu() // View > Script Log appears or goes
 	}
 	if e, err := a.engine(); err == nil {
 		kecho := "off"

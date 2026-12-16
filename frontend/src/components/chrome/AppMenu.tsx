@@ -107,10 +107,6 @@ export function MacPopover({ close }: { close(): void }) {
         </button>
         <hr role="separator" />
       </div>
-      <button type="button" role="menuitem" onClick={() => act('winnav-focus')}>
-        <span className="dh-check" aria-hidden="true" />
-        Focus Mode
-      </button>
       <button type="button" role="menuitemcheckbox" aria-checked={dev} onClick={toggleDev}>
         <span className="dh-check" aria-hidden="true">{dev ? '✓' : ''}</span>
         Developer Mode
