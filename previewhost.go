@@ -278,13 +278,38 @@ func (h *previewHub) control(a *App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "a JSON object", http.StatusBadRequest)
 		return
 	}
+	// these two need no page: the editor uses them between scenes, when none may be open
 	var req struct {
-		Op string `json:"op"`
+		Op   string `json:"op"`
+		Text string `json:"text"`
 	}
-	if json.Unmarshal(body, &req) == nil && req.Op == "clear" {
-		h.clear(a)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-		return
+	if json.Unmarshal(body, &req) == nil {
+		switch req.Op {
+		case "clear":
+			h.clear(a)
+			_, _ = w.Write([]byte(`{"ok":true}`))
+			return
+		case "input":
+			info, err := a.Hello()
+			if err == nil && len(info.Sessions) == 0 {
+				err = fmt.Errorf("no world is open")
+			}
+			if err == nil {
+				id := info.Sessions[0].ID
+				for _, s := range info.Sessions {
+					if s.ID == info.Foreground {
+						id = s.ID
+					}
+				}
+				err = a.InputTyped(id, req.Text)
+			}
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusConflict)
+				return
+			}
+			_, _ = w.Write([]byte(`{"ok":true}`))
+			return
+		}
 	}
 	ch := make(chan json.RawMessage, 1)
 	h.mu.Lock()
@@ -341,6 +366,30 @@ func previewSeed() (world string, err error) {
 	return world, nil
 }
 
+// previewAllow answers what the linked packages ask to be allowed: they are the author's own, in a data folder that is
+// thrown away, and a first-use question would sit over every scene. $WPMU_PREVIEW_ASK=1 leaves them on screen.
+func previewAllow(ctx context.Context, a *App) {
+	if os.Getenv("WPMU_PREVIEW_ASK") == "1" {
+		return
+	}
+	t := time.NewTicker(200 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			qs, err := a.PendingPermissions()
+			if err != nil {
+				continue
+			}
+			for _, q := range qs {
+				_ = a.AnswerPermission(q.ID, "always")
+			}
+		}
+	}
+}
+
 func runPreviewHost() int {
 	fail := func(err error) int {
 		fmt.Fprintln(os.Stderr, "preview host:", err)
@@ -388,6 +437,7 @@ func runPreviewHost() int {
 	}
 	eng.Start()
 	a.watchFolders(ctx.Done())
+	go previewAllow(ctx, a)
 	if world != "" {
 		// connected before a page is there, so the page opens on the game and measures its text area in full
 		if _, err := a.Connect(ConnectTarget{WorldID: world}); err != nil {
