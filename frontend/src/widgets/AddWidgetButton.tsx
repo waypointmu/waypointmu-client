@@ -80,7 +80,7 @@ function Menu({ world, name, at }: { world: string; name: string; at: { top: num
   );
 }
 
-export function AddWidgetButton() {
+export function AddWidgetButton({ iconClass = 'dh-icon' }: { iconClass?: string }) {
   const fg = useSessions((s) => (s.fg && s.sessions[s.fg] && !s.fg.startsWith('@') ? s.fg : ''));
   const name = useSessions((s) => s.sessions[fg]?.name || fg);
   const consoleOpen = useUi((s) => s.consoleOpen);
@@ -115,7 +115,7 @@ export function AddWidgetButton() {
     <span className="ws-tool uw-tool" ref={wrap}>
       <button
         type="button"
-        className="dh-icon"
+        className={iconClass}
         aria-label="Add a widget"
         aria-haspopup="menu"
         aria-expanded={open}
