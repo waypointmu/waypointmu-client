@@ -180,6 +180,8 @@ export interface WorldConfig {
   gameType?: string;
   /** Local echo for this world: '' follows the setting, 'on' or 'off'. */
   localEcho?: '' | 'on' | 'off';
+  /** The browser build: whether the relay compresses this world's connection to the page; '' follows Preferences > Connection. */
+  compression?: '' | 'on' | 'off';
   /** A local development game: its definition, packs and sounds may come over plain http from its own loopback origin. */
   devHttp?: boolean;
   /** This world's script limits; a field left out inherits the global value (Preferences > Scripting > Script limits). */
@@ -458,6 +460,8 @@ export interface Settings {
   screenReader: boolean;
   pauseOnScroll: boolean;
   defaultEncoding: 'utf-8' | 'latin1';
+  /** The browser build: the relay compresses what it sends the page (a world can say otherwise). */
+  compressRelay: boolean;
   truecolor: true;
   /** Height in px of the single-line input area; 0 = automatic (one line, grows to 8). */
   inputHeight: number;
@@ -1515,6 +1519,7 @@ export const DEFAULT_SETTINGS: Settings = {
   screenReader: false,
   pauseOnScroll: true,
   defaultEncoding: 'utf-8',
+  compressRelay: true,
   truecolor: true,
   inputHeight: 0,
   editorHeight: 240,

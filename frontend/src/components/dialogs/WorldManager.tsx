@@ -942,6 +942,19 @@ export function WorldManager() {
                     <option value="latin1">Latin-1</option>
                   </select>
                 </Field>
+                {isWebApp() && (
+                  <Choice
+                    label="Compression"
+                    value={draft.compression ?? ''}
+                    options={[
+                      ['', 'Use default'],
+                      ['on', 'On'],
+                      ['off', 'Off'],
+                    ]}
+                    onChange={(v) => set('compression', v)}
+                    hint="Whether the relay compresses what it sends your browser. Turn it off if this game's text arrives late or garbled."
+                  />
+                )}
                 <div className="checks">
                   <label className="check">
                     <input
