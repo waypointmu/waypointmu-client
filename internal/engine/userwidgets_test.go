@@ -73,3 +73,49 @@ func TestUserWidgetScripts(t *testing.T) {
 		})
 	}
 }
+
+// The window is told which windows a widget's script has open (it puts them in the chosen region),
+// and switching the widget off closes them.
+func TestUserWidgetWindows(t *testing.T) {
+	g := newFakeGame(t)
+	e, r := newEngine(t)
+	if _, err := e.Connect(WorldSpec{Name: "w", Host: "127.0.0.1", Port: g.port()}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, r, "greeting", func() bool { return r.has("w|game|Welcome to the test game.") })
+	p := filepath.Join(t.TempDir(), "side.js")
+	src := `export function start() {
+  wpmu.ui.wm.window({ id: "side", title: "Side", surface: "dock" }, wpmu.ui.Label({ text: "hello" }));
+}`
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.PlayerSend("w", "/widget new side "+p+" left")
+	eventually(t, r, "defined", func() bool { return r.has("Widget side is defined") })
+	e.PlayerSend("w", "/widget on side")
+	windows := func() []string {
+		l, err := e.UserWidgetList("w")
+		if err != nil || len(l.Widgets) != 1 {
+			t.Fatalf("%v %+v", err, l)
+		}
+		return l.Widgets[0].Windows
+	}
+	eventually(t, r, "its window", func() bool { return len(windows()) == 1 })
+	e.PlayerSend("w", "/widget off side")
+	eventually(t, r, "closed", func() bool {
+		n := -1
+		_ = e.Do(func() { n = len(e.sc.wms["w"].Windows("")) })
+		return len(windows()) == 0 && n >= 0
+	})
+	var left []string
+	_ = e.Do(func() {
+		for _, win := range e.sc.wms["w"].Windows("") {
+			if win.Spec.ID == "side" {
+				left = append(left, string(win.Owner))
+			}
+		}
+	})
+	if len(left) != 0 {
+		t.Fatalf("the window is still there after /widget off: %v", left)
+	}
+}
