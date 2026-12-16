@@ -10,11 +10,13 @@ import { attentionMark, modelWindows } from '../model/ModelWindows';
 import { ServerWidgetBody, WidgetBody } from './WidgetBody';
 import { arrange, isHidden, removeWidget, useGplus } from '../gplus/store';
 import type { SourceActions } from './WidgetMenu';
+import { useUserWidgets } from './userWidgets';
 import { popOutPanel } from '../devtools/winnav';
 import '../../packages/model-view/src/model.css';
 import '../model/model.css';
 import '../../packages/model-view/src/gplus/gplus.css';
 import '../gplus/gplus.css';
+import './userWidgets.css';
 
 export interface OfferedWidget {
   /** unique in the world, and the same next session: what the arrangement holds */
@@ -46,6 +48,7 @@ export function useOfferedWidgets(session: string): OfferedWidget[] {
   const popped = useModel((s) => s.popped);
   const model = useGplus((s) => s.by[session]?.model);
   const hidden = useGplus((s) => isHidden(s, session));
+  const mine = useUserWidgets((s) => s.by[session]?.widgets);
   return useMemo(() => {
     const out: OfferedWidget[] = [];
     const seen = new Set<string>();
@@ -97,6 +100,20 @@ export function useOfferedWidgets(session: string): OfferedWidget[] {
         });
       }
     }
+    // a widget that is on and has not been sent its data yet still has its window, saying so
+    for (const u of mine ?? []) {
+      const id = u.expect?.[0] ? `win:${u.expect[0]}` : '';
+      if (!id || !u.enabled || seen.has(id.slice(4)) || out.some((w) => w.id === id) || popped.includes(`${session}\u0000${id.slice(4)}`)) continue;
+      out.push({
+        id,
+        title: u.name || u.id,
+        content: (
+          <p className="uw-waiting" role="status">
+            Waiting for data…
+          </p>
+        ),
+      });
+    }
     return out;
-  }, [session, layout, trees, panels, popped, model, hidden]);
+  }, [session, layout, trees, panels, popped, model, hidden, mine]);
 }
