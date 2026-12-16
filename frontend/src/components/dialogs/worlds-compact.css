@@ -96,7 +96,7 @@
   text-align: left;
   background: var(--ui-panel-alt);
   border: 1px solid var(--ui-border);
-  border-radius: 10px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
   padding: 0 14px;
 }
 .wm-quick-form {
@@ -193,7 +193,7 @@
   padding: 16px 14px;
   min-height: 96px;
   border: 1px solid var(--ui-border);
-  border-radius: 12px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.5);
   background: var(--ui-panel-alt);
   -webkit-touch-callout: none;
   user-select: none;
@@ -229,7 +229,7 @@
 .wm-wbody .wm-kind {
   padding: 1px 10px;
   border: 1px solid var(--ui-border);
-  border-radius: 10px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
   font-size: 14px;
   color: var(--ui-text-dim);
 }
@@ -244,9 +244,9 @@
 .wm-unread {
   margin-left: 8px;
   padding: 0 6px;
-  border-radius: 9px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.125);
   background: var(--ui-accent);
-  color: var(--ui-accent-text, #fff);
+  color: var(--ui-accent-text);
   font-size: 14px;
 }
 .wm-wconnect {
@@ -255,7 +255,7 @@
   min-width: 104px;
   min-height: 52px;
   font-size: 17px;
-  border-radius: 12px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.5);
 }
 .wm-sr {
   position: absolute;
@@ -289,9 +289,9 @@
   line-height: 1;
   padding-bottom: 4px;
   background: var(--ui-accent);
-  color: var(--ui-accent-text, #fff);
+  color: var(--ui-accent-text);
   border: 0;
-  box-shadow: 0 4px 14px #0008;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ui-shadow) 53%, transparent);
   z-index: 3;
 }
 
@@ -400,7 +400,7 @@
 }
 .wm-card {
   border: 1px solid var(--ui-border);
-  border-radius: 12px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.5);
   background: var(--ui-panel-alt);
 }
 .wm-card > h3 {
@@ -478,7 +478,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: #0007;
+  background: color-mix(in srgb, var(--ui-shadow) 47%, transparent);
 }
 .wm-menu {
   width: min(100%, 520px);

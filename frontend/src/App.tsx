@@ -12,6 +12,7 @@ import { useSessions, useSettings, useUi } from './state/stores';
 import { useTheme } from './state/hooks';
 import { usePublishTheme } from './state/publishTheme';
 import { applyTheme } from './themes';
+import { applyThemeLayout } from './widgets/store';
 import { LiveRegion } from './components/output/LiveRegion';
 import { BusyAnnouncer } from './components/busy/BusyIndicator';
 import { applyBusy, followConnecting } from './state/busy';
@@ -282,6 +283,7 @@ export function App({ engine }: { engine: EngineAPI }) {
 
   useEffect(() => {
     applyTheme(theme);
+    applyThemeLayout(theme.layout);
     syncTitleBarColours(theme); // the window frame follows the theme (titlebar.go)
   }, [theme]);
   const tb = useTitleBar();

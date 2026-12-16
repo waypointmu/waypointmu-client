@@ -39,6 +39,18 @@ export const fallbackTheme: Theme = {
     "accentText": "#04141a",
     "danger": "#ff6b6b",
     "warn": "#ffb547",
-    "ok": "#3ddc97"
+    "ok": "#3ddc97",
+    "tertiary": "#af87d7",
+    "quaternary": "#87d7af",
+    "headerAccent": "#5fd0e0"
+  },
+  "shape": { "radius": 8, "borderWidth": 1, "spacing": 1 },
+  "widgets": {
+    "card": { "radius": 14 },
+    "gauge": { "height": 12, "radius": 999 }
+  },
+  "layout": {
+    "regions": { "left": 0.2, "right": 0.24, "top": true, "bottom": false },
+    "input": "text"
   }
 };

@@ -3,7 +3,8 @@
 // write here.
 import { create } from 'zustand';
 import { useSessions, useUi } from '../state/stores';
-import { defaultArrangement, parse, type Arrangement, type TreeNode } from './tree';
+import { defaultArrangement, parse, setLayoutDefaults, type Arrangement, type TreeNode } from './tree';
+import type { ThemeLayout } from '../themes/schema';
 
 interface State {
   by: Record<string, Arrangement | undefined>;
@@ -54,6 +55,14 @@ export function loadArrangement(session: string): void {
       saved.set(session, text);
       useWidgets.setState((s) => ({ by: { ...s.by, [session]: parse(text) } }));
     });
+}
+
+/** The theme's starting layout. Only worlds with nothing saved take it: a player's arrangement always wins. */
+export function applyThemeLayout(layout: ThemeLayout | undefined): void {
+  if (!setLayoutDefaults(layout)) return;
+  useWidgets.setState((s) => ({
+    by: Object.fromEntries(Object.entries(s.by).map(([id, a]) => [id, saved.get(id) ? a : defaultArrangement()])),
+  }));
 }
 
 export function forgetArrangements(): void {

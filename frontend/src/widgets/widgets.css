@@ -33,8 +33,8 @@ body.ws-dragging iframe {
 .ws-frame {
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
+  border: var(--ui-border-width, 1px) solid var(--ui-border);
+  border-radius: var(--ui-radius, 8px);
   background: var(--ui-panel, var(--bg));
   overflow: hidden;
 }
@@ -43,7 +43,7 @@ body.ws-dragging iframe {
   background: transparent;
 }
 .ws-frame.ws-floating {
-  box-shadow: 0 8px 28px color-mix(in srgb, #000 38%, transparent);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--ui-shadow) 38%, transparent);
 }
 .ws-title {
   display: flex;
@@ -52,7 +52,8 @@ body.ws-dragging iframe {
   box-sizing: border-box;
   padding: 0 4px 0 10px;
   border-bottom: 1px solid var(--ui-border);
-  background: color-mix(in srgb, var(--ui-text, var(--fg)) 5%, transparent);
+  background: var(--w-title-bg, color-mix(in srgb, var(--ui-text, var(--fg)) 5%, transparent));
+  color: var(--w-title-text, inherit);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -69,7 +70,7 @@ body.ws-dragging iframe {
   white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
-  color: var(--ui-text, var(--fg));
+  color: var(--w-title-text, var(--ui-text, var(--fg)));
 }
 .ws-tabs {
   flex: 1 1 auto;
@@ -90,9 +91,9 @@ body.ws-dragging iframe {
   padding: 0 9px;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--w-tab-radius, 6px) var(--w-tab-radius, 6px) 0 0;
   background: transparent;
-  color: color-mix(in srgb, var(--ui-text, var(--fg)) 62%, transparent);
+  color: color-mix(in srgb, var(--w-title-text, var(--ui-text, var(--fg))) 62%, transparent);
   font: inherit;
   font-size: 12px;
   cursor: grab;
@@ -103,11 +104,11 @@ body.ws-dragging iframe {
   background: color-mix(in srgb, var(--ui-text, var(--fg)) 6%, transparent);
 }
 .ws-tab[aria-selected='true'] {
-  color: var(--ui-text, var(--fg));
+  color: var(--w-tab-active-text, var(--ui-text, var(--fg)));
   font-weight: 600;
-  background: var(--ui-panel, var(--bg));
+  background: var(--w-tab-active-bg, var(--ui-panel, var(--bg)));
   border-color: var(--ui-border);
-  box-shadow: inset 0 2px 0 var(--ui-accent);
+  box-shadow: inset 0 2px 0 var(--w-tab-indicator, var(--ui-accent));
 }
 .ws-tools {
   flex: 0 0 auto;
@@ -121,9 +122,9 @@ body.ws-dragging iframe {
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.625);
   background: transparent;
-  color: color-mix(in srgb, var(--ui-text, var(--fg)) 60%, transparent);
+  color: color-mix(in srgb, var(--w-title-text, var(--ui-text, var(--fg))) 60%, transparent);
   cursor: pointer;
 }
 .ws-tools button:hover,
@@ -142,7 +143,7 @@ body.ws-dragging iframe {
   justify-content: safe center;
   overflow: auto;
   border-radius: 0 0 7px 7px;
-  padding: 8px 10px;
+  padding: calc(8px * var(--ui-space, 1)) calc(10px * var(--ui-space, 1));
   color: var(--ui-text, var(--fg));
 }
 .ws-body > .mw-root {
@@ -258,10 +259,10 @@ body.ws-dragging iframe {
   overflow: auto;
   padding: 6px;
   border: 1px solid var(--ui-border);
-  border-radius: 10px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
   background: var(--ui-panel, var(--bg));
   color: var(--ui-text, var(--fg));
-  box-shadow: 0 10px 30px color-mix(in srgb, #000 40%, transparent);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--ui-shadow) 40%, transparent);
   font-size: 12.5px;
 }
 .ws-menu-head {
@@ -284,7 +285,7 @@ body.ws-dragging iframe {
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -320,7 +321,7 @@ body.ws-dragging iframe {
   display: grid;
   place-items: center;
   border: 2px dashed color-mix(in srgb, var(--ui-accent) 65%, transparent);
-  border-radius: 9px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.125);
   background: color-mix(in srgb, var(--ui-accent) 9%, transparent);
   transition:
     background 0.1s,
@@ -354,7 +355,7 @@ body.ws-dragging iframe {
   position: absolute;
   box-sizing: border-box;
   border: 2px solid var(--ui-accent);
-  border-radius: 9px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.125);
   background: color-mix(in srgb, var(--ui-accent) 28%, transparent);
 }
 .ws-chip {
@@ -363,14 +364,14 @@ body.ws-dragging iframe {
   flex-direction: column;
   gap: 1px;
   padding: 5px 10px;
-  border-radius: 8px;
+  border-radius: var(--ui-radius, 8px);
   border: 1px solid var(--ui-accent);
   background: var(--ui-panel, var(--bg));
   color: var(--ui-text, var(--fg));
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  box-shadow: 0 6px 18px color-mix(in srgb, #000 35%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ui-shadow) 35%, transparent);
 }
 .ws-chip small {
   font-weight: 400;
@@ -380,20 +381,19 @@ body.ws-dragging iframe {
 
 /* "Show snap regions" */
 .wse {
-  --wse-yellow: #f5c400;
   position: absolute;
   inset: 0;
   z-index: 65;
-  background: rgb(0 0 0 / 28%);
+  background: color-mix(in srgb, var(--ui-shadow) 28%, transparent);
   outline: none;
   overflow: hidden;
 }
 .wse-leaf {
   position: absolute;
   box-sizing: border-box;
-  border: 2px dotted var(--wse-yellow);
-  border-radius: 9px;
-  background: rgb(245 196 0 / 7%);
+  border: 2px dotted var(--ui-edit);
+  border-radius: calc(var(--ui-radius, 8px) * 1.125);
+  background: color-mix(in srgb, var(--ui-edit) 7%, transparent);
   cursor: move;
   touch-action: none;
   display: flex;
@@ -402,7 +402,7 @@ body.ws-dragging iframe {
   overflow: hidden;
 }
 .wse-leaf:hover {
-  background: rgb(245 196 0 / 13%);
+  background: color-mix(in srgb, var(--ui-edit) 13%, transparent);
 }
 .wse-leaf.wse-moving {
   opacity: 0.45;
@@ -417,10 +417,10 @@ body.ws-dragging iframe {
   gap: 6px;
   max-width: calc(100% - 16px);
   padding: 8px 10px;
-  border-radius: 10px;
-  background: rgb(18 18 14 / 88%);
-  border: 1px solid rgb(245 196 0 / 45%);
-  color: #fff;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
+  background: color-mix(in srgb, var(--ui-panel) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-edit) 45%, transparent);
+  color: var(--ui-text);
   font-size: 12px;
 }
 .wse-name {
@@ -430,9 +430,9 @@ body.ws-dragging iframe {
   white-space: nowrap;
   padding: 2px 6px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
   background: transparent;
-  color: var(--wse-yellow);
+  color: var(--ui-edit);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -440,7 +440,7 @@ body.ws-dragging iframe {
 }
 button.wse-name:hover,
 button.wse-name:focus-visible {
-  border-color: rgb(245 196 0 / 55%);
+  border-color: color-mix(in srgb, var(--ui-edit) 55%, transparent);
   outline: none;
 }
 .wse-name.wse-fixed {
@@ -450,10 +450,10 @@ button.wse-name:focus-visible {
   width: 140px;
   max-width: 100%;
   padding: 3px 6px;
-  border: 1px solid var(--wse-yellow);
-  border-radius: 6px;
-  background: #000;
-  color: #fff;
+  border: 1px solid var(--ui-edit);
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
+  background: var(--bg);
+  color: var(--ui-text);
   font: inherit;
   font-size: 13px;
   outline: none;
@@ -476,15 +476,15 @@ button.wse-name:focus-visible {
   width: 28px;
   height: 26px;
   padding: 0;
-  border: 1px solid rgb(245 196 0 / 40%);
-  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--ui-edit) 40%, transparent);
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
   background: transparent;
-  color: var(--wse-yellow);
+  color: var(--ui-edit);
   cursor: pointer;
 }
 .wse-tools button:hover,
 .wse-tools button:focus-visible {
-  background: rgb(245 196 0 / 20%);
+  background: color-mix(in srgb, var(--ui-edit) 20%, transparent);
   outline: none;
 }
 .wse-divider {
@@ -501,9 +501,9 @@ button.wse-name:focus-visible {
   cursor: row-resize;
 }
 .wse-divider i {
-  border-radius: 4px;
-  background: var(--wse-yellow);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%);
+  border-radius: calc(var(--ui-radius, 8px) * 0.5);
+  background: var(--ui-edit);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-shadow) 55%, transparent);
 }
 .wse-divider-row i {
   width: 6px;
@@ -524,17 +524,17 @@ button.wse-name:focus-visible {
   position: absolute;
   z-index: 4;
   pointer-events: none;
-  border: 1px solid #fff;
-  background: rgb(255 255 255 / 8%);
+  border: 1px solid var(--ui-text);
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent);
 }
 .wse-lands {
   position: absolute;
   z-index: 4;
   pointer-events: none;
   box-sizing: border-box;
-  border: 2px solid var(--wse-yellow);
-  border-radius: 9px;
-  background: rgb(245 196 0 / 30%);
+  border: 2px solid var(--ui-edit);
+  border-radius: calc(var(--ui-radius, 8px) * 1.125);
+  background: color-mix(in srgb, var(--ui-edit) 30%, transparent);
 }
 .wse-bar {
   position: absolute;
@@ -548,11 +548,11 @@ button.wse-name:focus-visible {
   max-width: calc(100% - 24px);
   box-sizing: border-box;
   padding: 7px 8px 7px 14px;
-  border-radius: 11px;
-  background: rgb(18 18 14 / 94%);
-  border: 1px solid rgb(245 196 0 / 55%);
-  color: #fff;
-  box-shadow: 0 10px 28px rgb(0 0 0 / 45%);
+  border-radius: calc(var(--ui-radius, 8px) * 1.375);
+  background: color-mix(in srgb, var(--ui-panel) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-edit) 55%, transparent);
+  color: var(--ui-text);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--ui-shadow) 45%, transparent);
 }
 .wse-hint {
   min-width: 0;
@@ -566,25 +566,25 @@ button.wse-name:focus-visible {
 }
 .wse-buttons button {
   padding: 6px 12px;
-  border-radius: 7px;
-  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: calc(var(--ui-radius, 8px) * 0.875);
+  border: 1px solid color-mix(in srgb, var(--ui-text) 20%, transparent);
   background: transparent;
-  color: #fff;
+  color: var(--ui-text);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 .wse-buttons button:hover {
-  background: rgb(255 255 255 / 10%);
+  background: color-mix(in srgb, var(--ui-text) 10%, transparent);
 }
 .wse-buttons button[aria-pressed='true'] {
-  border-color: var(--wse-yellow);
-  color: var(--wse-yellow);
+  border-color: var(--ui-edit);
+  color: var(--ui-edit);
 }
 .wse-buttons button.wse-done {
-  background: var(--wse-yellow);
-  border-color: var(--wse-yellow);
-  color: #111;
+  background: var(--ui-edit);
+  border-color: var(--ui-edit);
+  color: var(--ui-edit-text);
   font-weight: 600;
 }
 @media (prefers-reduced-motion: reduce) {

@@ -155,7 +155,7 @@
   margin: 0;
   padding: 2px 6px;
   font-style: italic;
-  color: var(--mw-dim, var(--ui-text-dim, #8a919c));
+  color: var(--mw-dim, var(--ui-text-dim));
 }
 .gp-unavailable > :not(.gp-why) {
   opacity: 0.45;
@@ -195,22 +195,22 @@
 }
 .gp-ring {
   fill: none;
-  stroke: var(--mw-dim, #6b7280);
+  stroke: var(--mw-dim, var(--ui-text-dim));
   stroke-width: 0.5;
 }
 .gp-heading {
-  stroke: var(--mw-accent, #ffd75f);
+  stroke: var(--mw-accent, var(--ui-accent));
   stroke-width: 0.8;
 }
 .gp-self {
-  fill: var(--mw-text, #d4d7dd);
+  fill: var(--mw-text, var(--fg));
 }
 .gp-screen {
-  fill: #05070b;
-  stroke: var(--mw-dim, #6b7280);
+  fill: var(--mw-background, var(--bg));
+  stroke: var(--mw-dim, var(--ui-text-dim));
 }
 .gp-name {
-  fill: var(--mw-text, #d4d7dd);
+  fill: var(--mw-text, var(--fg));
   font-size: 6px;
 }
 .gp-lights {
@@ -236,7 +236,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 1px solid var(--mw-dim, #6b7280);
+  border: 1px solid var(--mw-dim, var(--ui-text-dim));
 }
 .gp-joystick {
   display: flex;
@@ -257,8 +257,8 @@
   width: min(160px, 100cqw, 100cqh);
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 1px solid var(--mw-dim, #6b7280);
-  background: var(--mw-panel, #22262c);
+  border: 1px solid var(--mw-dim, var(--ui-text-dim));
+  background: var(--mw-panel, var(--ui-panel-alt));
   touch-action: none;
   cursor: crosshair;
 }
@@ -272,7 +272,7 @@
   aspect-ratio: 1;
   margin: -11% 0 0 -11%;
   border-radius: 50%;
-  background: var(--mw-accent, #ffd75f);
+  background: var(--mw-accent, var(--ui-accent));
   pointer-events: none;
 }
 .gp-throttle {

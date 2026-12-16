@@ -10,6 +10,37 @@ export interface ThemeChrome {
   danger: string;
   warn: string;
   ok: string;
+  // optional: derived from the colours above when a theme does not say (themes/index.ts themeTokens)
+  shadow?: string;
+  scrim?: string;
+  dangerText?: string;
+  edit?: string;
+  editText?: string;
+  tertiary?: string;
+  quaternary?: string;
+  headerAccent?: string;
+}
+
+/** Schema v2, all optional: how things are shaped. A theme without it looks as the client always has. */
+export interface ThemeShape {
+  radius?: number;
+  borderWidth?: number;
+  spacing?: number;
+  font?: string;
+  mono?: string;
+}
+/** A "#rrggbb" colour, or the name of one of the theme's own colours ("panel", "accent", "bg"...). */
+type Paint = string;
+export interface ThemeWidgets {
+  titleBar?: { background?: Paint; text?: Paint };
+  card?: { background?: Paint; border?: Paint; radius?: number };
+  gauge?: { height?: number; radius?: number };
+  tab?: { radius?: number; activeBackground?: Paint; activeText?: Paint; indicator?: Paint };
+}
+/** Where things start in a world the player has not arranged. false turns a side's snap regions off; a number is its share. */
+export interface ThemeLayout {
+  regions?: Partial<Record<'left' | 'right' | 'top' | 'bottom', boolean | number>>;
+  input?: 'text' | 'full';
 }
 
 export interface Theme {
@@ -23,7 +54,21 @@ export interface Theme {
   link: string;
   ansi: string[]; // exactly 16
   chrome: ThemeChrome;
+  shape?: ThemeShape;
+  widgets?: ThemeWidgets;
+  layout?: ThemeLayout;
 }
+
+const CHROME_OPTIONAL = [
+  'shadow',
+  'scrim',
+  'dangerText',
+  'edit',
+  'editText',
+  'tertiary',
+  'quaternary',
+  'headerAccent',
+] as const;
 
 const HEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 const CHROME_KEYS: (keyof ThemeChrome)[] = [
@@ -62,6 +107,7 @@ export function parseTheme(input: unknown): Theme {
   if (typeof o.chrome !== 'object' || o.chrome === null) throw new Error('theme: chrome is required');
   const chrome = {} as ThemeChrome;
   for (const k of CHROME_KEYS) chrome[k] = color(chromeIn[k], `chrome.${k}`);
+  for (const k of CHROME_OPTIONAL) if (chromeIn[k] !== undefined) chrome[k] = color(chromeIn[k], `chrome.${k}`);
   return {
     id: str(o.id, 'id')
       .toLowerCase()
@@ -75,8 +121,14 @@ export function parseTheme(input: unknown): Theme {
     link: color(o.link, 'link'),
     ansi: o.ansi.map((c, i) => color(c, `ansi[${i}]`)),
     chrome,
+    // v2: taken as they are; themeTokens and themeLayout use only the values they understand
+    ...(isObj(o.shape) ? { shape: o.shape as ThemeShape } : {}),
+    ...(isObj(o.widgets) ? { widgets: o.widgets as ThemeWidgets } : {}),
+    ...(isObj(o.layout) ? { layout: o.layout as ThemeLayout } : {}),
   };
 }
+
+const isObj = (v: unknown): v is object => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function parseThemeJson(text: string): Theme {
   let data: unknown;

@@ -1,3 +1,4 @@
+import type { ThemeLayout } from '../themes/schema';
 // The player's arrangement of a world's widgets: a tree of client-owned snap regions beside the game
 // text. Base-GMCP package windows and GMCP+ widgets are only ids here, so both are arranged alike.
 import type { Look } from './WidgetMenu';
@@ -135,8 +136,42 @@ const rank = (r: Region): number => {
 };
 const ranked = (n: TreeNode): Region[] => regions(n).sort((a, b) => rank(a) - rank(b));
 
+let themeDefaults: ThemeLayout = {};
+
+/** What the theme says a world starts with (themes/schema.ts ThemeLayout). Returns whether it changed. */
+export function setLayoutDefaults(d: ThemeLayout | undefined): boolean {
+  const next = d ?? {};
+  if (JSON.stringify(next) === JSON.stringify(themeDefaults)) return false;
+  themeDefaults = next;
+  return true;
+}
+
+function themed(root: TreeNode): TreeNode {
+  let out = root;
+  for (const edge of EDGES) {
+    const want = themeDefaults.regions?.[edge];
+    if (want === undefined || want === null) continue;
+    out = setEdge(out, edge, want !== false);
+    if (typeof want !== 'number' || !Number.isFinite(want)) continue;
+    const share = Math.min(0.6, Math.max(0.05, want));
+    out = sized(out, edge, share);
+  }
+  return out;
+}
+
+/** Gives the child of a split that holds only that side's regions its share. */
+function sized(n: TreeNode, edge: Edge, share: number): TreeNode {
+  if (n.kind !== 'split') return n;
+  const i = n.kids.findIndex((k) => k.kind !== 'text' && !leaves(k).some((l) => l.kind === 'text' || regionEdge(l.id) !== edge));
+  if (i < 0 || n.kids.length < 2) return { ...n, kids: n.kids.map((k) => sized(k, edge, share)) };
+  const total = n.sizes.reduce((a, b) => a + b, 0);
+  const rest = total - n.sizes[i]!;
+  if (rest <= 0) return n;
+  return { ...n, sizes: n.sizes.map((s, j) => (j === i ? share : (s / rest) * (1 - share))) };
+}
+
 export function defaultArrangement(): Arrangement {
-  return { v: 1, mode: 'snap', locked: false, root: defaultRoot(), floats: {}, closed: [], collapsed: [], input: 'text' };
+  return { v: 1, mode: 'snap', locked: false, root: themed(defaultRoot()), floats: {}, closed: [], collapsed: [], input: themeDefaults.input === 'full' ? 'full' : 'text' };
 }
 
 export function leaves(n: TreeNode): Leaf[] {
