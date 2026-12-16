@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
 
 	"github.com/waypointmu/waypointmu-client/internal/config"
@@ -78,6 +79,7 @@ func (c *previewClipboard) SetClipboardText(s string) error {
 
 // previewHub is the pages that are open on the host.
 type previewHub struct {
+	cut   map[string]uint64 // per session: the last line before the editor cleared the screen
 	mu    sync.Mutex
 	pages map[*previewPage]bool
 	next  int
@@ -220,6 +222,11 @@ func (h *previewHub) serveSocket(a *App, w http.ResponseWriter, r *http.Request)
 		}
 		go func() {
 			v, err := previewCall(a, msg.Method, msg.Args)
+			if lines, ok := v.([]gui.Line); ok && msg.Method == "Scrollback" && len(msg.Args) > 0 {
+				var id string
+				_ = json.Unmarshal(msg.Args[0], &id)
+				v = h.since(id, lines)
+			}
 			if err != nil {
 				p.send(map[string]any{"id": msg.ID, "error": err.Error()})
 			} else {
@@ -229,8 +236,39 @@ func (h *previewHub) serveSocket(a *App, w http.ResponseWriter, r *http.Request)
 	}
 }
 
+func (h *previewHub) since(session string, lines []gui.Line) []gui.Line {
+	h.mu.Lock()
+	cut := h.cut[session]
+	h.mu.Unlock()
+	out := []gui.Line{}
+	for _, l := range lines {
+		if l.Seq > cut {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// clear empties the game text the pages show, between two scenes of the editor.
+func (h *previewHub) clear(a *App) {
+	info, err := a.Hello()
+	if err != nil {
+		return
+	}
+	for _, s := range info.Sessions {
+		lines, err := a.Scrollback(s.ID, 1<<31-1, 1)
+		if err != nil || len(lines) == 0 {
+			continue
+		}
+		h.mu.Lock()
+		h.cut[s.ID] = lines[len(lines)-1].Seq
+		h.mu.Unlock()
+		h.emit(nil, "reset", map[string]string{"session": s.ID})
+	}
+}
+
 // control asks the open page to do something (click, type, read the screen) and returns what it answered.
-func (h *previewHub) control(w http.ResponseWriter, r *http.Request) {
+func (h *previewHub) control(a *App, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST", http.StatusMethodNotAllowed)
 		return
@@ -238,6 +276,14 @@ func (h *previewHub) control(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil || !json.Valid(body) {
 		http.Error(w, "a JSON object", http.StatusBadRequest)
+		return
+	}
+	var req struct {
+		Op string `json:"op"`
+	}
+	if json.Unmarshal(body, &req) == nil && req.Op == "clear" {
+		h.clear(a)
+		_, _ = w.Write([]byte(`{"ok":true}`))
 		return
 	}
 	ch := make(chan json.RawMessage, 1)
@@ -303,7 +349,7 @@ func runPreviewHost() int {
 	if os.Getenv("WPMU_HOME") == "" {
 		return fail(fmt.Errorf("WPMU_HOME must name the preview's own data folder"))
 	}
-	hub := &previewHub{pages: map[*previewPage]bool{}, asked: map[int]chan json.RawMessage{}}
+	hub := &previewHub{cut: map[string]uint64{}, pages: map[*previewPage]bool{}, asked: map[int]chan json.RawMessage{}}
 	eventsEmit = hub.emit
 	quitApp = func(context.Context) {}
 	clip := &previewClipboard{}
@@ -377,7 +423,7 @@ func runPreviewHost() int {
 		case "__preview/ws":
 			hub.serveSocket(a, w, r)
 		case "__preview/control":
-			hub.control(w, r)
+			hub.control(a, w, r)
 		default:
 			files.ServeHTTP(w, r)
 		}
