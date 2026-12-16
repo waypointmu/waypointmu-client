@@ -22,6 +22,8 @@ import { host, hostSupport, isWebApp } from '../../lib/host';
 import { SHOW_MUDLET } from '../../lib/features';
 import { EmptyArt } from '../brand/Brand';
 import { useShape } from '../../gplus/shape';
+import { uiOverrides } from '../../lib/ui';
+import type { LockableWorldField, WorldManagerContext } from '../../lib/ui';
 import {
   Card,
   CompactCtx,
@@ -409,6 +411,9 @@ export function WorldManager() {
   const groups = useMemo(() => groupWorlds(worlds, filter, extraGroups), [worlds, filter, extraGroups]);
   const groupNames = useMemo(() => groups.map(([g]) => g), [groups]);
   const close = (): void => useUi.getState().openDialog(null);
+  // what a host build adds to this dialog (the override is set before the app renders, so the hook is stable)
+  const extension = uiOverrides().worldManager;
+  const extensionScreen = extension?.useScreen() ?? false;
   const editWorldId = useUi((s) => s.editWorldId);
   const worldsAdd = useUi((s) => s.worldsAdd);
   const worldsRelay = useUi((s) => s.worldsRelay);
@@ -712,6 +717,24 @@ export function WorldManager() {
     }
   };
 
+  const update = async (id: string, patch: Partial<WorldConfig>): Promise<void> => {
+    if (!engine) return;
+    const w = (await engine.listWorlds()).find((x) => x.id === id);
+    if (!w) return;
+    await engine.saveWorld({ ...w, ...patch });
+    await refresh();
+    setDraft((d) => (d && d.id === id ? { ...d, ...patch } : d));
+    setOrig((d) => (d && d.id === id ? { ...d, ...patch } : d));
+  };
+  const extensionCtx: WorldManagerContext = {
+    groups: groupNames,
+    close,
+    edit: (w) => leave(`open ${w.name}`, () => open(w)),
+    update,
+  };
+  const locked = (f: LockableWorldField): boolean =>
+    !!draft && !!extension?.lockedFields(draft).includes(f);
+
   const set = <K extends keyof WorldConfig>(k: K, v: WorldConfig[K]): void =>
     setDraft((d) => (d ? { ...d, [k]: v } : d));
   const login = draft?.login ?? { template: DEFAULT_TEMPLATE, hasPassword: false };
@@ -876,6 +899,7 @@ export function WorldManager() {
               aria-label="Edit world"
               noValidate
             >
+              {extension && <extension.EditorTop ctx={extensionCtx} world={draft} />}
               <Section title="Connection">
                 <Field label="Name">
                   <input required value={draft.name} onChange={(e) => set('name', e.target.value)} />
@@ -897,6 +921,7 @@ export function WorldManager() {
                   <input
                     required
                     value={draft.host}
+                    disabled={locked('host')}
                     spellCheck={false}
                     onChange={(e) => set('host', e.target.value)}
                   />
@@ -908,6 +933,7 @@ export function WorldManager() {
                     min={1}
                     max={65535}
                     value={draft.port}
+                    disabled={locked('port')}
                     onChange={(e) => set('port', Number(e.target.value))}
                   />
                 </Field>
@@ -936,6 +962,7 @@ export function WorldManager() {
                 >
                   <select
                     value={draft.encoding}
+                    disabled={locked('encoding')}
                     onChange={(e) => set('encoding', e.target.value as WorldConfig['encoding'])}
                   >
                     <option value="utf-8">UTF-8</option>
@@ -960,6 +987,7 @@ export function WorldManager() {
                     <input
                       type="checkbox"
                       checked={draft.tls}
+                      disabled={locked('tls')}
                       onChange={(e) => set('tls', e.target.checked)}
                     />{' '}
                     {isWebApp() ? (
@@ -1022,7 +1050,10 @@ export function WorldManager() {
 
               <Section title="Packages">
                 {draft.id ? (
-                  <WorldPackagesSection worldId={draft.id} />
+                  <>
+                    {extension?.PackagesTop && <extension.PackagesTop world={draft} />}
+                    <WorldPackagesSection worldId={draft.id} />
+                  </>
                 ) : (
                   <p className="hint wide">Save the world first: then add packages from your library here.</p>
                 )}
@@ -1087,6 +1118,7 @@ export function WorldManager() {
                   <select
                     aria-label="Game type"
                     value={draft.gameType ?? ''}
+                    disabled={locked('gameType')}
                     onChange={(e) => {
                       const gt = e.target.value || undefined;
                       set('gameType', gt);
@@ -1467,6 +1499,7 @@ export function WorldManager() {
           </section>
         );
       })}
+      {extension && <extension.ListSection ctx={extensionCtx} />}
       {relays.map((q) => {
         const book = relayBooks[q.id];
         const tree = groupRelayWorlds(book, filter);
@@ -1654,7 +1687,14 @@ export function WorldManager() {
   if (compact)
     return (
       <Dialog title="Worlds" onClose={close} wide resizable={false} className={`wm-compact wm-m-${mode}`}>
-        {compactUi}
+        {extension && extensionScreen ? <extension.Screen ctx={extensionCtx} /> : compactUi}
+      </Dialog>
+    );
+
+  if (extension && extensionScreen)
+    return (
+      <Dialog title="Worlds" onClose={close} wide>
+        <extension.Screen ctx={extensionCtx} />
       </Dialog>
     );
 
@@ -1746,6 +1786,7 @@ export function WorldManager() {
               </ul>
             </section>
           ))}
+          {extension && <extension.ListSection ctx={extensionCtx} />}
           {relays.map((q) => {
             const book = relayBooks[q.id];
             const admin = canEdit(book);

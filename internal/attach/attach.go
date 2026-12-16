@@ -310,7 +310,7 @@ func (s *Service) Pair(host string, port int, name, code, replace string) (PairR
 		return PairResult{}, errors.New("a host and a port between 1 and 65535 are required")
 	}
 	if code == "" && replace == "" { // pairing again: a relay that knows this device's key needs no code
-		return PairResult{}, errors.New("the pairing code is required: run /pair in wpmu, or `wpmu --pair` on the machine running `wpmu --headless`")
+		return PairResult{}, errors.New("the pairing code is required: run /relay pair in wpmu, or `wpmu --pair` on the machine running `wpmu --headless`")
 	}
 	if name == "" {
 		name = host
@@ -435,7 +435,7 @@ func (s *Service) drop(id string) {
 }
 
 // Remove forgets a squatter on this device. The engine keeps running its sessions (unpair the
-// device there with /squatter unpair).
+// device there with /relay unpair).
 func (s *Service) Remove(id string) error {
 	s.drop(id)
 	if err := s.o.Config.DeleteSquatter(id); err != nil && !errors.Is(err, config.ErrNotFound) {

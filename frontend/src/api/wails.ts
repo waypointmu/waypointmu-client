@@ -449,7 +449,7 @@ export class WailsEngine implements EngineAPI {
   worldFields = (world = '') => list(call<WorldField[] | null>('WorldFields', world)).catch(() => [] as WorldField[]);
   menuSections = () => list(call<MenuSection[] | null>('MenuSections')).catch(() => [] as MenuSection[]);
   runMenuSection = (pkg: string, section: string, item: string) => call<void>('RunMenuSection', pkg, section, item);
-  listThemes = () => call<ThemeSet>('ListThemes');
+  listThemes = () => call<ThemeSet>('ListThemes').catch((): ThemeSet => ({ themes: [], problems: [] }));
   exportTheme = (id: string) => call<string>('ExportTheme', id);
   soundMuteState = (..._a: unknown[]): Promise<'' | 'global' | 'world'> => Promise.resolve('');
   gfxSnapshot = (..._a: unknown[]): Promise<GfxOp[]> => Promise.resolve([]);

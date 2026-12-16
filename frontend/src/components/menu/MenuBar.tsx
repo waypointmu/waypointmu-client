@@ -60,7 +60,7 @@ export const MENUS: readonly Menu[] = [
         needsSession: true,
       },
       'sep',
-      { label: 'Relays...', key: 'a', action: 'squatters' },
+      { label: 'Waypoint Relay...', key: 'a', action: 'squatters' },
       { label: 'Suspend (detach from relays)', key: 'S', shortcut: 'Ctrl+Shift+D', action: 'suspend' },
       { label: 'Resume', key: 'R', shortcut: 'Ctrl+Shift+R', action: 'resume' },
       'sep',

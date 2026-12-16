@@ -59,7 +59,7 @@ export function SessionSettings() {
   const routeName = (via: string): string => {
     if (via === 'direct') return 'Direct';
     const q = squatters.find((x) => x.id === via);
-    return q ? squatterLabel(q) : `Relay: ${via}`;
+    return q ? squatterLabel(q) : `Waypoint Relay: ${via}`;
   };
   const world = s.worldId ? worlds.find((w) => w.id === s.worldId) : undefined;
   const fail = (e: unknown): void => setMsg(e instanceof Error ? e.message : String(e));

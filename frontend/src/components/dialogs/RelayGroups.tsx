@@ -130,7 +130,7 @@ export function RelayPairForm({
       {pending ? (
         <div role="group" aria-label="Confirm fingerprint" className="wide">
           <p>
-            Compare this with the TLS fingerprint wpmu printed with the pairing code (/pair, or wpmu
+            Compare this with the TLS fingerprint wpmu printed with the pairing code (/relay pair, or wpmu
             --pair). Trust it only if they are identical:
           </p>
           <code className="fp big" data-testid="fingerprint">
@@ -149,7 +149,7 @@ export function RelayPairForm({
         <form className="form grid wide" onSubmit={(e) => void pair(e)} aria-label="Pairing">
           <p className="hint wide">
             On the machine running wpmu: headless, run wpmu --pair there (it prints a one-time code and
-            the fingerprint); in a wpmu terminal, run /pair (squatter=on). Enter the code. Port 10328
+            the fingerprint); in a wpmu terminal, run /relay pair (squatter=on). Enter the code. Port 10328
             unless you changed squatter_port.
           </p>
           <Field label="Name">

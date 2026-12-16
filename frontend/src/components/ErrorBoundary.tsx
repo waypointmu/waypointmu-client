@@ -23,6 +23,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     this.setState({ info: info.componentStack ?? '' });
     recordProblem('render', `${error.message} ${info.componentStack ?? ''}`);
     console.error('UI crashed:', error, info.componentStack);
+    // for a host build that keeps count of crashes; nothing listens on the desktop
+    window.dispatchEvent(new CustomEvent('wpmu-render-crash', { detail: error }));
   }
 
   private details(): string {

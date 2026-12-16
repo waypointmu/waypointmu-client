@@ -12,6 +12,7 @@ import { TOGGLE_EDITOR_EVENT } from '../src/lib/inputevents';
 import { useGplus } from '../src/gplus/store';
 import { NO_ROOM, openObjectEditor } from '../src/screens/objectEditor';
 import { worldKey } from '../src/lib/worldkey';
+import { setWidgetSpace } from '../src/widgets/owned';
 import { stubLayout } from './helpers';
 
 let restore: () => void;
@@ -38,6 +39,7 @@ afterEach(() => {
   engine?.dispose();
   restore();
   web(false);
+  setWidgetSpace(true);
   size(desk.w, desk.h);
 });
 
@@ -60,6 +62,7 @@ const model: GpModel = {
 describe('a compact window in the browser', () => {
   beforeEach(() => {
     web(true);
+    setWidgetSpace(false); // as the browser build does at this size
     size(390, 844);
   });
 
@@ -93,11 +96,11 @@ describe('a compact window in the browser', () => {
     act(() => engine.gplusShow({ session: fg(), packages: ['p'], model }));
     const button = await screen.findByRole('button', { name: 'Hide widgets' });
     expect(button.closest('.inputline')).not.toBeNull();
-    expect(document.querySelector('.gpc')).not.toBeNull();
+    await waitFor(() => expect(document.querySelector('.gpc')).not.toBeNull());
     fireEvent.click(button);
-    expect(document.querySelector('.gpc')).toBeNull();
+    await waitFor(() => expect(document.querySelector('.gpc')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Show widgets' }));
-    expect(document.querySelector('.gpc')).not.toBeNull();
+    await waitFor(() => expect(document.querySelector('.gpc')).not.toBeNull());
   });
 
   it('raises the input under a finger, and a mere tap leaves it automatic', async () => {

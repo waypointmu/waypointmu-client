@@ -119,7 +119,7 @@ describe('WailsEngine on the WaypointMU Client bindings', () => {
     install({}, new Map());
     const e = new WailsEngine();
     expect(await e.listSquatters()).toEqual([]);
-    expect(await e.listThemes()).toEqual([]);
+    expect(await e.listThemes()).toEqual({ themes: [], problems: [] });
     expect(await e.soundMuteState('s')).toBe('');
     expect(await e.gfxSnapshot()).toEqual([]);
     expect((await e.diagInfo()).available).toBe(false);
