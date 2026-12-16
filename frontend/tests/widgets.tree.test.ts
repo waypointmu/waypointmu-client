@@ -25,11 +25,14 @@ import {
   regions,
   renameRegion,
   reopen,
+  keepDrawn,
+  toggleFill,
   resizeSplit,
   solve,
   splitRegion,
   TEXT,
   type Arrangement,
+  type Region,
   type TreeNode,
 } from '../src/widgets/tree';
 import { landing } from '../src/widgets/RegionEditor';
@@ -283,10 +286,63 @@ describe('the sides\' snap regions', () => {
     expect(regions(root).find((r) => r.id === 'left')!.tabs).toEqual(expect.arrayContaining([PKG, GP]));
     expect(edgeOn(setEdge(root, 'right', true), 'right')).toBe(true);
   });
-  it('gives a region with no widgets no room', () => {
-    const a = place(defaultArrangement(), [PKG]);
+  // changed rule: after a drop, a region drawn during the drag keeps its share even while empty
+  it('keeps a region with no widgets its drawn room after a drop', () => {
+    const a = keepDrawn(place(defaultArrangement(), [PKG]));
+    const s = solve(a.root, box, (r) => r.tabs.length > 0 || !!a.kept?.includes(r.id));
+    const ids = regions(a.root).map((r) => r.id);
+    expect(s.leaves.map((p) => leafKey(p.leaf)).sort()).toEqual([TEXT, ...ids].sort());
+  });
+});
+
+describe('a drop keeps the regions drawn during the drag', () => {
+  // the bug: a widget dropped on the small top-right region used to take the whole right side
+  const shownAfterDrop = (a: Arrangement) => (r: Region) => r.tabs.length > 0 || !!a.kept?.includes(r.id);
+  it('leaves the other right regions their third each, blank', () => {
+    const a = keepDrawn(dropInto(classic(), PKG, 'right-top'));
+    const s = solve(a.root, box, shownAfterDrop(a));
+    const at = (id: string) => s.leaves.find((p) => leafKey(p.leaf) === id)!.box;
+    expect(at('right-top')).toEqual({ x: 700, y: 0, w: 300, h: 200 });
+    expect(at('right-middle')).toEqual({ x: 700, y: 200, w: 300, h: 200 });
+    expect(at('right-bottom')).toEqual({ x: 700, y: 400, w: 300, h: 200 });
+    expect(at(TEXT).w).toBe(700);
+  });
+  it('without keepDrawn only the occupied region shows', () => {
+    const a = dropInto(classic(), PKG, 'right-top');
     const s = solve(a.root, box, (r) => r.tabs.length > 0);
     expect(s.leaves.map((p) => leafKey(p.leaf))).toEqual([TEXT, 'right-top']);
+  });
+  it('keeps the kept list through a save and a reload', () => {
+    const a = keepDrawn(dropInto(classic(), PKG, 'right-top'));
+    expect(parse(JSON.stringify(a)).kept).toEqual(a.kept);
+  });
+});
+
+describe('a title-bar double-click fills a region\'s column', () => {
+  const alone = () => place(classic(), [PKG]);
+  it('fills the whole right column when the region is the only one there, and restores it', () => {
+    let a = alone();
+    a = toggleFill(a, 'right-top');
+    expect(a.fill).toBe('right-top');
+    const filled = solve(a.root, box, (r) => r.tabs.length > 0, undefined, undefined, a.fill);
+    expect(filled.leaves.find((p) => leafKey(p.leaf) === 'right-top')!.box).toEqual({ x: 700, y: 0, w: 300, h: 600 });
+    expect(filled.leaves.find((p) => leafKey(p.leaf) === TEXT)!.box.w).toBe(700);
+    a = toggleFill(a, 'right-top');
+    expect(a.fill).toBeUndefined();
+    const back = solve(a.root, box, (r) => r.tabs.length > 0);
+    expect(back.leaves.find((p) => leafKey(p.leaf) === 'right-top')!.box.h).toBe(600);
+    expect(back.leaves.map((p) => leafKey(p.leaf))).toEqual([TEXT, 'right-top']);
+  });
+  it('does nothing while another region in the column holds widgets', () => {
+    const a = place(classic(), [PKG, GP]);
+    const b = dropInto(a, GP, 'right-middle');
+    expect(toggleFill(b, 'right-top')).toEqual(b);
+    expect(toggleFill(b, 'right-top').fill).toBeUndefined();
+  });
+  it('a drop ends the fill, and a fill survives a save', () => {
+    const a = toggleFill(alone(), 'right-top');
+    expect(parse(JSON.stringify(a)).fill).toBe('right-top');
+    expect(keepDrawn(a).fill).toBeUndefined();
   });
 });
 

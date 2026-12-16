@@ -10,6 +10,8 @@ import {
   dropAt,
   dropBeside,
   dropInto,
+  keepDrawn,
+  toggleFill,
   floatAt,
   place,
   regions,
@@ -121,11 +123,15 @@ interface FrameProps {
   onClose: (id: string) => void;
   onCollapse: (id: string) => void;
   onMenu: (id: string, x: number, y: number) => void;
+  /** double-click on the title bar of a region: fills its column, or goes back */
+  onFill: (region: string) => void;
+  /** the region this frame draws, when it is one */
+  region?: string;
   z: number;
 }
 
 /** The frame of one region or float: its title bar, and the border round the body. */
-function Frame({ box, tabs, active, collapsed, floating, locked: layoutLocked, look, onDrag, onTab, onFloat, onClose, onCollapse, onMenu, z }: FrameProps) {
+function Frame({ box, tabs, active, collapsed, floating, locked: layoutLocked, look, onDrag, onTab, onFloat, onClose, onCollapse, onMenu, onFill, region, z }: FrameProps) {
   const w = active;
   const locked = layoutLocked || !!look?.locked;
   const tool = (label: string, ic: ReactNode, run: () => void): ReactNode => (
@@ -145,6 +151,9 @@ function Frame({ box, tabs, active, collapsed, floating, locked: layoutLocked, l
           onContextMenu={(e) => {
             e.preventDefault();
             onMenu(w.id, e.clientX, e.clientY);
+          }}
+          onDoubleClick={(e) => {
+            if (region && !locked && !(e.target as Element).closest('button:not(.ws-tab)')) onFill(region);
           }}
           onPointerDown={(e) => !locked && !(e.target as Element).closest('button:not(.ws-tab)') && onDrag(w, e)}>
           {tabs.length > 1 ? (
@@ -297,13 +306,14 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
   const solved = solve(
     root,
     whole,
-    (r) => all || tabsOf(r).length > 0,
+    (r) => all || tabsOf(r).length > 0 || !!a.kept?.includes(r.id),
     (r) => {
       if (all) return undefined;
       const w = activeOf(r, tabsOf(r));
       return w && a.collapsed.includes(w.id) ? HEAD + 2 : undefined;
     },
     { h: inputH, full: a.input === 'full' },
+    a.fill,
   );
   const text = solved.leaves.find((p) => p.leaf.kind === 'text')?.box ?? whole;
   const floats = Object.entries(a.floats)
@@ -353,7 +363,7 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
                   w: f?.w ?? Math.min(0.6, 340 / r.width),
                   h: f?.h ?? Math.min(0.7, 300 / r.height),
                 });
-        useWidgets.getState().change(session, () => ({ ...next, collapsed: next.collapsed }));
+        useWidgets.getState().change(session, () => keepDrawn({ ...next, collapsed: next.collapsed }));
       },
     );
   };
@@ -433,6 +443,7 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     onClose: (id: string) => change((x) => close(x, id)),
     onCollapse: (id: string) => change((x) => toggleCollapsed(x, id)),
     onMenu: (id: string, x: number, y: number) => setWmenu({ id, x, y }),
+    onFill: (region: string) => change((x) => toggleFill(x, region)),
   };
 
   // where each widget's content is drawn
@@ -447,7 +458,7 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     const box = { x: p.box.x + GAP, y: p.box.y + GAP, w: Math.max(0, p.box.w - 2 * GAP), h: Math.max(0, p.box.h - 2 * GAP) };
     const collapsed = !!w && a.collapsed.includes(w.id);
     if (collapsed && !all) box.h = HEAD;
-    frames.push(<Frame key={`r:${p.leaf.id}`} {...frameProps} look={w && a.look?.[w.id]} box={box} tabs={tabs} active={w} collapsed={collapsed} floating={false} z={2} />);
+    frames.push(<Frame key={`r:${p.leaf.id}`} {...frameProps} region={p.leaf.id} look={w && a.look?.[w.id]} box={box} tabs={tabs} active={w} collapsed={collapsed} floating={false} z={2} />);
     if (w && !collapsed) bodies.set(w.id, { box: inside(box), z: 3 });
   }
   floats.forEach((f, n) => {

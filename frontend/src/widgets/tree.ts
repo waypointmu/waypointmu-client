@@ -50,6 +50,10 @@ export interface Arrangement {
   look?: Record<string, Look>;
   /** GMCP+ widgets whose placement from the old choices file has been taken over (migrate.ts) */
   migrated?: string[];
+  /** regions kept drawn after a drop, empty or not: the ones that were drawn while the drag ran */
+  kept?: string[];
+  /** a region filling its column: alone in it, the others of the column hidden while it is so */
+  fill?: string;
 }
 
 export function setLook(a: Arrangement, id: string, change: Look): Arrangement {
@@ -261,6 +265,37 @@ function detach(a: Arrangement, id: string): Arrangement {
   return { ...a, root, floats, closed: a.closed.filter((c) => c !== id) };
 }
 
+/** After a drop every region stays drawn at its share, empty ones too, as blank space. A drop also ends a fill. */
+export function keepDrawn(a: Arrangement): Arrangement {
+  const next: Arrangement = { ...a, kept: regions(a.root).map((r) => r.id) };
+  delete next.fill;
+  return next;
+}
+
+/** A region can fill its column when the other regions of that column are all empty. */
+function fillable(root: TreeNode, id: string): boolean {
+  let ok = false;
+  const walk = (n: TreeNode): void => {
+    if (n.kind !== 'split') return;
+    if (n.dir === 'col' && n.kids.some((k) => k.kind === 'region' && k.id === id)) {
+      ok = n.kids.every((k) => (k.kind === 'region' && k.id === id) || (k.kind !== 'text' && leaves(k).every((l) => l.kind === 'region' && l.tabs.length === 0)));
+    }
+    n.kids.forEach(walk);
+  };
+  walk(root);
+  return ok;
+}
+
+/** Double-click on a title bar: the region fills its column, or goes back to its drawn size. */
+export function toggleFill(a: Arrangement, id: string): Arrangement {
+  if (a.fill === id) {
+    const next: Arrangement = { ...a };
+    delete next.fill;
+    return next;
+  }
+  return fillable(a.root, id) ? { ...a, fill: id } : a;
+}
+
 /** Every offered widget has a place: one nobody placed yet goes to the first empty region, else the emptiest. */
 export function place(a: Arrangement, offered: readonly string[]): Arrangement {
   const placed = new Set([...regions(a.root).flatMap((r) => r.tabs), ...Object.keys(a.floats), ...a.closed]);
@@ -422,6 +457,7 @@ export function solve(
   shown: (r: Region) => boolean,
   fixed: (r: Region) => number | undefined = () => undefined,
   input: { h: number; full: boolean } = { h: 0, full: false },
+  fill?: string,
 ): Solved {
   const ih = Math.min(input.h, space.h);
   const out: Solved = { leaves: [], dividers: [], input: { x: space.x, y: space.y + space.h - ih, w: space.w, h: ih } };
@@ -440,7 +476,9 @@ export function solve(
       out.leaves.push({ leaf: n, box: b });
       return;
     }
-    const idx = n.kids.map((k, i) => [k, i] as const).filter(([k]) => visible(k));
+    // a filled region is alone in its column: the others of that column give way to it
+    const only = fill && n.dir === 'col' && n.kids.some((k) => k.kind === 'region' && k.id === fill) ? fill : undefined;
+    const idx = n.kids.map((k, i) => [k, i] as const).filter(([k]) => visible(k) && (!only || (k.kind === 'region' && k.id === only)));
     if (idx.length === 0) return;
     const row = n.dir === 'row';
     const whole = row ? b.w : b.h;
@@ -544,7 +582,7 @@ export function parse(text: string): Arrangement {
     for (const [k, b] of Object.entries(o.floats ?? {})) {
       if (b && [b.x, b.y, b.w, b.h].every((n) => typeof n === 'number' && Number.isFinite(n))) floats[k] = { x: b.x, y: b.y, w: b.w, h: b.h };
     }
-    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed), input: o.input === 'full' ? 'full' : 'text', ...(Object.keys(parseLooks(o.look)).length ? { look: parseLooks(o.look) } : {}), ...(strings(o.migrated).length ? { migrated: strings(o.migrated) } : {}) };
+    return { v: 1, mode: o.mode === 'free' ? 'free' : 'snap', locked: !!o.locked, root: normalize(o.root), floats, closed: strings(o.closed), collapsed: strings(o.collapsed), input: o.input === 'full' ? 'full' : 'text', ...(Object.keys(parseLooks(o.look)).length ? { look: parseLooks(o.look) } : {}), ...(strings(o.migrated).length ? { migrated: strings(o.migrated) } : {}), ...(strings(o.kept).length ? { kept: strings(o.kept) } : {}), ...(typeof o.fill === 'string' && o.fill ? { fill: o.fill } : {}) };
   } catch {
     return d;
   }
