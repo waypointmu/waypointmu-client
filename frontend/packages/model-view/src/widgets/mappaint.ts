@@ -64,11 +64,11 @@ export function parts(c: string): [number, number, number] {
   return [Number(m[0]) * k, Number(m[1]) * k, Number(m[2]) * k];
 }
 const rgba = (c: [number, number, number], a: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
-const mix = (
-  a: [number, number, number],
-  b: [number, number, number],
-  t: number,
-): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const mix = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
 
 const luminance = (c: [number, number, number]) => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
 
@@ -79,11 +79,7 @@ export const voidColour = (th: Colours) => {
 };
 
 /** Fills every cell edge to edge, snapped to device pixels so that joined cells have no seam. */
-function eachCell(
-  grid: Grid,
-  v: View,
-  fn: (c: Cell, x: number, y: number, w: number, h: number) => void,
-): void {
+function eachCell(grid: Grid, v: View, fn: (c: Cell, x: number, y: number, w: number, h: number) => void): void {
   const snap = (n: number) => Math.round(n * v.dpr) / v.dpr;
   const one = (c: Cell) => {
     const x = snap(v.px(c.x - 0.5));
@@ -163,16 +159,7 @@ export function paintPlain(g: G, grid: Grid, v: View, th: Colours): void {
   }
 }
 
-function door(
-  g: G,
-  v: View,
-  th: Colours,
-  ex: number,
-  ey: number,
-  axis: 0 | 1,
-  state: number,
-  lw: number,
-): void {
+function door(g: G, v: View, th: Colours, ex: number, ey: number, axis: 0 | 1, state: number, lw: number): void {
   if (state === DOOR) return; // open: the jambs alone
   const x = v.px(ex - 0.5);
   const y = v.py(ey - 0.5);
@@ -214,13 +201,7 @@ function joins(g: G, grid: Grid, v: View, th: Colours): void {
   g.setLineDash([v.k * 0.12, v.k * 0.1]);
   g.beginPath();
   for (const j of grid.joins) {
-    if (
-      Math.max(j.x1, j.x2) < v.x0 ||
-      Math.min(j.x1, j.x2) > v.x1 ||
-      Math.max(j.y1, j.y2) < v.y0 ||
-      Math.min(j.y1, j.y2) > v.y1
-    )
-      continue;
+    if (Math.max(j.x1, j.x2) < v.x0 || Math.min(j.x1, j.x2) > v.x1 || Math.max(j.y1, j.y2) < v.y0 || Math.min(j.y1, j.y2) > v.y1) continue;
     g.moveTo(v.px(j.x1), v.py(j.y1));
     g.lineTo(v.px(j.x2), v.py(j.y2));
   }
@@ -428,13 +409,7 @@ export class TileLayer {
     for (const [c, cx, cy] of found) {
       const x = snap(v.px(cx * CHUNK - 0.5));
       const y = snap(v.py(cy * CHUNK - 0.5));
-      g.drawImage(
-        c.ground,
-        x,
-        y,
-        snap(v.px((cx + 1) * CHUNK - 0.5)) - x,
-        snap(v.py((cy + 1) * CHUNK - 0.5)) - y,
-      );
+      g.drawImage(c.ground, x, y, snap(v.px((cx + 1) * CHUNK - 0.5)) - x, snap(v.py((cy + 1) * CHUNK - 0.5)) - y);
     }
     const m = MARGIN * scale;
     for (const [c, cx, cy] of found) {
@@ -499,8 +474,7 @@ function bake(grid: Grid, pack: Pack, th: Colours, cx: number, cy: number, rpg: 
           b = b * 0.4 + 165;
         }
       }
-      out[j * n + i] =
-        (0xff000000 | (Math.min(255, b) << 16) | (Math.min(255, gr) << 8) | Math.min(255, r)) >>> 0;
+      out[j * n + i] = (0xff000000 | (Math.min(255, b) << 16) | (Math.min(255, gr) << 8) | Math.min(255, r)) >>> 0;
     }
   }
   gg.putImageData(img, 0, 0);
@@ -553,34 +527,12 @@ function bake(grid: Grid, pack: Pack, th: Colours, cx: number, cy: number, rpg: 
     const off = Math.floor(thick / 2);
     const part = (from: number, len: number) => {
       if (e.axis === 0) {
-        if (piece)
-          wg.drawImage(
-            piece,
-            from % piece.width,
-            0,
-            Math.min(len, piece.width),
-            thick,
-            px + from,
-            py - off,
-            len,
-            thick,
-          );
+        if (piece) wg.drawImage(piece, from % piece.width, 0, Math.min(len, piece.width), thick, px + from, py - off, len, thick);
         else {
           wg.fillStyle = '#8d929e';
           wg.fillRect(px + from, py - off, len, thick);
         }
-      } else if (piece)
-        wg.drawImage(
-          piece,
-          0,
-          from % piece.height,
-          thick,
-          Math.min(len, piece.height),
-          px - off,
-          py + from,
-          thick,
-          len,
-        );
+      } else if (piece) wg.drawImage(piece, 0, from % piece.height, thick, Math.min(len, piece.height), px - off, py + from, thick, len);
       else {
         wg.fillStyle = '#8d929e';
         wg.fillRect(px - off, py + from, thick, len);
@@ -625,15 +577,7 @@ function bake(grid: Grid, pack: Pack, th: Colours, cx: number, cy: number, rpg: 
 }
 
 /** The route through the given rooms, in order, and a ring on the last. */
-export function paintRoute(
-  g: G,
-  grid: Grid,
-  ids: string[],
-  v: View,
-  colour: string,
-  t: number,
-  start: { x: number; y: number } | null,
-): void {
+export function paintRoute(g: G, grid: Grid, ids: string[], v: View, colour: string, t: number, start: { x: number; y: number } | null): void {
   const cells = ids.map((id) => grid.byId.get(id)).filter((c): c is Cell => !!c);
   if (!cells.length) return;
   const c = parts(colour);
@@ -645,8 +589,7 @@ export function paintRoute(
     let prev: { x: number; y: number } | null = start;
     if (prev) g.moveTo(v.px(prev.x), v.py(prev.y));
     for (const cell of cells) {
-      if (prev && Math.abs(prev.x - cell.x) + Math.abs(prev.y - cell.y) <= 2.01)
-        g.lineTo(v.px(cell.x), v.py(cell.y));
+      if (prev && Math.abs(prev.x - cell.x) + Math.abs(prev.y - cell.y) <= 2.01) g.lineTo(v.px(cell.x), v.py(cell.y));
       else g.moveTo(v.px(cell.x), v.py(cell.y));
       prev = cell;
     }
@@ -704,12 +647,7 @@ export function paintHere(g: G, v: View, x: number, y: number, th: Colours, t: n
   g.lineCap = 'square';
   const l = s * 0.42;
   g.beginPath();
-  for (const [sx, sy] of [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ]) {
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     g.moveTo(cx + sx * s, cy + sy * (s - l));
     g.lineTo(cx + sx * s, cy + sy * s);
     g.lineTo(cx + sx * (s - l), cy + sy * s);
@@ -729,28 +667,10 @@ export interface Figure {
 // where the figures of one room stand, by how many there are
 const SLOTS: Array<Array<[number, number]>> = [
   [[0, 0]],
-  [
-    [-0.2, 0.04],
-    [0.2, 0.04],
-  ],
-  [
-    [0, -0.19],
-    [-0.23, 0.17],
-    [0.23, 0.17],
-  ],
-  [
-    [-0.22, -0.18],
-    [0.22, -0.18],
-    [-0.22, 0.21],
-    [0.22, 0.21],
-  ],
-  [
-    [0, 0],
-    [-0.27, -0.24],
-    [0.27, -0.24],
-    [-0.27, 0.26],
-    [0.27, 0.26],
-  ],
+  [[-0.2, 0.04], [0.2, 0.04]],
+  [[0, -0.19], [-0.23, 0.17], [0.23, 0.17]],
+  [[-0.22, -0.18], [0.22, -0.18], [-0.22, 0.21], [0.22, 0.21]],
+  [[0, 0], [-0.27, -0.24], [0.27, -0.24], [-0.27, 0.26], [0.27, 0.26]],
 ];
 
 const RANK: Record<string, number> = { you: 0, party: 1, hostile: 2, npc: 3 };
@@ -888,17 +808,7 @@ interface Town {
   all: Building[];
   lamps: Array<[number, number]>;
   /** Roofs and standing things of a region, baked at the pack's resolution. */
-  still?: {
-    key: string;
-    x0: number;
-    y0: number;
-    x1: number;
-    y1: number;
-    a: number;
-    b: number;
-    img: HTMLCanvasElement;
-    lamps: Thing[];
-  };
+  still?: { key: string; x0: number; y0: number; x1: number; y1: number; a: number; b: number; img: HTMLCanvasElement; lamps: Thing[] };
 }
 
 /** How far a baked region reaches past the view, in cells, and past its own cells, for tall things. */
@@ -906,13 +816,9 @@ const AHEAD = 6;
 const TALL = 3;
 
 function still(grid: Grid, town: Town, pack: Pack, v: View, lifted: Building | undefined, clear: Set<Cell>) {
-  const key = `${lifted?.id ?? -1}|${[...clear]
-    .map((c) => c.room.id)
-    .sort()
-    .join(' ')}|${v.k >= 14}`;
+  const key = `${lifted?.id ?? -1}|${[...clear].map((c) => c.room.id).sort().join(' ')}|${v.k >= 14}`;
   const had = town.still;
-  if (had && had.key === key && had.x0 <= v.x0 && had.y0 <= v.y0 && had.x1 >= v.x1 && had.y1 >= v.y1)
-    return had;
+  if (had && had.key === key && had.x0 <= v.x0 && had.y0 <= v.y0 && had.x1 >= v.x1 && had.y1 >= v.y1) return had;
   const [x0, y0, x1, y1] = [v.x0 - AHEAD, v.y0 - AHEAD, v.x1 + AHEAD, v.y1 + AHEAD];
   let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const cell of grid.cells.values())
@@ -940,22 +846,13 @@ function still(grid: Grid, town: Town, pack: Pack, v: View, lifted: Building | u
     const bd = town.of.get(cell);
     return !!bd && bd !== lifted;
   };
-  const things =
-    v.k >= 14 ? decor(grid, town, pack, { ...v, x0: a, y0: b, x1: c, y1: d }, clear, roofed) : [];
+  const things = v.k >= 14 ? decor(grid, town, pack, { ...v, x0: a, y0: b, x1: c, y1: d }, clear, roofed) : [];
   things.sort((p, q) => p.y - q.y);
   for (const o of things) {
     const x = Math.round(ox(o.x));
     const y = Math.round(oy(o.y));
     g.beginPath();
-    g.ellipse(
-      x,
-      y,
-      Math.min(o.s.img.width * 0.36, S * 0.42),
-      Math.min(o.s.img.width * 0.14, S * 0.14),
-      0,
-      0,
-      Math.PI * 2,
-    );
+    g.ellipse(x, y, Math.min(o.s.img.width * 0.36, S * 0.42), Math.min(o.s.img.width * 0.14, S * 0.14), 0, 0, Math.PI * 2);
     g.fillStyle = 'rgba(0,0,0,0.32)';
     g.fill();
     g.drawImage(o.s.img, x - Math.round(o.s.ax), y - Math.round(o.s.ay));
@@ -972,14 +869,7 @@ export function townOf(grid: Grid): Town {
   town = { of: new Map(), all: [], lamps: [] };
   for (const start of grid.cells.values()) {
     if (!ROOFED.has(start.mat) || town.of.has(start)) continue;
-    const b: Building = {
-      id: town.all.length,
-      cells: [],
-      x0: start.x,
-      y0: start.y,
-      x1: start.x,
-      y1: start.y,
-    };
+    const b: Building = { id: town.all.length, cells: [], x0: start.x, y0: start.y, x1: start.x, y1: start.y };
     const todo = [start];
     town.of.set(start, b);
     while (todo.length) {
@@ -1030,34 +920,10 @@ function corner(c: Cell): [number, number] {
 }
 
 const ROOFS = [
-  [
-    [74, 22, 24],
-    [122, 38, 32],
-    [168, 60, 38],
-    [204, 90, 50],
-    [232, 132, 74],
-  ],
-  [
-    [14, 48, 58],
-    [22, 82, 88],
-    [34, 118, 116],
-    [58, 156, 146],
-    [112, 196, 178],
-  ],
-  [
-    [86, 58, 16],
-    [132, 94, 26],
-    [176, 134, 40],
-    [208, 170, 64],
-    [234, 206, 110],
-  ],
-  [
-    [42, 28, 62],
-    [72, 48, 98],
-    [104, 74, 136],
-    [140, 108, 172],
-    [184, 156, 208],
-  ],
+  [[74, 22, 24], [122, 38, 32], [168, 60, 38], [204, 90, 50], [232, 132, 74]],
+  [[14, 48, 58], [22, 82, 88], [34, 118, 116], [58, 156, 146], [112, 196, 178]],
+  [[86, 58, 16], [132, 94, 26], [176, 134, 40], [208, 170, 64], [234, 206, 110]],
+  [[42, 28, 62], [72, 48, 98], [104, 74, 136], [140, 108, 172], [184, 156, 208]],
 ];
 
 /** A building seen from outside: shingles over its cells, and a front wall along the south. */
@@ -1115,18 +981,7 @@ function bakeRoof(grid: Grid, town: Town, b: Building, pack: Pack): HTMLCanvasEl
     const x = (cell.x - b.x0) * S + M;
     const y = (cell.y - b.y0 + 1) * S + M - face + 3;
     const fh = face - 3;
-    if (wall)
-      g.drawImage(
-        wall,
-        (Math.abs(cell.x) % 2) * (wall.width / 3),
-        0,
-        wall.width / 3,
-        wall.height,
-        x,
-        y,
-        S,
-        fh,
-      );
+    if (wall) g.drawImage(wall, (Math.abs(cell.x) % 2) * (wall.width / 3), 0, wall.width / 3, wall.height, x, y, S, fh);
     else {
       g.fillStyle = '#cbb894';
       g.fillRect(x, y, S, fh);
@@ -1155,14 +1010,7 @@ function bakeRoof(grid: Grid, town: Town, b: Building, pack: Pack): HTMLCanvasEl
 }
 
 /** What stands in the open: trees, bushes, lamps, goods against the walls. The same every visit. */
-function decor(
-  grid: Grid,
-  town: Town,
-  pack: Pack,
-  v: View,
-  clear: Set<Cell>,
-  roofed: (c: Cell) => boolean,
-): Thing[] {
+function decor(grid: Grid, town: Town, pack: Pack, v: View, clear: Set<Cell>, roofed: (c: Cell) => boolean): Thing[] {
   const out: Thing[] = [];
   const put = (name: string, x: number, y: number) => {
     const s = pack.sprites[name];
@@ -1219,21 +1067,14 @@ function decor(
 }
 
 const DAY: Array<[number, [number, number, number]]> = [
-  [0, [70, 84, 150]],
-  [5, [86, 96, 160]],
-  [7, [255, 196, 160]],
-  [9, [255, 250, 238]],
-  [16, [255, 248, 228]],
-  [19, [255, 172, 124]],
-  [21, [116, 112, 184]],
-  [24, [70, 84, 150]],
+  [0, [70, 84, 150]], [5, [86, 96, 160]], [7, [255, 196, 160]], [9, [255, 250, 238]], [16, [255, 248, 228]],
+  [19, [255, 172, 124]], [21, [116, 112, 184]], [24, [70, 84, 150]],
 ];
 
 export function ambientAt(hour: number): [number, number, number] {
   const h = ((hour % 24) + 24) % 24;
   for (let i = 1; i < DAY.length; i++)
-    if (h <= DAY[i][0])
-      return mix(DAY[i - 1][1], DAY[i][1], (h - DAY[i - 1][0]) / (DAY[i][0] - DAY[i - 1][0]));
+    if (h <= DAY[i][0]) return mix(DAY[i - 1][1], DAY[i][1], (h - DAY[i - 1][0]) / (DAY[i][0] - DAY[i - 1][0]));
   return DAY[0][1];
 }
 
@@ -1241,17 +1082,7 @@ export function ambientAt(hour: number): [number, number, number] {
  * The rpg view's buildings, standing things and characters, then the time of day and lamplight.
  * Returns the figures that can be seen: a roof hides who is under it, except in the player's building.
  */
-export function paintWorld(
-  g: G,
-  grid: Grid,
-  pack: Pack,
-  v: View,
-  all: Figure[],
-  th: Colours,
-  t: number,
-  hour: number,
-  route: string[],
-): Figure[] {
+export function paintWorld(g: G, grid: Grid, pack: Pack, v: View, all: Figure[], th: Colours, t: number, hour: number, route: string[]): Figure[] {
   const scale = v.k / pack.cell;
   const town = townOf(grid);
   const you = all.find((f) => f.m.kind === 'you');
@@ -1276,13 +1107,7 @@ export function paintWorld(
     if (c) clear.add(c);
   }
   const baked = still(grid, town, pack, v, lifted, clear);
-  g.drawImage(
-    baked.img,
-    v.px(baked.a - TALL - 0.5),
-    v.py(baked.b - TALL - 0.5),
-    baked.img.width * scale,
-    baked.img.height * scale,
-  );
+  g.drawImage(baked.img, v.px(baked.a - TALL - 0.5), v.py(baked.b - TALL - 0.5), baked.img.width * scale, baked.img.height * scale);
   const shadow = (x: number, y: number, w: number) => {
     g.beginPath();
     g.ellipse(x, y, Math.min(w * 0.36, v.k * 0.42), Math.min(w * 0.14, v.k * 0.14), 0, 0, Math.PI * 2);
@@ -1320,28 +1145,8 @@ export function paintWorld(
       const lift = [2, 0, 0, 0][frame] * sc;
       const lift2 = [0, 0, 2, 0][frame] * sc;
       g.drawImage(s.img, 0, 0, sw, top, x - s.ax * sc, y - s.ay * sc, w, top * sc);
-      g.drawImage(
-        s.img,
-        0,
-        top,
-        half,
-        legs,
-        x - s.ax * sc,
-        y - (s.ay - top) * sc - lift,
-        half * sc,
-        legs * sc,
-      );
-      g.drawImage(
-        s.img,
-        half,
-        top,
-        sw - half,
-        legs,
-        x + (half - s.ax) * sc,
-        y - (s.ay - top) * sc - lift2,
-        (sw - half) * sc,
-        legs * sc,
-      );
+      g.drawImage(s.img, 0, top, half, legs, x - s.ax * sc, y - (s.ay - top) * sc - lift, half * sc, legs * sc);
+      g.drawImage(s.img, half, top, sw - half, legs, x + (half - s.ax) * sc, y - (s.ay - top) * sc - lift2, (sw - half) * sc, legs * sc);
     } else {
       const breath = Math.sin(t * 2.2 + f.m.id.length) > 0.55 ? sc : 0;
       g.drawImage(s.img, x - s.ax * sc, y - s.ay * sc - breath, w, h);
@@ -1371,12 +1176,7 @@ export function paintWorld(
     for (const o of baked.lamps)
       if (o.s.light) {
         const flicker = 1 + 0.05 * Math.sin(t * 5.3 + o.x) + 0.03 * Math.sin(t * 8.1 + o.y);
-        glow(
-          v.px(o.x) + (o.s.light[0] - o.s.ax) * scale,
-          v.py(o.y) + (o.s.light[1] - o.s.ay) * scale,
-          v.k * 1.9 * flicker,
-          0.62 * dark,
-        );
+        glow(v.px(o.x) + (o.s.light[0] - o.s.ax) * scale, v.py(o.y) + (o.s.light[1] - o.s.ay) * scale, v.k * 1.9 * flicker, 0.62 * dark);
       }
     for (const b of town.all) {
       if (b === lifted || b.x1 < v.x0 - 1 || b.x0 > v.x1 + 1 || b.y1 < v.y0 - 1 || b.y0 > v.y1 + 1) continue;
@@ -1397,18 +1197,13 @@ export function paintRain(g: G, v: View, t: number): void {
   g.save();
   g.fillStyle = 'rgba(30,44,80,0.16)';
   g.fillRect(0, 0, v.w, v.h);
-  for (const [speed, len, alpha, seed] of [
-    [520, 11, 0.22, 1],
-    [760, 17, 0.36, 2],
-  ]) {
+  for (const [speed, len, alpha, seed] of [[520, 11, 0.22, 1], [760, 17, 0.36, 2]]) {
     g.strokeStyle = `rgba(190,215,255,${alpha})`;
     g.lineWidth = 1;
     g.beginPath();
     for (let i = 0; i < n / 2; i++) {
-      const y =
-        ((hash(i, seed, 3) * (v.h + 60) + t * speed * (0.85 + 0.3 * hash(i, seed, 5))) % (v.h + 60)) - 30;
-      const x =
-        ((((hash(i, seed, 4) * (v.w + 120) - y * 0.22) % (v.w + 120)) + v.w + 120) % (v.w + 120)) - 40;
+      const y = ((hash(i, seed, 3) * (v.h + 60) + t * speed * (0.85 + 0.3 * hash(i, seed, 5))) % (v.h + 60)) - 30;
+      const x = ((((hash(i, seed, 4) * (v.w + 120) - y * 0.22) % (v.w + 120)) + v.w + 120) % (v.w + 120)) - 40;
       g.moveTo(x, y);
       g.lineTo(x - len * 0.22, y + len);
     }
@@ -1418,13 +1213,7 @@ export function paintRain(g: G, v: View, t: number): void {
 }
 
 /** Nodes view: boxes with terrain tint and links as bars. */
-export function paintNodes(
-  g: G,
-  grid: Grid,
-  v: View,
-  th: Colours,
-  segs: Array<[number, number, number, number]>,
-): void {
+export function paintNodes(g: G, grid: Grid, v: View, th: Colours, segs: Array<[number, number, number, number]>): void {
   g.fillStyle = voidColour(th);
   g.fillRect(0, 0, v.w, v.h);
   const bg = parts(th.bg);

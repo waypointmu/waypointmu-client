@@ -83,13 +83,7 @@ export interface Scene {
 const floorOf = (s: Scene, z: number): Floor => {
   let f = s.floors.get(z);
   if (!f) {
-    f = {
-      rooms: new Map(),
-      links: new Map(),
-      long: [],
-      labels: [],
-      bounds: [Infinity, Infinity, -Infinity, -Infinity],
-    };
+    f = { rooms: new Map(), links: new Map(), long: [], labels: [], bounds: [Infinity, Infinity, -Infinity, -Infinity] };
     s.floors.set(z, f);
   }
   return f;
@@ -134,23 +128,8 @@ export function buildScene(rooms: unknown, links: unknown, markers: unknown, lab
     // an exit to another floor, or to a room not known yet, has no line
     if (!a || !b || a.z !== b.z) continue;
     const named = v.named === true;
-    s.links.push({
-      from: a.id,
-      to: b.id,
-      door: v.door ?? (isObj(v.slots) ? v.slots.door : undefined),
-      named,
-      label: text(v.label),
-    });
-    const l: Link = {
-      id: text(v.id),
-      x1: a.x,
-      y1: a.y,
-      x2: b.x,
-      y2: b.y,
-      z: a.z,
-      slots: isObj(v.slots) ? v.slots : {},
-      named,
-    };
+    s.links.push({ from: a.id, to: b.id, door: v.door ?? (isObj(v.slots) ? v.slots.door : undefined), named, label: text(v.label) });
+    const l: Link = { id: text(v.id), x1: a.x, y1: a.y, x2: b.x, y2: b.y, z: a.z, slots: isObj(v.slots) ? v.slots : {}, named };
     const f = floorOf(s, a.z);
     const x0 = Math.floor(Math.min(a.x, b.x) / BUCKET);
     const x1 = Math.floor(Math.max(a.x, b.x) / BUCKET);
@@ -179,13 +158,7 @@ export function buildScene(rooms: unknown, links: unknown, markers: unknown, lab
   }
   for (const v of list(labels)) {
     if (!isObj(v)) continue;
-    const l: Label = {
-      id: text(v.id),
-      x: num(v.x, 0),
-      y: num(v.y, 0),
-      z: Math.round(num(v.z, 0)),
-      text: text(v.text),
-    };
+    const l: Label = { id: text(v.id), x: num(v.x, 0), y: num(v.y, 0), z: Math.round(num(v.z, 0)), text: text(v.text) };
     floorOf(s, l.z).labels.push(l);
   }
   return s;
@@ -224,18 +197,11 @@ export function visible(s: Scene, z: number, x0: number, y0: number, x1: number,
     for (let x = bx0; x <= bx1; x++) for (let y = by0; y <= by1; y++) take(`${x},${y}`);
   }
   for (const l of f.long) if (crosses(l, x0 - m, y0 - m, x1 + m, y1 + m)) links.add(l);
-  return {
-    rooms,
-    links: [...links],
-    labels: f.labels.filter((l) => l.x >= x0 - 4 && l.x <= x1 + 4 && l.y >= y0 - m && l.y <= y1 + m),
-  };
+  return { rooms, links: [...links], labels: f.labels.filter((l) => l.x >= x0 - 4 && l.x <= x1 + 4 && l.y >= y0 - m && l.y <= y1 + m) };
 }
 
 const crosses = (l: Link, x0: number, y0: number, x1: number, y1: number): boolean =>
-  Math.max(l.x1, l.x2) >= x0 &&
-  Math.min(l.x1, l.x2) <= x1 &&
-  Math.max(l.y1, l.y2) >= y0 &&
-  Math.min(l.y1, l.y2) <= y1;
+  Math.max(l.x1, l.x2) >= x0 && Math.min(l.x1, l.x2) <= x1 && Math.max(l.y1, l.y2) >= y0 && Math.min(l.y1, l.y2) <= y1;
 
 /** How much of its cell a room's drawing takes. */
 export const ROOM = 0.7;
@@ -278,34 +244,19 @@ const FRAME_FOLLOW = 56;
  * The camera of a map that frames itself (view.fit): all of floor z when its rooms can be drawn
  * at FRAME_MIN or more, else rooms at a readable size around `at`.
  */
-export function frame(
-  s: Scene,
-  z: number,
-  w: number,
-  h: number,
-  cell: number,
-  at: { x: number; y: number } | null,
-): Camera | null {
+export function frame(s: Scene, z: number, w: number, h: number, cell: number, at: { x: number; y: number } | null): Camera | null {
   const f = s.floors.get(z);
   if (!f || f.bounds[0] > f.bounds[2]) return null;
   const [x0, y0, x1, y1] = f.bounds;
   const k = Math.min(w / (x1 - x0 + 1.6), h / (y1 - y0 + 1.6));
   // a large window draws a small map larger, up to half as much again
   const most = Math.min(FRAME_MAX * 1.55, Math.max(FRAME_MAX, Math.min(w, h) / 7));
-  if (k >= FRAME_MIN || !at)
-    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z, zoom: clampZoom(Math.min(k, most) / cell) };
+  if (k >= FRAME_MIN || !at) return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z, zoom: clampZoom(Math.min(k, most) / cell) };
   return { x: at.x, y: at.y, z, zoom: clampZoom(FRAME_FOLLOW / cell) };
 }
 
 const STEP: Record<string, [number, number]> = {
-  n: [0, -1],
-  s: [0, 1],
-  e: [1, 0],
-  w: [-1, 0],
-  ne: [1, -1],
-  nw: [-1, -1],
-  se: [1, 1],
-  sw: [-1, 1],
+  n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0], ne: [1, -1], nw: [-1, -1], se: [1, 1], sw: [-1, 1],
 };
 
 /** Cells an exit of a known room leads to where nothing is drawn: a room not seen yet, or another area. */

@@ -3,25 +3,8 @@
 import type { Room, Scene } from './mapscene';
 
 export type Material =
-  | 'floor'
-  | 'wood'
-  | 'street'
-  | 'ruins'
-  | 'dirt'
-  | 'grass'
-  | 'hills'
-  | 'forest'
-  | 'swamp'
-  | 'water'
-  | 'deep'
-  | 'sand'
-  | 'snow'
-  | 'rock'
-  | 'cave'
-  | 'sewer'
-  | 'catacomb'
-  | 'lava'
-  | 'sky';
+  | 'floor' | 'wood' | 'street' | 'ruins' | 'dirt' | 'grass' | 'hills' | 'forest' | 'swamp' | 'water' | 'deep'
+  | 'sand' | 'snow' | 'rock' | 'cave' | 'sewer' | 'catacomb' | 'lava' | 'sky';
 
 const words: Record<Material, string> = {
   floor: 'indoors indoor inside building metal room hall shop house chamber',
@@ -49,17 +32,8 @@ const byWord = new Map<string, Material>();
 for (const [m, list] of Object.entries(words)) for (const w of list.split(' ')) byWord.set(w, m as Material);
 
 const sectors: Record<string, Material> = {
-  inside: 'floor',
-  city: 'street',
-  field: 'grass',
-  forest: 'forest',
-  hills: 'hills',
-  mountain: 'rock',
-  water_swim: 'water',
-  water_noswim: 'water',
-  underwater: 'deep',
-  air: 'sky',
-  desert: 'sand',
+  inside: 'floor', city: 'street', field: 'grass', forest: 'forest', hills: 'hills', mountain: 'rock',
+  water_swim: 'water', water_noswim: 'water', underwater: 'deep', air: 'sky', desert: 'sand',
 };
 
 export const MATERIALS = Object.keys(words) as Material[];
@@ -160,13 +134,7 @@ export function deriveFloor(s: Scene, z: number, table?: Record<string, string>)
     const y = Math.round(r.y);
     const given = (MATERIALS as string[]).includes(r.material) ? (r.material as Material) : null;
     const own = table?.[r.terrain.trim().toLowerCase()] ? materialFor(r.terrain, table) : null;
-    const c: Cell = {
-      x,
-      y,
-      room: r,
-      mat: own ?? given ?? materialFor(r.terrain, table),
-      sides: [WALL, WALL, WALL, WALL],
-    };
+    const c: Cell = { x, y, room: r, mat: own ?? given ?? materialFor(r.terrain, table), sides: [WALL, WALL, WALL, WALL] };
     g.cells.set(at(x, y), c);
     g.byId.set(r.id, c);
   }
@@ -187,8 +155,7 @@ export function deriveFloor(s: Scene, z: number, table?: Record<string, string>)
     }
     for (const [d, v] of Object.entries(c.room.exits)) {
       const i = DIR[d.toLowerCase()];
-      if (i !== undefined)
-        said.push([c, i, doorState(c.room.doors[d] === 'open' ? 'door' : (c.room.doors[d] ?? v))]);
+      if (i !== undefined) said.push([c, i, doorState(c.room.doors[d] === 'open' ? 'door' : (c.room.doors[d] ?? v))]);
     }
   }
   for (const l of s.links) {
