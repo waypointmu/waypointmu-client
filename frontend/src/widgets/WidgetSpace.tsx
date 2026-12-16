@@ -29,7 +29,9 @@ import { useModel } from '../model/store';
 import { RegionEditor } from './RegionEditor';
 import { WidgetsOwned } from './owned';
 import { migrate, toMigrate } from './migrate';
-import { useGplus } from '../gplus/store';
+import { runWidgetCommand } from './command';
+import { undoRemove, useGplus } from '../gplus/store';
+import { useUi } from '../state/stores';
 import { WidgetMenu, widgetMenu, USUAL_TEXT, type Look } from './WidgetMenu';
 import { DockSlot } from '../gplus/dockSlot';
 import './widgets.css';
@@ -242,6 +244,22 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
   const a = useMemo(() => place(stored ?? defaultArrangement(), ids ? ids.split('\n') : []), [stored, ids]);
   const byId = useMemo(() => new Map(offered.map((w) => [w.id, w])), [offered]);
   const change = (f: (x: Arrangement) => Arrangement, keep = true): void => useWidgets.getState().change(session, () => f(a), keep);
+
+  // /widget, typed or from a script
+  const engine = useUi((s) => s.engine);
+  const commandRef = useRef<(args: string) => void>(() => undefined);
+  commandRef.current = (args) => {
+    const r = runWidgetCommand(a, offered, args, { w: size.w || 1000, h: size.h || 700 });
+    if (r.undo) {
+      const gp = useGplus.getState();
+      if (gp.removed[session]) void undoRemove(session);
+      else if (!useWidgets.getState().undo(session)) useUi.getState().toast('warn', '/widget: nothing to put back');
+      return;
+    }
+    if (r.next) useWidgets.getState().change(session, () => r.next!);
+    if (r.say) useUi.getState().toast(r.refused ? 'warn' : 'info', r.say);
+  };
+  useEffect(() => engine?.on?.('widget-command', (p) => commandRef.current(p.args)), [engine]);
 
   const tabsOf = (r: Region): OfferedWidget[] => r.tabs.filter((t) => !a.closed.includes(t)).map((t) => byId.get(t)).filter((w): w is OfferedWidget => !!w);
   const activeOf = (r: Region, tabs: OfferedWidget[]): OfferedWidget | undefined => tabs.find((w) => w.id === r.active) ?? tabs[0];

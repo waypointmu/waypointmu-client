@@ -1,3 +1,5 @@
+import { runWidgetCommand } from '../src/widgets/command';
+import type { OfferedWidget } from '../src/widgets/sources';
 import { migrate, toMigrate, type SavedWidget } from '../src/widgets/migrate';
 import { EDGES, edgeOn, setEdge } from '../src/widgets/tree';
 import { widgetMenu } from '../src/widgets/WidgetMenu';
@@ -322,5 +324,45 @@ describe('taking over a GMCP+ widget\'s old placement', () => {
     expect(toMigrate(a, old)).toBe(false);
     const moved = dropInto(a, 'gp:health', 'right-top');
     expect(migrate(parse(JSON.stringify(moved)), old, space).root).toEqual(parse(JSON.stringify(moved)).root);
+  });
+});
+
+describe('/widget acts on a package widget and a game widget alike', () => {
+  const offered: OfferedWidget[] = [
+    { id: PKG, title: 'Vitals', content: null },
+    { id: GP, title: 'Ship status', content: null, actions: {} },
+  ];
+  const size = { w: 1000, h: 600 };
+  const start = () => place(defaultArrangement(), [PKG, GP]);
+  const run = (a: ReturnType<typeof start>, line: string) => runWidgetCommand(a, offered, line, size);
+  for (const [name, id] of [['vitals', PKG], ['Ship status', GP]] as const) {
+    it(name, () => {
+      let a = run(start(), `move ${name} left`).next!;
+      expect(regions(a.root).find((r) => r.id === 'left')!.tabs).toContain(id);
+      a = run(a, `move ${name} bottom`).next!;
+      expect(regions(a.root).find((r) => r.id === 'bottom')!.tabs).toEqual([id]);
+      a = run(a, `float ${name} 100 60`).next!;
+      expect(a.floats[id]).toMatchObject({ x: 0.1, y: 0.1 });
+      a = run(a, `size ${name} 500 300`).next!;
+      expect(a.floats[id]).toMatchObject({ w: 0.5, h: 0.5 });
+      a = run(a, `move ${name} top`).next!;
+      expect(a.floats[id]).toBeUndefined();
+      a = run(a, `fold ${name}`).next!;
+      expect(a.collapsed).toContain(id);
+      a = run(a, `lock ${name}`).next!;
+      expect(run(a, `move ${name} right`).refused).toBe(true);
+      expect(run(run(a, `unlock ${name}`).next!, `move ${name} right`).next).toBeDefined();
+    });
+  }
+  it('tabs one kind onto the other, sizes a docked one, and asks for undo', () => {
+    let a = run(start(), 'tab ship vitals').next!;
+    expect(regions(a.root).find((r) => r.tabs.includes(PKG))!.tabs).toEqual([PKG, GP]);
+    const wide = run(a, 'size vitals 400').next!;
+    const s = solve(wide.root, { x: 0, y: 0, ...size }, (r) => r.tabs.length > 0);
+    expect(s.leaves.find((p) => p.leaf.kind === 'region' && p.leaf.tabs.includes(PKG))!.box.w).toBeCloseTo(400, -1);
+    expect(run(a, 'undo').undo).toBe(true);
+    expect(run(a, 'pin vitals').say).toMatch(/every place/);
+    expect(run(a, 'move nothing left').refused).toBe(true);
+    expect(run(a, 'list').say).toMatch(/Vitals: /);
   });
 });

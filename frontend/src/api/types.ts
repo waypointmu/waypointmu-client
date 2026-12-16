@@ -840,6 +840,8 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   'input-set': { session: string; text: string; select: boolean };
   /** A world command or script asks for a window ("worlds", "settings", "layouts", ...; "gfx" shows the graphics layer). */
   dialog: { name: string };
+  /** a /widget command about placing or looks, for the window's widget container */
+  'widget-command': { world: string; args: string };
   /** Scene operations of the graphics language (docs/GFX.md). */
   gfx: GfxOp[];
   /** A TinyFugue variable that shapes the output window changed (wrap, wrapsize, wrapspace, wrappunct, visual, more). */

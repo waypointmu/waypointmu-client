@@ -121,6 +121,8 @@ type Options struct {
 
 // Engine is the running assembly.
 type Engine struct {
+	widgetWindow bool // the window keeps the widget arrangement, so /widget's placing is its job
+
 	clientTheme clientThemes // the window's theme, for the worlds' packages (clienttheme.go)
 
 	emojiType bool            // %emojitype as the window was last told

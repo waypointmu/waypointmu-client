@@ -14,6 +14,8 @@ interface State {
   setMenu(open: boolean): void;
   /** changes a world's arrangement and keeps it */
   change(session: string, f: (a: Arrangement) => Arrangement, keep?: boolean): void;
+  /** puts back the arrangement as it was before the last kept change; false when there is none */
+  undo(session: string): boolean;
   startEdit(session: string): void;
   draft(f: (root: TreeNode) => TreeNode): void;
   endEdit(save: boolean): void;
@@ -22,6 +24,10 @@ interface State {
 /** what each world's profile held when last read or written, to tell another writer from ourselves */
 const saved = new Map<string, string>();
 const writing = new Map<string, number>();
+/** what each world's arrangement was before the last kept changes, for /widget undo */
+const history = new Map<string, Arrangement[]>();
+/** what it was when a drag began, which previews without keeping */
+const before = new Map<string, Arrangement>();
 
 function keepNow(session: string, a: Arrangement): void {
   const text = JSON.stringify(a);
@@ -53,6 +59,8 @@ export function loadArrangement(session: string): void {
 export function forgetArrangements(): void {
   saved.clear();
   writing.clear();
+  history.clear();
+  before.clear();
   useWidgets.setState({ by: {}, edit: null, menu: false });
 }
 
@@ -62,9 +70,27 @@ export const useWidgets = create<State>((set, get) => ({
   menu: false,
   setMenu: (menu) => set({ menu }),
   change: (session, f, keep = true) => {
-    const next = f(get().by[session] ?? defaultArrangement());
+    const was = get().by[session] ?? defaultArrangement();
+    const next = f(was);
     set({ by: { ...get().by, [session]: next } });
-    if (keep) keepNow(session, next);
+    if (!keep) {
+      if (!before.has(session)) before.set(session, was);
+      return;
+    }
+    const from = before.get(session) ?? was;
+    before.delete(session);
+    if (JSON.stringify(from) !== JSON.stringify(next)) history.set(session, [...(history.get(session) ?? []).slice(-19), from]);
+    keepNow(session, next);
+  },
+  undo: (session) => {
+    const last = history.get(session)?.pop();
+    if (!last) return false;
+    const now = get().by[session];
+    // what was taken over from the choices file stays taken over
+    const a: Arrangement = { ...last, ...(now?.migrated ? { migrated: now.migrated } : {}) };
+    set({ by: { ...get().by, [session]: a } });
+    keepNow(session, a);
+    return true;
   },
   startEdit: (session) => {
     const a = get().by[session] ?? defaultArrangement();
