@@ -31,7 +31,11 @@ export function HintStrip() {
   const fg = useSessions((s) => s.fg);
   const ring = focusRing();
   const active: string[] = [];
-  if (focus === 'world') active.push('world');
+  // the world's resting hint (the ^X keys) is for people who asked for it: in "auto" the strip appears
+  // only once ^X is typed or a window mode is on
+  if (focus === 'world') {
+    if (mode === 'on') active.push('world');
+  }
   else if (focus === 'devtools') active.push('panel:client/devtools');
   else active.push('panel:' + focus);
   if (prefix) active.push('prefix:^X');
