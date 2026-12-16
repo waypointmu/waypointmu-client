@@ -56,6 +56,8 @@ type scripts struct {
 	console map[string]*js.Realm
 	pending map[string][]func(*js.Realm)
 	files   map[string]map[string]*js.Realm
+	// loading: /loadjs files (world, NUL, path) whose realm is still starting; false once unloaded
+	loading map[string]bool
 	noted   map[string]bool
 	bus     *eventBus
 }
@@ -285,6 +287,9 @@ func (e *Engine) luaRuntime(world string) *lua.Runtime {
 	if !existed {
 		e.syncDebug() // its debugger agent before its scripts load: Sources keeps their text
 	}
+	if !existed {
+		rt.SetUse(e.luaUse) // wpmu.use (userwidgets.go)
+	}
 	if !existed && world != "" {
 		e.luaSetupMode(world, rt)
 		e.packagesNative(world, rt)
@@ -513,6 +518,7 @@ func (e *Engine) jsRuntimes() (*js.Runtimes, error) {
 	}
 	rs, err := js.New(js.Options{
 		Focus:     e.focusAPI,    // wpmu.ui.focus
+		Use:       e.jsUse,       // wpmu.use (userwidgets.go)
 		Screens:   jsScreens{e},  // wpmu.screen (screens.go)
 		Sessions:  jsSessions{e}, // wpmu.session
 		Items:     e.itemTree,    // wpmu.items (scriptdata.go)
@@ -665,7 +671,18 @@ func (e *Engine) loadJS(w, name string) {
 	sc := e.sc
 	base := filepath.Base(path)
 	owner := perm.Principal{Kind: perm.User, ID: "loadjs:" + base, World: w}
+	if sc.loading == nil {
+		sc.loading = map[string]bool{}
+	}
+	lk := w + "\x00" + path
+	sc.loading[lk] = true
 	rs.World(w).Load(owner, js.Package{Files: map[string]string{base: string(src)}, Entry: base}, func(r *js.Realm, err error) {
+		keep, was := sc.loading[lk]
+		delete(sc.loading, lk)
+		if err == nil && was && !keep { // switched off while it started (/widget off)
+			r.Close()
+			return
+		}
 		if err != nil {
 			e.echo("% /loadjs " + name + ": " + err.Error())
 			return

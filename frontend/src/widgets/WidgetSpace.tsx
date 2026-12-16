@@ -30,6 +30,7 @@ import { RegionEditor } from './RegionEditor';
 import { WidgetsOwned } from './owned';
 import { migrate, toMigrate } from './migrate';
 import { runWidgetCommand } from './command';
+import { followUserWidgets, useUserWidgets } from './userWidgets';
 import { undoRemove, useGplus } from '../gplus/store';
 import { useUi } from '../state/stores';
 import { WidgetMenu, widgetMenu, USUAL_TEXT, type Look } from './WidgetMenu';
@@ -260,6 +261,24 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     if (r.say) useUi.getState().toast(r.refused ? 'warn' : 'info', r.say);
   };
   useEffect(() => engine?.on?.('widget-command', (p) => commandRef.current(p.args)), [engine]);
+  // a window of one of the player's widgets starts in the region its definition names
+  const mine = useUserWidgets((s) => s.by[session]);
+  useEffect(() => {
+    if (!mine || !size.w || !stored) return;
+    for (const u of mine.widgets) {
+      if (!u.region) continue;
+      for (const win of u.windows ?? []) {
+        const id = `win:${win}`;
+        const w = offered.find((x) => x.id === id);
+        if (!w) continue;
+        const was = useWidgets.getState().by[session] ?? defaultArrangement();
+        if (regions(was.root).some((r) => r.tabs.includes(id)) || was.floats[id] || was.closed.includes(id)) continue;
+        const next = runWidgetCommand(place(was, offered.filter((x) => x.id !== id).map((x) => x.id)), offered, `move "${w.title}" ${u.region}`, size).next;
+        if (next) useWidgets.getState().change(session, () => next);
+      }
+    }
+  }, [mine, offered, session, size, stored]);
+  useEffect(() => followUserWidgets(session), [session, engine, offered.length]);
   // a saved layout was loaded (Recent, Load Layout, a world's Use Layout)
   useEffect(
     () =>

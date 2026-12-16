@@ -17,6 +17,7 @@ import { useQuickItems } from './useQuickItems';
 import { EditorIcon, GearIcon, GlobeIcon, HelpIcon, LogoIcon, SearchIcon } from './icons';
 import { useChromePrefs } from './prefs';
 import { LayoutToolButton } from '../../widgets/LayoutButton';
+import { AddWidgetButton } from '../../widgets/AddWidgetButton';
 import { StatusPill } from './StatusPill';
 import './chrome.css';
 
@@ -218,6 +219,7 @@ export function DesktopHeader() {
         >
           <SearchIcon />
         </button>
+        <AddWidgetButton />
         <LayoutToolButton />
         <button type="button" className="dh-icon" aria-label="Settings" title={`Settings (${mac ? '⌘,' : 'Ctrl+,'})`} onClick={() => act('settings')}>
           <GearIcon />

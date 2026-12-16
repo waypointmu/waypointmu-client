@@ -543,6 +543,9 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'packages':
       u.openDialog('packages');
       break;
+    case 'widget-manager':
+      u.openDialog('widget-manager');
+      break;
     case 'mudletrepo':
       if (SHOW_MUDLET) u.openDialog('mudletrepo');
       break;

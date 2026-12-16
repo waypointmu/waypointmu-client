@@ -563,6 +563,36 @@ export interface SpeechEvent {
   user?: boolean;
 }
 
+/** A widget definition (waypointmu widgetset.Def): it loads a package or a script file. */
+export interface UserWidgetDef {
+  id: string;
+  name?: string;
+  icon?: string;
+  package?: string;
+  script?: string;
+  region?: string;
+  suggest?: string[];
+}
+
+/** A widget as one world sees it. */
+export interface UserWidget extends UserWidgetDef {
+  builtIn?: boolean;
+  enabled: boolean;
+  loaded: boolean;
+  all: boolean;
+  suggested: boolean;
+  missing?: string;
+  /** the windows its script has open in the world */
+  windows?: string[];
+}
+
+export interface UserWidgets {
+  world: string;
+  widgets: UserWidget[];
+  /** installed packages a new widget could load */
+  packages: string[];
+}
+
 /** Result of `readTextFile` (the /upload command). Failures are reported inside the result. */
 /** The folders TinyFugue files live in (see docs/LIB.md "Where files go"). */
 export interface ScriptFolders {
@@ -842,6 +872,8 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   'widget-command': { world: string; args: string };
   /** a named layout was loaded over a world's: its widget arrangement is to be read again */
   'widget-layout': { session: string };
+  /** the player's widgets changed: one was defined, deleted, switched, or a game suggests one */
+  'widgets-changed': Record<string, never>;
   /** Scene operations of the graphics language (docs/GFX.md). */
   gfx: GfxOp[];
   /** A TinyFugue variable that shapes the output window changed (wrap, wrapsize, wrapspace, wrappunct, visual, more). */
@@ -1335,6 +1367,15 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   clearHistory(sessionId: string): Promise<void>;
   /** Native file dialog (text/code filters, starts in the last folder). Resolves '' when cancelled. */
   pickFile(title: string): Promise<string>;
+  /** The player's own widgets (widgets/userWidgets.ts). Absent in hosts that do not have them yet. */
+  userWidgets?(world: string): Promise<UserWidgets>;
+  userWidgetSave?(def: UserWidgetDef, replacing: string): Promise<void>;
+  userWidgetDelete?(id: string): Promise<void>;
+  userWidgetSwitch?(world: string, id: string, on: boolean, all: boolean): Promise<string>;
+  userWidgetNewScript?(id: string, lang: 'js' | 'lua'): Promise<string>;
+  userWidgetScriptRead?(path: string): Promise<string>;
+  userWidgetScriptSave?(path: string, text: string): Promise<void>;
+  pickWidgetScript?(): Promise<string>;
   /** Read a text file the user chose or typed (regular file, <= 5 MiB, no binary). */
   readTextFile(path: string): Promise<FileResult>;
   /** Native folder dialog; resolves '' when cancelled. */

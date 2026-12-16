@@ -4,6 +4,8 @@
 // the WaypointMU Client yet") or, where the UI asks for it at start-up, a harmless empty answer.
 import type { DeveloperInfo, GpEvent, GplusOp, GplusView, GplusWidgetInfo } from './gplus';
 import type {
+  UserWidgets,
+  UserWidgetDef,
   ClientTheme,
   AddonCommand,
   ScreenInfo,
@@ -201,6 +203,14 @@ export class WailsEngine implements EngineAPI {
     call<RepoListing>('MudletRepo', sid(world), refresh).then((r) => ({ ...r, packages: r.packages ?? [] }));
   mudletRepoIcon = (world: string, name: string) => call<string>('MudletRepoIcon', sid(world), name);
   pickPackageFile = () => call<string>('PickPackageFile');
+  userWidgets = (world: string) => call<UserWidgets>('UserWidgets', world);
+  userWidgetSave = (def: UserWidgetDef, replacing: string) => call<void>('UserWidgetSave', def, replacing);
+  userWidgetDelete = (id: string) => call<void>('UserWidgetDelete', id);
+  userWidgetSwitch = (world: string, id: string, on: boolean, all: boolean) => call<string>('UserWidgetSwitch', world, id, on, all);
+  userWidgetNewScript = (id: string, lang: 'js' | 'lua') => call<string>('UserWidgetNewScript', id, lang);
+  userWidgetScriptRead = (path: string) => call<string>('UserWidgetScriptRead', path);
+  userWidgetScriptSave = (path: string, text: string) => call<void>('UserWidgetScriptSave', path, text);
+  pickWidgetScript = () => call<string>('PickWidgetScript');
   packageWhere = (world: string) => call<PackageWhere>('PackageWhere', sid(world));
   library = () =>
     list(call<LibraryItem[] | null>('Library')).then((l) =>

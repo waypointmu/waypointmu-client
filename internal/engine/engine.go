@@ -11,6 +11,7 @@
 package engine
 
 import (
+	"github.com/waypointmu/waypointmu/widgetset"
 	"context"
 	"errors"
 	"fmt"
@@ -158,6 +159,7 @@ type Engine struct {
 	org         origin // the tab the running command was typed in (output.go)
 	console     *ring  // output with no world
 	caps        display.Caps
+	uw          *widgetset.Set            // the player's widget definitions and switches (userwidgets.go)
 	sc          *scripts                  // Lua, JS, the trigger registry, trees and window managers (scripts.go)
 	inputs      map[string]*guiInput      // each world's input box as the window reported it (scriptinput.go)
 	worldRecs   WorldRecords              // the saved worlds (worlds.go)
@@ -243,6 +245,7 @@ func New(o Options) (*Engine, error) {
 	e.loop = core.NewLoop(core.LoopOptions{})
 	e.gm = gmcp.New(gmcp.Options{Client: WireName, Version: o.Version, Sender: gmcpSender{e}, Emitter: gmcpEmitter{e}})
 	e.gm.RegisterSupports("engine", gmcp.DefaultSupports...)
+	e.gm.Observe(e.userWidgetSaw)
 
 	e.hub = head.NewHub(e.loop, srcHub, head.Options{
 		Snapshot: e.hubSnapshot,
