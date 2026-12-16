@@ -21,7 +21,7 @@
 
 .bug-attach fieldset {
   border: 1px solid var(--ui-border);
-  border-radius: 6px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
   margin: 0 0 0.8em;
   padding: 0.4em 0.8em 0.8em;
 }

@@ -149,7 +149,7 @@
   flex-direction: column;
   gap: 8px;
   border: 1px solid var(--ui-border);
-  border-radius: 6px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
   background: var(--ui-panel);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ui-shadow) 45%, transparent);
 }
@@ -160,7 +160,7 @@
   margin: 0;
   padding: 4px 8px 6px;
   border: 1px solid var(--ui-border);
-  border-radius: 4px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.5);
 }
 .gpf-panel label {
   display: flex;
@@ -303,7 +303,7 @@
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--ui-border);
-  border-radius: 4px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.5);
   background: var(--ui-panel);
 }
 .gpf-widget.gpf-floating {
@@ -470,7 +470,7 @@
   z-index: 60;
   pointer-events: none;
   padding: 3px 10px;
-  border-radius: 4px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.5);
   font-size: 12px;
   white-space: nowrap;
   color: var(--ui-bg);
@@ -524,7 +524,7 @@ body:has(.gpf-popped) {
 .gpc-names button { flex: none; min-height: 40px; padding: 6px 14px; border: 1px solid var(--ui-border); border-radius: 999px; background: var(--ui-panel); color: inherit; font: inherit; }
 .gpc-names button[aria-selected='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--ui-panel)); }
 .gpc-names .gpc-add { border-style: dashed; }
-.gpc-widget { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-panel); overflow: hidden; }
+.gpc-widget { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--ui-border); border-radius: calc(var(--ui-radius, 8px) * 1.5); background: var(--ui-panel); overflow: hidden; }
 .gpc-widget h2 { margin: 0; padding: 6px 10px; font-size: 13px; border-bottom: 1px solid var(--ui-border); }
 .gpc-widget .gpf-content { flex: 1; min-height: 0; overflow: auto; }
 .gpc-tablet { height: 44%; }

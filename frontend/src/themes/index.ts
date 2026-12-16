@@ -97,11 +97,70 @@ export function themeTokens(theme: Theme): Record<string, string> {
     '--font-ui': 'var(--ui-font)',
   };
   theme.ansi.forEach((a, i) => (out[`--ansi-${i}`] = a));
+  Object.assign(out, shapeTokens(theme));
+  return out;
+}
+
+/** What a theme may leave unset: the stylesheets hold the look for each, so these are cleared between themes. */
+export const OPTIONAL_TOKENS = [
+  '--ui-radius',
+  '--ui-border-width',
+  '--ui-space',
+  '--ui-font',
+  '--mono',
+  '--w-title-bg',
+  '--w-title-text',
+  '--w-card-bg',
+  '--w-card-border',
+  '--w-card-radius',
+  '--w-gauge-height',
+  '--w-gauge-radius',
+  '--w-tab-radius',
+  '--w-tab-active-bg',
+  '--w-tab-active-text',
+  '--w-tab-indicator',
+] as const;
+
+/** The shape and widgets parts of a theme, as CSS custom properties. Values that make no sense are left out. */
+function shapeTokens(theme: Theme): Record<string, string> {
+  const out: Record<string, string> = {};
+  const c = theme.chrome as unknown as Record<string, string>;
+  const roles: Record<string, string> = { ...c, fg: theme.fg, bg: theme.bg, link: theme.link, transparent: 'transparent' };
+  const paint = (k: string, v: unknown): void => {
+    if (typeof v !== 'string') return;
+    if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v)) out[k] = v;
+    else if (Object.hasOwn(roles, v)) out[k] = roles[v]!;
+  };
+  const num = (k: string, v: unknown, min: number, max: number, unit = 'px'): void => {
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = `${Math.min(max, Math.max(min, v))}${unit}`;
+  };
+  const font = (k: string, v: unknown): void => {
+    if (typeof v === 'string' && /^[\w ,'"-]{1,200}$/.test(v)) out[k] = v;
+  };
+  const s = theme.shape ?? {};
+  num('--ui-radius', s.radius, 0, 32);
+  num('--ui-border-width', s.borderWidth, 0, 6);
+  num('--ui-space', s.spacing, 0.5, 2, '');
+  font('--ui-font', s.font);
+  font('--mono', s.mono);
+  const w = theme.widgets ?? {};
+  paint('--w-title-bg', w.titleBar?.background);
+  paint('--w-title-text', w.titleBar?.text);
+  paint('--w-card-bg', w.card?.background);
+  paint('--w-card-border', w.card?.border);
+  num('--w-card-radius', w.card?.radius, 0, 40);
+  num('--w-gauge-height', w.gauge?.height, 4, 40);
+  num('--w-gauge-radius', w.gauge?.radius, 0, 999);
+  num('--w-tab-radius', w.tab?.radius, 0, 999);
+  paint('--w-tab-active-bg', w.tab?.activeBackground);
+  paint('--w-tab-active-text', w.tab?.activeText);
+  paint('--w-tab-indicator', w.tab?.indicator);
   return out;
 }
 
 /** Apply a theme through CSS variables on `el` (default: <html>). Instant, no re-render needed for chrome. */
 export function applyTheme(theme: Theme, el: HTMLElement = document.documentElement): void {
+  for (const k of OPTIONAL_TOKENS) el.style.removeProperty(k);
   for (const [k, v] of Object.entries(themeTokens(theme))) el.style.setProperty(k, v);
   el.dataset.theme = theme.id;
   el.dataset.themeKind = theme.kind; // the brand art and marks follow it (components/brand/brand.css)

@@ -4,19 +4,19 @@
   --p-dim: var(--ui-text-dim, var(--mw-secondary, var(--mwd-secondary)));
   --p-accent: var(--mw-primary, var(--mwd-primary));
   --p-danger: var(--mw-alert, var(--mwd-alert));
-  --p-card: var(--mwd-panel);
-  --p-border: color-mix(in srgb, var(--mwd-border) 75%, transparent);
-  gap: 12px !important;
-  padding: 10px 8px 12px;
-  font-family: var(--mw-font-text, system-ui, -apple-system, sans-serif);
+  --p-card: var(--w-card-bg, var(--mwd-panel));
+  --p-border: var(--w-card-border, color-mix(in srgb, var(--mwd-border) 75%, transparent));
+  gap: calc(12px * var(--ui-space, 1)) !important;
+  padding: calc(10px * var(--ui-space, 1)) calc(8px * var(--ui-space, 1)) calc(12px * var(--ui-space, 1));
+  font-family: var(--mw-font-text, var(--ui-font, system-ui, -apple-system, sans-serif));
   color: var(--p-text);
   align-self: stretch;
 }
 .mw-r-widget .mw-r-card {
-  border-radius: 14px;
+  border-radius: var(--w-card-radius, 14px);
   background: var(--p-card);
-  box-shadow: inset 0 0 0 1px var(--p-border);
-  padding: 10px 12px;
+  box-shadow: inset 0 0 0 var(--ui-border-width, 1px) var(--p-border);
+  padding: calc(10px * var(--ui-space, 1)) calc(12px * var(--ui-space, 1));
   gap: 7px !important;
 }
 .mw-r-widget .mw-r-card.mw-r-danger {
@@ -184,8 +184,8 @@
   position: relative;
   display: block;
   flex: 1 0 auto;
-  height: 12px;
-  border-radius: 999px;
+  height: var(--w-gauge-height, 12px);
+  border-radius: var(--w-gauge-radius, 999px);
   overflow: hidden;
   background: color-mix(in srgb, var(--p-meter) 14%, var(--mw-background, var(--mwd-background)));
   box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-shadow) 22%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--p-meter) 18%, transparent);
@@ -206,7 +206,7 @@
 .mw-part-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 999px;
+  border-radius: var(--w-gauge-radius, 999px);
   background: linear-gradient(90deg, color-mix(in srgb, var(--p-meter) 68%, var(--mw-background, var(--mwd-background))), var(--p-meter));
   transition: width 0.12s linear;
 }
@@ -329,7 +329,7 @@
   align-items: center;
   gap: 0 !important;
   min-height: 28px;
-  border-radius: 999px;
+  border-radius: var(--w-tab-radius, 999px);
   background: var(--p-card);
   box-shadow: inset 0 0 0 1px var(--p-border);
   transition: background 0.2s, box-shadow 0.2s;
@@ -355,7 +355,7 @@
   min-height: 0;
   padding: 0 11px 0 7px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--w-tab-radius, 999px);
   background: transparent;
   box-shadow: none;
   filter: none;

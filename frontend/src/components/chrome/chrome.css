@@ -86,7 +86,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   height: 40px;
   padding: 0 12px;
   border: 1px solid var(--ui-border);
-  border-radius: 10px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
   background: var(--ui-panel-alt);
   font-weight: 600;
 }
@@ -120,7 +120,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   height: 40px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
   background: none;
 }
 .dh-row .dh-main .dh-icon {
@@ -329,7 +329,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   top: calc(100% + 8px);
   z-index: 63;
   border: 1px solid var(--ui-border);
-  border-radius: 12px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.5);
   background: var(--ui-panel);
   color: var(--ui-text);
   box-shadow: 0 18px 50px color-mix(in srgb, var(--ui-shadow) 67%, transparent);
@@ -388,7 +388,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   min-height: 32px;
   padding: 4px 12px 4px 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius, 8px);
   background: none;
   text-align: left;
 }
@@ -427,7 +427,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   width: 100%;
   padding: 6px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ui-radius, 8px);
   background: none;
   color: inherit;
   text-align: left;
@@ -522,7 +522,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   height: 40px;
   padding: 0 12px;
   border: 1px solid var(--ui-border);
-  border-radius: 10px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
   background: var(--ui-panel-alt);
 }
 .dh-row .dh-main .dh-quick:hover {
@@ -538,7 +538,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   font-size: 0.72rem;
   padding: 1px 6px;
   border: 1px solid var(--ui-border);
-  border-radius: 6px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
   opacity: 0.65;
 }
 /* a touch-only device has no shortcut to hint at */
@@ -615,7 +615,7 @@ html.win-fullscreen .dh-row.dh-lights .dh-main {
   min-height: 36px;
   padding: 6px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
   background: none;
   color: inherit;
   font: inherit;

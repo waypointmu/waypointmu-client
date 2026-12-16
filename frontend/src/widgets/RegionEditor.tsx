@@ -5,7 +5,7 @@ import { useWidgets } from './store';
 import { track } from './WidgetSpace';
 import {
   addRegion,
-  defaultRoot,
+  defaultArrangement,
   deleteRegion,
   leafKey,
   moveLeaf,
@@ -223,7 +223,7 @@ export function RegionEditor({ solved, onDivider, names }: { solved: Solved; onD
           <button type="button" aria-pressed={drawing} onClick={() => setDrawing((d) => !d)}>
             New
           </button>
-          <button type="button" onClick={() => draft(() => defaultRoot())}>
+          <button type="button" onClick={() => draft(() => defaultArrangement().root)}>
             Reset
           </button>
           <button type="button" onClick={() => endEdit(false)}>

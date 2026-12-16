@@ -63,7 +63,7 @@
 
 .model-window {
   border: 1px solid var(--ui-border);
-  border-radius: 6px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
   padding: 0.4rem 0.5rem;
 }
 .mw-window-title,
@@ -85,7 +85,7 @@
   padding: 0.35rem 0.5rem;
 }
 .mw-w-box.mw-border-rounded {
-  border-radius: 8px;
+  border-radius: var(--ui-radius, 8px);
 }
 .mw-w-box.mw-border-double {
   border: 3px double var(--mw-border, var(--mwd-border));
@@ -238,7 +238,7 @@ hr.mw-w-separator {
   white-space: pre-wrap;
   background: var(--mw-panel, var(--mwd-panel));
   padding: 0.3rem 0.5rem;
-  border-radius: 4px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.5);
 }
 .mw-w-badge {
   align-self: flex-start;
@@ -480,7 +480,7 @@ ul.mw-w-bar-list,
 .mw-root .mw-button {
   background: var(--mw-fill, var(--mw-panel, var(--mwd-panel)));
   border: 1px solid var(--mw-tone, var(--mw-border, var(--mwd-border)));
-  border-radius: 4px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.5);
   padding: 0.15rem 0.7rem;
 }
 /* a toned button is filled with its tone; "dim" stays outlined */
@@ -613,7 +613,7 @@ ul.mw-w-bar-list,
   background: var(--ui-panel);
   color: var(--ui-text);
   border: 1px solid var(--ui-border);
-  border-radius: 4px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.5);
   padding: 2px;
   min-width: 10rem;
 }
@@ -927,7 +927,7 @@ img.mw-w-image {
 .mw-dialog-back > .mw-w-dialog {
   background: var(--mw-background, var(--mwd-background));
   border: 1px solid var(--mw-border, var(--mwd-border));
-  border-radius: 8px;
+  border-radius: var(--ui-radius, 8px);
   padding: 0.7rem 0.9rem;
   width: min(30rem, 90%);
   max-height: 90%;
@@ -1045,7 +1045,7 @@ img.mw-w-image {
   flex-direction: column;
   min-width: 0;
   padding: 5px 11px 6px;
-  border-radius: 10px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.25);
   border-left: 3px solid var(--mw-accent, var(--mwd-accent));
   line-height: 1.25;
 }
@@ -1108,7 +1108,7 @@ img.mw-w-image {
 .mw-mapview-zoom button {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: calc(var(--ui-radius, 8px) * 1.125);
   font: 500 17px/1 system-ui, sans-serif;
   cursor: pointer;
 }

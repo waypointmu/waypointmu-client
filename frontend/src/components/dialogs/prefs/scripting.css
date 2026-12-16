@@ -19,7 +19,7 @@
 }
 .pext-card {
   border: 1px solid var(--ui-border);
-  border-radius: 6px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
@@ -34,7 +34,7 @@
 .pext-badge {
   font-size: 11px;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: var(--ui-radius, 8px);
   border: 1px solid var(--ui-border);
   color: var(--ui-text-dim);
 }
@@ -64,7 +64,7 @@
 }
 .pext-confirm {
   border: 1px solid var(--ui-warn);
-  border-radius: 6px;
+  border-radius: calc(var(--ui-radius, 8px) * 0.75);
   padding: 6px 8px;
 }
 .pext-confirm p {
