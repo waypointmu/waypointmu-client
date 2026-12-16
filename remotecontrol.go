@@ -408,7 +408,7 @@ type remoteDialogIn struct {
 var prefsLink = regexp.MustCompile(`^prefs://[a-z-]+$`)
 
 // remoteDialogs are the dialogs that may be opened to be looked at.
-var remoteDialogs = []string{"worlds", "quick", "settings", "help", "about", "layouts", "libraries", "gplus", "packages", "diagnostics", "scriptlog"}
+var remoteDialogs = []string{"worlds", "quick", "settings", "help", "about", "libraries", "gplus", "packages", "diagnostics", "scriptlog"}
 
 func loopbackHost(h string) bool {
 	if strings.EqualFold(h, "localhost") {

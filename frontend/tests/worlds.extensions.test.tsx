@@ -91,8 +91,8 @@ describe('world manager: the Extensions group', () => {
     await userEvent.click(f.getByLabelText('Chatty'));
     await userEvent.clear(f.getByLabelText('Quest note'));
     await userEvent.type(f.getByLabelText('Quest note'), 'wolf');
-    // the old hard-coded Layout select is untouched
-    expect(f.getByText('Layout')).toBeInTheDocument();
+    // the client has no Layout field of its own
+    expect(f.queryByText('Layout')).toBeNull();
     await userEvent.click(f.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].ext).toEqual({

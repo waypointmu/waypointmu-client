@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
 import { useSessions, useSettings, useUi, setBufferCap } from '../../state/stores';
 import { seedHistory } from '../../state/history';
-import type { LayoutInfo, ScriptFolders, Settings, WorldConfig } from '../../api/types';
+import type { ScriptFolders, Settings, WorldConfig } from '../../api/types';
 import { parseThemeJson, setThemes, useThemeVersion } from '../../themes';
 import { LIMITS, parseLimit } from '../../lib/scriptLimits';
 import type { LimitName } from '../../lib/scriptLimits';
@@ -102,7 +102,6 @@ export function SettingsDialog() {
   const [stored, setStored] = useState<number | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [folders, setFolders] = useState<ScriptFolders | null>(null);
-  const [layouts, setLayouts] = useState<LayoutInfo[]>([]);
   const speech = useSpeech((x) => x.info);
   const world = scope === 'world' ? fgWorld : null;
   const effScope: Scope = world ? 'world' : 'global';
@@ -121,10 +120,6 @@ export function SettingsDialog() {
     void engine
       .listThemes()
       .then(setThemes)
-      .catch(() => undefined);
-    void engine
-      .listLayouts()
-      .then(setLayouts)
       .catch(() => undefined);
   }, [engine]);
 
@@ -326,7 +321,6 @@ export function SettingsDialog() {
     folders,
     browseScripts,
     history: { fg, stored, confirm: confirmClear, setConfirm: setConfirmClear, clear: clearHistory },
-    layouts,
     speech,
     limitErr,
     saveLimit,

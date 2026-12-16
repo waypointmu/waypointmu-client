@@ -50,11 +50,8 @@ import type {
   DiagZipOptions,
   DiagZipResult,
   ConnectTarget,
-  LayoutBundle,
-  LayoutInfo,
   WorldField,
   MenuSection,
-  LayoutStarter,
   ThemeSet,
   DiagReport,
   BugReportFile,
@@ -1393,7 +1390,6 @@ export class MockEngine implements EngineAPI {
   // ---- Lua variables and the layout's Lua block (the real Lua runs in Go; the mock keeps the variables)
   private luaVarStore = new Map<string, unknown>();
   /** Test hook: the last Lua block a layout asked to load. */
-  layoutLuaLoaded: { id: string; code: string } | null = null;
   async luaVars(): Promise<Record<string, unknown>> {
     return Object.fromEntries(this.luaVarStore);
   }
@@ -1401,9 +1397,6 @@ export class MockEngine implements EngineAPI {
     if (value === null || value === undefined) this.luaVarStore.delete(name);
     else this.luaVarStore.set(name, value);
     this.emit('vars', { vars: { [name]: value ?? null } });
-  }
-  async setLayoutLua(id: string, code: string): Promise<void> {
-    this.layoutLuaLoaded = id && code ? { id, code } : null;
   }
   // ---- themes folder (the real one is a directory on disk)
   private themeFiles = new Map<string, string>();
@@ -1463,23 +1456,6 @@ export class MockEngine implements EngineAPI {
     this.emit('themes-changed', {});
   }
   // ---- layouts (the real compiler is in Go; the mock keeps sources and lets tests supply compiled code)
-  private layoutFiles = new Map<
-    string,
-    { source: string; code?: string; lua?: string; css?: string; allowed: boolean }
-  >();
-  /** Test/demo hook: a layout with already compiled code. */
-  setLayout(
-    id: string,
-    source: string,
-    code: string,
-    opts: { allowed?: boolean; lua?: string; css?: string } = {},
-  ): void {
-    this.layoutFiles.set(id, { source, code, lua: opts.lua, css: opts.css, allowed: opts.allowed ?? true });
-    this.emit('layouts-changed', {});
-  }
-  private layoutHash(id: string): string {
-    return `h-${id}-${this.layoutFiles.get(id)?.source.length ?? 0}`;
-  }
   /** The fields extensions add to the world dialog (tests set it). */
   extensionWorldFields: WorldField[] = [];
   /** The worlds the dialog asked for fields for (tests read it). */
@@ -1508,50 +1484,6 @@ export class MockEngine implements EngineAPI {
   }
   async runMenuSection(pkg: string, section: string, item: string): Promise<void> {
     this.sectionRuns.push({ pkg, section, item });
-  }
-  async listLayouts(): Promise<LayoutInfo[]> {
-    return [...this.layoutFiles.entries()].map(([id, f]) => ({
-      id,
-      name: id,
-      file: `${id}.layout`,
-      hash: this.layoutHash(id),
-      modified: 0,
-      allowed: f.allowed,
-    }));
-  }
-  async loadLayout(id: string): Promise<LayoutBundle> {
-    const f = this.layoutFiles.get(id);
-    if (!f) throw new Error(`no layout named "${id}"`);
-    const hash = this.layoutHash(id);
-    if (!f.allowed) return { id, hash, needsConsent: true, source: f.source };
-    if (!f.code) return { id, hash, error: 'the mock engine cannot compile layouts' };
-    return { id, hash, code: f.code, lua: f.lua, css: f.css };
-  }
-  async allowLayout(id: string, _hash: string, allow: boolean): Promise<void> {
-    const f = this.layoutFiles.get(id);
-    if (f) f.allowed = allow;
-    this.emit('layouts-changed', {});
-  }
-  async readLayout(id: string): Promise<string> {
-    const f = this.layoutFiles.get(id);
-    if (!f) throw new Error(`no layout named "${id}"`);
-    return f.source;
-  }
-  async saveLayout(id: string, source: string): Promise<LayoutInfo> {
-    const prev = this.layoutFiles.get(id);
-    this.layoutFiles.set(id, { source, code: prev?.code, allowed: true });
-    this.emit('layouts-changed', {});
-    return { id, name: id, file: `${id}.layout`, hash: this.layoutHash(id), modified: 0, allowed: true };
-  }
-  async deleteLayout(id: string): Promise<void> {
-    this.layoutFiles.delete(id);
-    this.emit('layouts-changed', {});
-  }
-  async layoutStarters(): Promise<LayoutStarter[]> {
-    return [{ id: 'classic', name: 'Classic', source: '<App>\n  <Mush />\n  <InputBar />\n</App>\n' }];
-  }
-  async layoutsDir(): Promise<string> {
-    return '~/.squatclient/layouts';
   }
   async setGameType(id: string, t: string): Promise<void> {
     const sd = this.sessions.get(id);

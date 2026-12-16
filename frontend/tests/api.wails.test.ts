@@ -113,14 +113,12 @@ describe('WailsEngine on the WaypointMU Client bindings', () => {
     await expect(e.listWorlds()).rejects.toThrow(/ListWorlds/);
     await expect(e.listWorlds()).rejects.toThrow(NOT_YET);
     await expect(e.pairSquatter('h', 1, 'n', 'c')).rejects.toThrow(NOT_YET);
-    await expect(e.loadLayout('x')).rejects.toThrow(NOT_YET);
   });
 
   it('answers what the UI asks for at start-up without any binding', async () => {
     install({}, new Map());
     const e = new WailsEngine();
     expect(await e.listSquatters()).toEqual([]);
-    expect(await e.listLayouts()).toEqual([]);
     expect(await e.listThemes()).toEqual([]);
     expect(await e.soundMuteState('s')).toBe('');
     expect(await e.gfxSnapshot()).toEqual([]);

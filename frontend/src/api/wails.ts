@@ -32,11 +32,8 @@ import type {
   MenuModel,
   AskQuestion,
   PackagePrompt,
-  LayoutBundle,
-  LayoutInfo,
   WorldField,
   MenuSection,
-  LayoutStarter,
   Line,
   PermAnswer,
   PermQuestion,
@@ -442,15 +439,11 @@ export class WailsEngine implements EngineAPI {
   worldFields = (world = '') => list(call<WorldField[] | null>('WorldFields', world)).catch(() => [] as WorldField[]);
   menuSections = () => list(call<MenuSection[] | null>('MenuSections')).catch(() => [] as MenuSection[]);
   runMenuSection = (pkg: string, section: string, item: string) => call<void>('RunMenuSection', pkg, section, item);
-  listLayouts = () => list(call<LayoutInfo[] | null>('ListLayouts')).catch(() => [] as LayoutInfo[]);
-  layoutStarters = () =>
-    list(call<LayoutStarter[] | null>('LayoutStarters')).catch(() => [] as LayoutStarter[]);
   listThemes = () => call<ThemeSet>('ListThemes');
   exportTheme = (id: string) => call<string>('ExportTheme', id);
   soundMuteState = (..._a: unknown[]): Promise<'' | 'global' | 'world'> => Promise.resolve('');
   gfxSnapshot = (..._a: unknown[]): Promise<GfxOp[]> => Promise.resolve([]);
   luaVars = (..._a: unknown[]): Promise<Record<string, unknown>> => Promise.resolve({});
-  setLayoutLua = (..._a: unknown[]): Promise<void> => Promise.resolve();
   // the diagnostics log (app_dlog.go)
   diagInfo = () => call<DiagInfo>('DiagInfo').catch(() => NO_DIAG);
   diagLog = (layer: string, session: string, text: string) =>
@@ -489,12 +482,6 @@ export class WailsEngine implements EngineAPI {
   sendMsdp = (..._a: unknown[]) => notYet<void>();
   getSessionData = (..._a: unknown[]) => notYet<SessionData>();
   setGameType = (id: string, gameType: string) => call<void>('SetGameType', sid(id), gameType);
-  loadLayout = (id: string) => call<LayoutBundle>('LoadLayout', id);
-  allowLayout = (id: string, hash: string, allow: boolean) => call<void>('AllowLayout', id, hash, allow);
-  readLayout = (id: string) => call<string>('ReadLayout', id);
-  saveLayout = (id: string, source: string) => call<LayoutInfo>('SaveLayout', id, source);
-  deleteLayout = (id: string) => call<void>('DeleteLayout', id);
-  layoutsDir = () => call<string>('LayoutsDir');
   setLuaVar = (..._a: unknown[]) => notYet<void>();
   themesDir = () => call<string>('ThemesDir');
   setClientThemes = (def: ClientTheme, bySession: Record<string, ClientTheme>) =>

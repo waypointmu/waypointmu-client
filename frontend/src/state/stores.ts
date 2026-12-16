@@ -154,7 +154,6 @@ export type DialogId =
   | 'diagnostics'
   | 'diaglog'
   | 'bugreport'
-  | 'layouts'
   | 'rename'
   | 'libraries'
   | 'scriptlog'
@@ -209,8 +208,6 @@ export interface UiState {
   /** Opens the Worlds dialog on a new world. */
   openAddWorld(): void;
   setWorldsAdd(v: boolean): void;
-  /** A layout chosen for one connection (by session id); it wins over the world's and the default. */
-  sessionLayouts: Record<string, string>;
   /** The TinyFugue connection the rename dialog is about. */
   renameSession: string | null;
   /** Where Preferences should open: a tab or row deep link (`prefs://security/granted`, `security`). */
@@ -220,7 +217,6 @@ export interface UiState {
   toasts: Toast[];
   now: number;
   setEngine(e: EngineAPI): void;
-  setSessionLayout(sessionId: string, layout: string): void;
   setView(v: AppView): void;
   openDialog(d: DialogId): void;
   /** open Quick connect with the host and port filled in (nothing connects until the player presses Connect) */
@@ -274,7 +270,6 @@ export const useUi = create<UiState>((set) => ({
     set({ worldsAdd: true, dialog: 'worlds' });
   },
   setWorldsAdd: (worldsAdd) => set({ worldsAdd }),
-  sessionLayouts: {},
   renameSession: null,
   prefsTarget: null,
   openPrefs: (target) => {
@@ -284,11 +279,6 @@ export const useUi = create<UiState>((set) => ({
   toasts: [],
   now: Date.now(),
   setEngine: (engine) => set({ engine }),
-  setSessionLayout: (id, layout) =>
-    set((s) => {
-      const { [id]: _old, ...rest } = s.sessionLayouts;
-      return { sessionLayouts: layout ? { ...rest, [id]: layout } : rest };
-    }),
   setView: (view) => set({ view }),
   quickPrefill: null,
   diagAvailable: true,
@@ -335,8 +325,7 @@ export function resetStores(): void {
     dialog: null,
     searchOpen: false,
     awayIds: [],
-    sessionLayouts: {},
-    toasts: [],
+      toasts: [],
     worlds: [],
     squatters: [],
     suspended: false,

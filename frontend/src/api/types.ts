@@ -174,8 +174,6 @@ export interface WorldConfig {
   login?: WorldLogin;
   autoConnect?: boolean;
   macrosFile?: string;
-  /** The layout this world uses (id of a built-in or user layout; empty = the default). */
-  layout?: string;
   /** The theme this world is shown in (a theme id); empty = the All worlds theme. */
   theme?: string;
   /** Overrides game-type detection ("" = detect). */
@@ -445,8 +443,6 @@ export interface Settings {
   gplusTextSide?: '' | 'auto' | 'left' | 'right' | 'stacked';
   gplusTextCols?: number;
   gplusOffKey?: string;
-  /** The default layout (id); a world may choose its own. Empty = classic. */
-  layout?: string;
   fontFamily: string;
   fontSize: number;
   scrollbackLines: number;
@@ -885,7 +881,6 @@ export interface EngineEvents extends MudletEvents, GplusEvents {
   /** Snapshot of a session's GMCP/MSDP data (after attach or on request). */
   data: SessionData;
   /** The layouts folder or the list of allowed layouts changed: reload the layout in use. */
-  'layouts-changed': Record<string, never>;
   /** The themes folder changed: reload the theme list. */
   'themes-changed': Record<string, never>;
   /** The machine woke from sleep or the network changed: squatter links were retried. */
@@ -932,39 +927,6 @@ export interface ClientTheme {
 export interface ThemeSet {
   themes: (import('../themes/schema').Theme & { file?: string })[];
   problems: { file: string; error: string }[];
-}
-
-/** A layout file in the user's layouts folder (docs/LAYOUTS.md). */
-export interface LayoutInfo {
-  id: string;
-  name: string;
-  file: string;
-  hash: string;
-  modified: number;
-  /** The user allowed this exact content to run. */
-  allowed: boolean;
-}
-
-/** What the window needs to run a layout. */
-export interface LayoutBundle {
-  id: string;
-  hash: string;
-  /** Compiled JavaScript (CommonJS); empty until the user allowed the layout. */
-  code?: string;
-  /** The layout's <lua> block, for the engine. */
-  lua?: string;
-  css?: string;
-  needsConsent?: boolean;
-  /** Source to show when consent is needed. */
-  source?: string;
-  error?: string;
-}
-
-/** A layout that ships with the app, as source to copy and edit. */
-export interface LayoutStarter {
-  id: string;
-  name: string;
-  source: string;
 }
 
 /** Latest GMCP and MSDP values of a session. */
@@ -1273,8 +1235,6 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   nudgeSquatters(): Promise<number>;
   /** Set what kind of game a session is ("" or "auto" detects it again). */
   setGameType(sessionId: string, gameType: string): Promise<void>;
-  /** Layout files (docs/LAYOUTS.md). `loadLayout` compiles; a layout nobody allowed comes back with `needsConsent`. */
-  listLayouts(): Promise<LayoutInfo[]>;
   /** The fields client-level extensions add to the world dialog (its Extensions group). */
   /** `world` is the name of the world being edited: a field's options may depend on it. */
   worldFields(world?: string): Promise<WorldField[]>;
@@ -1284,19 +1244,9 @@ export interface EngineAPI extends ScriptingAPI, MudletAPI, GplusAPI {
   /** The brand-menu sections extensions own (also the "menu-sections" event) and running an entry. */
   menuSections(): Promise<MenuSection[]>;
   runMenuSection(pkg: string, section: string, item: string): Promise<void>;
-  loadLayout(id: string): Promise<LayoutBundle>;
-  allowLayout(id: string, hash: string, allow: boolean): Promise<void>;
-  readLayout(id: string): Promise<string>;
-  /** Saves a layout (it must compile) and allows it to run. */
-  saveLayout(id: string, source: string): Promise<LayoutInfo>;
-  deleteLayout(id: string): Promise<void>;
-  layoutStarters(): Promise<LayoutStarter[]>;
-  layoutsDir(): Promise<string>;
   /** Lua variables (squat.var), shared with layouts both ways. */
   luaVars(): Promise<Record<string, unknown>>;
   setLuaVar(name: string, value: unknown): Promise<void>;
-  /** Loads the `<lua>` block of the layout in use (empty id or code unloads the previous one). */
-  setLayoutLua(id: string, code: string): Promise<void>;
   /** The themes: standard, plus `<name>.json` or `<name>/theme.json` from the themes folder. */
   listThemes(): Promise<ThemeSet>;
   /** Save a theme as a file where the player chooses; resolves to the path, or '' when cancelled. */

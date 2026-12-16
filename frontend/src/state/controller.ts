@@ -15,13 +15,9 @@ import { recordProblem } from '../lib/problems';
 import { toggleObjectEditor } from '../screens/objectEditor';
 import { useScreens } from '../screens/store';
 import { runUndoRedo } from '../lib/editcommands';
-import { useLayoutData } from '../layout/store';
 import { setThemes } from '../themes';
 import { lineText } from '../lib/runs';
 import { SHOW_MUDLET } from '../lib/features';
-
-const nullToUndefined = (o: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v ?? undefined]));
 
 /** A world the engine brought to the front before the window knew of it, and when. */
 let pendingFg: { id: string; at: number } | null = null;
@@ -246,10 +242,6 @@ export async function startController(
       if (n.level !== 'info') recordProblem('engine', n.text);
       if (n.level !== 'info' || !target) useUi.getState().toast(n.level, n.text);
     }),
-    // out-of-band data for the layouts (src/layout): GMCP as it arrives, MSDP changes, and snapshots
-    engine.on('gmcp', (g) => useLayoutData.getState().ingestGmcp(g.session, g.package, g.data)),
-    engine.on('msdp', (m) => useLayoutData.getState().ingestMsdp(m.session, m.vars)),
-    engine.on('data', (d) => useLayoutData.getState().ingestSnapshot(d.session, d.gmcp, d.msdp, d.asOf)),
     engine.on('session-renamed', ({ from, to }) => {
       // lines waiting for the batch keep their tab
       const waiting = pending.get(from);
@@ -259,11 +251,9 @@ export async function startController(
         pending.set(to, arr ? [...waiting, ...arr] : waiting);
       }
       renameBuffer(from, to);
-      useLayoutData.getState().rename(from, to);
       useSessions.getState().rename(from, to);
     }),
     engine.on('session-removed', ({ id }) => {
-      useLayoutData.getState().drop(id);
       dropBuffer(id);
       useSessions.getState().remove(id);
     }),
@@ -328,13 +318,6 @@ export async function startController(
   resetSpeech();
   offs.push(engine.on('speech', (e) => handleSpeechEvent(engine, e)));
   void loadSpeechInfo(engine);
-
-  // Lua variables: what the engine has now, and every change after that
-  offs.push(engine.on('vars', (e) => useLayoutData.getState().setLua(nullToUndefined(e.vars))));
-  void engine
-    .luaVars()
-    .then((v) => useLayoutData.getState().setLua(v))
-    .catch(() => undefined);
 
   // the themes (standard and the themes folder): loaded now and whenever the folder changes
   let themeProblems = '';
@@ -563,8 +546,7 @@ export function handleMenuAction(action: string, controller: Controller): void {
     case 'mudletrepo':
       if (SHOW_MUDLET) u.openDialog('mudletrepo');
       break;
-    case 'layouts':
-      u.openDialog('layouts');
+
       break;
     case 'search':
       u.setSearch(true);

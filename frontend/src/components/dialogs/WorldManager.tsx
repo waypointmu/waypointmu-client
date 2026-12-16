@@ -2,11 +2,9 @@ import { WorldPackagesSection } from './WorldPackagesSection';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { GAME_TYPES } from '../../lib/modules';
-import { BUILTIN_LAYOUTS } from '../../layout/builtin';
 import { LIMITS, limitText, parseLimit } from '../../lib/scriptLimits';
 import type { LimitName } from '../../lib/scriptLimits';
 import type {
-  LayoutInfo,
   ScriptLimits,
   SessionInfo,
   WorldConfig,
@@ -358,15 +356,6 @@ export function WorldManager() {
   const [note, setNote] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
   const [pin, setPin] = useState<WorldPin | null>(null);
-  const [userLayouts, setUserLayouts] = useState<LayoutInfo[]>([]);
-  useEffect(() => {
-    void engine
-      ?.listLayouts()
-      .then(setUserLayouts)
-      .catch(() => undefined);
-  }, [engine]);
-  // the fields client-level extensions add (the Extensions group), asked each time a world is opened
-  // in the editor so a select's choices are current
   const [extFields, setExtFields] = useState<WorldField[]>([]);
   const editingId = draft?.id ?? null;
   const editingName = useRef('');
@@ -1114,21 +1103,7 @@ export function WorldManager() {
                     }}
                   />
                 )}
-                <Field label="Layout" hint="How this world's window is arranged (Layouts in the View menu)">
-                  <select value={draft.layout ?? ''} onChange={(e) => set('layout', e.target.value)}>
-                    <option value="">Default</option>
-                    {BUILTIN_LAYOUTS.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                    {userLayouts.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                
                 <Choice
                   label="MXP"
                   value={draft.mxp}

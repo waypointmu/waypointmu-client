@@ -5,10 +5,9 @@ import { useSessions, useUi } from '../../state/stores';
 import { showConnected } from '../../state/controller';
 import { GAME_TYPES } from '../../lib/modules';
 import { squatterLabel } from '../../lib/tfcontrol';
-import type { LayoutInfo, RelayBook, WorldConfig } from '../../api/types';
+import type { RelayBook, WorldConfig } from '../../api/types';
 import { isGameTypeChoice } from '../../api/types';
 import { detectedLabel } from './WorldManager';
-import { BUILTIN_LAYOUTS } from '../../layout/builtin';
 
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div className="sset-row">
@@ -32,14 +31,6 @@ export function SessionSettings() {
   const [name, setName] = useState(s?.name ?? '');
   const [route, setRoute] = useState(s?.via ?? 'direct');
   const [msg, setMsg] = useState('');
-  const [userLayouts, setUserLayouts] = useState<LayoutInfo[]>([]);
-  const layoutHere = useUi((st) => (sid ? st.sessionLayouts[sid] : undefined)) ?? '';
-  useEffect(() => {
-    void engine
-      ?.listLayouts()
-      .then(setUserLayouts)
-      .catch(() => undefined);
-  }, [engine]);
   // a relay's world: its record on the relay is what a game type chosen here is saved in
   const via = s?.via && s.via !== 'direct' ? s.via : '';
   const [book, setBook] = useState<RelayBook | null>(null);
@@ -95,7 +86,6 @@ export function SessionSettings() {
         tlsVerify: s.tlsVerify === 'insecure' || s.tlsVerify === 'pin' ? s.tlsVerify : 'strict',
         encoding: s.encoding === 'latin1' ? 'latin1' : 'utf-8',
         via: s.via || 'direct',
-        ...(layoutHere ? { layout: layoutHere } : {}),
         ...(s.gameType && isGameTypeChoice(s.gameTypeSource) ? { gameType: s.gameType } : {}),
       };
       const saved = await engine.saveWorld(w);
@@ -172,47 +162,6 @@ export function SessionSettings() {
           ) : (
             <p className="dim">This connection has ended. Pick a route and reconnect.</p>
           )}
-        </fieldset>
-
-        <fieldset>
-          <legend>Layout</legend>
-          <Row label="For this connection">
-            <select
-              aria-label="Layout for this connection"
-              value={layoutHere}
-              onChange={(e) => useUi.getState().setSessionLayout(s.id, e.target.value)}
-            >
-              <option value="">{world?.layout ? "The world's layout" : 'The default layout'}</option>
-              {BUILTIN_LAYOUTS.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-              {userLayouts.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </Row>
-          {world && layoutHere !== (world.layout ?? '') && layoutHere !== '' && (
-            <button
-              type="button"
-              onClick={() =>
-                void engine
-                  .saveWorld({ ...world, layout: layoutHere })
-                  .then(() => setMsg(`"${world.name}" will use this layout every time.`))
-                  .catch(fail)
-              }
-            >
-              Use it for the world "{world.name}" from now on
-            </button>
-          )}
-          <p className="dim">
-            {world
-              ? 'Chosen here for this tab only, until you remember it for the world (or set it in Worlds).'
-              : 'Chosen here for this tab only. Save the connection as a world to keep a layout with it.'}
-          </p>
         </fieldset>
 
         <fieldset>

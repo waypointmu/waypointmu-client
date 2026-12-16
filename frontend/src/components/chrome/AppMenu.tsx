@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { handleMenuAction } from '../../state/controller';
 import { useControllerRef } from '../../state/controller-context';
-import { useSessions, useSettings, useUi } from '../../state/stores';
-import { BUILTIN_LAYOUTS } from '../../layout/builtin';
-import type { LayoutInfo, MenuSection, MenuSectionItem } from '../../api/types';
+import { useSessions, useUi } from '../../state/stores';
+import type { MenuSection, MenuSectionItem } from '../../api/types';
 import { useMenuSections } from '../menu/menuSections';
 import { Items, useMenus } from '../menu/MenuBar';
 import type { MenuItem } from '../menu/MenuBar';
@@ -13,47 +12,6 @@ import { useChromePrefs } from './prefs';
 /** Focus the first (or n-th) enabled button of a container. */
 function buttons(root: HTMLElement | null, sel: string): HTMLButtonElement[] {
   return [...(root?.querySelectorAll<HTMLButtonElement>(`${sel} button:not(:disabled)`) ?? [])];
-}
-
-/**
- * The built-in Layout block. It goes when the favlayouts package owns this part of the menu: remove
- * its one use in MacPopover; contributed sections are drawn on their own.
- */
-function LayoutBlock({
-  current,
-  mine,
-  pick,
-  act,
-}: {
-  current: string;
-  mine: LayoutInfo[];
-  pick: (id: string) => void;
-  act: (a: string) => void;
-}) {
-  return (
-    <>
-        <div className="dh-pop-h">Layout</div>
-        {BUILTIN_LAYOUTS.map((l) => (
-          <button key={l.id} type="button" role="menuitemradio" aria-checked={current === l.id} title={l.description} onClick={() => pick(l.id)}>
-            <span className="dh-check" aria-hidden="true">{current === l.id ? '✓' : ''}</span>
-            {l.name}
-          </button>
-        ))}
-        {mine
-          .filter((l) => !BUILTIN_LAYOUTS.some((b) => b.id === l.id))
-          .map((l) => (
-            <button key={l.id} type="button" role="menuitemradio" aria-checked={current === l.id} onClick={() => pick(l.id)}>
-              <span className="dh-check" aria-hidden="true">{current === l.id ? '✓' : ''}</span>
-              {l.name}
-            </button>
-          ))}
-        <button type="button" role="menuitem" onClick={() => act('layouts')}>
-          <span className="dh-check" aria-hidden="true" />
-          Layouts…
-        </button>
-        <hr role="separator" />
-    </>
-  );
 }
 
 /**
@@ -104,17 +62,11 @@ export function ContributedSections({ close }: { close(): void }) {
 export function MacPopover({ close }: { close(): void }) {
   const controller = useControllerRef();
   const engine = useUi((s) => s.engine);
-  const settings = useSettings((s) => s.settings);
-  const [mine, setMine] = useState<LayoutInfo[]>([]);
   const [dev, setDev] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!engine) return undefined;
-    void engine
-      .listLayouts()
-      .then(setMine)
-      .catch(() => undefined);
     void engine
       .developerMode()
       .then((d) => setDev(d.on))
@@ -123,16 +75,9 @@ export function MacPopover({ close }: { close(): void }) {
   }, [engine]);
   useEffect(() => buttons(root.current, '')[0]?.focus(), []);
 
-  const current = settings.layout || 'classic';
   const act = (a: string): void => {
     close();
     if (controller) handleMenuAction(a, controller);
-  };
-  const pick = (id: string): void => {
-    const next = { ...useSettings.getState().settings, layout: id === 'classic' ? '' : id };
-    useSettings.getState().set(next);
-    void engine?.saveSettings(next).catch((e: unknown) => useUi.getState().toast('error', String(e instanceof Error ? e.message : e)));
-    close();
   };
   const toggleDev = (): void => {
     const world = useSessions.getState().fg ?? '';
@@ -149,7 +94,6 @@ export function MacPopover({ close }: { close(): void }) {
   };
   return (
     <div ref={root} className="dh-pop" role="menu" aria-label="WaypointMU" onKeyDown={onKey}>
-      <LayoutBlock current={current} mine={mine} pick={pick} act={act} />
       <ContributedSections close={close} />
       <button type="button" role="menuitem" onClick={() => act('winnav-focus')}>
         <span className="dh-check" aria-hidden="true" />

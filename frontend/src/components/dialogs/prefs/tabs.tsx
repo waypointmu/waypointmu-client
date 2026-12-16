@@ -5,7 +5,6 @@ import type { ChangeEvent } from 'react';
 import type {
   EngineAPI,
   GrantInfo,
-  LayoutInfo,
   ProtocolMode,
   ScriptFolders,
   ScriptLimits,
@@ -16,7 +15,6 @@ import type {
 import { DEFAULT_FONT, DIAG_LEVELS } from '../../../api/types';
 import type { DiagLevel } from '../../../api/types';
 import { allThemes } from '../../../themes';
-import { BUILTIN_LAYOUTS } from '../../../layout/builtin';
 import { useSessions, useSettings, useUi } from '../../../state/stores';
 import type { DialogId } from '../../../state/stores';
 import { useSoundMute } from '../../../state/soundMute';
@@ -62,7 +60,6 @@ export interface PrefsCtx {
     setConfirm(v: boolean): void;
     clear(): void;
   };
-  layouts: LayoutInfo[];
   /** what the engine can do for speech to text (the Speech section shows only in a build with it) */
   speech?: SpeechStatus | null;
   limitErr: Partial<Record<LimitName, string>>;
@@ -452,13 +449,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
     };
   };
 
-  const layoutOptions: [string, string][] = [
-    ...BUILTIN_LAYOUTS.map((l): [string, string] => [l.id, l.name]),
-    ...c.layouts.map((l): [string, string] => [l.id, l.name]),
-  ];
-  const globalLayout = s.layout || 'classic';
-  const globalLayoutName = layoutOptions.find(([id]) => id === globalLayout)?.[1] ?? globalLayout;
-
   const general: SectionDef[] = [
     {
       id: 'notifications',
@@ -647,43 +637,6 @@ export function buildTabs(c: PrefsCtx): TabDef[] {
         ),
         check('timestamps', 'timestamps', 'Show timestamps', 'The time each line arrived, before it.'),
         check('linkify', 'linkify', 'Make bare URLs clickable'),
-      ],
-    },
-    {
-      id: 'layout',
-      title: 'Layout',
-      rows: [
-        {
-          id: 'layout',
-          label: inWorld ? 'Layout of this world' : 'Default layout',
-          hint: 'How the window is arranged (Layouts in the View menu).',
-          keys: ['layout'],
-          per: 'both',
-          overridden: inWorld && !!w?.layout,
-          reset: () => c.updateWorld({ layout: '' }),
-          control: (cid) => (
-            <span className="pref-buttons">
-              {inWorld ? (
-                <Select
-                  id={cid}
-                  value={w?.layout ?? ''}
-                  options={[['', `As in all worlds (${globalLayoutName})`], ...layoutOptions]}
-                  onChange={(v) => c.updateWorld({ layout: v })}
-                />
-              ) : (
-                <Select
-                  id={cid}
-                  value={globalLayout}
-                  options={layoutOptions}
-                  onChange={(v) => c.update({ layout: v === 'classic' ? '' : v })}
-                />
-              )}
-              <button type="button" onClick={() => c.openDialog('layouts')}>
-                Layouts...
-              </button>
-            </span>
-          ),
-        },
       ],
     },
   ];
