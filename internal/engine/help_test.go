@@ -13,7 +13,7 @@ import (
 )
 
 // frontendHelp is the window's help folder, from this package.
-const frontendHelp = "../../../waypointmu-ui/src/help"
+const frontendHelp = "../../../waypointmu-ui-common/src/help"
 
 // helpFixture is the help package at the minimum version this client requires (make help-fixture).
 const helpFixture = "../../testdata/libs/help"

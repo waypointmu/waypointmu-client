@@ -7,9 +7,10 @@
 # The Wails CLI (v2.10.2) is built into .tools/wails from tools/wails with this Go: a CLI built
 # with an older Go cannot load Go 1.27 packages. WAILS=... uses another one.
 WAILS       ?= .tools/wails
-# The UI is its own repository, checked out beside this one. It is built there and its dist is
-# copied into frontend/dist here, which is what main.go embeds. UI=<folder> uses another checkout.
-UI          ?= ../waypointmu-ui
+# The UI is in two repositories checked out beside this one: waypointmu-ui-common and
+# waypointmu-ui-desktop. It is built in the desktop one and its dist is copied into frontend/dist here, which is what main.go embeds. UI=<folder> uses another checkout.
+UI          ?= ../waypointmu-ui-desktop
+UI_COMMON   ?= ../waypointmu-ui-common
 FRONTEND    := $(UI)
 # -m below: wails would run `go mod tidy`, which cannot see unpublished packages of a workspace engine
 GOWORK ?= $(if $(wildcard ../go.work),$(abspath ../go.work),off)
@@ -96,9 +97,8 @@ frontend: $(FRONTEND)/node_modules
 	find frontend/dist -mindepth 1 ! -name .gitkeep -delete
 	cp -R $(FRONTEND)/dist/. frontend/dist/
 
-$(FRONTEND)/node_modules: $(FRONTEND)/package.json
-	cd $(FRONTEND) && npm install
-	@touch $@
+$(FRONTEND)/node_modules: $(UI_COMMON)/package.json
+	cd $(FRONTEND) && npm run setup
 
 # The help (the same pages wpmu shows) is the "help" library package, installed like the other libraries and
 # read at run time (engine.ReadHelpPackage, frontend help/load.ts); nothing of it is bundled. testdata/libs/help
@@ -111,7 +111,7 @@ help-fixture:
 	mkdir -p testdata/libs/help && cd testdata/libs/help && tar -xf $(abspath $(WPK))
 	v=$$(python3 -c 'import json;print(json.load(open("testdata/libs/help/manifest.json"))["version"])') && \
 	  mv testdata/libs/help/manifest.json testdata/libs/help-$$v.manifest.json
-	rm -fr $(FRONTEND)/testdata/libs/help && cp -R testdata/libs/help $(FRONTEND)/testdata/libs/help
+	rm -fr $(UI_COMMON)/testdata/libs/help && cp -R testdata/libs/help $(UI_COMMON)/testdata/libs/help
 	cd $(FRONTEND) && npm run help:build
 
 test: test-go test-frontend
@@ -120,6 +120,7 @@ test-go:
 	go test -race ./...
 
 test-frontend: $(FRONTEND)/node_modules
+	cd $(UI_COMMON) && npm test
 	cd $(FRONTEND) && npm test
 
 lint: lint-go lint-frontend
@@ -129,7 +130,8 @@ lint-go:
 	go vet . ./internal/...
 
 lint-frontend: $(FRONTEND)/node_modules
-	cd $(FRONTEND) && npm run typecheck && npm run lint
+	cd $(UI_COMMON) && npm run typecheck && npm run lint
+	cd $(FRONTEND) && npm run typecheck
 
 run: build
 	open build/bin/WaypointMU.app

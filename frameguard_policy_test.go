@@ -12,14 +12,14 @@ import (
 // WebView2 is not hooked, so the page's own policy is the only guard) and what every platform relies on
 // to keep the frame apart from the app (waypointmu docs/adr/0006).
 func TestFramePolicy(t *testing.T) {
-	idx, err := os.ReadFile("../waypointmu-ui/index.html")
+	idx, err := os.ReadFile("../waypointmu-ui-desktop/index.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(idx), `http-equiv="Content-Security-Policy" content="frame-src 'none'"`) {
 		t.Error("frontend/index.html must carry the policy frame-src 'none'")
 	}
-	fr, err := os.ReadFile("../waypointmu-ui/src/screens/frame.ts")
+	fr, err := os.ReadFile("../waypointmu-ui-common/src/screens/frame.ts")
 	if err != nil {
 		t.Fatal(err)
 	}
