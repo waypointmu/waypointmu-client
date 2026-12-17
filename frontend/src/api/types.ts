@@ -440,6 +440,7 @@ export interface Settings {
   gplusView?: '' | 'immersive' | 'widgets';
   /** The input line's (and editor's) height of each world, in pixels. */
   inputHeights?: Record<string, number>;
+  quickModes?: Record<string, Record<string, string>>;
   gplusNoOffers?: boolean;
   gplusTextSize?: '' | 'compact' | 'balanced' | 'large';
   gplusTextSide?: '' | 'auto' | 'left' | 'right' | 'stacked';
@@ -1502,7 +1503,9 @@ export interface DiagReport {
   paths: { config: string; data: string; logs: string };
 }
 
-export const DEFAULT_FONT = 'JetBrains Mono, SF Mono, Menlo, Consolas, monospace';
+export const DEFAULT_FONT = 'DejaVu Sans Mono, Menlo, Consolas, monospace';
+/** The default before the client shipped its own font; a saved copy of it means "the default". */
+export const OLD_DEFAULT_FONT = 'JetBrains Mono, SF Mono, Menlo, Consolas, monospace';
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'waypointmu',

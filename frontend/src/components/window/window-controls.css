@@ -103,8 +103,8 @@ html.tb-integrated:not(.win-maximised) .titlebar-row {
   padding-top: 1px; /* the frameless window's top resize edge */
 }
 
-/* macOS integrated: the tabs in the traffic lights' row, starting to their right; the room goes away in full screen */
-html.mac-titlebar .app > header .tabbar {
+/* macOS integrated, tabs on their own row (the one-row header, .dh-row, leaves the lights' room itself): the tabs in the traffic lights' row, starting to their right; the room goes away in full screen */
+html.mac-titlebar .app > header:not(.dh-row) .tabbar {
   padding-left: var(--mac-lights-inset, 78px);
   min-height: var(--mac-titlebar-height, 28px);
   box-sizing: border-box;
@@ -112,7 +112,7 @@ html.mac-titlebar .app > header .tabbar {
   align-items: stretch;
   --wails-draggable: drag;
 }
-html.mac-titlebar.win-fullscreen .app > header .tabbar {
+html.mac-titlebar.win-fullscreen .app > header:not(.dh-row) .tabbar {
   padding-left: 4px;
 }
 

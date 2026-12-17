@@ -39,7 +39,7 @@ export function colourLines(name: string, source: string): string[] {
   source.split('\n').forEach((line, i) => {
     if (name === 'src/styles/app.css') {
       // the :root block: what the window wears before a theme is applied
-      if (i === 0 && line.startsWith(':root')) inRoot = true;
+      if (!out.length && !inRoot && line.startsWith(':root {')) inRoot = true;
       if (inRoot) {
         if (line === '}') inRoot = false;
         return;

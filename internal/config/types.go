@@ -199,6 +199,8 @@ type Settings struct {
 	EditorHeight int `json:"editorHeight"` // px of the editor-mode area
 	// InputHeights is each world's input line and editor height (px; the window's keys).
 	InputHeights    map[string]int `json:"inputHeights,omitempty"`
+	// QuickModes is each world's say and pose prefixes and quick commands (label -> prefix; the phone input).
+	QuickModes map[string]map[string]string `json:"quickModes,omitempty"`
 	SoftcodeJoin    bool           `json:"softcodeJoin"`    // editor mode: indented lines continue the previous line
 	StripBlankLines bool           `json:"stripBlankLines"` // editor mode: drop blank and @@-comment-only lines
 	SendLineDelayMs int            `json:"sendLineDelayMs"` // editor mode: pause between lines of a block (0 = none)
@@ -363,7 +365,7 @@ func (s *Settings) clampCommandWindow() {
 // DefaultSettings matches DEFAULT_SETTINGS in the front end.
 func DefaultSettings() Settings {
 	return Settings{
-		Theme: DefaultTheme, FontFamily: "JetBrains Mono, SF Mono, Menlo, Consolas, monospace", FontSize: 14,
+		Theme: DefaultTheme, FontFamily: "DejaVu Sans Mono, Menlo, Consolas, monospace", FontSize: 14,
 		ScrollbackLines: 20000, TaskbarFlash: true, IconBadge: true, Linkify: true, PauseOnScroll: true,
 		DefaultEncoding: "utf-8", Truecolor: true,
 		// bold text in bright colours and a minimum contrast keep a game's bold black (and dark blue)

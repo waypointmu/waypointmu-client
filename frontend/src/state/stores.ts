@@ -1,6 +1,6 @@
 import { diagLog } from '../lib/diaglog';
 import { create } from 'zustand';
-import { DEFAULT_SETTINGS } from '../api/types';
+import { DEFAULT_FONT, DEFAULT_SETTINGS, OLD_DEFAULT_FONT } from '../api/types';
 import type {
   EngineAPI,
   SessionInfo,
@@ -136,7 +136,11 @@ export interface SettingsState {
 export const useSettings = create<SettingsState>((set) => ({
   settings: { ...DEFAULT_SETTINGS },
   loaded: false,
-  set: (settings) => set({ settings, loaded: true }),
+  set: (settings) =>
+    set({
+      settings: settings.fontFamily === OLD_DEFAULT_FONT ? { ...settings, fontFamily: DEFAULT_FONT } : settings,
+      loaded: true,
+    }),
 }));
 
 // ---------------------------------------------------------------- ui

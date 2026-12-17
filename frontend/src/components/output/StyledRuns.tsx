@@ -3,6 +3,21 @@ import type { CSSProperties } from 'react';
 import type { HlRun } from '../../lib/runs';
 import { openExternal } from '../../api/wails';
 import { activateLink } from '../../lib/mxplinks';
+import { boxPieces, isBorderRow, isFramedRow } from '../../lib/boxdraw';
+
+function runText(text: string, framed: boolean, border: boolean) {
+  const pieces = boxPieces(text, framed, border);
+  if (!pieces) return text;
+  return pieces.map((p, i) =>
+    p.box ? (
+      <span key={i} className="bx" data-b={p.box} data-n={p.text.length}>
+        {p.text}
+      </span>
+    ) : (
+      p.text
+    ),
+  );
+}
 
 function runStyle(r: HlRun): CSSProperties | undefined {
   const st: CSSProperties = {};
@@ -50,6 +65,9 @@ function blockStyle(r: HlRun): CSSProperties | undefined {
 
 export const StyledRuns = memo(function StyledRuns({ runs }: { runs: readonly HlRun[] }) {
   if (runs.length === 0) return <br />;
+  const line = runs.length === 1 ? runs[0].text : runs.map((r) => r.text).join('');
+  const framed = isFramedRow(line);
+  const border = isBorderRow(line);
   return (
     <>
       {runs.map((r, i) =>
@@ -66,7 +84,7 @@ export const StyledRuns = memo(function StyledRuns({ runs }: { runs: readonly Hl
               if (r.action) activateLink(r.action.kind, r.action.text);
             }}
           >
-            {r.text}
+            {runText(r.text, framed, border)}
           </a>
         ) : r.link ? (
           <a
@@ -80,11 +98,11 @@ export const StyledRuns = memo(function StyledRuns({ runs }: { runs: readonly Hl
               if (r.link) openExternal(r.link);
             }}
           >
-            {r.text}
+            {runText(r.text, framed, border)}
           </a>
         ) : (
           <span key={i} className={runClass(r)} style={blockStyle(r) ?? runStyle(r)}>
-            {r.text}
+            {runText(r.text, framed, border)}
           </span>
         ),
       )}

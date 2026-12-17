@@ -61,6 +61,9 @@ import { MicIcon, SmileyIcon, WidgetsIcon } from './icons';
 import './emoji-speech.css';
 import { DockHome } from '../../gplus/dockSlot';
 import { useShape } from '../../gplus/shape';
+import { PhoneKeys } from './PhoneKeys';
+import { LoginCard } from './LoginCard';
+import { modeOf, prefixesOf, withMode } from '../../lib/speechmode';
 import { useGplus } from '../../gplus/store';
 import { isWebApp } from '../../lib/host';
 
@@ -547,7 +550,9 @@ export function InputLine({
     const byPlayer = own.current.isMine(text);
     own.current.submitted(text, byPlayer);
     if (parseUploadCommand(text) === null) record(text); // an upload is recorded by its dialog, as `/upload <file name>`
-    for (const l of text.split('\n')) sendOne(sessionId, l, byPlayer);
+    const phone = document.documentElement.dataset.wpmuForm === 'phone';
+    const sent = phone ? withMode(text, modeOf(sessionId), prefixesOf(session?.name ?? '')) : text;
+    for (const l of sent.split('\n')) sendOne(sessionId, l, byPlayer);
   };
 
   /** Check the code for bracket problems first (setting warnUnbalanced); `go` runs when it is fine or confirmed. */
@@ -947,6 +952,7 @@ export function InputLine({
     return (
       <DockHome>
       <div className="inputdock">
+        {compact && <LoginCard session={sessionId} />}
         <PasswordInput
           disabled={disabled}
           keymap={keymap}
@@ -1024,6 +1030,7 @@ export function InputLine({
     <DockHome>
     <div className={compact ? 'inputdock compact' : 'inputdock'}>
       {handle}
+      {compact && <LoginCard session={sessionId} />}
       <div className="inputline">
         {gamePrompt ? (
           <span className="game-prompt" data-testid="game-prompt" title={gamePrompt}>
@@ -1154,6 +1161,7 @@ export function InputLine({
             </button>
           )}
         </span>
+        {compact && <PhoneKeys input={ref as React.RefObject<HTMLTextAreaElement>} text={st.text} disabled={!!disabled} session={sessionId} world={session?.name ?? ''} onHistory={openHistory} />}
       </div>
       {matches.length > 0 && (
         <ul className="emoji-pop" id={popId} role="listbox" aria-label="Emoji shortcodes">
