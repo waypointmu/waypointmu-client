@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/waypointmu/waypointmu/app"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -21,7 +22,6 @@ import (
 	"github.com/waypointmu/waypointmu/world"
 
 	"github.com/waypointmu/gtfparser"
-	"github.com/waypointmu/waypointmu/core"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -108,6 +108,19 @@ func (a *App) engine() (*engine.Engine, error) {
 		return nil, errNotReady
 	}
 	return a.eng, nil
+}
+
+// service is the part of the client that is the same on every platform (waypointmu/app).
+func (a *App) service() (*app.Service, error) {
+	e, err := a.engine()
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := a.config()
+	if err != nil {
+		return nil, err
+	}
+	return app.NewService(e, cfg, a.sec), nil
 }
 
 func (a *App) config() (*config.Store, error) {
@@ -245,37 +258,9 @@ func tfWorlds(cfg *config.Store) []gtfparser.WorldInfo {
 	return out
 }
 
-// applyEngineSettings pushes the settings the engine uses: script limits (global and per world),
-// MXP and Pueblo.
+// applyEngineSettings pushes the settings the engine uses (waypointmu/app).
 func applyEngineSettings(e *engine.Engine, cfg *config.Store) {
-	st := cfg.Settings()
-	per := map[string]core.ScriptLimits{}
-	for _, w := range cfg.Worlds() {
-		if w.ScriptLimits != nil {
-			per[w.ID] = *w.ScriptLimits
-		}
-	}
-	if err := e.SetScriptLimits(st.ScriptLimits, per); err != nil {
-		slog.Warn("script limits", "err", err)
-	}
-	mxp, pueblo := st.Mxp, st.Pueblo
-	if mxp == "" {
-		mxp = "auto"
-	}
-	if pueblo == "" {
-		pueblo = "auto"
-	}
-	_ = e.Do(func() { e.SetSpeechLanguage(st.SpeechLanguage) })
-	e.Exec("", "/set mxp="+mxp)
-	e.Exec("", "/set pueblo="+pueblo)
-	applyScriptingSettings(e, cfg)
-	e.SetGplusLayoutMode(st.GplusView)
-	e.SetWorldModes(worldModes(cfg))
-	tlsModes := map[string]string{}
-	for _, w := range cfg.Worlds() {
-		tlsModes[config.TFWorldName(w.Name)] = w.TLSVerify
-	}
-	e.SetWorldTLS(tlsModes)
+	app.NewService(e, cfg, nil).ApplySettings()
 }
 
 // shutdown is called by Wails on exit: close every connection.
@@ -391,50 +376,29 @@ func (a *App) ListSessions() ([]engine.SessionInfo, error) {
 	return nonNil(append(ss, a.remoteSessions()...)), nil
 }
 
-// ConnectTarget is a saved world or a quick connect (frontend ConnectTarget).
-type ConnectTarget struct {
-	WorldID string `json:"worldId,omitempty"`
-	Host    string `json:"host,omitempty"`
-	Port    int    `json:"port,omitempty"`
-	TLS     bool   `json:"tls,omitempty"`
-	Name    string `json:"name,omitempty"`
-	// Character and Password log a quick connect in (TinyFugue's login); a reconnect logs in again.
-	Character string `json:"character,omitempty"`
-	Password  string `json:"password,omitempty"`
-	// Via overrides the world's route for this connection: "direct" or a squatter id.
-	Via string `json:"via,omitempty"`
-	// Background connects without bringing the world to the front (TinyFugue's /connect -b): the
-	// worlds connected at start. Anything the user starts (Quick connect, Worlds > Connect) comes
-	// to the front.
-	Background bool `json:"background,omitempty"`
-}
+// ConnectTarget is a saved world or a quick connect (the UI's ConnectTarget).
+type ConnectTarget = app.ConnectTarget
 
 // Connect opens a connection: here, or in the attached engine the world (or t.Via) names.
 func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return engine.SessionInfo{}, err
 	}
-	spec := engine.WorldSpec{Host: t.Host, Port: t.Port, TLS: t.TLS, Name: t.Name, Character: t.Character, Password: t.Password,
-		Background: t.Background}
 	if t.WorldID == "" && t.Via != "" && t.Via != "direct" {
 		// Quick connect on a relay (its group's "Open new worlds on"): an address opened there (it logs in there, if at all)
-		s, err := a.attachSvc()
+		at, err := a.attachSvc()
 		if err != nil {
 			return engine.SessionInfo{}, err
 		}
-		in, err := s.OpenOn(t.Via, proto.World{Name: t.Name, Host: t.Host, Port: t.Port, TLS: t.TLS})
+		in, err := at.OpenOn(t.Via, proto.World{Name: t.Name, Host: t.Host, Port: t.Port, TLS: t.TLS})
 		if err == nil {
-			_ = e.SetLastRelay(in.Via)
+			_ = svc.Engine().SetLastRelay(in.Via)
 		}
 		return in, err
 	}
 	if t.WorldID != "" {
-		cfg, err := a.config()
-		if err != nil {
-			return engine.SessionInfo{}, err
-		}
-		w, err := cfg.World(t.WorldID)
+		w, err := svc.Config().World(t.WorldID)
 		if err != nil {
 			return engine.SessionInfo{}, err
 		}
@@ -443,33 +407,17 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 			via = t.Via
 		}
 		if via != "" && via != "direct" {
-			s, err := a.attachSvc()
+			at, err := a.attachSvc()
 			if err != nil {
 				return engine.SessionInfo{}, err
 			}
 			if w.RelayWorld != "" && via == w.Via {
-				return s.OpenRelayWorld(via, w.RelayWorld) // a shortcut to the relay's own world
+				return at.OpenRelayWorld(via, w.RelayWorld) // a shortcut to the relay's own world
 			}
-			return s.OpenWorld(via, proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS})
-		}
-		spec = engine.WorldSpec{ID: w.ID, Name: w.Name, Type: w.Type, Host: w.Host, Port: w.Port, TLS: w.TLS, DevHTTP: w.DevHTTP,
-			Mxp: w.Mxp, Pueblo: w.Pueblo, TLSVerify: w.TLSVerify, Background: t.Background, GameType: w.GameType}
-		if w.Login != nil {
-			spec.Character = w.Login.CharName
-			spec.LoginTemplate, spec.LoginDelayMs = w.Login.Template, w.Login.DelayMs
-			if w.Login.HasPassword {
-				if pw, err := a.sec.Get(secrets.WorldKey(w.ID)); err == nil {
-					spec.Password = pw
-				} else {
-					slog.Warn("world password", "world", w.Name, "err", err)
-				}
-			}
-		}
-		if spec.Password == "" {
-			spec.Password = cfg.FilePassword(w.ID) // a world wpmu saved with its password in worlds.tf
+			return at.OpenWorld(via, proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS})
 		}
 	}
-	return e.Connect(spec)
+	return svc.Connect(t)
 }
 
 // Disconnect closes a session's connection.
@@ -477,11 +425,11 @@ func (a *App) Disconnect(id string) error {
 	if r := a.remote(id); r != nil {
 		return r.Disconnect(id)
 	}
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
-	return e.Disconnect(id)
+	return svc.Disconnect(id)
 }
 
 // Dismiss closes a session's tab.
@@ -489,11 +437,11 @@ func (a *App) Dismiss(id string) error {
 	if r := a.remote(id); r != nil {
 		return r.Dismiss(id)
 	}
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
-	return e.Dismiss(id)
+	return svc.Dismiss(id)
 }
 
 // Foreground brings a session to the front ("" = the console).
@@ -518,11 +466,11 @@ func (a *App) InputText(id, text string) error {
 	if a.remote(id) != nil {
 		return nil
 	}
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
-	e.InputText(id, text)
+	svc.InputText(id, text)
 	return nil
 }
 
@@ -598,17 +546,11 @@ func (a *App) input(id, text string, byPlayer bool) error {
 		}
 		return nil
 	}
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
-	for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if byPlayer {
-			e.PlayerSend(id, l)
-		} else {
-			e.Head().SendLine(id, l)
-		}
-	}
+	svc.Input(id, text, byPlayer)
 	return nil
 }
 
@@ -617,11 +559,11 @@ func (a *App) Resize(id string, cols, rows int) error {
 	if r := a.remote(id); r != nil {
 		return r.Resize(id, cols, rows)
 	}
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
-	e.Head().Resize(id, cols, rows, false)
+	svc.Resize(id, cols, rows)
 	return nil
 }
 
@@ -631,20 +573,20 @@ func (a *App) Scrollback(id string, beforeSeq, limit int) ([]gui.Line, error) {
 		ls, err := r.Scrollback(id, uint64(max(beforeSeq, 0)), limit)
 		return nonNil(ls), err
 	}
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return nil, err
 	}
-	return nonNil(e.Scrollback(id, uint64(max(beforeSeq, 0)), limit)), nil
+	return svc.Scrollback(id, beforeSeq, limit), nil
 }
 
 // ConsoleLines returns the console's lines newer than afterSeq.
 func (a *App) ConsoleLines(afterSeq int) ([]gui.Line, error) {
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return nil, err
 	}
-	return nonNil(e.ConsoleLines(uint64(max(afterSeq, 0)))), nil
+	return svc.ConsoleLines(afterSeq), nil
 }
 
 // Ack records what the window has shown.
@@ -652,11 +594,11 @@ func (a *App) Ack(id string, seq int) error {
 	if r := a.remote(id); r != nil {
 		return r.Ack(id, uint64(max(seq, 0)))
 	}
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
-	e.Ack(id, uint64(max(seq, 0)))
+	svc.Ack(id, seq)
 	return nil
 }
 
@@ -843,115 +785,40 @@ func (a *App) ListWorlds() ([]config.World, error) {
 
 // SaveWorld adds or replaces a world.
 func (a *App) SaveWorld(w config.World) (config.World, error) {
-	cfg, err := a.config()
+	svc, err := a.service()
 	if err != nil {
 		return config.World{}, err
 	}
-	// a rename of a saved world renames it in the engine first, also while it is connected (the
-	// connection, its tab and everything kept by its name follow): a name the engine refuses (another
-	// world has it) leaves the saved world as it was
-	oldTF, newTF := "", config.TFWorldName(w.Name)
-	if w.ID != "" {
-		for _, x := range cfg.Worlds() {
-			if x.ID == w.ID {
-				oldTF = config.TFWorldName(x.Name)
-			}
-		}
-	}
-	e, eerr := a.engine()
-	renamed := oldTF != "" && oldTF != newTF && eerr == nil
-	if renamed {
-		for _, x := range cfg.Worlds() {
-			if x.ID != w.ID && config.TFWorldName(x.Name) == newTF {
-				return config.World{}, fmt.Errorf("there is already a world named %s", newTF)
-			}
-		}
-		if err := e.RenameWorld(oldTF, newTF); err != nil {
-			return config.World{}, fmt.Errorf("renaming %s: %w", oldTF, err)
-		}
-	}
-	saved, err := cfg.SaveWorld(w)
-	if err != nil {
-		if renamed {
-			_ = e.RenameWorld(newTF, oldTF) // the saved world keeps its name: so does the engine's
-		}
-		return saved, err
-	}
-	if eerr == nil {
-		applyEngineSettings(e, cfg)
-		e.SetWorldGameType(saved.ID, saved.GameType) // a live connection follows the world's game type
-		e.SetWorldType(newTF, saved.Type)            // a defined world follows its TF type
-	}
-	return saved, err
+	return svc.SaveWorld(w)
 }
 
 // RenameSession renames a tab's world, also while it is connected: a saved world is renamed with
 // it (SaveWorld), a quick connect in the engine only. A world a relay holds is renamed on the relay
 // (not from here yet).
 func (a *App) RenameSession(id, newName string) error {
-	e, err := a.engine()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
-	newName = strings.TrimSpace(newName)
-	if newName == "" {
-		return fmt.Errorf("give the world a name")
-	}
-	list, _ := e.Sessions()
-	for _, s := range list {
-		if s.ID != id {
-			continue
-		}
-		if s.Link != "" || s.Via != "" && s.Via != "direct" {
-			return fmt.Errorf("%s is held by a relay: rename it on the relay", s.Name)
-		}
-		if s.WorldID != "" {
-			cfg, err := a.config()
-			if err != nil {
-				return err
-			}
-			for _, w := range cfg.Worlds() {
-				if w.ID == s.WorldID {
-					w.Name = newName
-					_, err := a.SaveWorld(w)
-					return err
-				}
-			}
-		}
-		return e.RenameWorld(id, config.TFWorldName(newName))
-	}
-	return fmt.Errorf("no session %s", id)
+	return svc.RenameSession(id, newName)
 }
 
 // DeleteWorld removes a world and its password.
 func (a *App) DeleteWorld(id string) error {
-	cfg, err := a.config()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
-	if err := cfg.DeleteWorld(id); err != nil {
-		return err
-	}
-	_ = a.sec.Delete(secrets.WorldKey(id))
-	return nil
+	return svc.DeleteWorld(id)
 }
 
 // SetWorldPassword keeps a world's password in the OS keychain ("" removes it).
 func (a *App) SetWorldPassword(id, pw string) error {
-	cfg, err := a.config()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
-	if pw == "" {
-		if err := a.sec.Delete(secrets.WorldKey(id)); err != nil {
-			return err
-		}
-		return cfg.SetHasPassword(id, false)
-	}
-	if err := a.sec.Set(secrets.WorldKey(id), pw); err != nil {
-		return err
-	}
-	return cfg.SetHasPassword(id, true)
+	return svc.SetWorldPassword(id, pw)
 }
 
 // GetSettings returns the settings.
@@ -969,29 +836,16 @@ func (a *App) GetSettings() (config.Settings, error) {
 
 // SaveSettings stores the settings.
 func (a *App) SaveSettings(s config.Settings) error {
-	cfg, err := a.config()
+	svc, err := a.service()
 	if err != nil {
 		return err
 	}
 	logWas := a.scriptLogOffered()
-	if err := cfg.SaveSettings(s); err != nil {
+	if err := svc.SaveSettings(s); err != nil {
 		return err
 	}
 	if runtime.GOOS == "darwin" && logWas != a.scriptLogOffered() {
 		go a.applyNativeMenu() // View > Script Log appears or goes
-	}
-	if e, err := a.engine(); err == nil {
-		kecho := "off"
-		if s.LocalEcho {
-			kecho = "on"
-		}
-		e.Exec("", "/set kecho="+kecho)
-		emojitype := "off"
-		if s.EmojiType {
-			emojitype = "on"
-		}
-		e.Exec("", "/set emojitype="+emojitype)
-		applyEngineSettings(e, cfg)
 	}
 	return nil
 }

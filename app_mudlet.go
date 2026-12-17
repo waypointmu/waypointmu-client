@@ -32,25 +32,6 @@ func (c wailsClipboard) SetClipboardText(s string) error {
 	return wailsruntime.ClipboardSetText(c.ctx, s)
 }
 
-// worldModes are the saved worlds' Mudlet choices for the engine, keyed by TF world name: what a
-// package a game offers does (Preferences > Security). A world's lua_mode is its Lua dialect
-// setting (Preferences > Scripting), else %lua_mode.
-func worldModes(cfg *config.Store) (engine.WorldModes, map[string]engine.WorldModes) {
-	global := engine.WorldModes{MudletPush: cfg.Settings().MudletPush, Commands: cfg.Settings().AddonCommands,
-		UIPlace: cfg.Settings().UIPlace}
-	if global.MudletPush == "" {
-		global.MudletPush = "never"
-	}
-	by := map[string]engine.WorldModes{}
-	for _, w := range cfg.Worlds() {
-		if w.MudletPush != "" || len(w.AddonCommands) > 0 || w.UIPlace != "" || len(w.UIPlaceAllow) > 0 {
-			by[config.TFWorldName(w.Name)] = engine.WorldModes{MudletPush: w.MudletPush, Commands: w.AddonCommands,
-				UIPlace: w.UIPlace, UIPlaceAllow: w.UIPlaceAllow}
-		}
-	}
-	return global, by
-}
-
 // AddonCommands lists a world's addon commands (the toolbar strip; waypointmu 16, 4.8).
 func (a *App) AddonCommands(world string) ([]engine.AddonCommand, error) {
 	e, err := a.engine()

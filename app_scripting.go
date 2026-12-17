@@ -6,23 +6,8 @@ package main
 // where script errors show, the installed libraries) and Preferences > Extensions.
 
 import (
-	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
 )
-
-// applyScriptingSettings pushes the language switches, each world's Lua dialect and where script
-// errors show to the engine.
-func applyScriptingSettings(e *engine.Engine, cfg *config.Store) {
-	st := cfg.Settings()
-	per := map[string]engine.WorldLangs{}
-	for _, w := range cfg.Worlds() {
-		if w.Lua != "" || w.JS != "" || w.LuaMode != "" || w.LuaForceMudlet != "" {
-			per[w.ID] = engine.WorldLangs{Lua: w.Lua, JS: w.JS, LuaMode: w.LuaMode, ForceMudlet: w.LuaForceMudlet}
-		}
-	}
-	e.SetScriptLanguages(engine.LangSettings{LuaOff: st.LuaOff, JSOff: st.JSOff}, per)
-	e.SetScriptErrors(st.ScriptErrors, st.ScriptStackTraces)
-}
 
 // engineWorld is the engine's name for a saved world ("" stays "": every world).
 func (a *App) engineWorld(worldID string) (string, error) {
