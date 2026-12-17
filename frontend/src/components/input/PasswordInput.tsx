@@ -18,7 +18,9 @@ export function PasswordInput({ disabled, keymap = DEFAULT_KEYMAP, onSubmit }: P
   const [st, setSt] = useState<EditState>(() => initialEdit());
   const ref = useRef<HTMLInputElement>(null);
 
-  useEffect(() => ref.current?.focus(), []);
+  useEffect(() => {
+    if (!window.matchMedia?.('(pointer: coarse)').matches) ref.current?.focus();
+  }, []);
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && el.selectionStart !== st.cursor && document.activeElement === el) {

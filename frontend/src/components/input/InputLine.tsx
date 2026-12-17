@@ -273,8 +273,9 @@ export function InputLine({
     return () => clearTimeout(t);
   }, [key, wantsEditor, st.text]);
 
+  // Not by itself on a touch screen: focus opens the keyboard over the page, before anybody asked to type.
   useEffect(() => {
-    if (!remoteEcho) (editor ? edRef.current : ref.current)?.focus();
+    if (!remoteEcho && !window.matchMedia?.('(pointer: coarse)').matches) (editor ? edRef.current : ref.current)?.focus();
   }, [sessionId, editor, remoteEcho]);
 
   // A world in Mudlet mode: the keys its key bindings take (the "mudletkeys" event keeps them current).
