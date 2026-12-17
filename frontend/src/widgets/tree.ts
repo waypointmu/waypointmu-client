@@ -265,7 +265,25 @@ function detach(a: Arrangement, id: string): Arrangement {
   return { ...a, root, floats, closed: a.closed.filter((c) => c !== id) };
 }
 
-/** After a drop every region stays drawn at its share, empty ones too, as blank space. A drop also ends a fill. */
+/**
+ * The empty regions that keep their room: ones kept by a drop that share a column or row with a region
+ * holding a widget, so a widget dropped in the top third of a column stays a third. An empty region on
+ * its own (the left, the top, the bottom with nothing in them) takes no room.
+ */
+export function heldOpen(a: Arrangement, has: (r: Region) => boolean): Set<string> {
+  const out = new Set<string>();
+  const walk = (n: TreeNode): void => {
+    if (n.kind !== 'split') return;
+    if (n.kids.some((k) => k.kind === 'region' && has(k))) {
+      for (const k of n.kids) if (k.kind === 'region' && !has(k) && a.kept?.includes(k.id)) out.add(k.id);
+    }
+    n.kids.forEach(walk);
+  };
+  walk(a.root);
+  return out;
+}
+
+/** After a drop the regions that were drawn are remembered (see heldOpen). A drop also ends a fill. */
 export function keepDrawn(a: Arrangement): Arrangement {
   const next: Arrangement = { ...a, kept: regions(a.root).map((r) => r.id) };
   delete next.fill;

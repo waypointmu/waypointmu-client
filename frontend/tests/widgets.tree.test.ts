@@ -25,6 +25,7 @@ import {
   regions,
   renameRegion,
   reopen,
+  heldOpen,
   keepDrawn,
   toggleFill,
   resizeSplit,
@@ -286,18 +287,22 @@ describe('the sides\' snap regions', () => {
     expect(regions(root).find((r) => r.id === 'left')!.tabs).toEqual(expect.arrayContaining([PKG, GP]));
     expect(edgeOn(setEdge(root, 'right', true), 'right')).toBe(true);
   });
-  // changed rule: after a drop, a region drawn during the drag keeps its share even while empty
-  it('keeps a region with no widgets its drawn room after a drop', () => {
-    const a = keepDrawn(place(defaultArrangement(), [PKG]));
-    const s = solve(a.root, box, (r) => r.tabs.length > 0 || !!a.kept?.includes(r.id));
-    const ids = regions(a.root).map((r) => r.id);
-    expect(s.leaves.map((p) => leafKey(p.leaf)).sort()).toEqual([TEXT, ...ids].sort());
+  it('empty regions on their own take no room after a drop: the left, the top', () => {
+    const a = keepDrawn(dropInto(defaultArrangement(), PKG, 'right-top'));
+    const held = heldOpen(a, (r) => r.tabs.length > 0);
+    const s = solve(a.root, box, (r) => r.tabs.length > 0 || held.has(r.id));
+    const drawn = s.leaves.map((p) => leafKey(p.leaf)).sort();
+    expect(drawn).toEqual([TEXT, 'right-bottom', 'right-middle', 'right-top'].sort());
+    expect(s.leaves.find((p) => leafKey(p.leaf) === TEXT)!.box.x).toBe(0);
   });
 });
 
 describe('a drop keeps the regions drawn during the drag', () => {
   // the bug: a widget dropped on the small top-right region used to take the whole right side
-  const shownAfterDrop = (a: Arrangement) => (r: Region) => r.tabs.length > 0 || !!a.kept?.includes(r.id);
+  const shownAfterDrop = (a: Arrangement) => {
+    const held = heldOpen(a, (r) => r.tabs.length > 0);
+    return (r: Region) => r.tabs.length > 0 || held.has(r.id);
+  };
   it('leaves the other right regions their third each, blank', () => {
     const a = keepDrawn(dropInto(classic(), PKG, 'right-top'));
     const s = solve(a.root, box, shownAfterDrop(a));

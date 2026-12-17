@@ -10,6 +10,7 @@ import {
   dropAt,
   dropBeside,
   dropInto,
+  heldOpen,
   keepDrawn,
   toggleFill,
   floatAt,
@@ -303,10 +304,11 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
   const all = !!drag || !!edit || !!barDrag;
   const root = edit?.root ?? a.root;
   const whole: Box = { x: 0, y: 0, w: size.w, h: size.h };
+  const held = heldOpen({ ...a, root }, (r) => tabsOf(r).length > 0);
   const solved = solve(
     root,
     whole,
-    (r) => all || tabsOf(r).length > 0 || !!a.kept?.includes(r.id),
+    (r) => all || tabsOf(r).length > 0 || held.has(r.id),
     (r) => {
       if (all) return undefined;
       const w = activeOf(r, tabsOf(r));
@@ -458,6 +460,7 @@ export function WidgetSpace({ session, main }: { session: string; main: ReactNod
     const box = { x: p.box.x + GAP, y: p.box.y + GAP, w: Math.max(0, p.box.w - 2 * GAP), h: Math.max(0, p.box.h - 2 * GAP) };
     const collapsed = !!w && a.collapsed.includes(w.id);
     if (collapsed && !all) box.h = HEAD;
+    if (!w && !all) continue; // held open, but nothing to see: outlines are for while a widget is dragged
     frames.push(<Frame key={`r:${p.leaf.id}`} {...frameProps} region={p.leaf.id} look={w && a.look?.[w.id]} box={box} tabs={tabs} active={w} collapsed={collapsed} floating={false} z={2} />);
     if (w && !collapsed) bodies.set(w.id, { box: inside(box), z: 3 });
   }
