@@ -16,7 +16,7 @@ import (
 	"github.com/waypointmu/waypointmu/head"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // hostTarget is the engine's world runtime: it records what runs.

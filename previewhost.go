@@ -35,8 +35,8 @@ import (
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
 
-	"github.com/waypointmu/waypointmu-client/internal/config"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/config"
 )
 
 // previewProtocol is looked for in the program's bytes before it is run with --preview-host (a client from before this

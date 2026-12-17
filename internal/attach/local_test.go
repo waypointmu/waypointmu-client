@@ -20,8 +20,8 @@ import (
 	"github.com/waypointmu/waypointmu/swp/proto"
 	"github.com/waypointmu/waypointmu/ui"
 
-	"github.com/waypointmu/waypointmu-client/internal/engine"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // mudletLua is the mudlet-lua library waypointmu's own tests use (the module cache); the test is

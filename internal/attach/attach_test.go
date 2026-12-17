@@ -24,9 +24,9 @@ import (
 	"github.com/waypointmu/waypointmu/swp/wire"
 	"github.com/waypointmu/waypointmu/ui"
 
-	"github.com/waypointmu/waypointmu-client/internal/config"
-	"github.com/waypointmu/waypointmu-client/internal/engine"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/config"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // ---- a fake engine: sessions with a seq ring, served over SWP with ext.head (as wpmu does) ----

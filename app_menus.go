@@ -18,11 +18,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/waypointmu/waypointmu-client/internal/engine"
-	"github.com/waypointmu/waypointmu/ui/wm"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/waypointmu/waypointmu/app/engine"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 // ---- bound methods (frontend: api/wails.ts) ----

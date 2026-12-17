@@ -7,7 +7,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/gplus"
 
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // The window's GMCP+ calls (internal/engine gplus*.go; frontend/src/gplus). A relay's world is

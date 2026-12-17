@@ -22,7 +22,7 @@ import (
 	"github.com/waypointmu/waypointmu/remotecontrol"
 	"github.com/waypointmu/waypointmu/ui/mud3d"
 
-	"github.com/waypointmu/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu/app/config"
 )
 
 // The front end is built into frontend/dist (make build); a committed placeholder keeps this

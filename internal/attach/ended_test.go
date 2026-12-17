@@ -9,8 +9,8 @@ import (
 	"github.com/waypointmu/waypointmu/front/remote"
 	"github.com/waypointmu/waypointmu/swp/proto"
 
-	"github.com/waypointmu/waypointmu-client/internal/config"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/config"
 )
 
 // A tab closed while the relay cannot forget it stays closed at the next launch, replay and all,

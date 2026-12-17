@@ -19,7 +19,7 @@ import (
 	"github.com/waypointmu/waypointmu/front/remote"
 	"github.com/waypointmu/waypointmu/swp/proto"
 
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // ErrRelayTooOld is Reconnect's error when the relay does not serve ext.head's session feature.

@@ -27,8 +27,8 @@ import (
 	"github.com/waypointmu/waypointmu/ui"
 	"github.com/waypointmu/waypointmu/ui/wm"
 
-	"github.com/waypointmu/waypointmu-client/internal/config"
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/config"
+	"github.com/waypointmu/waypointmu/app/engine"
 	gnet "github.com/waypointmu/waypointmu/net"
 	wsess "github.com/waypointmu/waypointmu/session"
 )

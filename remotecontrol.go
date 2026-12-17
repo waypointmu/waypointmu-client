@@ -32,7 +32,7 @@ import (
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 	"github.com/waypointmu/waypointmu/remotecontrol"
 
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 const (

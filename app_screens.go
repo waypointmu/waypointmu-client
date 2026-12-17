@@ -5,7 +5,7 @@ package main
 // app_screens.go: the bindings behind packages' screens (internal/engine/screens.go). They are
 // reachable from the app's own page only: frameguard_darwin.m drops what a frame sends.
 
-import "github.com/waypointmu/waypointmu-client/internal/engine"
+import "github.com/waypointmu/waypointmu/app/engine"
 
 // Screens lists the screens the worlds' packages offer.
 func (a *App) Screens() ([]engine.ScreenInfo, error) {

@@ -3,7 +3,7 @@
 package main
 
 import (
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/engine"
 	"github.com/waypointmu/waypointmu/emoji"
 )
 

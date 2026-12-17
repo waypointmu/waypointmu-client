@@ -26,10 +26,10 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/waypointmu/waypointmu-client/internal/attach"
-	"github.com/waypointmu/waypointmu-client/internal/config"
 	"github.com/waypointmu/waypointmu-client/internal/diag"
-	"github.com/waypointmu/waypointmu-client/internal/engine"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/config"
+	"github.com/waypointmu/waypointmu/app/engine"
 	"github.com/waypointmu/waypointmu/diaglog"
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/front/remote"
@@ -53,12 +53,12 @@ type App struct {
 	// (the first start installs the bundled packages, which can take seconds on a slow disk).
 	starting chan struct{}
 
-	help    helpClient      // the help window's process (helpwin.go)
-	dtv     devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
-	pops    panelPops       // a world's panels popped out into windows of their own (panelwin.go)
-	att     *attach.Service // the engines this window is attached to (app_attach.go)
-	dbg     debugState      // DevTools' debug protocol client routing (debugger.go)
-	wins    winRegistry     // every open window of the app, the children's too (winlist.go, app_winlist.go)
+	help helpClient      // the help window's process (helpwin.go)
+	dtv  devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
+	pops panelPops       // a world's panels popped out into windows of their own (panelwin.go)
+	att  *attach.Service // the engines this window is attached to (app_attach.go)
+	dbg  debugState      // DevTools' debug protocol client routing (debugger.go)
+	wins winRegistry     // every open window of the app, the children's too (winlist.go, app_winlist.go)
 
 	remoteCtl remoteState // the remote-control server's switch (remotecontrol.go)
 

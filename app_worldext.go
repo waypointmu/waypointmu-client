@@ -12,7 +12,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/lang/js"
 
-	"github.com/waypointmu/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu/app/config"
 )
 
 // WorldFields lists the fields the extensions contribute to the world dialog (an "Extensions"

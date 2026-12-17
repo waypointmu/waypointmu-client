@@ -9,7 +9,7 @@ import (
 	"github.com/waypointmu/waypointmu/swp/wire"
 
 	"github.com/waypointmu/waypointmu-client/internal/attach"
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // app_relayworlds.go: the World manager's relay groups (waypointmu docs/design/27). Each paired

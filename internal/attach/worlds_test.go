@@ -15,8 +15,8 @@ import (
 	"github.com/waypointmu/waypointmu/swp/proto"
 	"github.com/waypointmu/waypointmu/swp/wire"
 
-	"github.com/waypointmu/waypointmu-client/internal/engine"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // testBook is a relay's world book: puts and renames by name, each change told to every window.

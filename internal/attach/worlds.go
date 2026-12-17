@@ -22,8 +22,8 @@ import (
 	"github.com/waypointmu/waypointmu/swp/proto"
 	"github.com/waypointmu/waypointmu/swp/wire"
 
-	"github.com/waypointmu/waypointmu-client/internal/config"
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/config"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // RelayBook is a relay's worlds as the window shows them: the payload of the "relay-worlds" event

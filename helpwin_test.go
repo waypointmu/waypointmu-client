@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/waypointmu/waypointmu-client/internal/config"
+	"github.com/waypointmu/waypointmu/app/config"
 )
 
 func TestParseHelpArgs(t *testing.T) {

@@ -70,9 +70,9 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 	tools.AddText("Developer Tools", keys.Combo("i", keys.CmdOrCtrlKey, keys.OptionOrAltKey), act("devtools"))
 	tools.AddSeparator()
 	// packages and libraries: what runs in the worlds (View keeps what shows or hides)
-	tools.AddText("Packages...", nil, act("packages"))               // the foreground world's Package Manager
-	tools.AddText("Widget Manager...", nil, act("widget-manager"))   // the player's widgets (WidgetManager.tsx)
-	tools.AddText("Libraries...", nil, act("libraries"))             // the script libraries dialog (download, status)
+	tools.AddText("Packages...", nil, act("packages"))             // the foreground world's Package Manager
+	tools.AddText("Widget Manager...", nil, act("widget-manager")) // the player's widgets (WidgetManager.tsx)
+	tools.AddText("Libraries...", nil, act("libraries"))           // the script libraries dialog (download, status)
 	tools.AddSeparator()
 	tools.AddText("Report a Bug...", nil, act("bugreport")) // BugReportDialog.tsx; bugreport.go
 	if tips == nil {

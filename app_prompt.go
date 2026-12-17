@@ -2,7 +2,7 @@
 
 package main
 
-import "github.com/waypointmu/waypointmu-client/internal/engine"
+import "github.com/waypointmu/waypointmu/app/engine"
 
 // PendingPrompts lists the text prompts packages are waiting on (wpmu.dialog.prompt).
 func (a *App) PendingPrompts() ([]engine.PackagePrompt, error) {

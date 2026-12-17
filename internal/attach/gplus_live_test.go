@@ -16,8 +16,8 @@ import (
 
 	"github.com/waypointmu/waypointmu/front/gui"
 
-	"github.com/waypointmu/waypointmu-client/internal/engine"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 func TestGplusThroughALiveRelay(t *testing.T) {

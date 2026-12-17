@@ -22,7 +22,7 @@ import (
 	"github.com/waypointmu/waypointmu/head"
 	"github.com/waypointmu/waypointmu/session"
 
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // echoWait is how long a shown send waits for the relay's echo of it.

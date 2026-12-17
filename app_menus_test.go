@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/waypointmu/waypointmu/ui/wm"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
+	"github.com/waypointmu/waypointmu/ui/wm"
 )
 
 func TestNativeAccel(t *testing.T) {

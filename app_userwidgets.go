@@ -6,9 +6,9 @@ package main
 // (internal/engine/userwidgets.go). Only the window calls them: they are the player's own clicks.
 
 import (
-	"github.com/waypointmu/waypointmu-client/internal/engine"
-	"github.com/waypointmu/waypointmu/widgetset"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/waypointmu/waypointmu/app/engine"
+	"github.com/waypointmu/waypointmu/widgetset"
 )
 
 // UserWidgets lists the player's widgets as a world sees them.

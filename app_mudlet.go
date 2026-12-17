@@ -13,8 +13,8 @@ import (
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 
 	"github.com/waypointmu/waypointmu-client/internal/attach"
-	"github.com/waypointmu/waypointmu-client/internal/config"
-	"github.com/waypointmu/waypointmu-client/internal/engine"
+	"github.com/waypointmu/waypointmu/app/config"
+	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // The window's calls for Mudlet mode and packages (internal/engine mudlet.go, packages.go). Each
