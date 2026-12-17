@@ -7,7 +7,10 @@
 # The Wails CLI (v2.10.2) is built into .tools/wails from tools/wails with this Go: a CLI built
 # with an older Go cannot load Go 1.27 packages. WAILS=... uses another one.
 WAILS       ?= .tools/wails
-FRONTEND    := frontend
+# The UI is its own repository, checked out beside this one. It is built there and its dist is
+# copied into frontend/dist here, which is what main.go embeds. UI=<folder> uses another checkout.
+UI          ?= ../waypointmu-ui
+FRONTEND    := $(UI)
 # -m below: wails would run `go mod tidy`, which cannot see unpublished packages of a workspace engine
 GOWORK ?= $(if $(wildcard ../go.work),$(abspath ../go.work),off)
 export GOWORK
@@ -90,6 +93,8 @@ preview-host: frontend
 
 frontend: $(FRONTEND)/node_modules
 	cd $(FRONTEND) && npm run build
+	find frontend/dist -mindepth 1 ! -name .gitkeep -delete
+	cp -R $(FRONTEND)/dist/. frontend/dist/
 
 $(FRONTEND)/node_modules: $(FRONTEND)/package.json
 	cd $(FRONTEND) && npm install
@@ -106,6 +111,7 @@ help-fixture:
 	mkdir -p testdata/libs/help && cd testdata/libs/help && tar -xf $(abspath $(WPK))
 	v=$$(python3 -c 'import json;print(json.load(open("testdata/libs/help/manifest.json"))["version"])') && \
 	  mv testdata/libs/help/manifest.json testdata/libs/help-$$v.manifest.json
+	rm -fr $(FRONTEND)/testdata/libs/help && cp -R testdata/libs/help $(FRONTEND)/testdata/libs/help
 	cd $(FRONTEND) && npm run help:build
 
 test: test-go test-frontend

@@ -30,6 +30,10 @@ jobs:
           path: waypointmu-packages
       - uses: actions/checkout@v4
         with:
+          repository: waypointmu/waypointmu-ui
+          path: waypointmu-ui
+      - uses: actions/checkout@v4
+        with:
           repository: waypointmu/waypointmu
           path: waypointmu
       - uses: actions/setup-go@v5
@@ -39,7 +43,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: waypointmu-client/frontend/package-lock.json
+          cache-dependency-path: waypointmu-ui/package-lock.json
       - name: Linux libraries
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Go tests
@@ -51,7 +55,7 @@ jobs:
           sudo apt-get install -y xvfb
           xvfb-run -a go test -count=1 -tags webkit2_41 -v ./internal/frameguard/...
       - name: Frontend checks
-        working-directory: waypointmu-client/frontend
+        working-directory: waypointmu-ui
         run: |
           npm ci
           npx tsc --noEmit
@@ -82,6 +86,10 @@ jobs:
         with:
           repository: waypointmu/waypointmu-packages
           path: waypointmu-packages
+      - uses: actions/checkout@v4
+        with:
+          repository: waypointmu/waypointmu-ui
+          path: waypointmu-ui
       - uses: actions/checkout@v4
         with:
           repository: waypointmu/waypointmu

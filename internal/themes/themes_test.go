@@ -42,7 +42,7 @@ func TestFolderAndFile(t *testing.T) {
 // The browser preview's engine (and the frontend tests) use copies of the standard themes.
 func TestMockThemesMatchStandard(t *testing.T) {
 	for _, want := range themes.Standard() {
-		b, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "api", "mock-themes", want.ID+".json"))
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "waypointmu-ui", "src", "api", "mock-themes", want.ID+".json"))
 		if err != nil {
 			t.Fatal(err)
 		}
