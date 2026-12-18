@@ -25,6 +25,7 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"github.com/waypointmu/waypointmu-client/internal/appupdate"
 	"github.com/waypointmu/waypointmu-client/internal/attach"
 	"github.com/waypointmu/waypointmu-client/internal/diag"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
@@ -198,6 +199,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		_ = os.Chdir(work)
 	}
 	st := cfg.Settings()
+	upd := appupdate.New(appupdate.Options{Version: version, DataDir: dir, Quit: func() { quitApp(ctx) }}) // /update, /restart, Settings > Updates
 	eng, err := engine.New(engine.Options{
 		Emit: gui.EmitFunc(func(name string, data any) {
 			eventsEmit(ctx, name, data)
@@ -224,7 +226,8 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		SpeechConsent:  func() bool { return cfg.Settings().SpeechConsent },
 		SpeechLanguage: func() string { return cfg.Settings().SpeechLanguage },
 		Diag:           dl,
-		Relays:         appRelays{a},    // /connect -r (app_relays.go)
+		Relays:         appRelays{a}, // /connect -r (app_relays.go)
+		Updater:        upd,
 		Remote:         a.remoteCommand, // the player's /remote (remotecontrol.go)
 		OpenFolder: func(p string) error {
 			if err := os.MkdirAll(p, 0o700); err != nil {
@@ -235,6 +238,10 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	})
 	if err == nil {
 		applyEngineSettings(eng, cfg)
+		// the daily look for an update, once the window is up; a found one is said in the console
+		time.AfterFunc(20*time.Second, func() {
+			upd.CheckDue(ctx, func(msg string) { eng.Say("", "% "+msg) })
+		})
 		// wpmu.ui.focus: panel focus lives in the window, which carries the /winnav operation out
 		eng.SetFocusFunc(func(world, op, arg string) (any, error) {
 			eventsEmit(ctx, "winnav", map[string]string{"op": op, "arg": arg})
