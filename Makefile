@@ -7,6 +7,7 @@
 # The Wails CLI (v2.10.2) is built into .tools/wails from tools/wails with this Go: a CLI built
 # with an older Go cannot load Go 1.27 packages. WAILS=... uses another one.
 WAILS       ?= .tools/wails
+MACOS_MIN_FLAG ?= -mmacosx-version-min=14.0
 # The UI is in two repositories checked out beside this one: waypointmu-ui-common and
 # waypointmu-ui-desktop. It is built in the desktop one and its dist is copied into frontend/dist here, which is what main.go embeds. UI=<folder> uses another checkout.
 UI          ?= ../waypointmu-ui-desktop
@@ -20,7 +21,7 @@ export GOWORK
 # A plain `go build` leaves it out and the window then shows no microphone.
 SPEECH_TAGS := wpmu_speech
 
-.PHONY: dev build installer-windows package-linux frontend help-fixture test test-go test-frontend lint lint-go lint-frontend run clean
+.PHONY: sign dev build installer-windows package-linux frontend help-fixture test test-go test-frontend lint lint-go lint-frontend run clean
 
 .tools/wails: tools/wails/go.mod tools/wails/go.sum
 	cd tools/wails && go build -o ../../.tools/wails github.com/wailsapp/wails/v2/cmd/wails
@@ -28,7 +29,7 @@ SPEECH_TAGS := wpmu_speech
 # A live window with hot reload of the frontend (Go changes rebuild and restart it). The window
 # reaches the engine through window.go.main.App directly, so no bindings are generated.
 dev: $(FRONTEND)/node_modules $(WAILS)
-	$(WAILS) dev -skipbindings -tags $(SPEECH_TAGS)
+	CGO_CFLAGS="$(MACOS_MIN_FLAG)" CGO_LDFLAGS="$(MACOS_MIN_FLAG)" $(WAILS) dev -skipbindings -tags $(SPEECH_TAGS)
 
 BUILD_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)$(shell git diff --quiet 2>/dev/null || echo -dirty)
 BUILD_TIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -54,7 +55,12 @@ SHIPPED ?= $(foreach n,$(SHIPPED_NAMES),$(lastword $(sort $(wildcard ../waypoint
 # The frontend first (so //go:embed all:frontend/dist is real), then the app. On macOS the bundle
 # is build/bin/WaypointMU.app.
 build: frontend $(WAILS)
-	$(WAILS) build -m -trimpath -s -skipbindings -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"
+	# macOS 14 is the oldest the desktop app supports (Apple supports 14, 15 and 26). Wails would otherwise build for 10.13 and
+	# warn on every use of the Speech framework (speech/apple). The floor is also in build/darwin/Info.plist.
+	# Finder's Get Info shows wails.json's productVersion: the numbers of this build's version (0.4.1-alpha.3 shows as 0.4.1), put back after.
+	cp wails.json wails.json.keep
+	python3 -c 'import json,re,sys;m=re.match(r"(\d+)\.(\d+)\.(\d+)",sys.argv[1]);p=json.load(open("wails.json"));p["info"]["productVersion"]=".".join(m.groups()) if m else p["info"]["productVersion"];json.dump(p,open("wails.json","w"),indent=2)' "$(VERSION)"
+	CGO_CFLAGS="$(MACOS_MIN_FLAG)" CGO_LDFLAGS="$(MACOS_MIN_FLAG)" $(WAILS) build -m -trimpath -s -skipbindings -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"; r=$$?; mv wails.json.keep wails.json; exit $$r
 	@if [ -d build/bin/waypointmu-client.app ]; then rm -rf build/bin/WaypointMU.app; mv build/bin/waypointmu-client.app build/bin/WaypointMU.app; echo "built build/bin/WaypointMU.app"; fi
 	@if [ -d build/bin/WaypointMU.app ] && [ -n "$(SHIPPED)" ]; then mkdir -p build/bin/WaypointMU.app/Contents/Resources/libs && cp $(SHIPPED) build/bin/WaypointMU.app/Contents/Resources/libs/; fi
 	@# Wails makes the bundle's icon by scaling appicon.png; the iconutil set has the simpler 16/32 px drawings
@@ -135,6 +141,16 @@ lint-frontend: $(FRONTEND)/node_modules
 
 run: build
 	open build/bin/WaypointMU.app
+
+# Sign the built app with the Developer ID certificate, notarize it with Apple and staple the ticket (build/darwin/sign.sh).
+# make sign NOTARIZE=0 signs only. Needs the certificate and the notarytool keychain profile described in that script.
+sign:
+	build/darwin/sign.sh $(if $(filter 0,$(NOTARIZE)),--no-notarize)
+
+# Put the signed app in a disk image, sign and notarize that, and write its checksum (build/darwin/dmg.sh). Run make sign first.
+# Nothing is uploaded. make dmg NOTARIZE=0 skips the notarization.
+dmg:
+	build/darwin/dmg.sh $(if $(filter 0,$(NOTARIZE)),--no-notarize)
 
 clean:
 	rm -rf build/bin
