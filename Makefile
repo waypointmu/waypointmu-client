@@ -62,7 +62,7 @@ build: frontend $(WAILS)
 	python3 -c 'import json,re,sys;m=re.match(r"(\d+)\.(\d+)\.(\d+)",sys.argv[1]);p=json.load(open("wails.json"));p["info"]["productVersion"]=".".join(m.groups()) if m else p["info"]["productVersion"];json.dump(p,open("wails.json","w"),indent=2)' "$(VERSION)"
 	CGO_CFLAGS="$(MACOS_MIN_FLAG)" CGO_LDFLAGS="$(MACOS_MIN_FLAG)" $(WAILS) build -m -trimpath -s -skipbindings -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"; r=$$?; mv wails.json.keep wails.json; exit $$r
 	@if [ -d build/bin/waypointmu-client.app ]; then rm -rf build/bin/WaypointMU.app; mv build/bin/waypointmu-client.app build/bin/WaypointMU.app; echo "built build/bin/WaypointMU.app"; fi
-	@if [ -d build/bin/WaypointMU.app ] && [ -n "$(SHIPPED)" ]; then mkdir -p build/bin/WaypointMU.app/Contents/Resources/libs && cp $(SHIPPED) build/bin/WaypointMU.app/Contents/Resources/libs/; fi
+	@if [ -d build/bin/WaypointMU.app ] && [ -n "$(SHIPPED)" ]; then mkdir -p build/bin/WaypointMU.app/Contents/Resources/libs && rm -f build/bin/WaypointMU.app/Contents/Resources/libs/*.mudcpk && cp $(SHIPPED) build/bin/WaypointMU.app/Contents/Resources/libs/; fi
 	@# Wails makes the bundle's icon by scaling appicon.png; the iconutil set has the simpler 16/32 px drawings
 	@if [ -d build/bin/WaypointMU.app ] && [ -f build/darwin/iconfile.icns ]; then cp build/darwin/iconfile.icns build/bin/WaypointMU.app/Contents/Resources/iconfile.icns; fi
 
