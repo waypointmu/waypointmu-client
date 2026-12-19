@@ -11,8 +11,14 @@ import (
 // trashByRename moves abs into the folder trashDir under a free name ("x", "x 2", "x 3"...). It is
 // the fallback of the macOS Trash and what the tests exercise (with a folder of their own).
 func trashByRename(abs, trashDir string) error {
+	_, err := trashByRenameTo(abs, trashDir)
+	return err
+}
+
+// trashByRenameTo is trashByRename that also says where the item ended up.
+func trashByRenameTo(abs, trashDir string) (string, error) {
 	if err := os.MkdirAll(trashDir, 0o700); err != nil {
-		return err
+		return "", err
 	}
 	base := filepath.Base(abs)
 	ext := filepath.Ext(base)
@@ -24,5 +30,6 @@ func trashByRename(abs, trashDir string) error {
 		}
 		name = stem + " " + strconv.Itoa(i) + ext
 	}
-	return os.Rename(abs, filepath.Join(trashDir, name))
+	dst := filepath.Join(trashDir, name)
+	return dst, os.Rename(abs, dst)
 }

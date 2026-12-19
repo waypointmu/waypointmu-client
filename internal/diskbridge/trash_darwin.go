@@ -22,14 +22,21 @@ import (
 // Trash" uses: the item keeps "Put Back" information and a name clash is resolved by the system. If
 // that fails (a volume without a Trash, for instance) the item is renamed into ~/.Trash.
 func osTrash(abs string) error {
+	_, err := osTrashResult(abs)
+	return err
+}
+
+// osTrashResult is osTrash that also says where the item ended up (the URL the system returns).
+func osTrashResult(abs string) (string, error) {
 	c := C.CString(abs)
 	defer C.free(unsafe.Pointer(c))
-	if C.wpmuTrashItem(c) == 1 {
-		return nil
+	var out [4096]C.char
+	if C.wpmuTrashItem(c, &out[0], C.int(len(out))) == 1 {
+		return C.GoString(&out[0]), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return errf(CodeIO, "", "the Trash could not be used")
+		return "", errf(CodeIO, "", "the Trash could not be used")
 	}
-	return trashByRename(abs, filepath.Join(home, ".Trash"))
+	return trashByRenameTo(abs, filepath.Join(home, ".Trash"))
 }

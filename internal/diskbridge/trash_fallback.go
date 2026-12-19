@@ -14,12 +14,18 @@ import (
 // "Put Back" information); on other systems there is no Trash support yet and the page gets
 // CodeUnsupported, so it can offer a permanent delete instead.
 func osTrash(abs string) error {
+	_, err := osTrashResult(abs)
+	return err
+}
+
+// osTrashResult is osTrash that also says where the item ended up.
+func osTrashResult(abs string) (string, error) {
 	if runtime.GOOS != "darwin" {
-		return errf(CodeUnsupported, "", "moving to the Trash is not supported on %s yet", runtime.GOOS)
+		return "", errf(CodeUnsupported, "", "moving to the Trash is not supported on %s yet", runtime.GOOS)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return err
+		return "", err
 	}
-	return trashByRename(abs, filepath.Join(home, ".Trash"))
+	return trashByRenameTo(abs, filepath.Join(home, ".Trash"))
 }
