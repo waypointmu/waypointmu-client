@@ -369,7 +369,7 @@ func previewSeed() (world string, err error) {
 		if err != nil {
 			return "", fmt.Errorf("WPMU_PREVIEW_PORT: %w", err)
 		}
-		w, err := cfg.SaveWorld(config.World{Name: name, Host: "127.0.0.1", Port: port, TLSVerify: "strict", Encoding: "utf-8", Via: "direct"})
+		w, err := cfg.SaveWorld(config.World{Name: name, Host: "127.0.0.1", Port: port, TLSVerify: "strict", Encoding: "auto", Via: "direct"})
 		if err != nil {
 			return "", err
 		}

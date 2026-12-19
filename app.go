@@ -588,6 +588,20 @@ func (a *App) Scrollback(id string, beforeSeq, limit int) ([]gui.Line, error) {
 	return svc.Scrollback(id, beforeSeq, limit), nil
 }
 
+// FetchImage fetches a picture a game named (src exactly as the game wrote it) for a session: the
+// engine applies the world's pictures setting and the fetch rules, and the window gets a data: URI.
+// A refused or failed fetch is an error with a short message that is safe to show.
+func (a *App) FetchImage(world, src string) (app.ImageResult, error) {
+	if a.remote(world) != nil {
+		return app.ImageResult{}, errors.New("pictures are not available for this session")
+	}
+	svc, err := a.service()
+	if err != nil {
+		return app.ImageResult{}, err
+	}
+	return svc.FetchImage(world, src)
+}
+
 // ConsoleLines returns the console's lines newer than afterSeq.
 func (a *App) ConsoleLines(afterSeq int) ([]gui.Line, error) {
 	svc, err := a.service()
