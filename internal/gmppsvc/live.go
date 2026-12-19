@@ -755,6 +755,8 @@ func (s *Service) callStanding(c diskbridge.Caller, p json.RawMessage) (any, err
 		Game         string `json:"game"`
 		Base         string `json:"base"`
 		Build        string `json:"build"`
+		// BaseFromExisting (default true): when the store has no BASE, the project's existing/ texts are BASE
+		BaseFromExisting *bool `json:"baseFromExisting"`
 	}](p)
 	if err != nil {
 		return nil, err
@@ -775,7 +777,7 @@ func (s *Service) callStanding(c diskbridge.Caller, p json.RawMessage) (any, err
 		var out map[string]any
 		var rerr error
 		serr := s.withStore(b, a.Root, storePage(pr, a.Dir), false, false, func(st *api.Store) error {
-			o := api.StandingOptions{Store: st, Game: a.Game, Base: a.Base, Build: a.Build, VerifyWrites: a.VerifyWrites, NoText: a.NoText, Unchanged: a.Unchanged}
+			o := api.StandingOptions{Store: st, Game: a.Game, Base: a.Base, Build: a.Build, VerifyWrites: a.VerifyWrites, NoText: a.NoText, Unchanged: a.Unchanged, BaseFromExisting: a.BaseFromExisting == nil || *a.BaseFromExisting}
 			rep, fr, err := pr.StandingLive(ctx, t, o, fetchOpts(pg, pr.Objects()))
 			out = map[string]any{"report": rep, "fetch": summarize(fr, false)}
 			rerr = err

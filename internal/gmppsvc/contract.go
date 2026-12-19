@@ -63,8 +63,21 @@ package gmppsvc
 //	                  (items[].applied false). Both empty: everything. A unit that is no item of the report is the
 //	                  reply status "error" with "no difference to apply for #N/ATTR ... (sync again)" and nothing
 //	                  written; a malformed one is "bad-request".
-//	gmpp.standing{P, verifyWrites?, noText?, unchanged?, game?, base?, build?}
+//	gmpp.standing{P, verifyWrites?, noText?, unchanged?, game?, base?, build?, baseFromExisting?=true}
 //	                                              -> {report: api.StandingReport, fetch: FetchSummary}
+//	                  baseFromExisting: when the store holds no base snapshot or build record of the game, BASE is the
+//	                  project's own existing/ texts of the tracked objects (a reference game's original), noted in notes.
+//	gmpp.discover {P} -> {discovery: api.Discovery}
+//	                  the dbrefs the project's own files name (created.minc defines; the targets of existing/ and
+//	                  changes/ sets), each {object, dbref, names?, sources[created|existing|changes], files?, tracked};
+//	                  counts, tracked, new. Offline: no game is asked and nothing is tracked (gmpp.add does that).
+//	gmpp.suggestDefines {P, session?, objects?[], maxFlags?=3}
+//	                                              -> {suggestion: api.DefineSuggestion}
+//	                  matches a define set to the game on that session with read-only probes (the objects created.minc
+//	                  names exist? the game's texts of the tracked and discovered objects against every combination of
+//	                  the switches the project tests): {defines, add[], remove[], same, role?, created, reasons[],
+//	                  candidates[{name,flags,defines,units,equal,differ,absent,score,chosen?}], fetched[], problems?}.
+//	                  Nothing is written; gmpp.options.set puts the answer in force. A long call (job fields).
 //	gmpp.upload.plan {P, entry?, argv?[], mincPath?, game?, onceAnchor?, chunkSize?, buildId?, trailer?,
 //	                  recreate?{name:bool}, adopt?{name:"#N"}, passwords?{name:str}, session?}
 //	                                              -> {planId, compiled:{commands,creates,diagnostics?,fatal?}, schedule: api.UploadSchedule}
