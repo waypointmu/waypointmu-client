@@ -23,6 +23,7 @@ func (s *Service) registerBaseline(d *diskbridge.Dispatcher) {
 	d.HandleCaller("gmpp.baseline.bind", s.callBaselineBind)
 	d.HandleCaller("gmpp.baseline.restore", s.callBaselineRestore)
 	d.HandleCaller("gmpp.baseline.compare", s.callBaselineCompare)
+	d.HandleCaller("gmpp.baseline.adoptExisting", s.callBaselineAdoptExisting)
 	d.HandleCaller("gmpp.baseline.create", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		if s.lv == nil || s.lv.o.Hub == nil {
 			return nil, unsupported()
@@ -268,4 +269,44 @@ func (s *Service) now() func() time.Time {
 		return s.lv.o.Now
 	}
 	return nil
+}
+
+// gmpp.baseline.adoptExisting {P, game, name?, role?} -> {adopted: api.AdoptFolderResult}
+//
+// The files of existing/ exactly as they are become the baseline of the game (see api.AdoptFolder): used when
+// gmpp.recognise says the game is the database existing/ was taken from. Nothing is read from the game and no
+// file of the project is rewritten; the folder is labelled as the game's.
+func (s *Service) callBaselineAdoptExisting(c diskbridge.Caller, p json.RawMessage) (any, error) {
+	a, err := diskbridge.Decode[struct {
+		projRef
+		Game string `json:"game"`
+		Name string `json:"name"`
+		Role string `json:"role"`
+	}](p)
+	if err != nil {
+		return nil, err
+	}
+	if err := mustWrite(c); err != nil {
+		return nil, err
+	}
+	if a.Game == "" {
+		return nil, &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: "game: which game is existing/ the baseline of?"}
+	}
+	b := s.viewOf(c)
+	pr, err := s.open(b, a.Root, a.Dir)
+	if err != nil {
+		return nil, gerr(err)
+	}
+	dir := mustClean(a.Dir)
+	var res *api.AdoptFolderResult
+	serr := s.withStore(b, a.Root, storePage(pr, dir), true, true, func(st *api.Store) error {
+		var e error
+		res, e = api.AdoptFolder(api.AdoptFolderOptions{FS: fsOf(b, a.Root, dir), Store: st, Game: a.Game, Name: a.Name, Role: a.Role, Now: s.now()})
+		return e
+	})
+	if serr != nil {
+		return nil, gerr(serr)
+	}
+	s.closeAs(b, a.Root, dir) // the folder got its label: the next open reads it
+	return map[string]any{"adopted": res}, nil
 }

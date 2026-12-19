@@ -105,3 +105,25 @@ func TestBaselineCreateSwapRestore(t *testing.T) {
 		t.Fatalf("%v", d)
 	}
 }
+
+// A game recognised as the one existing/ came from adopts the folder as it is: no file changes.
+func TestBaselineAdoptExistingKeepsTheFiles(t *testing.T) {
+	le, _ := syncEnv(t)
+	sync := filepath.Join(le.dir, "sync")
+	ownALL := readFile(t, filepath.Join(sync, "existing/ALL.mush"))
+	le.ok("gmpp.baseline.bind", le.sproj(map[string]any{"game": "default"}))
+	r := asMap(t, asMap(t, le.ok("gmpp.baseline.adoptExisting", le.sproj(map[string]any{"game": "localhost-4201", "name": "localhost:4201", "role": "reference"})))["adopted"])
+	if r["game"] != "localhost-4201" || r["ref"] != "games/localhost-4201/base" {
+		t.Fatalf("%v", r)
+	}
+	if readFile(t, filepath.Join(sync, "existing/ALL.mush")) != ownALL {
+		t.Fatal("existing/ was rewritten")
+	}
+	st := asMap(t, le.ok("gmpp.baseline.status", le.sproj(map[string]any{"game": "localhost-4201"})))
+	if asMap(t, st["status"])["game"] != "localhost-4201" || asMap(t, st["game"])["hasBaseline"] != true {
+		t.Fatalf("%v", st)
+	}
+	if c := le.code("gmpp.baseline.adoptExisting", le.sproj(map[string]any{})); c != "bad-request" {
+		t.Errorf("code %q", c)
+	}
+}

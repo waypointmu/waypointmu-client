@@ -110,6 +110,10 @@ package gmppsvc
 //	                  game has none: existing/ still shows the earlier game), existing/ALL.mush is regenerated, changes/
 //	                  is never touched. The result also carries the game's profile (defines, dbref map) and the files
 //	                  written and removed. game "": nothing changes. Needs write permission.
+//	gmpp.baseline.adoptExisting {P, game, name?, role?} -> {adopted: api.AdoptFolderResult}
+//	                  the files of existing/ as they are become the baseline of the game (verbatim, nothing rewritten, the folder
+//	                  labelled as the game's; the label it had stays in the store). For a game gmpp.recognise says is the one
+//	                  existing/ was taken from. Reads no game; needs write permission.
 //	gmpp.baseline.create {P, session?, game, objects?[], edited?} -> {created: api.CreateBaselineResult}
 //	                  reads the project's tracked and discovered objects (or objects) through the session, read-only,
 //	                  makes them the game's baseline (a refresh is a NEW snapshot laid over the earlier one, with diff
