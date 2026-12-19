@@ -61,10 +61,18 @@ package gmppsvc
 //	                  written; a malformed one is "bad-request".
 //	gmpp.standing{P, verifyWrites?, noText?, unchanged?, game?, base?, build?}
 //	                                              -> {report: api.StandingReport, fetch: FetchSummary}
-//	gmpp.upload.plan {P, argv?[], mincPath?, game?, onceAnchor?, chunkSize?, buildId?, trailer?,
+//	gmpp.upload.plan {P, entry?, argv?[], mincPath?, game?, onceAnchor?, chunkSize?, buildId?, trailer?,
 //	                  recreate?{name:bool}, adopt?{name:"#N"}, passwords?{name:str}, session?}
 //	                                              -> {planId, compiled:{commands,creates,diagnostics?,fatal?}, schedule: api.UploadSchedule}
 //	                  (no game commands are sent; passwords stay in memory; the plan is kept 16 plans deep)
+//	                  entry: the main file of the build (project-relative; default the project's first root). argv: umpp's
+//	                  own flags, as the UI types them: -DNAME[=v], -Idir / -I dir, -uf, -w, -b, -imacros f, --game g,
+//	                  --compat umpp, --minc f. The line made is the project's -D and -I, then argv, then --minc (mincPath),
+//	                  then entry. An argv that names an input file itself (the older form) is used as it is, and then
+//	                  entry is "bad-request"; so is a flag umpp does not have (the message names it: "argv: unknown flag
+//	                  -Q") or one that means nothing in a plan (-h -v -e -ds -tf), or a flag missing its value. -DINSTALL
+//	                  therefore turns on the #ifdef INSTALL branch of the plan. The plan compiles the SAVED files (unlike
+//	                  gmpp.output, which also reads the unsaved buffers).
 //	                  users?{pattern?,aliases?,defaultUser?,userMap?{script:game},requireAccount?}: cobradeploy's account rules
 //	                  applied to the build before planning (api.ApplyUploadUsers: every marker becomes
 //	                  `\COBRALAUNCH_USER: <game account>`, the default user runs the code before the first marker, blank
@@ -105,7 +113,7 @@ package gmppsvc
 //	gmpp.refs     {P, name}                        -> {name, count, references: Reference[]}   name: ATTR or OBJECT/ATTR
 //	                  Reference {unit,label,file?,line?,mode,status,text,target?,certainty,start,end}
 //	gmpp.reload   {P, files[]}                     -> api.FileUpdate {update, diagnostics[], generation}   re-reads from disk, drops unsaved text
-//	gmpp.reloadAll{P}                              -> api.FileUpdate (diagnostics [])
+//	gmpp.reloadAll{P}                              -> api.FileUpdate (diagnostics [])   drops every unsaved buffer (tested)
 //	gmpp.format.range {text, from, to, cursors?[], options?: api.FormatOptions}
 //	                                              -> api.FormatResult {text,changed,messages[],cursorsAfter[],mapOk,folds[]}   pure;
 //	                  only the lines holding bytes from..to are laid out (from == to: a cursor); cursors are byte
@@ -200,7 +208,11 @@ package gmppsvc
 //	          truncated?,bytes(whole length),source:[SourceRange],user?,marker?:"user"|"gmpp",overridden?,tooLong?,unit}],
 //	          listed, total, next(a command index, -1 at the end)}
 //	gmpp.output.locate {id, line, col?=1} -> {id, line, found, command, source:[SourceRange of the command], user?, includedFrom?,
-//	          file?, srcLine?, srcCol?, exact?}   (file/srcLine/srcCol: Output.Locate; exact: the bytes are the typed ones)
+//	          file?, srcLine?, srcCol?, exact?, marker?, markerKind?, markerOwn?}   (file/srcLine/srcCol: Output.Locate; exact:
+//	          the bytes are the typed ones)
+//	          A `\COBRALAUNCH_USER:` / `\GMPP:` line is found: marker true, markerKind "user"|"gmpp", at its own source
+//	          position (Output.Markers: file, srcLine; markerOwn true) or, for a marker that has none, the origin of the
+//	          next command that has one (markerOwn false; exact false).
 //	gmpp.output.linesAt {id, file, line} -> {id, file, line, lines:[first output line of each command made from it],
 //	          positions:[{line,endLine,command}]}
 //	      an id that is gone (evicted, project closed, another caller's) is "not-found" with a message that says to build again.
@@ -208,9 +220,24 @@ package gmppsvc
 //	gmpp.defines {P, entry?, guesses?=false, ignoredNames?[], defineNames?[], definePatterns?[]} -> {id,status, ...DefinesReport}
 //	      DefinesReport {root,generation,defined[],tested[],notDefined[],guesses[],attributes[],summary}; guesses is the
 //	      heuristic list of undefined capitalised names (35 ms on the 5 000-command tree) and is empty unless asked.
-//	      "options" is refused ("unsupported"): the report is of the project's own build: gmpp.options.set first.
-//	gmpp.includes {P, entry?} -> IncludeTree {root,generation,node,files,missing,ambiguous,cycles,off,outside}   (options: as defines)
-//	gmpp.offlines {P, file} -> {file, ranges:[{from,to}]}   1-based inclusive lines a branch not taken switches off (options: as defines)
+//	      "options" (BuildOptions: defines, include, flags, overrides replace the project's) is a WHAT-IF: a second,
+//	      throw-away project handle is opened over the same files (unsaved buffers included) with the project's
+//	      configuration changed by the options and entry as its only root; the open project is not touched and nothing
+//	      is written. Cost: one whole-project load per call (the scan of every file depends on the defines), so the UI
+//	      should not call it per keystroke. game, compat, generatedMinc and now are not carried over (they change what a
+//	      build emits, not what it reads). Without options, entry must be a root of the project; an entry that is no
+//	      root is answered the same way (a what-if with that root).
+//	gmpp.includes {P, entry?, options?} -> IncludeTree {root,generation,node,files,missing,ambiguous,cycles,off,outside}   (as defines)
+//	gmpp.offlines {P, file, entry?, options?} -> {file, ranges:[{from,to}], whatIf?}   1-based inclusive lines a branch not taken
+//	      switches off; as defines: with options or an entry that is not the project's only root, the ranges are those of a
+//	      what-if build of that root (whatIf true), else the project's own.
+//	gmpp.projectFor (service.go) {root, path} -> api.ProjectRef + {hasProjectFile, configRel?}: found/hasProjectFile say a
+//	      gmpp-project.json owns the path; configPath is that file relative to the granted root (empty when none), configRel
+//	      relative to the project folder (always "gmpp-project.json" when found, empty otherwise).
+//	Cost of the editing pair. gmpp.updateFile and gmpp.lint are cheap and idempotent: updateFile brings the model current
+//	      incrementally and replies with the file's diagnostics, lint only reads the model. A whole-project lint is kept per open
+//	      project by (generation, confidence, kind): a lint right after an updateFile of the same generation, for any file, is
+//	      answered from that and costs nothing; a new generation or other options lint again.
 //	gmpp.symbolAt {P, file, line, col} -> SymbolInfo {kind,name,line,col,endCol,definition?,definitions?,value?,detail?,uses?}
 //	gmpp.definitionOf {P, name, entry?} -> {name, found, sites:[DefineSite]}
 //	gmpp.usesOf {P, name, entry?} -> {name, count, uses:[{file,line,kind:"define"|"undef"|"test"|"expansion"}]}

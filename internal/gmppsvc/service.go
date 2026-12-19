@@ -5,10 +5,12 @@ package gmppsvc
 import (
 	"encoding/json"
 	"errors"
+	"path"
 	"strings"
 	"sync"
 
 	"github.com/waypointmu/gmpp/api"
+	"github.com/waypointmu/gmpp/project"
 
 	"github.com/waypointmu/waypointmu-client/internal/diskbridge"
 )
@@ -19,6 +21,7 @@ type Service struct {
 	mu sync.Mutex
 	pr map[string]*opening
 	wb wbState    // the outputs the workbench calls keep (workbench.go)
+	lc lintCache  // the project-wide lint findings by handle and generation (lintOf)
 	lv *liveState // jobs, plans, store locks and the live options (live.go); the game calls need lv.o.Hub (EnableLive)
 }
 
@@ -100,6 +103,11 @@ func (s *Service) closeAs(b *diskbridge.Bridge, root, dir string) {
 		return
 	}
 	s.mu.Lock()
+	if o := s.pr[key(b.Who(), root, d)]; o != nil && o.p != nil {
+		s.lc.mu.Lock()
+		delete(s.lc.by, o.p)
+		s.lc.mu.Unlock()
+	}
 	delete(s.pr, key(b.Who(), root, d))
 	s.mu.Unlock()
 	s.wb.dropProject(key(b.Who(), root, d))
@@ -176,7 +184,7 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 		if err != nil {
 			return nil, gerr(err)
 		}
-		return map[string]any{"detection": det, "project": ref}, nil
+		return map[string]any{"detection": det, "project": projectForReplyOf(ref)}, nil
 	})
 	d.HandleCaller("gmpp.projectFor", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[struct{ Root, Path string }](p)
@@ -188,7 +196,10 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 			return nil, err
 		}
 		ref, err := api.ProjectFor(fsOf(s.b.View(c.ID, c.Policy), a.Root, ""), cp)
-		return ref, gerr(err)
+		if err != nil {
+			return nil, gerr(err)
+		}
+		return projectForReplyOf(ref), nil
 	})
 	d.HandleCaller("gmpp.open", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[projRef](p)
@@ -263,7 +274,7 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 		if err != nil {
 			return nil, gerr(err)
 		}
-		out, err := pr.Lint(a.File, api.LintOptions{Confidence: a.Confidence, Kind: a.Kind})
+		out, err := s.lintOf(pr, a.File, api.LintOptions{Confidence: a.Confidence, Kind: a.Kind})
 		return out, gerr(err)
 	})
 	d.HandleCaller("gmpp.expand", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
@@ -303,9 +314,87 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 	s.registerHighlight(d)
 }
 
+// projectForReply is api.ProjectRef with what the workbench asks about the project file: hasProjectFile
+// (a gmpp-project.json owns the path), configPath (as gmpp names it: relative to the granted root, ""
+// when none) and configRel (relative to the project folder, "" when none; it is the file's name).
+type projectForReply struct {
+	*api.ProjectRef
+	HasProjectFile bool   `json:"hasProjectFile"`
+	ConfigRel      string `json:"configRel,omitempty"`
+}
+
+func projectForReplyOf(r *api.ProjectRef) projectForReply {
+	out := projectForReply{ProjectRef: r, HasProjectFile: r.Found}
+	if r.Found {
+		out.ConfigRel = project.ConfigName
+	}
+	return out
+}
+
 func firstErr(a, b error) error {
 	if a != nil {
 		return a
 	}
 	return b
+}
+
+// lintCache keeps, per open project handle, the findings of the last whole-project lint with the
+// generation they were made at and the options: a lint right after an updateFile of the same
+// generation, of any file, costs nothing. updateFile and lint are both cheap and idempotent (the model
+// is already current when updateFile replies; lint only reads it), so the UI may call either as often
+// as it likes: a second identical lint is answered from here.
+type lintCache struct {
+	mu   sync.Mutex
+	by   map[*api.Project]*lintEntry
+	runs int // the lints that were really made (a test reads it)
+}
+
+type lintEntry struct {
+	gen   uint64
+	conf  string
+	kind  string
+	diags []api.Diagnostic
+}
+
+const maxLintCache = 32
+
+func (s *Service) lintOf(pr *api.Project, file string, o api.LintOptions) ([]api.Diagnostic, error) {
+	lc := &s.lc
+	gen := pr.Generation()
+	lc.mu.Lock()
+	e := lc.by[pr]
+	if e != nil && e.gen == gen && e.conf == o.Confidence && e.kind == o.Kind {
+		d := e.diags
+		lc.mu.Unlock()
+		return lintFile(d, file), nil
+	}
+	lc.mu.Unlock()
+	all, err := pr.Lint("", o)
+	if err != nil {
+		return nil, err
+	}
+	lc.mu.Lock()
+	lc.runs++
+	if lc.by == nil || len(lc.by) >= maxLintCache {
+		lc.by = map[*api.Project]*lintEntry{}
+	}
+	// the generation may have moved while linting: key the findings to the one read before (a newer
+	// generation simply misses next time)
+	lc.by[pr] = &lintEntry{gen: gen, conf: o.Confidence, kind: o.Kind, diags: all}
+	lc.mu.Unlock()
+	return lintFile(all, file), nil
+}
+
+func lintFile(all []api.Diagnostic, file string) []api.Diagnostic {
+	if file == "" {
+		return all
+	}
+	file = path.Clean(file)
+	out := []api.Diagnostic{}
+	for _, d := range all {
+		if d.File == file {
+			out = append(out, d)
+		}
+	}
+	return out
 }
