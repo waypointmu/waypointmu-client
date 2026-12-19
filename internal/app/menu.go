@@ -4,6 +4,7 @@ package app
 
 import (
 	"runtime"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
@@ -30,6 +31,9 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 		// No native menu: the page draws its own menu bar, styled for the platform, so it looks
 		// the same everywhere and is testable.
 		return nil
+	}
+	if accessibleShell.Load() {
+		return buildAccessibleMenu(a)
 	}
 	act := func(name string) menu.Callback {
 		return func(*menu.CallbackData) { a.emitMenu(name) }
@@ -117,4 +121,62 @@ func (a *App) scriptLogOffered() bool {
 	}
 	where := cfg.Settings().ScriptErrors
 	return where == "log" || where == "both"
+}
+
+// accessibleShell is whether the window is showing the accessible shell (Accessibility mode, the wp-screenreader package of
+// waypointmu-ui-common). The page tells us with SetAccessibleShell; the native menu is rebuilt when it changes.
+var accessibleShell atomic.Bool
+
+// SetAccessibleShell tells the application that the window switched to (true) or from (false) the accessible shell. On macOS the
+// native menu is rebuilt: the accessible shell has no File Manager, Object Editor, widgets, layouts, developer tools or Package
+// Manager, so the menu does not list them (not greyed out: they are not there). The state is not stored and never sent anywhere.
+func (a *App) SetAccessibleShell(on bool) {
+	if accessibleShell.Swap(on) == on {
+		return
+	}
+	if runtime.GOOS == "darwin" {
+		a.applyNativeMenu()
+	}
+}
+
+// AccessibleShell reports the state SetAccessibleShell was given (tests, and the page after a reload).
+func (a *App) AccessibleShell() bool { return accessibleShell.Load() }
+
+// buildAccessibleMenu is the native menu of the accessible shell: the application menu, Session (worlds and connections), Edit, View
+// (find), Accessibility (the commands of the toolbar, with the same names), Window and Help. Items emit the same `menu` actions
+// as the standard menu; the Accessibility ones are "a11y-<command>" (state/controller.ts runs /accessibility <command>).
+func buildAccessibleMenu(a *App) *menu.Menu {
+	act := func(name string) menu.Callback {
+		return func(*menu.CallbackData) { a.emitMenu(name) }
+	}
+	m := menu.NewMenu()
+	m.Append(menu.AppMenu()) // About, Hide, Quit; "Settings..." (Cmd-,) is added natively, see menu_darwin.m
+
+	session := m.AddSubmenu("Session")
+	session.AddText("New Connection...", keys.CmdOrCtrl("n"), act("quick-connect"))
+	session.AddText("Worlds...", keys.CmdOrCtrl("o"), act("worlds"))
+	session.AddText("Connection Settings...", keys.CmdOrCtrl("i"), act("session-settings"))
+	session.AddSeparator()
+	session.AddText("Close Session", keys.CmdOrCtrl("w"), func(*menu.CallbackData) { go a.closeSession() })
+
+	m.Append(menu.EditMenu())
+	view := m.AddSubmenu("View")
+	view.AddText("Find...", nil, act("search"))
+
+	acc := m.AddSubmenu("Accessibility")
+	acc.AddText("Switch World...", nil, act("a11y-worlds"))
+	acc.AddText("Quick Access...", keys.CmdOrCtrl("k"), act("a11y-quick"))
+	acc.AddSeparator()
+	acc.AddText("Review Output", nil, act("a11y-review"))
+	acc.AddText("Read Last Lines", nil, act("a11y-last"))
+	acc.AddText("Status", nil, act("a11y-status"))
+	acc.AddText("Stop Speech", nil, act("a11y-stop"))
+	acc.AddSeparator()
+	acc.AddText("Accessibility Manager...", nil, act("a11y-manager"))
+
+	m.Append(menu.WindowMenu())
+	help := m.AddSubmenu("Help")
+	help.AddText("WaypointMU Help", nil, act("help"))
+	help.AddText("Report a Bug...", nil, act("bugreport"))
+	return m
 }
