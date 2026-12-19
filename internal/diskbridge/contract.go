@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package diskbridge is the desktop app's File Manager backend: the real file system, but only
+// inside folders the player granted, with a JSON contract the page calls through one binding
+// (App.DiskCall, app_disk.go).
+//
+// # The contract
+//
+// Every call is a method name and a JSON object of parameters; every reply is a Reply:
+//
+//	{"ok":true,"data":<result>}
+//	{"ok":false,"error":{"code":"outside-root","message":"...","path":"../x"}}
+//
+// Paths from the page are ROOT-RELATIVE with "/" ("" and "." are the root itself); a root is named
+// by its id (Root.ID), never by its absolute path. The TypeScript DiskBridge interface mirrors the
+// table below one to one (camelCase method names are the wire names):
+//
+//	caps                                   -> {capabilities:[...]}
+//	roots.list                             -> Root[]
+//	roots.pick                             -> {root: Root | null}  native folder picker, then grant (cancelled: null)
+//	roots.remove   {root}                  -> {}            forgets the grant; files stay on disk
+//	list           {root,path}             -> Entry[]       sorted by name
+//	stat           {root,path}             -> Entry
+//	read           {root,path}             -> ReadResult    refused above MaxBytes (too-large)
+//	write          {root,path,content,encoding?,expectModTime?,parents?} -> Entry   atomic
+//	mkdir          {root,path,parents?}    -> Entry
+//	rename         {root,from,to}          -> Entry         inside one root; refuses to replace (exists)
+//	remove         {root,path,recursive?}  -> {}            permanent
+//	trash          {root,path}             -> {}            to the OS Trash (macOS); else unsupported
+//	reveal         {root,path}             -> {}            shows it in Finder/Explorer
+//	watch          {root}                  -> {}            starts "disk:change" events for the root
+//	unwatch        {root}                  -> {}
+//	gmpp.*                                 -> see package gmppsvc
+//
+// Change events arrive as the Wails event "disk:change" with a Change payload. They are coalesced:
+// one Change per quiet moment, at most MaxChangesPerBatch paths, then Overflow (rescan the root).
+//
+// Granting a root is a user action: only roots.pick (the native folder panel) adds one. No call
+// takes an absolute path from the page.
+package diskbridge
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+)
+
+// Capability names this backend declares (ui-common caps.ts: 'diskFiles', 'projectFolder', 'revealFile').
+const (
+	CapDiskFiles     = "diskFiles"
+	CapProjectFolder = "projectFolder"
+	CapRevealFile    = "revealFile"
+)
+
+// Code is a typed error code the page can switch on.
+type Code string
+
+// The error codes.
+const (
+	CodeNotGranted  Code = "not-granted"  // the root id is not a granted root (or was removed)
+	CodeOutsideRoot Code = "outside-root" // "..", an absolute path, or a link that leaves the root; or the root itself where that is meaningless
+	CodeInvalidPath Code = "invalid-path" // NUL, a special file (device, socket, fifo), a directory where a file is needed or the reverse
+	CodeNotFound    Code = "not-found"
+	CodeExists      Code = "exists"
+	CodeNotEmpty    Code = "not-empty"
+	CodeTooLarge    Code = "too-large"
+	CodeConflict    Code = "conflict"    // write: the file changed since expectModTime
+	CodeUnsupported Code = "unsupported" // not available on this OS or in this build
+	CodeDisabled    Code = "disabled"    // the diskFiles capability is off
+	CodeBadRequest  Code = "bad-request" // unknown method or unreadable parameters
+	CodeGmpp        Code = "gmpp"        // the gmpp library returned an error
+	CodePanic       Code = "panic"       // a panic was caught; the process is fine
+	CodeIO          Code = "io"          // anything else the OS said
+)
+
+// Error is a typed, JSON-serialisable error.
+type Error struct {
+	Code    Code   `json:"code"`
+	Message string `json:"message"`
+	Path    string `json:"path,omitempty"` // the page's path, as it sent it
+}
+
+func (e *Error) Error() string {
+	if e.Path != "" {
+		return fmt.Sprintf("%s: %s (%s)", e.Code, e.Message, e.Path)
+	}
+	return fmt.Sprintf("%s: %s", e.Code, e.Message)
+}
+
+// Is lets errors.Is(err, fs.ErrNotExist / fs.ErrExist) work on a typed error, as libraries expect.
+func (e *Error) Is(target error) bool {
+	switch e.Code {
+	case CodeNotFound:
+		return target == fs.ErrNotExist
+	case CodeExists:
+		return target == fs.ErrExist
+	}
+	return false
+}
+
+func errf(c Code, path, format string, a ...any) *Error {
+	return &Error{Code: c, Path: path, Message: fmt.Sprintf(format, a...)}
+}
+
+// AsError returns err as an *Error (any other error becomes CodeIO).
+func AsError(err error) *Error {
+	var e *Error
+	if errors.As(err, &e) {
+		return e
+	}
+	return &Error{Code: CodeIO, Message: err.Error()}
+}
+
+// Reply is what every call returns to the page.
+type Reply struct {
+	OK    bool   `json:"ok"`
+	Data  any    `json:"data,omitempty"`
+	Error *Error `json:"error,omitempty"`
+}
+
+// Root is a folder the player granted.
+type Root struct {
+	ID   string `json:"id"`
+	Name string `json:"name"` // the folder's own name, for display
+	Path string `json:"path"` // absolute, cleaned; for display only: calls never take it
+}
+
+// Kinds of an Entry.
+const (
+	KindFile  = "file"
+	KindDir   = "dir"
+	KindLink  = "link"  // a symbolic link that cannot be followed inside the root (broken or leaving it)
+	KindOther = "other" // a device, socket or fifo: listed, never read or written
+)
+
+// Entry is one file or folder.
+type Entry struct {
+	Name    string `json:"name"`
+	Path    string `json:"path"` // root-relative, "/" separated; "" is the root
+	Kind    string `json:"kind"`
+	Size    int64  `json:"size"`
+	ModTime int64  `json:"modTime"`        // Unix milliseconds
+	Mode    uint32 `json:"mode"`           // permission bits
+	Link    bool   `json:"link,omitempty"` // the name is a symbolic link (Kind is what it leads to inside the root)
+}
+
+// ReadResult is a file's bytes. Encoding is "utf8" when the bytes are valid UTF-8, else "base64".
+type ReadResult struct {
+	Path     string `json:"path"`
+	Size     int64  `json:"size"`
+	ModTime  int64  `json:"modTime"`
+	Encoding string `json:"encoding"`
+	Content  string `json:"content"`
+}
+
+// WriteRequest is the write call. Encoding is "utf8" (default) or "base64".
+type WriteRequest struct {
+	Root     string `json:"root"`
+	Path     string `json:"path"`
+	Content  string `json:"content"`
+	Encoding string `json:"encoding,omitempty"`
+	// ExpectModTime, when set, makes the write fail with CodeConflict if the file now has another
+	// modification time (Unix ms): the editor's "changed on disk" check. 0 means "no check".
+	ExpectModTime int64 `json:"expectModTime,omitempty"`
+	// Parents creates the missing folders first.
+	Parents bool `json:"parents,omitempty"`
+}
+
+// Change ops.
+const (
+	OpCreate = "create"
+	OpModify = "modify"
+	OpRemove = "remove"
+)
+
+// PathChange is one changed path of a Change.
+type PathChange struct {
+	Path string `json:"path"`
+	Op   string `json:"op"`
+}
+
+// Change is a coalesced batch of changes of a watched root (the event "disk:change").
+type Change struct {
+	Root    string       `json:"root"`
+	Changes []PathChange `json:"changes,omitempty"`
+	// Overflow: too much changed or the tree is too big to follow: rescan the root.
+	Overflow bool `json:"overflow,omitempty"`
+	// Gone: the root folder no longer exists; the watch has stopped.
+	Gone bool `json:"gone,omitempty"`
+}
+
+// Limits.
+const (
+	DefaultMaxBytes    = 32 << 20 // read and write cap
+	MaxChangesPerBatch = 500
+	MaxWatchEntries    = 20000
+)
+
+// DiskBridge is the Go shape of the contract (the TypeScript DiskBridge mirrors it). *Bridge implements it.
+type DiskBridge interface {
+	Roots() []Root
+	RemoveRoot(id string) error
+	List(root, path string) ([]Entry, error)
+	Stat(root, path string) (Entry, error)
+	Read(root, path string) (ReadResult, error)
+	Write(WriteRequest) (Entry, error)
+	Mkdir(root, path string, parents bool) (Entry, error)
+	Rename(root, from, to string) (Entry, error)
+	Remove(root, path string, recursive bool) error
+	Trash(root, path string) error
+	Reveal(root, path string) error
+	Watch(root string) error
+	Unwatch(root string) error
+}

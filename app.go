@@ -62,6 +62,7 @@ type App struct {
 	wins winRegistry     // every open window of the app, the children's too (winlist.go, app_winlist.go)
 
 	remoteCtl remoteState // the remote-control server's switch (remotecontrol.go)
+	disk      diskHost    // the File Manager's backend over granted folders (app_disk.go)
 
 	emitHook func(name string, payload any) // tests: receives what emit would send the window
 }

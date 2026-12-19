@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"encoding/json"
+	"log/slog"
+	"sync"
+
+	"github.com/waypointmu/waypointmu-client/internal/diskbridge"
+	"github.com/waypointmu/waypointmu-client/internal/gmppsvc"
+)
+
+// The File Manager's backend (capability diskFiles; projectFolder and revealFile are served by the
+// same calls: granting a folder through the native panel, showing a file in Finder/Explorer).
+//
+// The page makes every call through one binding, window.go.main.App.DiskCall(method, params), whose
+// methods and JSON shapes are documented in internal/diskbridge (contract.go) and, for the compiled-in
+// gmpp library, internal/gmppsvc. Change events come as the Wails event "disk:change".
+//
+// Threading: Wails runs each bound call on its own goroutine, never on the window's UI thread, so a
+// slow call (opening a big project, a file panel) only holds its own goroutine; the page sees a Promise.
+
+// DiskEventChange is the Wails event that carries diskbridge.Change.
+const DiskEventChange = "disk:change"
+
+// diskHost builds the bridge on first use (it needs the settings folder, which exists after startup).
+type diskHost struct {
+	mu   sync.Mutex
+	disp *diskbridge.Dispatcher
+	br   *diskbridge.Bridge
+	err  error
+}
+
+func (a *App) diskDispatcher() (*diskbridge.Dispatcher, error) {
+	a.disk.mu.Lock()
+	defer a.disk.mu.Unlock()
+	if a.disk.disp != nil || a.disk.err != nil {
+		return a.disk.disp, a.disk.err
+	}
+	cfg, err := a.config()
+	if err != nil {
+		return nil, err // not cached: the engine may still be starting
+	}
+	roots, err := diskbridge.OpenRoots(cfg.Dir())
+	if err != nil {
+		a.disk.err = err
+		return nil, err
+	}
+	br := diskbridge.New(diskbridge.Options{
+		Roots: roots,
+		Emit: func(c diskbridge.Change) {
+			a.mu.RLock()
+			ctx := a.ctx
+			a.mu.RUnlock()
+			if ctx != nil {
+				eventsEmit(ctx, DiskEventChange, c)
+			}
+		},
+		Reveal: func(abs string, selectFile bool) error { return startShell(abs, selectFile) },
+	})
+	d := diskbridge.NewDispatcher()
+	d.OnPanic = func(method string, v any, stack []byte) {
+		slog.Error("disk bridge call panicked", "method", method, "panic", v, "stack", string(stack))
+	}
+	br.Register(d, func() (string, error) {
+		// granting happens only here, after the player chose a folder in the native panel
+		return a.PickFolder("Choose a folder to open in the File Manager", "~")
+	})
+	gmppsvc.New(br).Register(d)
+	a.disk.br, a.disk.disp = br, d
+	return d, nil
+}
+
+// DiskCall runs one File Manager call (see internal/diskbridge/contract.go). It never returns a Go
+// error: failures are in the reply as {ok:false, error:{code, message, path}}.
+func (a *App) DiskCall(method string, params json.RawMessage) diskbridge.Reply {
+	d, err := a.diskDispatcher()
+	if err != nil {
+		return diskbridge.Reply{Error: diskbridge.AsError(err)}
+	}
+	return d.Call(method, params)
+}
+
+// DiskCapabilities lists the capabilities this app declares for the File Manager.
+func (a *App) DiskCapabilities() []string {
+	return []string{diskbridge.CapDiskFiles, diskbridge.CapProjectFolder, diskbridge.CapRevealFile}
+}

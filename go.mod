@@ -67,3 +67,9 @@ require (
 replace github.com/wailsapp/go-webview2 => ./third_party/go-webview2
 
 replace github.com/go-quickjs/go-quickjs => github.com/itsnotyoutoday/go-quickjs v0.0.0-20261215172623-78a207193993
+
+// TEMPORARY, files-diskbridge branch only: gmpp is not published as a module version yet. Replace
+// this directive and the v0.0.0 requirement with a real tagged version before merging.
+require github.com/waypointmu/gmpp v0.0.0
+
+replace github.com/waypointmu/gmpp => /Users/rock/mush/squat/gmpp
