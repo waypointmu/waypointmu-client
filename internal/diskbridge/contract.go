@@ -17,7 +17,7 @@
 //
 //	caps                                   -> {capabilities:[...]}
 //	roots.list                             -> Root[]
-//	roots.pick                             -> {root: Root | null}  native folder picker, then grant (cancelled: null)
+//	roots.pick                             -> {root: Root | null}  native folder picker, then grant (cancelled: null); not for package callers
 //	roots.remove   {root}                  -> {}            forgets the grant; files stay on disk
 //	list           {root,path}             -> Entry[]       sorted by name
 //	stat           {root,path}             -> Entry
@@ -34,6 +34,22 @@
 //
 // Change events arrive as the Wails event "disk:change" with a Change payload. They are coalesced:
 // one Change per quiet moment, at most MaxChangesPerBatch paths, then Overflow (rescan the root).
+//
+// # Policy (who may do what)
+//
+// A Policy (policy.go) is chosen per caller BY THE HOST, never by the page: App.DiskCall is the
+// built-in File Manager and gets ModeOS; any other caller (a package with fs:read/fs:write grants)
+// reaches the same methods through Dispatcher.CallAs with a ModeRoots policy limited to its grants
+// (PolicyFromGrants). Parameters named policy, mode, readOnly... in a call are ignored. The page reads
+// its own effective policy with caps:
+//
+//	caps -> {capabilities:[...], policy:{mode:"os"|"roots", readOnly, maxBytes?, deny?:[glob], trashOnRemove, symlinks:"follow-inside"|"refuse"|"os"}}
+//
+// so the UI can hide what the policy forbids (no write buttons when readOnly). In ModeOS the roots are
+// "home" (the user's home folder) and "fs" (the top of the file system), plus any granted folders;
+// every other path the OS allows is "fs" with a root-relative path ("Users/me/x.txt"). The shape
+// (root id + root-relative "/" path) is unchanged, so the TypeScript client needs nothing new but
+// the codes permission, read-only and denied, the policy in caps, and the watcher's change.who.
 //
 // Granting a root is a user action: only roots.pick (the native folder panel) adds one. No call
 // takes an absolute path from the page.
@@ -67,6 +83,9 @@ const (
 	CodeConflict    Code = "conflict"    // write: the file changed since expectModTime
 	CodeUnsupported Code = "unsupported" // not available on this OS or in this build
 	CodeDisabled    Code = "disabled"    // the diskFiles capability is off
+	CodePermission  Code = "permission"  // the OS refused (file permissions), or the caller may not do this
+	CodeReadOnly    Code = "read-only"   // the caller's policy forbids changes
+	CodeDenied      Code = "denied"      // the path matches the caller's deny list
 	CodeBadRequest  Code = "bad-request" // unknown method or unreadable parameters
 	CodeGmpp        Code = "gmpp"        // the gmpp library returned an error
 	CodePanic       Code = "panic"       // a panic was caught; the process is fine
@@ -187,6 +206,8 @@ type Change struct {
 	Overflow bool `json:"overflow,omitempty"`
 	// Gone: the root folder no longer exists; the watch has stopped.
 	Gone bool `json:"gone,omitempty"`
+	// Who is the caller that asked to watch (empty for the File Manager's own).
+	Who string `json:"who,omitempty"`
 }
 
 // Limits.

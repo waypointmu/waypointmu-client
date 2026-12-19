@@ -5,6 +5,7 @@ package gmppsvc
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/waypointmu/gmpp/api"
@@ -32,31 +33,36 @@ func New(b *diskbridge.Bridge) *Service {
 	return s
 }
 
-func key(root, dir string) string { return root + "\x00" + dir }
+// key names a project by caller, root and folder: two callers never share a handle, because each
+// reads the files under its own policy.
+func key(who, root, dir string) string { return who + "\x00" + root + "\x00" + dir }
 
 func (s *Service) dropRoot(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for k := range s.pr {
-		if len(k) > len(id) && k[:len(id)] == id && k[len(id)] == 0 {
+		if parts := strings.Split(k, "\x00"); len(parts) == 3 && parts[1] == id {
 			delete(s.pr, k)
 		}
 	}
 }
 
-func (s *Service) fs(root, dir string) FS { return FS{B: s.b, Root: root, Dir: dir} }
+func fsOf(b *diskbridge.Bridge, root, dir string) FS { return FS{B: b, Root: root, Dir: dir} }
 
 // Open opens (or returns the open) project in dir of a granted root. The first call loads the
 // whole project; a second call for the same folder waits for the first and shares its handle.
-func (s *Service) Open(root, dir string) (*api.Project, error) {
+func (s *Service) Open(root, dir string) (*api.Project, error) { return s.open(s.b, root, dir) }
+
+// open is Open as the caller of view b (its policy applies to every file the library touches).
+func (s *Service) open(b *diskbridge.Bridge, root, dir string) (*api.Project, error) {
 	d, err := diskbridge.CleanPath(dir)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.b.Grants().Get(root); err != nil {
+	if _, err := b.RootInfo(root); err != nil {
 		return nil, err
 	}
-	k := key(root, d)
+	k := key(b.Who(), root, d)
 	s.mu.Lock()
 	o := s.pr[k]
 	if o == nil {
@@ -64,7 +70,7 @@ func (s *Service) Open(root, dir string) (*api.Project, error) {
 		s.pr[k] = o
 		s.mu.Unlock()
 		o.err = diskbridge.Guard("gmpp open", func() (e error) {
-			o.p, e = api.Open(api.OpenOptions{FS: s.fs(root, d)})
+			o.p, e = api.Open(api.OpenOptions{FS: fsOf(b, root, d)})
 			return e
 		})
 		if o.err != nil {
@@ -83,13 +89,15 @@ func (s *Service) Open(root, dir string) (*api.Project, error) {
 }
 
 // Close drops an open project.
-func (s *Service) Close(root, dir string) {
+func (s *Service) Close(root, dir string) { s.closeAs(s.b, root, dir) }
+
+func (s *Service) closeAs(b *diskbridge.Bridge, root, dir string) {
 	d, err := diskbridge.CleanPath(dir)
 	if err != nil {
 		return
 	}
 	s.mu.Lock()
-	delete(s.pr, key(root, d))
+	delete(s.pr, key(b.Who(), root, d))
 	s.mu.Unlock()
 }
 
@@ -143,14 +151,14 @@ func checkText(t string) error {
 //	gmpp.format      {text, options?}              -> api.FormatResult        pure
 //	gmpp.sync        (stub)                        -> unsupported
 func (s *Service) Register(d *diskbridge.Dispatcher) {
-	d.Handle("gmpp.detect", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.detect", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[struct{ Name, Head string }](p)
 		if err != nil {
 			return nil, err
 		}
 		return api.Detect(a.Name, []byte(a.Head[:min(len(a.Head), 4096)])), nil
 	})
-	d.Handle("gmpp.detectFile", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.detectFile", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[struct{ Root, Path string }](p)
 		if err != nil {
 			return nil, err
@@ -159,13 +167,13 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 		if err != nil {
 			return nil, err
 		}
-		det, ref, err := api.DetectFile(s.fs(a.Root, ""), cp)
+		det, ref, err := api.DetectFile(fsOf(s.b.View(c.ID, c.Policy), a.Root, ""), cp)
 		if err != nil {
 			return nil, gerr(err)
 		}
 		return map[string]any{"detection": det, "project": ref}, nil
 	})
-	d.Handle("gmpp.projectFor", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.projectFor", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[struct{ Root, Path string }](p)
 		if err != nil {
 			return nil, err
@@ -174,40 +182,40 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 		if err != nil {
 			return nil, err
 		}
-		ref, err := api.ProjectFor(s.fs(a.Root, ""), cp)
+		ref, err := api.ProjectFor(fsOf(s.b.View(c.ID, c.Policy), a.Root, ""), cp)
 		return ref, gerr(err)
 	})
-	d.Handle("gmpp.open", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.open", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[projRef](p)
 		if err != nil {
 			return nil, err
 		}
-		pr, err := s.Open(a.Root, a.Dir)
+		pr, err := s.open(s.b.View(c.ID, c.Policy), a.Root, a.Dir)
 		if err != nil {
 			return nil, gerr(err)
 		}
 		return pr.Info(), nil
 	})
-	d.Handle("gmpp.close", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.close", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[projRef](p)
 		if err != nil {
 			return nil, err
 		}
-		s.Close(a.Root, a.Dir)
+		s.closeAs(s.b.View(c.ID, c.Policy), a.Root, a.Dir)
 		return nil, nil
 	})
-	d.Handle("gmpp.files", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.files", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[projRef](p)
 		if err != nil {
 			return nil, err
 		}
-		pr, err := s.Open(a.Root, a.Dir)
+		pr, err := s.open(s.b.View(c.ID, c.Policy), a.Root, a.Dir)
 		if err != nil {
 			return nil, gerr(err)
 		}
 		return pr.Files(), nil
 	})
-	d.Handle("gmpp.updateFile", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.updateFile", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[struct {
 			projRef
 			Name string `json:"name"`
@@ -224,14 +232,14 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 			return nil, err
 		}
 		a.Name = name
-		pr, err := s.Open(a.Root, a.Dir)
+		pr, err := s.open(s.b.View(c.ID, c.Policy), a.Root, a.Dir)
 		if err != nil {
 			return nil, gerr(err)
 		}
 		u, err := pr.UpdateFile(a.Name, a.Text)
 		return u, gerr(err)
 	})
-	d.Handle("gmpp.lint", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.lint", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[struct {
 			projRef
 			File       string `json:"file"`
@@ -246,21 +254,21 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 				return nil, err
 			}
 		}
-		pr, err := s.Open(a.Root, a.Dir)
+		pr, err := s.open(s.b.View(c.ID, c.Policy), a.Root, a.Dir)
 		if err != nil {
 			return nil, gerr(err)
 		}
 		out, err := pr.Lint(a.File, api.LintOptions{Confidence: a.Confidence, Kind: a.Kind})
 		return out, gerr(err)
 	})
-	d.Handle("gmpp.expand", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.expand", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[textReq[api.ExpandOptions]](p)
 		if err != nil || checkText(a.Text) != nil {
 			return nil, firstErr(err, checkText(a.Text))
 		}
 		return api.Expand([]byte(a.Text), a.Options), nil
 	})
-	d.Handle("gmpp.collapse", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.collapse", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[textReq[struct {
 			NoNormalize bool `json:"noNormalize"`
 		}]](p)
@@ -269,14 +277,14 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 		}
 		return api.Collapse([]byte(a.Text), a.Options.NoNormalize), nil
 	})
-	d.Handle("gmpp.canonical", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.canonical", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[textReq[api.CanonicalOptions]](p)
 		if err != nil || checkText(a.Text) != nil {
 			return nil, firstErr(err, checkText(a.Text))
 		}
 		return api.Canonical([]byte(a.Text), a.Options), nil
 	})
-	d.Handle("gmpp.format", func(p json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.format", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[textReq[api.FormatOptions]](p)
 		if err != nil || checkText(a.Text) != nil {
 			return nil, firstErr(err, checkText(a.Text))
@@ -287,7 +295,7 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 	// STUB: a dry-run sync needs a game dump and a store (api.SyncOptions.Store / Transport), and the
 	// way the desktop app gets a dump from a connected world is undecided. Until then it is refused
 	// with a typed error the page can show.
-	d.Handle("gmpp.sync", func(json.RawMessage) (any, error) {
+	d.HandleCaller("gmpp.sync", func(diskbridge.Caller, json.RawMessage) (any, error) {
 		return nil, &diskbridge.Error{Code: diskbridge.CodeUnsupported, Message: "sync is not connected to a game yet"}
 	})
 }

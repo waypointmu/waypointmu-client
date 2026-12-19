@@ -79,7 +79,22 @@ func (a *App) DiskCall(method string, params json.RawMessage) diskbridge.Reply {
 	if err != nil {
 		return diskbridge.Reply{Error: diskbridge.AsError(err)}
 	}
-	return d.Call(method, params)
+	return d.CallAs(fileManagerCaller, method, params)
+}
+
+// fileManagerCaller is who the bound DiskCall is: the app's own File Manager window, which runs on
+// the player's own computer, so the operating system's permissions are the limit (ModeOS). The
+// policy is chosen here, by the host; no parameter of the page's call can change it.
+var fileManagerCaller = diskbridge.Caller{ID: "filemanager", Policy: diskbridge.FileManagerPolicy()}
+
+// packageDiskCaller is the HOOK for a package's file calls (wpmu.fs / dialog:files with manifest
+// permissions). The call path does not carry a caller identity today: Wails binds only to the app's
+// own window, and a package's wpmu.fs runs inside the engine (waypointmu lang/js), not through
+// DiskCall. When a package gets to this backend, its host code (which knows the package and what the
+// player allowed) must call diskDispatcher().CallAs(packageDiskCaller(...), ...). The grants are the
+// shell grants clirun.FilesRoot reads: "fs:read:<dir>", "fs:write:<dir>".
+func packageDiskCaller(pkg, cwd string, grants []string) diskbridge.Caller {
+	return diskbridge.Caller{ID: "pkg:" + pkg, Policy: diskbridge.PolicyFromGrants(cwd, grants)}
 }
 
 // DiskCapabilities lists the capabilities this app declares for the File Manager.

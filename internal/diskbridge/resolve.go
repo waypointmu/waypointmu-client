@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 )
@@ -37,25 +38,41 @@ func splitPath(p string) ([]string, *Error) {
 	return segs, nil
 }
 
-// target is a checked path: the granted root, and where the path really is inside it.
+// target is a checked path: the root, and where the path really is.
 type target struct {
-	root Root
-	real string   // the root's real path (symbolic links resolved)
-	rel  string   // path inside real, "/" separated, links inside the root resolved; "." is the root
-	segs []string // the page's segments (for messages)
-	page string   // the page's path (for messages)
+	root    Root
+	real    string   // what rel is relative to: the root's real path (symbolic links resolved), or the file system's top with SymOS
+	rel     string   // path inside real, "/" separated, links resolved; "." is real itself
+	segs    []string // the page's segments
+	page    string   // the page's path (for messages)
+	osLinks bool     // SymOS: links are followed by the OS, so operations use plain paths
+	follow  bool     // links are followed when describing entries (false with SymRefuse)
 }
 
 func (t target) abs() string { return filepath.Join(t.real, filepath.FromSlash(t.rel)) }
 
-// resolve checks a page path under a granted root. With followLast a symbolic link in the last
-// place is followed (reading, writing through it); without it the link itself is the target
-// (remove, rename, trash). Links in the middle are always followed, and any link, anywhere, that
-// resolves outside the root (or cannot be resolved) is refused with CodeOutsideRoot. The check is
-// by name, so it is advisory against a racing process: the operations themselves then go through
+// out is the path the page sees: root-relative, "" for the root. Inside the jail it is the resolved
+// path (a link inside the root is shown as where it leads); with SymOS it is the page's own spelling,
+// because a followed link may lead outside the root.
+func (t target) out() string {
+	if t.osLinks {
+		return strings.Join(t.segs, "/")
+	}
+	if t.rel == "." {
+		return ""
+	}
+	return t.rel
+}
+
+// resolve checks a page path under a root the caller's policy gives it. With followLast a symbolic
+// link in the last place is followed (reading, writing through it); without it the link itself is
+// the target (remove, rename, trash). Links in the middle follow the policy's Symlinks mode:
+// SymFollowInside (default in ModeRoots) refuses any that resolves outside the root or cannot be
+// resolved, SymRefuse refuses all, SymOS follows them wherever they lead. The check is by name, so
+// it is advisory against a racing process: with SymFollowInside the operations then go through
 // os.Root, which refuses an escape at the time of use.
 func (b *Bridge) resolve(rootID, page string, followLast bool) (target, error) {
-	rt, err := b.o.Roots.Get(rootID)
+	rt, err := b.root(rootID)
 	if err != nil {
 		return target{}, err
 	}
@@ -63,16 +80,20 @@ func (b *Bridge) resolve(rootID, page string, followLast bool) (target, error) {
 	if perr != nil {
 		return target{}, perr
 	}
+	if b.pol.denied(segs) {
+		return target{}, errf(CodeDenied, page, "this path is not available to the caller")
+	}
+	mode := b.pol.symlinks()
 	real, err := filepath.EvalSymlinks(rt.Path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return target{}, errf(CodeNotFound, page, "the granted folder %q is gone", rt.Name)
+			return target{}, errf(CodeNotFound, page, "the folder %q is gone", rt.Name)
 		}
-		return target{}, errf(CodeIO, page, "%v", err)
+		return target{}, mapErr(err, page)
 	}
 	rst, err := os.Stat(real)
 	if err != nil || !rst.IsDir() {
-		return target{}, errf(CodeNotFound, page, "the granted folder %q is gone", rt.Name)
+		return target{}, errf(CodeNotFound, page, "the folder %q is gone", rt.Name)
 	}
 	cur := real
 	for i, s := range segs {
@@ -87,10 +108,24 @@ func (b *Bridge) resolve(rootID, page string, followLast bool) (target, error) {
 			if errors.Is(err, syscall.ENOTDIR) {
 				return target{}, errf(CodeInvalidPath, page, "%q is not a folder", s)
 			}
-			return target{}, errf(CodeIO, page, "%v", err)
+			return target{}, mapErr(err, page)
 		}
 		last := i == len(segs)-1
 		if li.Mode()&os.ModeSymlink != 0 && (!last || followLast) {
+			switch mode {
+			case SymRefuse:
+				return target{}, errf(CodeInvalidPath, page, "links are not followed for this caller")
+			case SymOS:
+				r, err := filepath.EvalSymlinks(next)
+				if err != nil {
+					if errors.Is(err, os.ErrNotExist) {
+						return target{}, errf(CodeNotFound, page, "a link in the path leads nowhere")
+					}
+					return target{}, mapErr(err, page)
+				}
+				cur = r
+				continue
+			}
 			r, err := filepath.EvalSymlinks(next)
 			if err != nil {
 				return target{}, errf(CodeOutsideRoot, page, "a link in the path cannot be followed")
@@ -103,11 +138,23 @@ func (b *Bridge) resolve(rootID, page string, followLast bool) (target, error) {
 		}
 		cur = next
 	}
-	rel, err := filepath.Rel(real, cur)
+	t := target{root: rt, real: real, segs: segs, page: page, follow: mode != SymRefuse}
+	if mode == SymOS {
+		t.osLinks = true
+		t.real = fsTop(real)
+		if runtime.GOOS == "windows" {
+			t.real = filepath.VolumeName(real) + `\`
+		}
+	}
+	rel, err := filepath.Rel(t.real, cur)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return target{}, errf(CodeOutsideRoot, page, "the path does not stay inside the granted folder")
 	}
-	return target{root: rt, real: real, rel: filepath.ToSlash(rel), segs: segs, page: page}, nil
+	t.rel = filepath.ToSlash(rel)
+	if t.rel != "." && b.pol.denied(strings.Split(t.rel, "/")) && !t.osLinks {
+		return target{}, errf(CodeDenied, page, "this path is not available to the caller")
+	}
+	return t, nil
 }
 
 // within reports whether p is the folder root or inside it. It compares by identity (os.SameFile)
@@ -136,6 +183,8 @@ func mapErr(err error, page string) error {
 		return te
 	}
 	switch {
+	case errors.Is(err, os.ErrPermission):
+		return errf(CodePermission, page, "the system does not allow it")
 	case strings.Contains(err.Error(), "path escapes from parent"):
 		return errf(CodeOutsideRoot, page, "the path leaves the granted folder")
 	case errors.Is(err, os.ErrNotExist):

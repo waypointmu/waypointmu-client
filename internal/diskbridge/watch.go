@@ -51,39 +51,54 @@ func (b *Bridge) Watch(rootID string) error {
 	if b.o.Emit == nil {
 		return errf(CodeUnsupported, "", "watching is not available")
 	}
-	rt, err := b.o.Roots.Get(rootID)
+	rt, err := b.root(rootID)
 	if err != nil {
 		return err
 	}
+	k := b.who + "\x00" + rootID
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if _, ok := b.w[rootID]; ok {
+	if _, ok := b.w[k]; ok {
 		return nil
 	}
 	w := &watcher{stop: make(chan struct{}), done: make(chan struct{})}
-	b.w[rootID] = w
-	go b.poll(rt, w)
+	b.w[k] = w
+	go b.poll(rt, w, k)
 	return nil
 }
 
 // Unwatch stops a root's events.
 func (b *Bridge) Unwatch(rootID string) error {
-	if _, err := b.o.Roots.Get(rootID); err != nil {
+	if _, err := b.root(rootID); err != nil {
 		return err
 	}
-	b.stopWatch(rootID)
+	b.stopKey(b.who + "\x00" + rootID)
 	return nil
 }
 
-// stopWatch stops a root's watcher and waits for it.
-func (b *Bridge) stopWatch(id string) {
+func (b *Bridge) stopKey(k string) {
 	b.mu.Lock()
-	w := b.w[id]
-	delete(b.w, id)
+	w := b.w[k]
+	delete(b.w, k)
 	b.mu.Unlock()
 	if w != nil {
 		close(w.stop)
 		<-w.done
+	}
+}
+
+// stopWatch stops every caller's watcher of a root (its grant was removed).
+func (b *Bridge) stopWatch(id string) {
+	b.mu.Lock()
+	var keys []string
+	for k := range b.w {
+		if strings.HasSuffix(k, "\x00"+id) {
+			keys = append(keys, k)
+		}
+	}
+	b.mu.Unlock()
+	for _, k := range keys {
+		b.stopKey(k)
 	}
 }
 
@@ -96,11 +111,11 @@ func (b *Bridge) Close() {
 	}
 	b.mu.Unlock()
 	for _, id := range ids {
-		b.stopWatch(id)
+		b.stopKey(id)
 	}
 }
 
-func scan(base string) (map[string]stamp, bool, error) {
+func scan(base string, skip func(rel string) bool) (map[string]stamp, bool, error) {
 	m := map[string]stamp{}
 	over := false
 	err := filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
@@ -115,6 +130,14 @@ func scan(base string) (map[string]stamp, bool, error) {
 		}
 		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules") {
 			return filepath.SkipDir
+		}
+		if skip != nil {
+			if rel, _ := filepath.Rel(base, p); skip(filepath.ToSlash(rel)) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 		}
 		if len(m) >= MaxWatchEntries {
 			over = true
@@ -131,34 +154,36 @@ func scan(base string) (map[string]stamp, bool, error) {
 	return m, over, err
 }
 
-func (b *Bridge) poll(rt Root, w *watcher) {
+func (b *Bridge) poll(rt Root, w *watcher, key string) {
 	defer close(w.done)
 	tick := time.NewTicker(b.interval())
 	defer tick.Stop()
 	base := func() (string, error) { return filepath.EvalSymlinks(rt.Path) }
 	real, err := base()
+	skip := func(rel string) bool { return b.pol.denied(strings.Split(rel, "/")) }
 	var last map[string]stamp
 	if err == nil {
-		last, _, err = scan(real)
+		last, _, err = scan(real, skip)
 	}
 	if err != nil {
-		b.o.Emit(Change{Root: rt.ID, Gone: true})
-		b.dropSelf(rt.ID, w)
+		b.o.Emit(Change{Root: rt.ID, Gone: true, Who: b.who})
+		b.dropSelf(key, w)
 		return
 	}
 	pending := map[string]string{}
 	ticks := 0
+	overflowed := false
 	for {
 		select {
 		case <-w.stop:
 			return
 		case <-tick.C:
 		}
-		cur, over, err := scan(real)
+		cur, over, err := scan(real, skip)
 		if err != nil {
 			if _, serr := os.Stat(real); serr != nil {
-				b.o.Emit(Change{Root: rt.ID, Gone: true})
-				b.dropSelf(rt.ID, w)
+				b.o.Emit(Change{Root: rt.ID, Gone: true, Who: b.who})
+				b.dropSelf(key, w)
 				return
 			}
 			continue
@@ -166,11 +191,15 @@ func (b *Bridge) poll(rt Root, w *watcher) {
 		fresh := diff(last, cur, pending)
 		last = cur
 		if over {
-			b.o.Emit(Change{Root: rt.ID, Overflow: true})
+			if !overflowed { // once, not every tick
+				b.o.Emit(Change{Root: rt.ID, Overflow: true, Who: b.who})
+			}
+			overflowed = true
 			pending = map[string]string{}
 			ticks = 0
 			continue
 		}
+		overflowed = false
 		if len(pending) == 0 {
 			ticks = 0
 			continue
@@ -179,7 +208,7 @@ func (b *Bridge) poll(rt Root, w *watcher) {
 		if fresh && ticks < settleTicks {
 			continue // still changing: wait for a quiet tick
 		}
-		b.o.Emit(batch(rt.ID, pending))
+		b.o.Emit(batch(rt.ID, b.who, pending))
 		pending = map[string]string{}
 		ticks = 0
 	}
@@ -230,13 +259,13 @@ func diff(old, cur map[string]stamp, pending map[string]string) bool {
 	return changed
 }
 
-func batch(root string, pending map[string]string) Change {
+func batch(root, who string, pending map[string]string) Change {
 	paths := make([]string, 0, len(pending))
 	for p := range pending {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
-	c := Change{Root: root}
+	c := Change{Root: root, Who: who}
 	if len(paths) > MaxChangesPerBatch {
 		c.Overflow = true
 		return c

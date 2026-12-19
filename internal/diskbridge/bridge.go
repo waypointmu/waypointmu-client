@@ -32,14 +32,18 @@ type Options struct {
 	Trash func(abs string) error
 	// WatchInterval is the polling period of a watcher (1s when 0; kept within 50ms..30s).
 	WatchInterval time.Duration
+	// Home is the home folder "home" names in ModeOS (the user's own when empty; tests set it).
+	Home string
 }
 
 // Bridge is the file operations over the granted roots. It is safe for concurrent use; no call
 // holds a lock while it waits on the disk except the per-watcher one.
 type Bridge struct {
-	o  Options
-	mu sync.Mutex
-	w  map[string]*watcher
+	o   Options
+	mu  *sync.Mutex
+	w   map[string]*watcher // by who + "\x00" + root id
+	pol Policy              // this view's policy (the zero Policy is ModeRoots)
+	who string              // this view's caller id
 
 	beforeRename func() // tests: runs between the temp file and the rename of an atomic write
 }
@@ -57,7 +61,7 @@ func New(o Options) *Bridge {
 	if o.Trash == nil {
 		o.Trash = osTrash
 	}
-	b := &Bridge{o: o, w: map[string]*watcher{}}
+	b := &Bridge{o: o, mu: &sync.Mutex{}, w: map[string]*watcher{}}
 	o.Roots.mu.Lock()
 	prev := o.Roots.onRm
 	o.Roots.onRm = func(id string) {
@@ -83,16 +87,73 @@ func (b *Bridge) OnRootRemoved(f func(id string)) {
 	}
 }
 
+// Who is the caller id of this view.
+func (b *Bridge) Who() string { return b.who }
+
 // Grants is the set of granted folders (Grant is for the native folder picker only).
 func (b *Bridge) Grants() *Roots { return b.o.Roots }
 
 // Roots lists the granted folders.
-func (b *Bridge) Roots() []Root { return b.o.Roots.List() }
+func (b *Bridge) Roots() []Root {
+	if b.pol.Folders != nil {
+		out := []Root{}
+		for _, f := range b.pol.Folders {
+			if c, err := cleanRootPath(f); err == nil {
+				out = append(out, makeRoot(c))
+			}
+		}
+		return out
+	}
+	out := b.o.Roots.List()
+	if b.pol.mode() == ModeOS {
+		if home, err := b.home(); err == nil {
+			out = append([]Root{{ID: "home", Name: "Home", Path: home}, {ID: "fs", Name: "Computer", Path: fsTop(home)}}, out...)
+		}
+	}
+	return out
+}
 
 // RemoveRoot forgets a grant (and stops its watcher).
 func (b *Bridge) RemoveRoot(id string) error { return b.o.Roots.Remove(id) }
 
-func openRoot(t target) (*os.Root, error) {
+// rootFS is the part of os.Root the bridge uses; osFS is the same over plain paths for SymOS.
+type rootFS interface {
+	Lstat(name string) (os.FileInfo, error)
+	Stat(name string) (os.FileInfo, error)
+	Open(name string) (*os.File, error)
+	OpenFile(name string, flag int, perm os.FileMode) (*os.File, error)
+	Mkdir(name string, perm os.FileMode) error
+	MkdirAll(name string, perm os.FileMode) error
+	Remove(name string) error
+	RemoveAll(name string) error
+	Rename(oldname, newname string) error
+	Name() string
+	Close() error
+}
+
+type osFS struct{ base string }
+
+func (o osFS) p(n string) string                      { return filepath.Join(o.base, n) }
+func (o osFS) Lstat(n string) (os.FileInfo, error)    { return os.Lstat(o.p(n)) }
+func (o osFS) Stat(n string) (os.FileInfo, error)     { return os.Stat(o.p(n)) }
+func (o osFS) Open(n string) (*os.File, error)        { return os.Open(o.p(n)) }
+func (o osFS) Mkdir(n string, m os.FileMode) error    { return os.Mkdir(o.p(n), m) }
+func (o osFS) MkdirAll(n string, m os.FileMode) error { return os.MkdirAll(o.p(n), m) }
+func (o osFS) Remove(n string) error                  { return os.Remove(o.p(n)) }
+func (o osFS) RemoveAll(n string) error               { return os.RemoveAll(o.p(n)) }
+func (o osFS) Rename(a, c string) error               { return os.Rename(o.p(a), o.p(c)) }
+func (o osFS) Name() string                           { return o.base }
+func (o osFS) Close() error                           { return nil }
+func (o osFS) OpenFile(n string, f int, m os.FileMode) (*os.File, error) {
+	return os.OpenFile(o.p(n), f, m)
+}
+
+// openRoot opens what the operations run on: os.Root (which refuses an escape at the time of use)
+// unless the policy lets the OS follow links wherever they lead.
+func openRoot(t target) (rootFS, error) {
+	if t.osLinks {
+		return osFS{t.real}, nil
+	}
 	r, err := os.OpenRoot(t.real)
 	if err != nil {
 		return nil, mapErr(err, t.page)
@@ -116,20 +177,20 @@ func kindOf(m fs.FileMode) string {
 
 // entry describes rel (a slash path inside the root) as the page sees it. Symbolic links are
 // followed inside the root; one that cannot be is KindLink.
-func entry(r *os.Root, rel string) (Entry, error) {
+func entry(r rootFS, rel, out string, follow bool) (Entry, error) {
 	n := filepath.FromSlash(rel)
 	li, err := r.Lstat(n)
 	if err != nil {
 		return Entry{}, err
 	}
-	e := Entry{Name: path.Base(rel), Path: rel, Size: li.Size(), ModTime: li.ModTime().UnixMilli(), Mode: uint32(li.Mode().Perm())}
-	if rel == "." {
-		e.Name, e.Path = filepath.Base(r.Name()), ""
+	e := Entry{Name: path.Base(rel), Path: out, Size: li.Size(), ModTime: li.ModTime().UnixMilli(), Mode: uint32(li.Mode().Perm())}
+	if rel == "." || out == "" {
+		e.Name = filepath.Base(r.Name())
 	}
 	if li.Mode()&os.ModeSymlink != 0 {
 		e.Link = true
 		st, err := r.Stat(n)
-		if err != nil {
+		if err != nil || !follow {
 			e.Kind = KindLink
 			return e, nil
 		}
@@ -169,14 +230,18 @@ func (b *Bridge) List(rootID, p string) ([]Entry, error) {
 		return nil, errf(CodeInvalidPath, p, "not a folder")
 	}
 	names, err := d.Readdirnames(-1)
+	outBase := t.out()
 	if err != nil {
 		return nil, mapErr(err, p)
 	}
 	sort.Strings(names)
 	out := make([]Entry, 0, len(names))
 	for _, n := range names {
-		rel := path.Join(t.rel, n)
-		e, err := entry(r, rel)
+		opath := path.Join(outBase, n)
+		if b.pol.denied(strings.Split(opath, "/")) {
+			continue
+		}
+		e, err := entry(r, path.Join(t.rel, n), opath, t.follow)
 		if err != nil {
 			continue // gone since the listing
 		}
@@ -196,14 +261,14 @@ func (b *Bridge) Stat(rootID, p string) (Entry, error) {
 		return Entry{}, err
 	}
 	defer r.Close()
-	e, err := entry(r, t.rel)
+	e, err := entry(r, t.rel, t.out(), t.follow)
 	if err != nil {
 		return Entry{}, mapErr(err, p)
 	}
 	if e.Kind == KindLink {
 		return Entry{}, errf(CodeOutsideRoot, p, "a link that leads outside the granted folder or nowhere")
 	}
-	e.Path = pagePath(t.rel)
+	e.Path = t.out()
 	return e, nil
 }
 
@@ -229,22 +294,22 @@ func (b *Bridge) ReadBytes(rootID, p string) ([]byte, Entry, error) {
 		}
 		return nil, Entry{}, errf(CodeInvalidPath, p, "not a regular file")
 	}
-	if st.Size() > b.o.MaxBytes {
-		return nil, Entry{}, errf(CodeTooLarge, p, "%d bytes is over the %d byte limit", st.Size(), b.o.MaxBytes)
+	if st.Size() > b.max() {
+		return nil, Entry{}, errf(CodeTooLarge, p, "%d bytes is over the %d byte limit", st.Size(), b.max())
 	}
 	f, err := r.Open(relOf(t))
 	if err != nil {
 		return nil, Entry{}, mapErr(err, p)
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, b.o.MaxBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, b.max()+1))
 	if err != nil {
 		return nil, Entry{}, mapErr(err, p)
 	}
-	if int64(len(data)) > b.o.MaxBytes {
-		return nil, Entry{}, errf(CodeTooLarge, p, "the file grew past the %d byte limit", b.o.MaxBytes)
+	if int64(len(data)) > b.max() {
+		return nil, Entry{}, errf(CodeTooLarge, p, "the file grew past the %d byte limit", b.max())
 	}
-	return data, Entry{Name: path.Base(t.rel), Path: pagePath(t.rel), Kind: KindFile, Size: int64(len(data)), ModTime: st.ModTime().UnixMilli(), Mode: uint32(st.Mode().Perm())}, nil
+	return data, Entry{Name: path.Base(t.rel), Path: t.out(), Kind: KindFile, Size: int64(len(data)), ModTime: st.ModTime().UnixMilli(), Mode: uint32(st.Mode().Perm())}, nil
 }
 
 // Read is ReadBytes shaped for the page.
@@ -273,6 +338,9 @@ func tempName(rel string) string {
 // which is synced, given the old file's permissions and renamed over it. A crash leaves the old
 // content (and possibly a ".wpmu-*.tmp" file). A link inside the root is written through.
 func (b *Bridge) Write(w WriteRequest) (Entry, error) {
+	if err := b.writable(w.Path); err != nil {
+		return Entry{}, err
+	}
 	var data []byte
 	switch w.Encoding {
 	case "", "utf8":
@@ -286,8 +354,8 @@ func (b *Bridge) Write(w WriteRequest) (Entry, error) {
 	default:
 		return Entry{}, errf(CodeBadRequest, w.Path, "unknown encoding %q", w.Encoding)
 	}
-	if int64(len(data)) > b.o.MaxBytes {
-		return Entry{}, errf(CodeTooLarge, w.Path, "%d bytes is over the %d byte limit", len(data), b.o.MaxBytes)
+	if int64(len(data)) > b.max() {
+		return Entry{}, errf(CodeTooLarge, w.Path, "%d bytes is over the %d byte limit", len(data), b.max())
 	}
 	t, err := b.resolve(w.Root, w.Path, true)
 	if err != nil {
@@ -356,18 +424,21 @@ func (b *Bridge) writeAt(t target, data []byte, w WriteRequest) (Entry, error) {
 		_ = r.Remove(filepath.FromSlash(tmp))
 		return Entry{}, mapErr(err, w.Path)
 	}
-	e, err := entry(r, t.rel)
+	e, err := entry(r, t.rel, t.out(), t.follow)
 	if err != nil {
 		return Entry{}, mapErr(err, w.Path)
 	}
-	e.Path = pagePath(t.rel)
+	e.Path = t.out()
 	return e, nil
 }
 
 // CreateNew creates a file that must not exist (gmpp's apply writes temp names that way).
 func (b *Bridge) CreateNew(rootID, p string, data []byte, perm fs.FileMode) error {
-	if int64(len(data)) > b.o.MaxBytes {
-		return errf(CodeTooLarge, p, "%d bytes is over the %d byte limit", len(data), b.o.MaxBytes)
+	if err := b.writable(p); err != nil {
+		return err
+	}
+	if int64(len(data)) > b.max() {
+		return errf(CodeTooLarge, p, "%d bytes is over the %d byte limit", len(data), b.max())
 	}
 	t, err := b.resolve(rootID, p, false)
 	if err != nil {
@@ -399,6 +470,9 @@ func (b *Bridge) CreateNew(rootID, p string, data []byte, perm fs.FileMode) erro
 
 // Mkdir makes a folder (with its parents when asked; then an existing folder is not an error).
 func (b *Bridge) Mkdir(rootID, p string, parents bool) (Entry, error) {
+	if err := b.writable(p); err != nil {
+		return Entry{}, err
+	}
 	t, err := b.resolve(rootID, p, false)
 	if err != nil {
 		return Entry{}, err
@@ -419,11 +493,11 @@ func (b *Bridge) Mkdir(rootID, p string, parents bool) (Entry, error) {
 	if err != nil {
 		return Entry{}, mapErr(err, p)
 	}
-	e, err := entry(r, t.rel)
+	e, err := entry(r, t.rel, t.out(), t.follow)
 	if err != nil {
 		return Entry{}, mapErr(err, p)
 	}
-	e.Path = pagePath(t.rel)
+	e.Path = t.out()
 	return e, nil
 }
 
@@ -441,6 +515,9 @@ func (b *Bridge) Replace(rootID, from, to string) error {
 }
 
 func (b *Bridge) move(rootID, from, to string, over bool) (Entry, error) {
+	if err := b.writable(from); err != nil {
+		return Entry{}, err
+	}
 	src, err := b.resolve(rootID, from, false)
 	if err != nil {
 		return Entry{}, err
@@ -471,7 +548,7 @@ func (b *Bridge) move(rootID, from, to string, over bool) (Entry, error) {
 	if err := r.Rename(relOf(src), relOf(dst)); err != nil {
 		return Entry{}, mapErr(err, to)
 	}
-	e, err := entry(r, dst.rel)
+	e, err := entry(r, dst.rel, dst.out(), dst.follow)
 	if err != nil {
 		return Entry{}, mapErr(err, to)
 	}
@@ -482,6 +559,12 @@ func (b *Bridge) move(rootID, from, to string, over bool) (Entry, error) {
 // Remove deletes a file, a link (not what it points to), an empty folder, or with recursive a whole
 // folder. It cannot remove the granted folder itself.
 func (b *Bridge) Remove(rootID, p string, recursive bool) error {
+	if err := b.writable(p); err != nil {
+		return err
+	}
+	if b.pol.TrashOnRemove {
+		return b.Trash(rootID, p)
+	}
 	t, err := b.resolve(rootID, p, false)
 	if err != nil {
 		return err
@@ -506,6 +589,9 @@ func (b *Bridge) Remove(rootID, p string, recursive bool) error {
 
 // Trash moves a file or folder to the system Trash (see trash_darwin.go for how).
 func (b *Bridge) Trash(rootID, p string) error {
+	if err := b.writable(p); err != nil {
+		return err
+	}
 	t, err := b.resolve(rootID, p, false)
 	if err != nil {
 		return err
@@ -555,6 +641,14 @@ func (b *Bridge) WalkFiles(rootID, dir string, fn func(rel string, size int64) e
 	return filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return mapErr(err, dir)
+		}
+		if p != base {
+			if r, err := filepath.Rel(t.abs(), p); err == nil && b.pol.denied(strings.Split(path.Join(t.out(), filepath.ToSlash(r)), "/")) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 		}
 		if d.IsDir() {
 			if p != base && strings.HasPrefix(d.Name(), ".") {
