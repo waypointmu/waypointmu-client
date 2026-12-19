@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path"
 	"sort"
 	"strings"
 	"sync"
@@ -212,15 +213,6 @@ func (p pageReq) count(def int) int {
 		return maxPage
 	}
 	return p.Count
-}
-
-// noOptions refuses a what-if build on a call that reads the project's own build only: honest, not
-// silently ignored.
-func noOptions(what string, o *api.BuildOptions) error {
-	if o == nil || (o.Defines == nil && o.Include == nil && o.Flags == nil && o.Overrides == nil && o.Game == "" && o.Compat == "" && o.GeneratedMinc == "" && o.Now.IsZero()) {
-		return nil
-	}
-	return &diskbridge.Error{Code: diskbridge.CodeUnsupported, Message: what + " reports the project's own build: change it with gmpp.options.set, or ask gmpp.output / gmpp.check for a what-if build"}
 }
 
 func cleanEntry(e string) (string, error) {
@@ -477,6 +469,20 @@ func (s *Service) callOutputLocate(c diskbridge.Caller, p json.RawMessage) (any,
 	if ok {
 		res["file"], res["srcLine"], res["srcCol"], res["exact"] = loc.File, loc.Line, loc.Col, loc.Exact
 	}
+	if cm, has := e.out.LineAt(a.Line); has && cm.Marker != "" {
+		// a `\COBRALAUNCH_USER:` / `\GMPP:` line: it is found, at its own source position when the output
+		// knows it (Output.Markers), else where the next command that has a source comes from
+		res["marker"], res["markerKind"] = true, cm.Marker
+		if !ok {
+			file, line, col, own := markerOrigin(e.out, cm)
+			if file != "" {
+				res["found"], res["file"], res["srcLine"], res["srcCol"], res["exact"] = true, file, line, col, false
+				res["markerOwn"] = own
+			}
+		} else {
+			res["markerOwn"] = true
+		}
+	}
 	return res, nil
 }
 
@@ -512,16 +518,21 @@ func (s *Service) callDefines(c diskbridge.Caller, p json.RawMessage) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	if err := noOptions("gmpp.defines", a.Options); err != nil {
-		return nil, err
-	}
 	entry, err := cleanEntry(a.Entry)
 	if err != nil {
 		return nil, err
 	}
+	bridge := s.viewOf(c)
 	return s.wbJob(c, "gmpp.defines", a.liveReq, func(_ context.Context, pg prog, pr *api.Project, _ string) (any, error) {
 		pg("defines", 0, 1, "")
-		rep, err := pr.Defines(api.DefinesOptions{Root: entry, NoHeuristic: !a.Guesses, IgnoredNames: a.IgnoredNames, DefineNames: a.DefineNames, DefinePatterns: a.DefinePatterns})
+		do := api.DefinesOptions{Root: entry, NoHeuristic: !a.Guesses, IgnoredNames: a.IgnoredNames, DefineNames: a.DefineNames, DefinePatterns: a.DefinePatterns}
+		var rep *api.DefinesReport
+		var err error
+		if hasBuildOptions(a.Options) {
+			rep, err = whatIfDefines(bridge, pr, a.Root, a.Dir, entry, a.Options, do)
+		} else if rep, err = pr.Defines(do); err != nil && entry != "" {
+			rep, err = whatIfDefines(bridge, pr, a.Root, a.Dir, entry, nil, do) // an entry that is no root of the project
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -530,34 +541,65 @@ func (s *Service) callDefines(c diskbridge.Caller, p json.RawMessage) (any, erro
 	})
 }
 
-func (s *Service) callIncludes(_ diskbridge.Caller, _ *diskbridge.Bridge, pr *api.Project, a struct {
+func whatIfDefines(b *diskbridge.Bridge, pr *api.Project, root, dir, entry string, o *api.BuildOptions, do api.DefinesOptions) (*api.DefinesReport, error) {
+	w, err := whatIfProject(b, pr, root, dir, entry, o)
+	if err != nil {
+		return nil, err
+	}
+	do.Root = ""
+	return w.Defines(do)
+}
+
+func (s *Service) callIncludes(_ diskbridge.Caller, b *diskbridge.Bridge, pr *api.Project, a struct {
 	projRef
 	Entry   string            `json:"entry"`
 	Options *api.BuildOptions `json:"options"`
 }) (any, error) {
-	if err := noOptions("gmpp.includes", a.Options); err != nil {
+	entry, err := cleanEntry(a.Entry)
+	if err != nil {
 		return nil, err
+	}
+	if !hasBuildOptions(a.Options) {
+		t, err := pr.IncludeTree(entry)
+		if err == nil || entry == "" {
+			return t, err
+		}
+	}
+	w, err := whatIfProject(b, pr, a.Root, a.Dir, entry, a.Options)
+	if err != nil {
+		return nil, err
+	}
+	return w.IncludeTree("")
+}
+
+func (s *Service) callOffLines(_ diskbridge.Caller, b *diskbridge.Bridge, pr *api.Project, a struct {
+	projRef
+	File    string            `json:"file"`
+	Entry   string            `json:"entry"`
+	Options *api.BuildOptions `json:"options"`
+}) (any, error) {
+	f, err := diskbridge.CleanPath(a.File)
+	if err != nil || a.File == "" {
+		return nil, firstErr(err, &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: "offlines needs a file"})
 	}
 	entry, err := cleanEntry(a.Entry)
 	if err != nil {
 		return nil, err
 	}
-	return pr.IncludeTree(entry)
-}
-
-func (s *Service) callOffLines(_ diskbridge.Caller, _ *diskbridge.Bridge, pr *api.Project, a struct {
-	projRef
-	File    string            `json:"file"`
-	Options *api.BuildOptions `json:"options"`
-}) (any, error) {
-	if err := noOptions("gmpp.offlines", a.Options); err != nil {
+	switch {
+	case hasBuildOptions(a.Options):
+	case entry == "":
+		return map[string]any{"file": f, "ranges": nz1(pr.OffLines(f))}, nil
+	default:
+		if roots := pr.Config().Roots; len(roots) == 1 && path.Clean(roots[0]) == entry {
+			return map[string]any{"file": f, "ranges": nz1(pr.OffLines(f))}, nil // the project's only root
+		}
+	}
+	w, err := whatIfProject(b, pr, a.Root, a.Dir, entry, a.Options)
+	if err != nil {
 		return nil, err
 	}
-	f, err := diskbridge.CleanPath(a.File)
-	if err != nil || a.File == "" {
-		return nil, firstErr(err, &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: "offlines needs a file"})
-	}
-	return map[string]any{"file": f, "ranges": nz1(pr.OffLines(f))}, nil
+	return map[string]any{"file": f, "ranges": nz1(w.OffLines(f)), "whatIf": true}, nil
 }
 
 func (s *Service) callSymbolAt(_ diskbridge.Caller, _ *diskbridge.Bridge, pr *api.Project, a struct {
@@ -870,4 +912,24 @@ func (s *Service) callExtractMinc(c diskbridge.Caller, p json.RawMessage) (any, 
 		return nil, gerr(err)
 	}
 	return map[string]any{"written": true, "overwrote": exists, "path": cp, "bytes": len(data), "names": mf.Defines}, nil
+}
+
+// markerOrigin is the source position of a marker command: its own (Output.Markers, then the
+// command's first source range), else the first source range of the next command that has one
+// (own false).
+func markerOrigin(o *api.Output, cm api.OutCommand) (file string, line, col int, own bool) {
+	for _, m := range o.Markers {
+		if m.Command == cm.Index && m.File != "" {
+			return m.File, m.SrcLine, 1, true
+		}
+	}
+	if len(cm.Source) > 0 {
+		return cm.Source[0].File, cm.Source[0].Line, cm.Source[0].Col, true
+	}
+	for i := cm.Index + 1; i < len(o.Commands); i++ {
+		if src := o.Commands[i].Source; len(src) > 0 {
+			return src[0].File, src[0].Line, src[0].Col, false
+		}
+	}
+	return "", 0, 0, false
 }

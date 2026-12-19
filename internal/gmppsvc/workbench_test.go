@@ -190,8 +190,14 @@ func TestOptionsSetThenOutputAndDefines(t *testing.T) {
 	if !names["GREET"] || !names["EXTRA"] || !names["FULL"] || df["status"] != "done" {
 		t.Fatalf("%v", names)
 	}
-	if c := le.code("gmpp.defines", le.proj(map[string]any{"options": map[string]any{"defines": []string{"X"}}})); c != "unsupported" {
-		t.Fatal(c)
+	// options are a what-if now (whatif.go): X is defined there, not in the project
+	wi := asMap(t, le.ok("gmpp.defines", le.proj(map[string]any{"options": map[string]any{"defines": []string{"X"}}})))
+	hasX := false
+	for _, d := range wi["defined"].([]any) {
+		hasX = hasX || asMap(t, d)["name"] == "X"
+	}
+	if !hasX || names["X"] {
+		t.Fatalf("what-if defines: %v", wi)
 	}
 	if c := le.code("gmpp.options.set", le.proj(map[string]any{"patch": map[string]any{"addDefines": []string{"="}}})); c != "bad-request" {
 		t.Fatal(c)

@@ -741,6 +741,7 @@ func (s *Service) callStanding(c diskbridge.Caller, p json.RawMessage) (any, err
 type planReq struct {
 	projRef
 	Argv       []string          `json:"argv"`
+	Entry      string            `json:"entry"`
 	MincPath   string            `json:"mincPath"`
 	Game       string            `json:"game"`
 	OnceAnchor string            `json:"onceAnchor"`
@@ -757,15 +758,34 @@ type planReq struct {
 	MaxReplies int                    `json:"maxReplies"`
 }
 
-// argvOf is the umpp command line of the plan: the call's own, else the project's -D, -I, the
-// minc option and the first root.
+// argvOf is the umpp command line of the plan. The call's "argv" is umpp-style (-DNAME[=v], -Idir,
+// -uf, -w, -b, -imacros f, --game g ...) and "entry" the main file:
+//   - argv holding an input file (the old form) and no entry: used as it is;
+//   - otherwise the line is the project's -D and -I, then argv, then --minc when mincPath is given,
+//     then the entry (default: the project's first root);
+//   - an entry together with an input file in argv is "bad-request", and so is a flag umpp does not
+//     have (named in the message).
 func argvOf(pr *api.Project, a planReq) ([]string, error) {
-	if len(a.Argv) > 0 {
+	entry, err := cleanEntry(a.Entry)
+	if err != nil {
+		return nil, err
+	}
+	hasInput, err := checkArgv(a.Argv)
+	if err != nil {
+		return nil, err
+	}
+	if hasInput {
+		if entry != "" {
+			return nil, &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: "entry and an input file in argv: give one of them"}
+		}
 		return a.Argv, nil
 	}
 	cfg := pr.Config()
-	if len(cfg.Roots) == 0 {
-		return nil, &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: "the project names no entry file (roots) and the call gave no argv"}
+	if entry == "" {
+		if len(cfg.Roots) == 0 {
+			return nil, &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: "the project names no entry file (roots) and the call gave no entry or argv input"}
+		}
+		entry = cfg.Roots[0]
 	}
 	var v []string
 	for _, d := range cfg.Defines {
@@ -774,10 +794,60 @@ func argvOf(pr *api.Project, a planReq) ([]string, error) {
 	for _, i := range cfg.Include {
 		v = append(v, "-I"+i)
 	}
+	v = append(v, a.Argv...)
 	if a.MincPath != "" {
 		v = append(v, "--minc", a.MincPath)
 	}
-	return append(v, cfg.Roots[0]), nil
+	return append(v, entry), nil
+}
+
+// checkArgv walks an umpp command line as gmpp.ParseCommandLine does and refuses what it would take
+// for a file: a flag that does not exist, or one that is known but means nothing here. hasInput says
+// the line names an input file (or "-c").
+func checkArgv(argv []string) (hasInput bool, err error) {
+	bad := func(m string) error { return &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: m} }
+	noMore := false
+	for i := 0; i < len(argv) && argv[i] != "" && argv[i] != "0"; i++ {
+		a := argv[i]
+		if noMore || !strings.HasPrefix(a, "-") {
+			hasInput = true
+			continue
+		}
+		value := func() error {
+			if i+1 >= len(argv) {
+				return bad("argv: the argument to `" + a + "' is missing")
+			}
+			i++
+			return nil
+		}
+		switch {
+		case a == "-":
+			noMore = true
+		case a == "-c":
+			hasInput = true
+		case a == "-b" || a == "-uf" || a == "-w" || a == "-d" || a == "-dd" || a == "-dl":
+		case strings.HasPrefix(a, "-D") || strings.HasPrefix(a, "-I"):
+			if len(a) == 2 {
+				if err := value(); err != nil {
+					return false, err
+				}
+			}
+		case a == "-imacros" || a == "-dpre" || a == "-dpost":
+			if err := value(); err != nil {
+				return false, err
+			}
+		case a == "--compat" || a == "--game" || a == "--minc":
+			if err := value(); err != nil {
+				return false, err
+			}
+		case strings.HasPrefix(a, "--compat=") || strings.HasPrefix(a, "--game=") || strings.HasPrefix(a, "--minc="):
+		case a == "-e" || a == "-h" || a == "-v" || a == "-ds" || a == "-tf":
+			return false, bad("argv: the flag " + a + " is not supported in a plan")
+		default:
+			return false, bad("argv: unknown flag " + a)
+		}
+	}
+	return hasInput, nil
 }
 
 type compiledInfo struct {
