@@ -113,6 +113,10 @@ package gmppsvc
 //	                  puts hand-edited or missing files of existing/ back as the baseline writes them.
 //	gmpp.baseline.compare {P, game}                -> {diff: api.SnapshotDiff | null}
 //	                  what the last move of the game's baseline changed (the earlier snapshot against the current one).
+//	gmpp.cache.get {P, kind, key} -> {found, at?, payload?}   gmpp.cache.put {P, kind, key, payload} -> {at}
+//	gmpp.cache.clear {P, kind?} -> {removed}   gmpp.cache.fingerprint {P} -> {fingerprint}
+//	                  the editor's derived-data cache (cache.go): outside the project, per project folder, disposable,
+//	                  File Manager caller only; the folder is <settings folder>/cache/projects/<hash>/<kind>-<hash>.json.
 //	gmpp.upload.plan {P, entry?, argv?[], mincPath?, game?, onceAnchor?, chunkSize?, buildId?, trailer?,
 //	                  recreate?{name:bool}, adopt?{name:"#N"}, passwords?{name:str}, session?}
 //	                                              -> {planId, compiled:{commands,creates,diagnostics?,fatal?}, schedule: api.UploadSchedule}

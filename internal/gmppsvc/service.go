@@ -17,12 +17,13 @@ import (
 
 // Service keeps the open gmpp projects (one per root and folder) and registers the "gmpp.*" methods.
 type Service struct {
-	b  *diskbridge.Bridge
-	mu sync.Mutex
-	pr map[string]*opening
-	wb wbState    // the outputs the workbench calls keep (workbench.go)
-	lc lintCache  // the project-wide lint findings by handle and generation (lintOf)
-	lv *liveState // jobs, plans, store locks and the live options (live.go); the game calls need lv.o.Hub (EnableLive)
+	b        *diskbridge.Bridge
+	mu       sync.Mutex
+	pr       map[string]*opening
+	wb       wbState    // the outputs the workbench calls keep (workbench.go)
+	lc       lintCache  // the project-wide lint findings by handle and generation (lintOf)
+	cacheDir string     // the derived-data cache's folder (cache.go); "" = none
+	lv       *liveState // jobs, plans, store locks and the live options (live.go); the game calls need lv.o.Hub (EnableLive)
 }
 
 type opening struct {
@@ -313,6 +314,7 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 	s.registerWorkbench(d)
 	s.registerSync(d)
 	s.registerBaseline(d)
+	s.registerCache(d)
 	s.registerHighlight(d)
 }
 

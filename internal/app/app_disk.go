@@ -72,6 +72,8 @@ func (a *App) diskDispatcher() (*diskbridge.Dispatcher, error) {
 	})
 	gs := gmppsvc.New(br)
 	a.enableGmppLive(gs)
+	// derived data (the last check of a project against a game): outside the project, disposable
+	gs.SetCacheDir(filepath.Join(cfg.Dir(), "cache"))
 	gs.Register(d)
 	a.disk.br, a.disk.disp = br, d
 	return d, nil
