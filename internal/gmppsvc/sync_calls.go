@@ -37,6 +37,7 @@ func (s *Service) registerSync(d *diskbridge.Dispatcher) {
 	}
 	live("gmpp.suggestDefines", s.callSuggestDefines)
 	live("gmpp.match", s.callMatch)
+	live("gmpp.recognise", s.callRecognise)
 	live("gmpp.match.adopt", s.callMatchAdopt)
 }
 
@@ -231,5 +232,35 @@ func (s *Service) callSuggestDefines(c diskbridge.Caller, p json.RawMessage) (an
 			return nil, err
 		}
 		return map[string]any{"suggestion": sg}, err
+	})
+}
+
+// gmpp.recognise {P, session?, maxObjects?=20, id?, timeoutMs?} -> {recognition: api.Recognition, fetch?: FetchSummary}
+//
+// Reads, never writes: a bounded sample of the objects existing/ names is read from the game and each attribute is
+// compared with the text existing/ holds, to say whether the game is the database existing/ was taken from
+// (class "original"), has changed since ("close") or is another game ("other"). A long call (job fields).
+func (s *Service) callRecognise(c diskbridge.Caller, p json.RawMessage) (any, error) {
+	a, err := diskbridge.Decode[struct {
+		liveReq
+		MaxObjects int `json:"maxObjects"`
+	}](p)
+	if err != nil {
+		return nil, err
+	}
+	pr, err := s.open(s.viewOf(c), a.Root, a.Dir)
+	if err != nil {
+		return nil, gerr(err)
+	}
+	return s.runJob(c, "gmpp.recognise", a.liveReq, func(ctx context.Context, pg prog) (any, error) {
+		t, err := s.transport(ctx, a.liveReq, pg)
+		if err != nil {
+			return nil, err
+		}
+		rec, err := pr.Recognise(ctx, t, api.RecogniseOptions{FetchOptions: fetchOpts(pg, nil), MaxObjects: a.MaxObjects})
+		if rec == nil {
+			return nil, err
+		}
+		return map[string]any{"recognition": rec}, err
 	})
 }

@@ -86,6 +86,12 @@ package gmppsvc
 //	                  "ambiguous"|"none", game?, gameName?, confidence, auto, identical, different, absent, extra,
 //	                  sameAttrs?, differAttrs?, absentAttrs?, extraAttrs?, alternatives?[{game,name,confidence,...}]};
 //	                  counts, auto, identity, read[], problems?, notes?. Reads only; a long call (job fields).
+//	gmpp.recognise {P, session?, maxObjects?=20}  -> {recognition: api.Recognition}
+//	                  is the game the one existing/ came from? Reads a spread of at most maxObjects of the objects existing/ names
+//	                  and compares each attribute with existing/'s text: {class:"original"|"close"|"other", identical, similar,
+//	                  total, sampled, found, candidates, differing[{object,attr,kind:"changed"|"missing",sim?}], differingTotal,
+//	                  objects[] (every object existing/ names: the identity map for gmpp.match.adopt source "existing"),
+//	                  problems?, summary}. Reads only; a long call (job fields).
 //	gmpp.match.adopt {P, session?, game?, map{"#A":"#B"}, source?:"game"|"existing", name?, role?, force?}
 //	                                              -> {adopted: api.AdoptResult, game: api.GameProfile}
 //	                  records the confirmed mapping: the matched texts become games/<id>/base (coverage: objects, in the
