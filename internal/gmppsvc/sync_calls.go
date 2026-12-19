@@ -5,6 +5,7 @@ package gmppsvc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sort"
 
 	"github.com/waypointmu/gmpp/api"
@@ -35,6 +36,161 @@ func (s *Service) registerSync(d *diskbridge.Dispatcher) {
 		})
 	}
 	live("gmpp.suggestDefines", s.callSuggestDefines)
+	live("gmpp.match", s.callMatch)
+	live("gmpp.match.adopt", s.callMatchAdopt)
+}
+
+// gameIDOf is the game id a call works on: the call's, else the project file's, else the library default.
+func gameIDOf(pr *api.Project, game string) string {
+	if game != "" {
+		return game
+	}
+	if g := pr.Config().Game; g != "" {
+		return g
+	}
+	return api.DefaultGame
+}
+
+// profileMap is the dbref mapping the game's profile keeps (nil: none, or no store or profile).
+func profileMap(st *api.Store, game string) (map[int64]int64, error) {
+	if st == nil {
+		return nil, nil
+	}
+	g, err := st.Game(game)
+	if err != nil {
+		if errors.Is(err, api.ErrNoGame) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return g.DBRefMap()
+}
+
+// gmpp.match {P, session?, objects?[], names?{"#N":"name"}, extra?[], candidates?[], noLookup?, maxFetch?,
+// existing?, id?, timeoutMs?} -> {match: api.MatchReport, fetch: FetchSummary}
+//
+// Proposes which object of the game is each object of the project, by similarity (a project with no baseline
+// for the game, or a game whose dbrefs are not the project's). Reads, never writes; applies nothing. The
+// caller confirms a mapping with gmpp.match.adopt.
+func (s *Service) callMatch(c diskbridge.Caller, p json.RawMessage) (any, error) {
+	a, err := diskbridge.Decode[struct {
+		liveReq
+		Objects    []string          `json:"objects"`
+		Names      map[string]string `json:"names"`
+		Extra      []string          `json:"extra"`
+		Candidates []string          `json:"candidates"`
+		NoLookup   bool              `json:"noLookup"`
+		MaxFetch   int               `json:"maxFetch"`
+		Existing   bool              `json:"existing"`
+	}](p)
+	if err != nil {
+		return nil, err
+	}
+	o := api.MatchOptions{NoLookup: a.NoLookup, MaxFetch: a.MaxFetch, Existing: a.Existing}
+	if len(a.Objects) > 0 {
+		if o.Objects, err = parseObjects(a.Objects); err != nil {
+			return nil, err
+		}
+	}
+	if o.Extra, err = parseObjects(a.Extra); err != nil {
+		return nil, err
+	}
+	if len(a.Names) > 0 {
+		o.Names = map[int64]string{}
+		for k, v := range a.Names {
+			ids, err := parseObjects([]string{k})
+			if err != nil {
+				return nil, err
+			}
+			o.Names[ids[0]] = v
+		}
+	}
+	if len(a.Candidates) > 0 {
+		ids, err := parseObjects(a.Candidates)
+		if err != nil {
+			return nil, err
+		}
+		o.Candidates = api.StaticCandidates(ids)
+	}
+	pr, err := s.open(s.viewOf(c), a.Root, a.Dir)
+	if err != nil {
+		return nil, gerr(err)
+	}
+	return s.runJob(c, "gmpp.match", a.liveReq, func(ctx context.Context, pg prog) (any, error) {
+		t, err := s.transport(ctx, a.liveReq, pg)
+		if err != nil {
+			return nil, err
+		}
+		o.FetchOptions = fetchOpts(pg, pr.Objects())
+		pg("match", 0, 1, "")
+		rep, err := pr.MatchGame(ctx, t, o)
+		if rep == nil {
+			return nil, err
+		}
+		pg("match", 1, 1, "")
+		return map[string]any{"match": rep}, err
+	})
+}
+
+// gmpp.match.adopt {P, session?, game?, map{"#A":"#B"}, source?:"game"|"existing", name?, role?, force?,
+// id?, timeoutMs?} -> {adopted: api.AdoptResult, game: api.GameProfile}
+//
+// Records a confirmed mapping: the matched objects' texts (the game's, or the project's existing/) become the
+// base of the game (games/<id>/base, coverage: objects) and the mapping goes into the game's profile.
+// gmpp.sync and gmpp.standing then read the game through it; gmpp.upload.plan refuses a plan for a game whose
+// mapping is not the identity.
+func (s *Service) callMatchAdopt(c diskbridge.Caller, p json.RawMessage) (any, error) {
+	a, err := diskbridge.Decode[struct {
+		liveReq
+		Game   string            `json:"game"`
+		Map    map[string]string `json:"map"`
+		Source string            `json:"source"`
+		Name   string            `json:"name"`
+		Role   string            `json:"role"`
+		Force  bool              `json:"force"`
+	}](p)
+	if err != nil {
+		return nil, err
+	}
+	if err := mustWrite(c); err != nil {
+		return nil, err
+	}
+	if len(a.Map) == 0 {
+		return nil, &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: "map: no object to adopt"}
+	}
+	b := s.viewOf(c)
+	pr, err := s.open(b, a.Root, a.Dir)
+	if err != nil {
+		return nil, gerr(err)
+	}
+	game := gameIDOf(pr, a.Game)
+	return s.runJob(c, "gmpp.match.adopt", a.liveReq, func(ctx context.Context, pg prog) (any, error) {
+		var t api.Transport
+		if a.Source != api.AdoptExisting {
+			st, err := s.transport(ctx, a.liveReq, pg)
+			if err != nil {
+				return nil, err
+			}
+			t = st
+		}
+		var out map[string]any
+		serr := s.withStore(b, a.Root, storePage(pr, a.Dir), true, true, func(st *api.Store) error {
+			res, err := pr.AdoptBase(ctx, t, st, api.AdoptOptions{FetchOptions: fetchOpts(pg, nil), Game: game, Name: a.Name, Role: a.Role, Map: a.Map, Source: a.Source, Force: a.Force})
+			if err != nil {
+				return err
+			}
+			g, gerr := st.Game(game)
+			if gerr != nil {
+				return gerr
+			}
+			out = map[string]any{"adopted": res, "game": g}
+			return nil
+		})
+		if serr != nil {
+			return nil, serr
+		}
+		return out, nil
+	})
 }
 
 // gmpp.suggestDefines {P, session?, objects?[], maxFlags?, id?, timeoutMs?}

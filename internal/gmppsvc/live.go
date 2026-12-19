@@ -727,7 +727,11 @@ func (s *Service) callSync(c diskbridge.Caller, p json.RawMessage) (any, error) 
 		var rerr error
 		serr := s.withStore(b, a.Root, storePage(pr, a.Dir), a.Apply, false, func(st *api.Store) error {
 			pg("sync", 0, 1, "")
-			o := api.SyncOptions{Store: st, Game: a.Game, Base: a.Base, Build: a.Build, Apply: a.Apply, AdoptAdded: a.AdoptAdded, DropInlineComments: a.DropInlineComments, Only: only, OnlyObjects: onlyObjs}
+			m, merr := profileMap(st, gameIDOf(pr, a.Game))
+			if merr != nil {
+				return merr
+			}
+			o := api.SyncOptions{Map: m, Store: st, Game: a.Game, Base: a.Base, Build: a.Build, Apply: a.Apply, AdoptAdded: a.AdoptAdded, DropInlineComments: a.DropInlineComments, Only: only, OnlyObjects: onlyObjs}
 			rep, fr, err := pr.SyncLive(ctx, t, o, fetchOpts(pg, pr.Objects()))
 			out = map[string]any{"report": rep, "fetch": summarize(fr, a.IncludeDump), "applied": a.Apply && err == nil && rep != nil}
 			rerr = err
@@ -777,7 +781,11 @@ func (s *Service) callStanding(c diskbridge.Caller, p json.RawMessage) (any, err
 		var out map[string]any
 		var rerr error
 		serr := s.withStore(b, a.Root, storePage(pr, a.Dir), false, false, func(st *api.Store) error {
-			o := api.StandingOptions{Store: st, Game: a.Game, Base: a.Base, Build: a.Build, VerifyWrites: a.VerifyWrites, NoText: a.NoText, Unchanged: a.Unchanged, BaseFromExisting: a.BaseFromExisting == nil || *a.BaseFromExisting}
+			m, merr := profileMap(st, gameIDOf(pr, a.Game))
+			if merr != nil {
+				return merr
+			}
+			o := api.StandingOptions{Map: m, Store: st, Game: a.Game, Base: a.Base, Build: a.Build, VerifyWrites: a.VerifyWrites, NoText: a.NoText, Unchanged: a.Unchanged, BaseFromExisting: a.BaseFromExisting == nil || *a.BaseFromExisting}
 			rep, fr, err := pr.StandingLive(ctx, t, o, fetchOpts(pg, pr.Objects()))
 			out = map[string]any{"report": rep, "fetch": summarize(fr, false)}
 			rerr = err
@@ -956,7 +964,19 @@ func (s *Service) callUploadPlan(c diskbridge.Caller, p json.RawMessage) (any, e
 				pace = t.Pace()
 			}
 		}
-		sched := api.UploadPlan(api.UploadInput{Compiled: comp, MincPath: a.MincPath, Minc: MincFS{fsys}, Passwords: a.Passwords, Pace: pace,
+		var dbMap map[string]string
+		if a.Game != "" {
+			// a game whose objects have other dbrefs than the project's is not uploaded to (the plan says so)
+			_ = s.withStore(b, a.Root, storePage(pr, a.Dir), false, false, func(st *api.Store) error {
+				if st != nil {
+					if g, gerr := st.Game(a.Game); gerr == nil {
+						dbMap = g.Map
+					}
+				}
+				return nil
+			})
+		}
+		sched := api.UploadPlan(api.UploadInput{DBRefMap: dbMap, Compiled: comp, MincPath: a.MincPath, Minc: MincFS{fsys}, Passwords: a.Passwords, Pace: pace,
 			Options: api.UploadPlanOptions{ChunkSize: a.ChunkSize, OnceAnchor: a.OnceAnchor, BuildID: a.BuildID, Trailer: a.Trailer, Recreate: a.Recreate, Adopt: a.Adopt}})
 		sched.Problems = append(sched.Problems, userProblems...)
 		s.keepPlan(&planEntry{caller: c.ID, root: a.Root, dir: mustClean(a.Dir), sched: sched, argv: argv, mincPath: a.MincPath, game: a.Game, maxReplies: a.MaxReplies})

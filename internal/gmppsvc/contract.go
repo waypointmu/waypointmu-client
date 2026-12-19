@@ -78,6 +78,20 @@ package gmppsvc
 //	                  the switches the project tests): {defines, add[], remove[], same, role?, created, reasons[],
 //	                  candidates[{name,flags,defines,units,equal,differ,absent,score,chosen?}], fetched[], problems?}.
 //	                  Nothing is written; gmpp.options.set puts the answer in force. A long call (job fields).
+//	gmpp.match {P, session?, objects?[], names?{"#N":"name"}, extra?[], candidates?[], noLookup?, maxFetch?, existing?}
+//	                                              -> {match: api.MatchReport}
+//	                  proposes which object of the game is each project object, by similarity (no baseline needed): the
+//	                  same dbref when its attributes are alike, else the best candidate (name lookup of the hints, or the
+//	                  candidates given). objects[] of the report: {project, name?, attrs, status:"same"|"matched"|
+//	                  "ambiguous"|"none", game?, gameName?, confidence, auto, identical, different, absent, extra,
+//	                  sameAttrs?, differAttrs?, absentAttrs?, extraAttrs?, alternatives?[{game,name,confidence,...}]};
+//	                  counts, auto, identity, read[], problems?, notes?. Reads only; a long call (job fields).
+//	gmpp.match.adopt {P, session?, game?, map{"#A":"#B"}, source?:"game"|"existing", name?, role?, force?}
+//	                                              -> {adopted: api.AdoptResult, game: api.GameProfile}
+//	                  records the confirmed mapping: the matched texts become games/<id>/base (coverage: objects, in the
+//	                  project's dbrefs) and the profile keeps map. gmpp.sync and gmpp.standing then read the game through
+//	                  the profile's map; gmpp.upload.plan with that game is refused (problem kind "mapped-dbrefs") while
+//	                  the map is not the identity. A long call (job fields); needs write permission.
 //	gmpp.upload.plan {P, entry?, argv?[], mincPath?, game?, onceAnchor?, chunkSize?, buildId?, trailer?,
 //	                  recreate?{name:bool}, adopt?{name:"#N"}, passwords?{name:str}, session?}
 //	                                              -> {planId, compiled:{commands,creates,diagnostics?,fatal?}, schedule: api.UploadSchedule}
