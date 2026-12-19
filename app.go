@@ -645,6 +645,17 @@ func (a *App) TfKeyBindings() ([]string, error) {
 	return nonNil(e.KeyBindings()), nil
 }
 
+// TfVars is the window's TinyFugue variables that have changed since the engine started (wrap,
+// wrapsize, wrapspace, wrappunct, visual, more): the window pulls them once when it loads, then the
+// tfvar events keep it current.
+func (a *App) TfVars() (map[string]string, error) {
+	e, err := a.engine()
+	if err != nil {
+		return nil, err
+	}
+	return e.TFVars(), nil
+}
+
 // TfKey runs a bound key with the input line.
 func (a *App) TfKey(id, seq, text string, cursor int) (engine.KeyResult, error) {
 	if r := a.remote(id); r != nil {
