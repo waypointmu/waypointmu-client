@@ -8,9 +8,10 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/wailsapp/go-webview2 v1.0.19
 	github.com/wailsapp/wails/v2 v2.10.2
-	github.com/waypointmu/gmcpkg v0.1.0-beta2
-	github.com/waypointmu/gtfparser v0.0.25
-	github.com/waypointmu/waypointmu v0.4.0
+	// gmpp is a sibling checkout (../gmpp) until it is tagged; every repo lives beside the others under squat/.
+	github.com/waypointmu/gmpp v0.0.0
+	github.com/waypointmu/gtfparser v0.1.0
+	github.com/waypointmu/waypointmu v0.4.2
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.50.0
 )
@@ -47,6 +48,7 @@ require (
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasttemplate v1.2.2 // indirect
 	github.com/wailsapp/mimetype v1.4.1 // indirect
+	github.com/waypointmu/gmcpkg v0.1.0-beta2 // indirect
 	github.com/waypointmu/go-pcre v0.1.0 // indirect
 	github.com/waypointmu/gopher-lua v1.1.3-0.20261208054430-a5af2c50a6fc // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
@@ -67,8 +69,5 @@ require (
 replace github.com/wailsapp/go-webview2 => ./third_party/go-webview2
 
 replace github.com/go-quickjs/go-quickjs => github.com/itsnotyoutoday/go-quickjs v0.0.0-20261215172623-78a207193993
-
-// gmpp is a sibling checkout (../gmpp) until it is tagged; every repo lives beside the others under squat/.
-require github.com/waypointmu/gmpp v0.0.0
 
 replace github.com/waypointmu/gmpp => ../gmpp
