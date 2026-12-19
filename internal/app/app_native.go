@@ -32,3 +32,7 @@ func clickedNotification(session string) {
 		f(session)
 	}
 }
+
+// ScreenReaderActive says whether the operating system reports a screen reader running (VoiceOver, NVDA, JAWS and
+// Narrator, Orca). Advisory only: the UI offers Accessibility mode on it (waypointmu-ui-common docs/accessibility-mode.md).
+func (a *App) ScreenReaderActive() bool { return platform.ScreenReaderActive() }
