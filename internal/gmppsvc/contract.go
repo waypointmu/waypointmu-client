@@ -92,6 +92,27 @@ package gmppsvc
 //	                  project's dbrefs) and the profile keeps map. gmpp.sync and gmpp.standing then read the game through
 //	                  the profile's map; gmpp.upload.plan with that game is refused (problem kind "mapped-dbrefs") while
 //	                  the map is not the identity. A long call (job fields); needs write permission.
+//	gmpp.baseline.status {P, game?}                -> {status: api.BaselineStatus, store: bool, game?: {id, hasBaseline, snapshot?, objects, created?, moves}}
+//	                  existing/ is the working view of ONE game's baseline: status says which game the folder shows
+//	                  (labeled, game, snapshot, created, files) and which files were edited by hand (edited[], missing[]).
+//	                  hasFiles: existing/ has files and no label yet (the next bind takes them as the project's own game).
+//	gmpp.baseline.bind {P, game?, edited?:""|"keep"|"discard"} -> {bind: api.BindBaselineResult}
+//	                  binds the folder to the game the project is bound to: the folder's game is saved in the store (its
+//	                  files are checked against their hashes; hand edits: keep = a new snapshot of that game, discard =
+//	                  dropped, "" = nothing changes and outcome is "needs-choice" with edited[]), the game's baseline is
+//	                  written into existing/ (outcome "switched"; "unchanged" when it shows it; "no-baseline" when the
+//	                  game has none: existing/ still shows the earlier game), existing/ALL.mush is regenerated, changes/
+//	                  is never touched. The result also carries the game's profile (defines, dbref map) and the files
+//	                  written and removed. game "": nothing changes. Needs write permission.
+//	gmpp.baseline.create {P, session?, game, objects?[], edited?} -> {created: api.CreateBaselineResult}
+//	                  reads the project's tracked and discovered objects (or objects) through the session, read-only,
+//	                  makes them the game's baseline (a refresh is a NEW snapshot laid over the earlier one, with diff
+//	                  saying what changed), splits them into existing/ (one file per object) and labels the folder.
+//	                  A long call (job fields); needs write permission.
+//	gmpp.baseline.restore {P, files?[]}            -> {restored: string[]}
+//	                  puts hand-edited or missing files of existing/ back as the baseline writes them.
+//	gmpp.baseline.compare {P, game}                -> {diff: api.SnapshotDiff | null}
+//	                  what the last move of the game's baseline changed (the earlier snapshot against the current one).
 //	gmpp.upload.plan {P, entry?, argv?[], mincPath?, game?, onceAnchor?, chunkSize?, buildId?, trailer?,
 //	                  recreate?{name:bool}, adopt?{name:"#N"}, passwords?{name:str}, session?}
 //	                                              -> {planId, compiled:{commands,creates,diagnostics?,fatal?}, schedule: api.UploadSchedule}
