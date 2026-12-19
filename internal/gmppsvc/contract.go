@@ -241,3 +241,42 @@ package gmppsvc
 //	      writes the `#define NAME #dbref` include file from the `NAME | #dbref` reply lines. An existing file is "exists"
 //	      and untouched unless overwrite:true; no such lines is written:false with the reason. uploadResultId is the id
 //	      of a gmpp.upload.run (the host keeps the last 8 results per caller; else "not-found").
+
+// Highlighting (syntax highlighting as data; the vocabulary of classes and flags is gmpp's docs/highlight.md).
+// No game session. With "file" the call reads the open project (any caller that may read the file); with
+// "text" and no file it is a pure function of the text: no project, no root, and no policy beyond the
+// caller's identity (the object editor and any package caller may use it). Both calls run behind the panic guard.
+//
+//	gmpp.highlight {P?, file?, text?, dialect?="auto"|"mush"|"lisp"|"umpp", defines?[], deprecated?[],
+//	                range?{fromLine,toLine}, state?, maxBytes?, checkpointEvery?, markUnclosed?}
+//	      -> {file?, generation?, tokens:[{s,e,us,ue,c,f?,d?,r?}], classesVersion, partial?, fromLine, toLine, state,
+//	          checkpoints?[{line,offset,state}], took(ns), tookMs}
+//	      Needs file (a path of the project P={root,dir}, root-relative) or text (or both: text is then read in place of the
+//	      file's, the project is not changed; an unsaved buffer from gmpp.updateFile is what a file call reads without it).
+//	      Token: s,e = byte offsets (end exclusive); us,ue = the same in UTF-16 code units (what a JavaScript string and
+//	      CodeMirror index by); c = class name; f = flag bitset, absent when 0: unknown 1, deprecated 2, dynamic 4,
+//	      off 8, lazy 16, broken 32, dropped 64; d = bracket depth, absent when 0; r = reference (function: index
+//	      into gmpp's function table, command: into its command names, macro-use: byte offset of the macro name in its
+//	      #define in this text), absent for none. Tokens are sorted and never overlap; text no token covers is plain.
+//	      classesVersion is 1; it changes when a class is added, renamed or removed.
+//	      With file, the project supplies: the macros of the build (the defines report of the first root: active options and
+//	      preset, -D values, source #defines, function-like macros; the set is closed, so a bare name in an #if that no
+//	      macro has is flagged unknown) and the off lines (gmpp.offlines' own, for the project's text; for a text given with
+//	      the call, the project's scanner over it). "defines" ("NAME", "NAME=value", "F(a,b)=body") replaces the project's
+//	      macros; on a pure call it sets the macros the text's #if/#ifdef are evaluated with (the branch not taken is
+//	      flag off); a pure call without defines marks no off lines. deprecated: function (lower case) and macro names to flag.
+//	      range{fromLine,toLine} (1-based, inclusive) keeps only the tokens that touch those lines; the text before them is
+//	      still read for the state. state: the text starts at a logical line with that state (a window): the state of an
+//	      earlier result, as returned. maxBytes: longer text reads coarsely (0: 1 MiB, negative: no limit); partial says it
+//	      did. A text over the bridge's size cap is "too-large". checkpointEvery n: also return the state at the start of
+//	      every nth logical line. markUnclosed: flag as broken the [ { ( nothing closes (whole-text runs only; off by default
+//	      so incremental results equal full ones). fromLine/toLine in the result: the lines the tokens cover; state: the state at the
+//	      start of the next line (plain JSON; send it back as is). took is the library's call plus the project's lookup.
+//	gmpp.highlight.lines {P?, file?, text?, dialect?, defines?[], deprecated?[], maxBytes?, checkpointEvery?, fromLine, toLine, state}
+//	      -> as gmpp.highlight (tokens of the logical lines that hold fromLine..toLine; the last one may reach past toLine)
+//	      Incremental re-highlighting: text is the WHOLE text (offsets are in it), state the state at the start of fromLine, which
+//	      must be the first line of a logical line (a checkpoint's line, or the next line after a previous result's toLine).
+//	      Re-highlight from the last checkpoint at or before the edited line; stop when the returned state Equals the one the
+//	      earlier run had at that line (the tokens are then the same from there on), else go on to the end. Same options as the run
+//	      that made the state (defines, dialect). fromLine < 1, toLine < fromLine, or a state that is not one is "bad-request".
+//	      A missing file is "not-found"; a file outside the root "outside-root"; unreadable ones the bridge's own codes.

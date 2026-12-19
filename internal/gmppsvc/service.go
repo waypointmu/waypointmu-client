@@ -300,6 +300,7 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 	s.registerLive(d)
 	s.registerProject(d)
 	s.registerWorkbench(d)
+	s.registerHighlight(d)
 }
 
 func firstErr(a, b error) error {
