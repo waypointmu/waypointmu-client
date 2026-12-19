@@ -18,7 +18,7 @@ type Service struct {
 	b  *diskbridge.Bridge
 	mu sync.Mutex
 	pr map[string]*opening
-	lv *liveState // the live flows (live.go); nil until EnableLive
+	lv *liveState // jobs, plans, store locks and the live options (live.go); the game calls need lv.o.Hub (EnableLive)
 }
 
 type opening struct {
@@ -29,7 +29,7 @@ type opening struct {
 
 // New makes a Service over the bridge. A project is dropped when its root's grant is removed.
 func New(b *diskbridge.Bridge) *Service {
-	s := &Service{b: b, pr: map[string]*opening{}}
+	s := &Service{b: b, pr: map[string]*opening{}, lv: newLiveState(LiveOptions{})}
 	b.OnRootRemoved(s.dropRoot)
 	return s
 }
@@ -151,6 +151,7 @@ func checkText(t string) error {
 //	gmpp.canonical   {text, options?}              -> api.CanonicalResult     pure
 //	gmpp.format      {text, options?}              -> api.FormatResult        pure
 //	gmpp.*           live methods (fetch, sync, standing, upload.*, games.*, init, cancel, session.current): see live.go and contract.go
+//	gmpp.*           project calls (units, outline, refs, plans, add/remove, config, store, base ...): see project_calls.go and contract.go
 func (s *Service) Register(d *diskbridge.Dispatcher) {
 	d.HandleCaller("gmpp.detect", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[struct{ Name, Head string }](p)
@@ -294,6 +295,7 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 		return r, gerr(err)
 	})
 	s.registerLive(d)
+	s.registerProject(d)
 }
 
 func firstErr(a, b error) error {

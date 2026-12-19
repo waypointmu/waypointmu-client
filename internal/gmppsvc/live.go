@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/waypointmu/gmpp/api"
+	"github.com/waypointmu/gmpp/minc"
 	"github.com/waypointmu/gmpp/store"
 
 	"github.com/waypointmu/waypointmu-client/internal/diskbridge"
@@ -63,7 +64,8 @@ type liveState struct {
 	seq   int
 	plans map[string]*planEntry
 	order []string
-	locks map[string]bool // store paths in use
+	locks map[string]bool      // store paths in use
+	ids   map[string]identInfo // identity of the account on each game session, read when a call connected
 }
 
 type job struct {
@@ -82,15 +84,23 @@ type planEntry struct {
 
 const maxPlans = 16
 
-// EnableLive turns the live methods on. Call it before Register.
-func (s *Service) EnableLive(o LiveOptions) {
+func newLiveState(o LiveOptions) *liveState {
 	if o.CancelGrace <= 0 {
 		o.CancelGrace = 5 * time.Second
 	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	s.lv = &liveState{o: o, jobs: map[string]*job{}, plans: map[string]*planEntry{}, locks: map[string]bool{}}
+	return &liveState{o: o, jobs: map[string]*job{}, plans: map[string]*planEntry{}, locks: map[string]bool{}, ids: map[string]identInfo{}}
+}
+
+// EnableLive turns the game calls on (the project calls and their jobs work without it). Call it
+// before Register.
+func (s *Service) EnableLive(o LiveOptions) {
+	n := newLiveState(o)
+	s.lv.mu.Lock()
+	s.lv.o = n.o
+	s.lv.mu.Unlock()
 }
 
 func unsupported() error {
@@ -120,7 +130,8 @@ func (s *Service) registerLive(d *diskbridge.Dispatcher) {
 	live("gmpp.games.get", s.callGamesGet)
 	live("gmpp.games.save", s.callGamesSave)
 	live("gmpp.init", s.callInit)
-	live("gmpp.cancel", s.callCancel)
+	// cancel works for the project jobs too, which need no game
+	d.HandleCaller("gmpp.cancel", s.callCancel)
 }
 
 // ---- errors and jobs ------------------------------------------------------------------------
@@ -292,7 +303,40 @@ func (s *Service) resolveSession(rq liveReq) (SessionRef, error) {
 	return h.Get(rq.Session)
 }
 
+// identInfo is what the identity probe found on a session, kept until a call asks for a refresh.
+type identInfo struct {
+	Account    string
+	Dbref      string
+	Exempt     bool
+	CanExamine bool
+}
+
+// sessionOut is the session of gmpp.session.current: the host's reference and the identity probe's
+// findings (absent when the probe could not run or failed: identityError says why).
+type sessionOut struct {
+	SessionRef
+	Account       string `json:"account,omitempty"`
+	Dbref         string `json:"dbref,omitempty"`
+	Exempt        *bool  `json:"exempt,omitempty"`
+	CanExamine    *bool  `json:"canExamine,omitempty"`
+	IdentityError string `json:"identityError,omitempty"`
+}
+
+func (s *Service) keepIdentity(session string, t *SessionTransport) {
+	id, _ := t.Identity(context.Background()) // cached by Identify: no game call
+	lv := s.lv
+	lv.mu.Lock()
+	lv.ids[session] = identInfo{Account: id.Account, Dbref: id.Dbref, Exempt: t.Pace().Exempt, CanExamine: id.CanExamine}
+	lv.mu.Unlock()
+}
+
 func (s *Service) callSessionCurrent(c diskbridge.Caller, p json.RawMessage) (any, error) {
+	a, err := diskbridge.Decode[struct {
+		Refresh bool `json:"refresh"`
+	}](p)
+	if err != nil {
+		return nil, err
+	}
 	ref, err := s.lv.o.Hub.Host.Current()
 	if errors.Is(err, ErrNoSession) {
 		return map[string]any{"session": nil}, nil
@@ -300,7 +344,35 @@ func (s *Service) callSessionCurrent(c diskbridge.Caller, p json.RawMessage) (an
 	if err != nil {
 		return nil, liveErr(err)
 	}
-	return map[string]any{"session": ref}, nil
+	out := sessionOut{SessionRef: ref}
+	lv := s.lv
+	lv.mu.Lock()
+	in, have := lv.ids[ref.ID]
+	if ref.State != "connected" {
+		delete(lv.ids, ref.ID) // a session that is not up has no known account
+		have = false
+	}
+	lv.mu.Unlock()
+	if ref.State == "connected" && (a.Refresh || !have) {
+		// one probe (three commands against the quota), then cached per session
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		t := NewSessionTransport(lv.o.Hub, ref.ID, TransportOptions{})
+		if _, err := t.Identify(ctx); err != nil {
+			out.IdentityError = err.Error()
+			have = false
+		} else {
+			s.keepIdentity(ref.ID, t)
+			lv.mu.Lock()
+			in, have = lv.ids[ref.ID], true
+			lv.mu.Unlock()
+		}
+	}
+	if have {
+		ex, ce := in.Exempt, in.CanExamine
+		out.Account, out.Dbref, out.Exempt, out.CanExamine = in.Account, in.Dbref, &ex, &ce
+	}
+	return map[string]any{"session": out}, nil
 }
 
 // transport opens the adapter on the request's session and reads the identity.
@@ -314,6 +386,7 @@ func (s *Service) transport(ctx context.Context, rq liveReq, pg prog) (*SessionT
 	if _, err := t.Identify(ctx); err != nil {
 		return nil, err
 	}
+	s.keepIdentity(ref.ID, t)
 	pg("connect", 1, 1, ref.Name)
 	return t, nil
 }
@@ -395,6 +468,22 @@ func parseObjects(in []string) ([]int64, error) {
 		out = append(out, n)
 	}
 	return out, nil
+}
+
+// parseUnits checks the unit ids ("#N/ATTR") and object ids of a restricted sync and returns them in
+// the form the library takes (the attribute name in upper case).
+func parseUnits(units, objects []string) ([]string, []int64, error) {
+	var only []string
+	for _, u := range units {
+		db, attr, ok := strings.Cut(strings.TrimSpace(u), "/")
+		n, err := strconv.ParseInt(strings.TrimPrefix(db, "#"), 10, 64)
+		if !ok || err != nil || n < 0 || attr == "" || !strings.HasPrefix(db, "#") {
+			return nil, nil, &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: "unit " + strconv.Quote(u) + " is not #N/ATTR"}
+		}
+		only = append(only, "#"+strconv.FormatInt(n, 10)+"/"+strings.ToUpper(attr))
+	}
+	objs, err := parseObjects(objects)
+	return only, objs, err
 }
 
 // FetchSummary is a fetch's outcome without the dump text.
@@ -495,7 +584,15 @@ func (s *Service) callSync(c diskbridge.Caller, p json.RawMessage) (any, error) 
 		Base               string `json:"base"`
 		Build              string `json:"build"`
 		IncludeDump        bool   `json:"includeDump"`
+		// Units ("#N/ATTR") and Objects ("#N") restrict what is applied (in a dry run: planned) to
+		// those attributes and objects; both empty: everything.
+		Units   []string `json:"units"`
+		Objects []string `json:"objects"`
 	}](p)
+	if err != nil {
+		return nil, err
+	}
+	only, onlyObjs, err := parseUnits(a.Units, a.Objects)
 	if err != nil {
 		return nil, err
 	}
@@ -521,7 +618,7 @@ func (s *Service) callSync(c diskbridge.Caller, p json.RawMessage) (any, error) 
 		var rerr error
 		serr := s.withStore(b, a.Root, storePage(pr, a.Dir), a.Apply, false, func(st *api.Store) error {
 			pg("sync", 0, 1, "")
-			o := api.SyncOptions{Store: st, Game: a.Game, Base: a.Base, Build: a.Build, Apply: a.Apply, AdoptAdded: a.AdoptAdded, DropInlineComments: a.DropInlineComments}
+			o := api.SyncOptions{Store: st, Game: a.Game, Base: a.Base, Build: a.Build, Apply: a.Apply, AdoptAdded: a.AdoptAdded, DropInlineComments: a.DropInlineComments, Only: only, OnlyObjects: onlyObjs}
 			rep, fr, err := pr.SyncLive(ctx, t, o, fetchOpts(pg, pr.Objects()))
 			out = map[string]any{"report": rep, "fetch": summarize(fr, a.IncludeDump), "applied": a.Apply && err == nil && rep != nil}
 			rerr = err
@@ -788,6 +885,37 @@ func (s *Service) callUploadRun(c diskbridge.Caller, p json.RawMessage) (any, er
 		}
 		return map[string]any{"result": res}, rerr
 	})
+}
+
+// needsDecision names the steps a stopped run cannot go on from without the caller's say: the run
+// stops at the first step that may have run and is not idempotent (ErrNeedsDecision), which is the
+// last one in the result. Hand its seq back as accept:{"<seq>":true} (send it again) to continue.
+func needsDecision(res *api.UploadResult, err error) []int {
+	out := []int{}
+	if errors.Is(err, api.ErrNeedsDecision) && res != nil && len(res.Steps) > 0 {
+		out = append(out, res.Steps[len(res.Steps)-1].Seq)
+	}
+	return out
+}
+
+// CreateStop is the stop of the creations stage (a minc.StopError): the name that could not be
+// bound and the objects in the game that might be it (adopt one: adopt:{name:"#N"} in the plan, or
+// recreate).
+type CreateStop struct {
+	Name       string   `json:"name"`
+	Candidates []string `json:"candidates"`
+}
+
+func createStop(err error) *CreateStop {
+	var se *minc.StopError
+	if !errors.As(err, &se) {
+		return nil
+	}
+	c := se.Candidates
+	if c == nil {
+		c = []string{}
+	}
+	return &CreateStop{Name: se.Name, Candidates: c}
 }
 
 func (s *Service) callUploadVerify(c diskbridge.Caller, p json.RawMessage) (any, error) {
