@@ -18,6 +18,14 @@ type SessionRef struct {
 	Host  string `json:"host,omitempty"`
 	Port  int    `json:"port,omitempty"`
 	State string `json:"state,omitempty"` // connecting | connected | ended
+	// WorldID is the world the session was opened from (a world of the player's list), when it has one.
+	WorldID string `json:"worldId,omitempty"`
+}
+
+// SessionLister is what a host can add to SessionHost: every session it holds, and the id of the one in front
+// ("" when none). Sessions a capture cannot reach (a world a relay holds) are not listed.
+type SessionLister interface {
+	List() ([]SessionRef, string, error)
 }
 
 // HostCapture is one quiet read asked of the session: the commands only. The host's own capturer

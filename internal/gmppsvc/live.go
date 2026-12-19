@@ -124,6 +124,7 @@ func (s *Service) registerLive(d *diskbridge.Dispatcher) {
 		})
 	}
 	live("gmpp.session.current", s.callSessionCurrent)
+	live("gmpp.session.list", s.callSessionList)
 	live("gmpp.fetch", s.callFetch)
 	live("gmpp.sync", s.callSync)
 	live("gmpp.standing", s.callStanding)
@@ -427,6 +428,60 @@ func (s *Service) callSessionCurrent(c diskbridge.Caller, p json.RawMessage) (an
 		out.Account, out.Dbref, out.Exempt, out.CanExamine = in.Account, in.Dbref, &ex, &ce
 	}
 	return map[string]any{"session": out}, nil
+}
+
+// callSessionList lists the game connections the player has open, the one in front marked by id, each with the
+// identity already known for it. A connected session whose identity is not known has none, unless the call
+// asks identify:true (one probe, 3 commands against that session's quota, for each such session).
+func (s *Service) callSessionList(c diskbridge.Caller, p json.RawMessage) (any, error) {
+	a, err := diskbridge.Decode[struct {
+		Identify bool `json:"identify"`
+	}](p)
+	if err != nil {
+		return nil, err
+	}
+	var refs []SessionRef
+	front := ""
+	if l, ok := s.lv.o.Hub.Host.(SessionLister); ok {
+		if refs, front, err = l.List(); err != nil {
+			return nil, liveErr(err)
+		}
+	} else if cur, cerr := s.lv.o.Hub.Host.Current(); cerr == nil {
+		refs, front = []SessionRef{cur}, cur.ID
+	} else if !errors.Is(cerr, ErrNoSession) {
+		return nil, liveErr(cerr)
+	}
+	out := make([]sessionOut, 0, len(refs))
+	for _, ref := range refs {
+		o := sessionOut{SessionRef: ref}
+		lv := s.lv
+		lv.mu.Lock()
+		in, have := lv.ids[ref.ID]
+		if ref.State != "connected" {
+			delete(lv.ids, ref.ID)
+			have = false
+		}
+		lv.mu.Unlock()
+		if !have && a.Identify && ref.State == "connected" {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			t := NewSessionTransport(lv.o.Hub, ref.ID, TransportOptions{})
+			if _, ierr := t.Identify(ctx); ierr != nil {
+				o.IdentityError = ierr.Error()
+			} else {
+				s.keepIdentity(ref.ID, t)
+				lv.mu.Lock()
+				in, have = lv.ids[ref.ID], true
+				lv.mu.Unlock()
+			}
+			cancel()
+		}
+		if have {
+			ex, ce := in.Exempt, in.CanExamine
+			o.Account, o.Dbref, o.Exempt, o.CanExamine = in.Account, in.Dbref, &ex, &ce
+		}
+		out = append(out, o)
+	}
+	return map[string]any{"sessions": out, "current": front}, nil
 }
 
 // transport opens the adapter on the request's session and reads the identity.

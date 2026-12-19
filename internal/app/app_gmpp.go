@@ -47,10 +47,15 @@ func (h engineHost) list() ([]gmppsvc.SessionRef, string, error) {
 		if s.Link != "" { // a world a relay holds: no capture from here
 			continue
 		}
-		out = append(out, gmppsvc.SessionRef{ID: s.ID, Name: s.Name, Host: s.Host, Port: s.Port, State: s.State})
+		out = append(out, gmppsvc.SessionRef{ID: s.ID, Name: s.Name, Host: s.Host, Port: s.Port, State: s.State, WorldID: s.WorldID})
 	}
 	return out, fg, nil
 }
+
+// List is every session a capture can reach, and the foreground one's id (gmppsvc.SessionLister).
+func (h engineHost) List() ([]gmppsvc.SessionRef, string, error) { return h.list() }
+
+var _ gmppsvc.SessionLister = engineHost{}
 
 // Current is the foreground session: the connection the player is looking at.
 func (h engineHost) Current() (gmppsvc.SessionRef, error) {
