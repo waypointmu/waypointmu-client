@@ -311,6 +311,7 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 	s.registerLive(d)
 	s.registerProject(d)
 	s.registerWorkbench(d)
+	s.registerSync(d)
 	s.registerHighlight(d)
 }
 

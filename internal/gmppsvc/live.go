@@ -124,6 +124,7 @@ func (s *Service) registerLive(d *diskbridge.Dispatcher) {
 		})
 	}
 	live("gmpp.session.current", s.callSessionCurrent)
+	live("gmpp.session.list", s.callSessionList)
 	live("gmpp.fetch", s.callFetch)
 	live("gmpp.sync", s.callSync)
 	live("gmpp.standing", s.callStanding)
@@ -429,6 +430,60 @@ func (s *Service) callSessionCurrent(c diskbridge.Caller, p json.RawMessage) (an
 	return map[string]any{"session": out}, nil
 }
 
+// callSessionList lists the game connections the player has open, the one in front marked by id, each with the
+// identity already known for it. A connected session whose identity is not known has none, unless the call
+// asks identify:true (one probe, 3 commands against that session's quota, for each such session).
+func (s *Service) callSessionList(c diskbridge.Caller, p json.RawMessage) (any, error) {
+	a, err := diskbridge.Decode[struct {
+		Identify bool `json:"identify"`
+	}](p)
+	if err != nil {
+		return nil, err
+	}
+	var refs []SessionRef
+	front := ""
+	if l, ok := s.lv.o.Hub.Host.(SessionLister); ok {
+		if refs, front, err = l.List(); err != nil {
+			return nil, liveErr(err)
+		}
+	} else if cur, cerr := s.lv.o.Hub.Host.Current(); cerr == nil {
+		refs, front = []SessionRef{cur}, cur.ID
+	} else if !errors.Is(cerr, ErrNoSession) {
+		return nil, liveErr(cerr)
+	}
+	out := make([]sessionOut, 0, len(refs))
+	for _, ref := range refs {
+		o := sessionOut{SessionRef: ref}
+		lv := s.lv
+		lv.mu.Lock()
+		in, have := lv.ids[ref.ID]
+		if ref.State != "connected" {
+			delete(lv.ids, ref.ID)
+			have = false
+		}
+		lv.mu.Unlock()
+		if !have && a.Identify && ref.State == "connected" {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			t := NewSessionTransport(lv.o.Hub, ref.ID, TransportOptions{})
+			if _, ierr := t.Identify(ctx); ierr != nil {
+				o.IdentityError = ierr.Error()
+			} else {
+				s.keepIdentity(ref.ID, t)
+				lv.mu.Lock()
+				in, have = lv.ids[ref.ID], true
+				lv.mu.Unlock()
+			}
+			cancel()
+		}
+		if have {
+			ex, ce := in.Exempt, in.CanExamine
+			o.Account, o.Dbref, o.Exempt, o.CanExamine = in.Account, in.Dbref, &ex, &ce
+		}
+		out = append(out, o)
+	}
+	return map[string]any{"sessions": out, "current": front}, nil
+}
+
 // transport opens the adapter on the request's session and reads the identity.
 func (s *Service) transport(ctx context.Context, rq liveReq, pg prog) (*SessionTransport, error) {
 	ref, err := s.resolveSession(rq)
@@ -700,6 +755,8 @@ func (s *Service) callStanding(c diskbridge.Caller, p json.RawMessage) (any, err
 		Game         string `json:"game"`
 		Base         string `json:"base"`
 		Build        string `json:"build"`
+		// BaseFromExisting (default true): when the store has no BASE, the project's existing/ texts are BASE
+		BaseFromExisting *bool `json:"baseFromExisting"`
 	}](p)
 	if err != nil {
 		return nil, err
@@ -720,7 +777,7 @@ func (s *Service) callStanding(c diskbridge.Caller, p json.RawMessage) (any, err
 		var out map[string]any
 		var rerr error
 		serr := s.withStore(b, a.Root, storePage(pr, a.Dir), false, false, func(st *api.Store) error {
-			o := api.StandingOptions{Store: st, Game: a.Game, Base: a.Base, Build: a.Build, VerifyWrites: a.VerifyWrites, NoText: a.NoText, Unchanged: a.Unchanged}
+			o := api.StandingOptions{Store: st, Game: a.Game, Base: a.Base, Build: a.Build, VerifyWrites: a.VerifyWrites, NoText: a.NoText, Unchanged: a.Unchanged, BaseFromExisting: a.BaseFromExisting == nil || *a.BaseFromExisting}
 			rep, fr, err := pr.StandingLive(ctx, t, o, fetchOpts(pg, pr.Objects()))
 			out = map[string]any{"report": rep, "fetch": summarize(fr, false)}
 			rerr = err
