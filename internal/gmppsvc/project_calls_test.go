@@ -309,7 +309,6 @@ func TestAddRemoveAndConfig(t *testing.T) {
 		{"gmpp.add", "bad-request", le.proj(nil)},
 		{"gmpp.add", "bad-request", le.proj(map[string]any{"objects": []string{"banana"}})},
 		{"gmpp.remove", "bad-request", le.proj(map[string]any{"objects": []string{"#x"}})},
-		{"gmpp.config.set", "unsupported", le.proj(map[string]any{"config": map[string]any{}})},
 	} {
 		if got := le.code(c.m, c.p); got != c.code {
 			t.Fatalf("%s: %s", c.m, got)

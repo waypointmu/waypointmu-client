@@ -18,6 +18,7 @@ type Service struct {
 	b  *diskbridge.Bridge
 	mu sync.Mutex
 	pr map[string]*opening
+	wb wbState    // the outputs the workbench calls keep (workbench.go)
 	lv *liveState // jobs, plans, store locks and the live options (live.go); the game calls need lv.o.Hub (EnableLive)
 }
 
@@ -46,6 +47,7 @@ func (s *Service) dropRoot(id string) {
 			delete(s.pr, k)
 		}
 	}
+	s.wb.dropRoot(id)
 }
 
 func fsOf(b *diskbridge.Bridge, root, dir string) FS { return FS{B: b, Root: root, Dir: dir} }
@@ -100,6 +102,7 @@ func (s *Service) closeAs(b *diskbridge.Bridge, root, dir string) {
 	s.mu.Lock()
 	delete(s.pr, key(b.Who(), root, d))
 	s.mu.Unlock()
+	s.wb.dropProject(key(b.Who(), root, d))
 }
 
 // maxText is the largest text a pure text call takes (the bridge's file cap).
@@ -296,6 +299,7 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 	})
 	s.registerLive(d)
 	s.registerProject(d)
+	s.registerWorkbench(d)
 }
 
 func firstErr(a, b error) error {

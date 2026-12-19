@@ -65,6 +65,13 @@ package gmppsvc
 //	                  recreate?{name:bool}, adopt?{name:"#N"}, passwords?{name:str}, session?}
 //	                                              -> {planId, compiled:{commands,creates,diagnostics?,fatal?}, schedule: api.UploadSchedule}
 //	                  (no game commands are sent; passwords stay in memory; the plan is kept 16 plans deep)
+//	                  users?{pattern?,aliases?,defaultUser?,userMap?{script:game},requireAccount?}: cobradeploy's account rules
+//	                  applied to the build before planning (api.ApplyUploadUsers: every marker becomes
+//	                  `\COBRALAUNCH_USER: <game account>`, the default user runs the code before the first marker, blank
+//	                  chunks go; its problems join the schedule's); a bad pattern is "bad-request".
+//	                  maxReplies?: the reply lines a step keeps (0: 50, negative: all; UploadOptions.MaxReplies), so an
+//	                  install's `NAME | #dbref` table is not cut.
+//	                  (the result of every finished run is kept by its job id, 8 deep, for gmpp.extractMinc)
 //	gmpp.upload.run {planId, game?, role?:"reference"|"test", record?=true with a game,
 //	                  resume?: api.UploadResult, accept?{"<seq>":true}, continueOnError?, adoptSingle?,
 //	                  errorPatterns?[]}             -> {result: api.UploadResult, needsDecision: [seq], createStop: null | {name, candidates[]}}
@@ -109,7 +116,7 @@ package gmppsvc
 //	gmpp.remove   {root, dir, objects[]}           -> {removed[], notTracked[], objects[]}
 //	gmpp.config.get {P}                            -> {config: api.Config {roots?,defines?,include?,game?,style?,store?,exclude?,
 //	                                                   extensions?,objects?,protect?,recipe?}}
-//	gmpp.config.set {P, config}                    -> "unsupported" until gmpp api has SetConfig (TODO); gmpp.add/remove change the objects
+//	gmpp.config.set {P, patch, token?}             -> see the workbench calls below (SetConfig); gmpp.add/remove change the objects
 //	gmpp.store.snapshots {P}                       -> {store: bool, snapshots: SnapshotInfo[], refs: Ref[]}
 //	                  SnapshotInfo {id,counter,parent?,created?,source?,objects,coverage:"whole"|"objects"}; Ref {name,id}; store false: lists empty
 //	gmpp.store.diff {P, a, b, detail?=false}       -> {diff: SnapshotDiff {a,b,added[],removed[],changed[],unchanged,attrs?}}   (not-found: no store)
@@ -149,3 +156,88 @@ package gmppsvc
 // host (app_gmpp.go) uses an Engine.Capture(world, cmds, session.CaptureOptions, done) when the engine
 // exports one, and until then the calls that read the game reply "unsupported" (the dev host
 // ConsoleHost runs the same flows against cobralaunch console).
+
+// The workbench calls (preprocessed output, defines, includes, symbols, check, dry run, options and
+// the project file's settings). None needs a game session; any caller may read, the ones marked
+// "write" need a caller that may write (else "read-only"). P = {root, dir} as above, so the entry
+// file of a build is "entry" (the build's own "root" would collide with P.root); it defaults to the
+// project's first root, and any file of the project may be named. Every call builds from the open
+// project's text, UNSAVED BUFFERS (gmpp.updateFile) included.
+//
+// BuildOptions ("options", a what-if build for this call only, the project is not changed):
+//
+//	{ defines?[]"NAME"|"NAME=value", include?[], flags?{strict,wordBoundaries,blankSuppress,imacros},
+//	  overrides?{name:value}, now?(RFC 3339), game?, compat?, generatedMinc? }
+//
+// a field that is absent keeps the project's, one that is present (even []) replaces it.
+// MarkerOptions ("markers"): {pattern?, aliases?, defaultUser?, userMap?{script:game}}; by default only
+// `\COBRALAUNCH_USER: Name` splits the output into accounts.
+//
+// Jobs. output, defines, check and dryrun build the project: they run as jobs (id? timeoutMs? as the
+// long calls above, cancel with gmpp.cancel) that reply {id, status, ...the result}. A job that ends
+// within 50 ms emits NO progress event; one that outlasts it emits "start", "preprocess" 0/1 (output),
+// "defines"/"check"/"dryrun" 0/1, then the 1/1 of the phase and "done" ("gmpp:progress" as above).
+// The build itself cannot be interrupted: a cancel replies "cancelled" and the worker ends alone.
+//
+//	gmpp.output {P, id?, entry?, options?, markers?, range?{from,to}, trailer?=false, includeLines?=false}
+//	      -> {id, status, root, generation, cached, took(ns), tookMs, total(bytes of the text), lineCount, commandCount,
+//	          counts{commands,errors,warnings}, fatal, problems[{severity,message,file?,line?,includedFrom?,fatal?}],
+//	          stderr, markers[{command,line,kind:"user"|"gmpp",user?,game?,verb?,payload?,file?,srcLine?}],
+//	          chunks[{user,marker,first,last,commands,line,game?}], defines[], include[], own, firstLine,
+//	          lines?[OutLine], linesMore?}
+//	      The id IS the job id (the caller's, else generated) and names the output kept on the host: the full
+//	      api.Output (a megabyte for the space tree), the 8 most recent per open project and caller, the same id
+//	      again replaces it, closing the project or revoking the root drops them. range cuts the output to those
+//	      commands (indexes): lines are then numbered as in the whole output (firstLine). includeLines adds the
+//	      first 2000 lines (linesMore says there are more). chunks[0] with user "" and marker -1 is the code
+//	      before the first marker.
+//	      OutLine {n(1-based, whole-output numbering), text, command(index, -1 for none), user?, line?(the source line
+//	               of the first run), origin?{file,line,col,endLine,endCol}}
+//	gmpp.output.lines {id, from?=first, count?=200 (max 2000)}
+//	      -> {id, lines:[OutLine], total(lines), firstLine, next(the from of the next page), done}
+//	gmpp.output.commands {id, from?=0 (a command index), count?=200 (max 2000)}
+//	      -> {id, commands:[{index,line,endLine,kind:"attr-set"|"other"|"trailer",object?,attr?,text(at most 4096 bytes),
+//	          truncated?,bytes(whole length),source:[SourceRange],user?,marker?:"user"|"gmpp",overridden?,tooLong?,unit}],
+//	          listed, total, next(a command index, -1 at the end)}
+//	gmpp.output.locate {id, line, col?=1} -> {id, line, found, command, source:[SourceRange of the command], user?, includedFrom?,
+//	          file?, srcLine?, srcCol?, exact?}   (file/srcLine/srcCol: Output.Locate; exact: the bytes are the typed ones)
+//	gmpp.output.linesAt {id, file, line} -> {id, file, line, lines:[first output line of each command made from it],
+//	          positions:[{line,endLine,command}]}
+//	      an id that is gone (evicted, project closed, another caller's) is "not-found" with a message that says to build again.
+//
+//	gmpp.defines {P, entry?, guesses?=false, ignoredNames?[], defineNames?[], definePatterns?[]} -> {id,status, ...DefinesReport}
+//	      DefinesReport {root,generation,defined[],tested[],notDefined[],guesses[],attributes[],summary}; guesses is the
+//	      heuristic list of undefined capitalised names (35 ms on the 5 000-command tree) and is empty unless asked.
+//	      "options" is refused ("unsupported"): the report is of the project's own build: gmpp.options.set first.
+//	gmpp.includes {P, entry?} -> IncludeTree {root,generation,node,files,missing,ambiguous,cycles,off,outside}   (options: as defines)
+//	gmpp.offlines {P, file} -> {file, ranges:[{from,to}]}   1-based inclusive lines a branch not taken switches off (options: as defines)
+//	gmpp.symbolAt {P, file, line, col} -> SymbolInfo {kind,name,line,col,endCol,definition?,definitions?,value?,detail?,uses?}
+//	gmpp.definitionOf {P, name, entry?} -> {name, found, sites:[DefineSite]}
+//	gmpp.usesOf {P, name, entry?} -> {name, count, uses:[{file,line,kind:"define"|"undef"|"test"|"expansion"}]}
+//	gmpp.suggestRoots {P} -> {roots:[RootCandidate]}   the folder dir need not hold a project
+//	gmpp.check {P, entry?, options?, markers?, maxLine?, needAccount?} -> {id,status, ...CheckSummary}
+//	      CheckSummary {root,generation,outputBytes,outputLines,commands,total,attributes,overridden,objects[{object,commands}],
+//	      created[],once[],chunks[],markers,tooLong[],problems[],errors,warnings,fatal,blocked[],took,text}
+//	gmpp.dryrun {P, entry?, options?, markers?, pace?{ratePerSec,burst,exempt,...}, requireAccount?, chunkSize?}
+//	      -> {id,status, text, estimate{ms,seconds}, commands, problems[], generation}: api.DryRun over an UploadSchedule made
+//	      from the same compile (accounts applied as the upload would; creations (#create) are not planned here).
+//
+//	gmpp.options.get {P} -> {options: OptionsChange{generation,changed,rebuilt,...,defines[],include[],roots[],dirty,units},
+//	      flags, overrides{}, presets{name:{defines,include,note}}, activePreset}
+//	gmpp.options.set {P, patch} (write) -> OptionsChange     in memory only (no reopen, nothing written; "dirty" says the file
+//	      differs); patch = OptionsPatch {roots?[],include?[],defines?[],removeDefines?[],addDefines?[],flags?,
+//	      overrides?{name:value|null},activePreset?,presets?{name:{...}|null}}; a bad one (empty define name ...) is "bad-request".
+//	      Reopening the folder (gmpp.add/remove, gmpp.close) forgets it unless it was saved.
+//	gmpp.config.plan {P, patch?} -> ConfigPlan {path,exists,before,after,changed,reformats,fields[],token}   a patch is applied
+//	      as options.set first (so it needs write access); the file is not written.
+//	gmpp.config.save {P, token} (write) -> {saved, plan}   writes the options the handle holds, atomically (temp file and
+//	      rename through the bridge); "conflict" when the file is not the one the token was made from: plan again.
+//	      NOTE the file is written from the handle's options: keys that were added to it by hand after the open are in plan.fields.
+//	gmpp.config.set {P, patch, token?} (write) -> {change: OptionsChange, plan: ConfigPlan, saved}   SetConfig: options.set,
+//	      plan and save in one step. With token (an earlier config.plan's) a file that changed since is "conflict" and nothing
+//	      is changed; without it the write is made over whatever the file holds now.
+//	gmpp.extractMinc {P, steps?[StepResult] | uploadResultId?, path, overwrite?=false, guard?} (write)
+//	      -> {written, overwrote?, path, bytes?, names:[{name,dbref}], reason?}   path is relative to the project folder; it
+//	      writes the `#define NAME #dbref` include file from the `NAME | #dbref` reply lines. An existing file is "exists"
+//	      and untouched unless overwrite:true; no such lines is written:false with the reason. uploadResultId is the id
+//	      of a gmpp.upload.run (the host keeps the last 8 results per caller; else "not-found").

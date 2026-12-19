@@ -112,7 +112,6 @@ func (s *Service) registerProject(d *diskbridge.Dispatcher) {
 	h("gmpp.config.get", pcall(s, func(_ diskbridge.Caller, _ *diskbridge.Bridge, pr *api.Project, _ projRef) (any, error) {
 		return map[string]any{"config": pr.Config()}, nil
 	}))
-	h("gmpp.config.set", s.callConfigSet)
 	h("gmpp.store.snapshots", pcall(s, s.callSnapshots))
 	h("gmpp.store.diff", pcall(s, s.callStoreDiff))
 	h("gmpp.base.show", pcall(s, s.callBaseShow))
@@ -497,16 +496,6 @@ func uniqueObjects(in []string) map[int64]bool {
 		m[n] = true
 	}
 	return m
-}
-
-// gmpp.config.set: TODO(gmpp api SetConfig): the workbench api worker adds Project.SetConfig (a
-// verified, atomic write of the project file); until it lands the call is "unsupported". The shape
-// reserved: {P, config: api.Config} -> {config}.
-func (s *Service) callConfigSet(c diskbridge.Caller, p json.RawMessage) (any, error) {
-	if err := mustWrite(c); err != nil {
-		return nil, err
-	}
-	return nil, &diskbridge.Error{Code: diskbridge.CodeUnsupported, Message: "changing the project file's settings is not available yet (gmpp api SetConfig); use gmpp.add and gmpp.remove for the tracked objects"}
 }
 
 // ---- the store: snapshots, diff, base -----------------------------------------------------------------------

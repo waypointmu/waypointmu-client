@@ -66,6 +66,9 @@ type liveState struct {
 	order []string
 	locks map[string]bool      // store paths in use
 	ids   map[string]identInfo // identity of the account on each game session, read when a call connected
+	// the results of finished upload runs (by caller and job id, 8 deep) for gmpp.extractMinc
+	results map[string]*api.UploadResult
+	rorder  []string
 }
 
 type job struct {
@@ -74,12 +77,13 @@ type job struct {
 }
 
 type planEntry struct {
-	caller    string
-	root, dir string
-	sched     *api.UploadSchedule
-	argv      []string
-	mincPath  string
-	game      string
+	caller     string
+	root, dir  string
+	sched      *api.UploadSchedule
+	argv       []string
+	mincPath   string
+	game       string
+	maxReplies int
 }
 
 const maxPlans = 16
@@ -196,6 +200,25 @@ type prog func(phase string, done, total int, current string)
 // work returns the reply data, which may be partial together with an error (then the reply is ok
 // with a status, see replyOf) or an error with no data (then it is the reply's error).
 func (s *Service) runJob(c diskbridge.Caller, method string, rq liveReq, work func(ctx context.Context, p prog) (any, error)) (any, error) {
+	return s.runJobQ(c, method, rq, 0, work)
+}
+
+// jobID makes the id of a call: the caller's own or a generated one (the workbench calls need it
+// before the job runs, because the output they keep is named by it).
+func (s *Service) jobID(id string) string {
+	if id != "" {
+		return id
+	}
+	s.lv.mu.Lock()
+	defer s.lv.mu.Unlock()
+	s.lv.seq++
+	return "g" + strconv.Itoa(s.lv.seq)
+}
+
+// runJobQ is runJob with a quiet period: a call that ends within it emits no progress event at all
+// (the cheap workbench calls reply at once), one that outlasts it emits its "start" and what came
+// since, then the rest as usual (the events of a long call are as runJob's).
+func (s *Service) runJobQ(c diskbridge.Caller, method string, rq liveReq, quiet time.Duration, work func(ctx context.Context, p prog) (any, error)) (any, error) {
 	lv := s.lv
 	lv.mu.Lock()
 	id := rq.ID
@@ -216,10 +239,41 @@ func (s *Service) runJob(c diskbridge.Caller, method string, rq liveReq, work fu
 	}
 	lv.jobs[id] = &job{caller: c.ID, cancel: cancel}
 	lv.mu.Unlock()
-	emit := func(phase string, done, total int, cur, status string) {
+	var emu sync.Mutex
+	started, closed := quiet <= 0, false
+	var pend []Progress
+	send := func(ev Progress) {
 		if lv.o.Emit != nil {
-			lv.o.Emit(EventProgress, Progress{ID: id, Method: method, Phase: phase, Done: done, Total: total, Current: cur, Status: status, At: time.Now().UnixMilli()})
+			lv.o.Emit(EventProgress, ev)
 		}
+	}
+	emit := func(phase string, done, total int, cur, status string) {
+		ev := Progress{ID: id, Method: method, Phase: phase, Done: done, Total: total, Current: cur, Status: status, At: time.Now().UnixMilli()}
+		emu.Lock()
+		defer emu.Unlock()
+		switch {
+		case started:
+			send(ev)
+		case phase == "done":
+			closed = true // it ended inside the quiet period: nothing was said, nothing is
+		default:
+			pend = append(pend, ev)
+		}
+	}
+	if quiet > 0 {
+		t := time.AfterFunc(quiet, func() {
+			emu.Lock()
+			defer emu.Unlock()
+			if closed {
+				return
+			}
+			started = true
+			for _, ev := range pend {
+				send(ev)
+			}
+			pend = nil
+		})
+		defer t.Stop()
 	}
 	emit("start", 0, 0, "", "")
 	type res struct {
@@ -697,6 +751,10 @@ type planReq struct {
 	Adopt      map[string]string `json:"adopt"`
 	Passwords  map[string]string `json:"passwords"` // by in-game name; held in memory only, never returned or stored
 	Session    string            `json:"session"`
+	// Users: cobradeploy's account rules applied to the build before it is planned
+	// (api.ApplyUploadUsers); MaxReplies: how many reply lines a step keeps (0: 50, negative: all).
+	Users      *api.UploadUserOptions `json:"users"`
+	MaxReplies int                    `json:"maxReplies"`
 }
 
 // argvOf is the umpp command line of the plan: the call's own, else the project's -D, -I, the
@@ -750,6 +808,14 @@ func (s *Service) callUploadPlan(c diskbridge.Caller, p json.RawMessage) (any, e
 		if err != nil {
 			return err
 		}
+		var userProblems []api.Problem
+		if a.Users != nil && !comp.Fatal {
+			var uerr error
+			comp, userProblems, uerr = api.ApplyUploadUsers(comp, *a.Users)
+			if uerr != nil {
+				return &diskbridge.Error{Code: diskbridge.CodeBadRequest, Message: "users: " + uerr.Error()}
+			}
+		}
 		ci := compiledInfo{Commands: len(comp.Commands), Creates: len(comp.Creates), Diagnostics: comp.Diagnostics, Fatal: comp.Fatal}
 		if comp.Fatal {
 			out = map[string]any{"compiled": ci, "schedule": nil, "planId": ""}
@@ -765,7 +831,8 @@ func (s *Service) callUploadPlan(c diskbridge.Caller, p json.RawMessage) (any, e
 		}
 		sched := api.UploadPlan(api.UploadInput{Compiled: comp, MincPath: a.MincPath, Minc: MincFS{fsys}, Passwords: a.Passwords, Pace: pace,
 			Options: api.UploadPlanOptions{ChunkSize: a.ChunkSize, OnceAnchor: a.OnceAnchor, BuildID: a.BuildID, Trailer: a.Trailer, Recreate: a.Recreate, Adopt: a.Adopt}})
-		s.keepPlan(&planEntry{caller: c.ID, root: a.Root, dir: mustClean(a.Dir), sched: sched, argv: argv, mincPath: a.MincPath, game: a.Game})
+		sched.Problems = append(sched.Problems, userProblems...)
+		s.keepPlan(&planEntry{caller: c.ID, root: a.Root, dir: mustClean(a.Dir), sched: sched, argv: argv, mincPath: a.MincPath, game: a.Game, maxReplies: a.MaxReplies})
 		out = map[string]any{"planId": sched.ID, "compiled": ci, "schedule": sched}
 		return nil
 	})
@@ -855,7 +922,8 @@ func (s *Service) callUploadRun(c diskbridge.Caller, p json.RawMessage) (any, er
 	}
 	record := game != "" && (a.Record == nil || *a.Record)
 	fsys := fsOf(b, pe.root, pe.dir)
-	return s.runJob(c, "gmpp.upload.run", a.liveReq, func(ctx context.Context, pg prog) (any, error) {
+	var kept *api.UploadResult // read only after the job replied (the channel orders it)
+	rep, rerr0 := s.runJob(c, "gmpp.upload.run", a.liveReq, func(ctx context.Context, pg prog) (any, error) {
 		t, err := s.transport(ctx, a.liveReq, pg)
 		if err != nil {
 			return nil, err
@@ -865,7 +933,7 @@ func (s *Service) callUploadRun(c diskbridge.Caller, p json.RawMessage) (any, er
 		serr := s.withStore(b, pe.root, storePage(pr, pe.dir), game != "", game != "", func(st *api.Store) error {
 			now := s.lv.o.Now()
 			recompile := func(context.Context) (*api.Compiled, error) { return api.CompileBuild(fsys, pe.argv, now) }
-			o := api.UploadOptions{Recompile: recompile, ErrorPatterns: a.ErrorPatterns, ContinueOnError: a.ContinueOnError,
+			o := api.UploadOptions{MaxReplies: pe.maxReplies, Recompile: recompile, ErrorPatterns: a.ErrorPatterns, ContinueOnError: a.ContinueOnError,
 				Resume: resume, Accept: accept, AdoptSingle: a.AdoptSingle, Game: game, Role: a.Role,
 				Progress: func(done, total int) { pg("upload", done, total, "") }}
 			if game != "" {
@@ -883,8 +951,42 @@ func (s *Service) callUploadRun(c diskbridge.Caller, p json.RawMessage) (any, er
 		if res == nil {
 			return nil, rerr
 		}
+		kept = res
 		return map[string]any{"result": res}, rerr
 	})
+	if m, ok := rep.(map[string]any); ok && kept != nil {
+		if id, _ := m["id"].(string); id != "" {
+			s.keepResult(c, id, kept)
+		}
+	}
+	return rep, rerr0
+}
+
+const maxResults = 8
+
+// keepResult remembers the result of an upload run for gmpp.extractMinc {uploadResultId}.
+func (s *Service) keepResult(c diskbridge.Caller, id string, r *api.UploadResult) {
+	lv := s.lv
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	if lv.results == nil {
+		lv.results = map[string]*api.UploadResult{}
+	}
+	k := c.ID + "\x00" + id
+	if _, ok := lv.results[k]; !ok {
+		lv.rorder = append(lv.rorder, k)
+	}
+	lv.results[k] = r
+	for len(lv.rorder) > maxResults {
+		delete(lv.results, lv.rorder[0])
+		lv.rorder = lv.rorder[1:]
+	}
+}
+
+func (s *Service) resultOf(c diskbridge.Caller, id string) *api.UploadResult {
+	s.lv.mu.Lock()
+	defer s.lv.mu.Unlock()
+	return s.lv.results[c.ID+"\x00"+id]
 }
 
 // needsDecision names the steps a stopped run cannot go on from without the caller's say: the run
