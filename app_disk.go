@@ -70,7 +70,9 @@ func (a *App) diskDispatcher() (*diskbridge.Dispatcher, error) {
 		// granting happens only here, after the player chose a folder in the native panel
 		return a.PickFolder("Choose a folder to open in the File Manager", "~")
 	})
-	gmppsvc.New(br).Register(d)
+	gs := gmppsvc.New(br)
+	a.enableGmppLive(gs)
+	gs.Register(d)
 	a.disk.br, a.disk.disp = br, d
 	return d, nil
 }

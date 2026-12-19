@@ -105,17 +105,21 @@ const (
 	CodeExists      Code = "exists"
 	CodeNotEmpty    Code = "not-empty"
 	CodeTooLarge    Code = "too-large"
-	CodeConflict    Code = "conflict"    // write: the file changed since expectModTime
-	CodeUnsupported Code = "unsupported" // not available on this OS or in this build
-	CodeDisabled    Code = "disabled"    // the diskFiles capability is off
-	CodePermission  Code = "permission"  // the OS refused (file permissions), or the caller may not do this
-	CodeReadOnly    Code = "read-only"   // the caller's policy forbids changes
-	CodeDenied      Code = "denied"      // the path matches the caller's deny list
-	CodeTrashFull   Code = "trash-full"  // the app trash is at its size cap; nothing was deleted to make room
-	CodeBadRequest  Code = "bad-request" // unknown method or unreadable parameters
-	CodeGmpp        Code = "gmpp"        // the gmpp library returned an error
-	CodePanic       Code = "panic"       // a panic was caught; the process is fine
-	CodeIO          Code = "io"          // anything else the OS said
+	CodeConflict    Code = "conflict"        // write: the file changed since expectModTime
+	CodeUnsupported Code = "unsupported"     // not available on this OS or in this build
+	CodeDisabled    Code = "disabled"        // the diskFiles capability is off
+	CodePermission  Code = "permission"      // the OS refused (file permissions), or the caller may not do this
+	CodeReadOnly    Code = "read-only"       // the caller's policy forbids changes
+	CodeDenied      Code = "denied"          // the path matches the caller's deny list
+	CodeTrashFull   Code = "trash-full"      // the app trash is at its size cap; nothing was deleted to make room
+	CodeBadRequest  Code = "bad-request"     // unknown method or unreadable parameters
+	CodeGmpp        Code = "gmpp"            // the gmpp library returned an error
+	CodeBusy        Code = "busy"            // gmpp live: another call holds the store or the session; try again when it is done
+	CodeCancelled   Code = "cancelled"       // gmpp live: gmpp.cancel (or the call's own timeout) ended the call
+	CodeNoSession   Code = "no-session"      // gmpp live: no open game session to run on
+	CodeConnLost    Code = "connection-lost" // gmpp live: the game connection dropped during the call
+	CodePanic       Code = "panic"           // a panic was caught; the process is fine
+	CodeIO          Code = "io"              // anything else the OS said
 )
 
 // Error is a typed, JSON-serialisable error.

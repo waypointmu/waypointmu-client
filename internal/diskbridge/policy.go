@@ -216,3 +216,20 @@ func (b *Bridge) Policy() Policy { return b.pol.Effective() }
 
 // RootInfo finds a root as this caller's policy sees it.
 func (b *Bridge) RootInfo(id string) (Root, error) { return b.root(id) }
+
+// AbsPath is the absolute path of root-relative page under the caller's policy (denied paths, links
+// that leave the root and, with forWrite, a read-only caller are refused). It is for the one file
+// the library opens by path rather than through the Bridge: a store (a pack file). The file need not
+// exist. The path is for the host's own use and is never returned to the page.
+func (b *Bridge) AbsPath(rootID, page string, forWrite bool) (string, error) {
+	if forWrite {
+		if err := b.writable(page); err != nil {
+			return "", err
+		}
+	}
+	t, err := b.resolve(rootID, page, true)
+	if err != nil {
+		return "", err
+	}
+	return t.abs(), nil
+}

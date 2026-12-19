@@ -10,6 +10,7 @@
 package gmppsvc
 
 import (
+	"errors"
 	"io/fs"
 	"path"
 	"strings"
@@ -88,4 +89,38 @@ func (f FS) Remove(name string) error {
 // Walk implements project.FileSystem: the regular files under Dir, folders starting with "." skipped.
 func (f FS) Walk(fn func(name string, size int64) error) error {
 	return f.B.WalkFiles(f.Root, f.Dir, fn)
+}
+
+// MkdirAll implements project.DirMaker (Init writes into folders it makes).
+func (f FS) MkdirAll(name string) error {
+	p, err := f.name(name)
+	if err != nil {
+		return err
+	}
+	if p == "" {
+		return nil
+	}
+	_, err = f.B.Mkdir(f.Root, p, true)
+	var te *diskbridge.Error
+	if errors.As(err, &te) && te.Code == diskbridge.CodeExists {
+		return nil
+	}
+	return err
+}
+
+var _ project.DirMaker = FS{}
+
+// MincFS is FS as minc.FS (the generated minc file is read and rewritten whole): WriteFile replaces
+// an existing file through a temporary name in the same folder, as the bridge's rule for changing a
+// file is rename over it.
+type MincFS struct{ FS }
+
+// WriteFile implements minc.FS.
+func (m MincFS) WriteFile(name string, data []byte) error {
+	tmp := name + ".gmpp-tmp"
+	_ = m.FS.Remove(tmp)
+	if err := m.FS.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return m.FS.Rename(tmp, name)
 }

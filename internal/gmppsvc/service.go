@@ -18,6 +18,7 @@ type Service struct {
 	b  *diskbridge.Bridge
 	mu sync.Mutex
 	pr map[string]*opening
+	lv *liveState // the live flows (live.go); nil until EnableLive
 }
 
 type opening struct {
@@ -149,7 +150,7 @@ func checkText(t string) error {
 //	gmpp.collapse    {text, options?{noNormalize}} -> api.TextResult          pure
 //	gmpp.canonical   {text, options?}              -> api.CanonicalResult     pure
 //	gmpp.format      {text, options?}              -> api.FormatResult        pure
-//	gmpp.sync        (stub)                        -> unsupported
+//	gmpp.*           live methods (fetch, sync, standing, upload.*, games.*, init, cancel, session.current): see live.go and contract.go
 func (s *Service) Register(d *diskbridge.Dispatcher) {
 	d.HandleCaller("gmpp.detect", func(c diskbridge.Caller, p json.RawMessage) (any, error) {
 		a, err := diskbridge.Decode[struct{ Name, Head string }](p)
@@ -292,12 +293,7 @@ func (s *Service) Register(d *diskbridge.Dispatcher) {
 		r, err := api.FormatText([]byte(a.Text), a.Options)
 		return r, gerr(err)
 	})
-	// STUB: a dry-run sync needs a game dump and a store (api.SyncOptions.Store / Transport), and the
-	// way the desktop app gets a dump from a connected world is undecided. Until then it is refused
-	// with a typed error the page can show.
-	d.HandleCaller("gmpp.sync", func(diskbridge.Caller, json.RawMessage) (any, error) {
-		return nil, &diskbridge.Error{Code: diskbridge.CodeUnsupported, Message: "sync is not connected to a game yet"}
-	})
+	s.registerLive(d)
 }
 
 func firstErr(a, b error) error {
