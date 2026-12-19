@@ -46,7 +46,7 @@ folder alone.
 ## Linux
 
 - `waypointmu-client.desktop` - the menu entry. Notifications and the launcher badge are tied to its id,
-  `waypointmu-client` (`native_linux.go`, `internal/desktop`), so they need it installed.
+  `waypointmu-client` (`internal/platform/native_linux.go`, `internal/desktop`), so they need it installed.
 - `install.sh` - installs the program, the icon and the menu entry for the current user (`~/.local`, no root).
 
 `make package-linux` (on Linux) makes `build/bin/waypointmu-client-<version>-linux-amd64.tar.gz` with these and the icon.

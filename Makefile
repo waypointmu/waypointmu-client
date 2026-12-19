@@ -93,7 +93,7 @@ package-linux: frontend $(WAILS)
 	@if [ -n "$(SHIPPED)" ]; then mkdir -p build/bin/$(LINUX_PKG)/libs && cp $(SHIPPED) build/bin/$(LINUX_PKG)/libs/; fi
 	tar -C build/bin -czf build/bin/$(LINUX_PKG).tar.gz $(LINUX_PKG)
 
-# The client without its window, for WaypointMU Studio's Preview (previewhost.go).
+# The client without its window, for WaypointMU Studio's Preview (internal/app/previewhost.go).
 .PHONY: preview-host
 preview-host: frontend
 	go build -o build/bin/waypointmu-client-preview .
@@ -132,7 +132,7 @@ test-frontend: $(FRONTEND)/node_modules
 lint: lint-go lint-frontend
 
 lint-go:
-	@test -z "$$(gofmt -l *.go internal)" || (gofmt -l *.go internal && echo "gofmt needed" && exit 1)
+	@test -z "$$(gofmt -l main.go bind.go internal)" || (gofmt -l main.go bind.go internal && echo "gofmt needed" && exit 1)
 	go vet . ./internal/...
 
 lint-frontend: $(FRONTEND)/node_modules

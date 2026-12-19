@@ -73,23 +73,27 @@ On the first start the client's earlier folder (`<OS config dir>/WaypointMU`), e
 
 | Path | What it is |
 |---|---|
-| `main.go`, `app.go`, `menu*.go`, `native*`, `attention*`, `badge.go` | Wails wiring, the bound App, native menus, Dock badge, notifications |
+| `main.go`, `bind.go` | The Wails entry: the window's options, the `//go:embed` of `frontend/dist` and `build/appicon.png`, the build stamp the Makefile sets with `-ldflags -X main.version=...`. `bind.go` binds the app's types under their old names (see below) |
+| `internal/app` | The bound `App` (`app.go`, `app_*.go`: every call the page makes, `window.go.main.App.*`), the native menu (`menu.go`), the pop-out windows (`helpwin.go`, `panelwin.go`, `devtoolswin.go`), the window list, remote control, the preview host (`previewhost.go`, `previewbridge.js`), bug reports; `entry.go` is what `main.go` calls |
+| `internal/platform` | The native, per-OS layer under the app: title bar (`titlebar*`), Dock/taskbar attention and badge, notifications (`native_*`), window capture, the frame guard, the native Window and Edit menus (`menu_darwin.*`, `winlist_*`). cgo files keep their `.h`/`.m` beside them. It calls back into the app only through the hooks in `types.go` |
 | `internal/engine` | The engine assembly: loop, hub with the front/gui head, sessions, TinyFugue (lang/tf), Lua, JS, GMCP and GMCP+, widget trees and window managers |
 | `internal/config`, `internal/secrets`, `internal/diag`, `internal/desktop` | User data, keychain, Help > Diagnostics, Linux desktop integration (from squatClient) |
-| `frontend/` | The React window carried over from squatClient; `src/api/wails.ts` is the contract with `app.go`, `src/model/` follows and draws the widget trees |
+| `frontend/` | The React window carried over from squatClient; `src/api/wails.ts` is the contract with `internal/app/app.go`, `src/model/` follows and draws the widget trees |
+
+Two things stay in the root on purpose. `//go:embed` can only reach files below its own folder, so the embed of `frontend/dist` and of `build/appicon.png` is in `main.go` and the app gets them through `app.Stamp`. And Wails names a binding after the Go package and type it is made from, so the page's `window.go.main.App`, `HelpApp`, `PanelApp` and `DevToolsApp` need types in package main: `bind.go` wraps each of `internal/app`'s in a type of the same name that embeds it (the methods are promoted, nothing in the page or in `previewbridge.js` changes). `-ldflags -X main.version` and the other stamps stay in package main for the same reason.
 
 Tests: `go test ./...`; `WPMU_LIVE=127.0.0.1:4101:alice:test go test -run TestLiveGame -v ./internal/engine` plays a real game.
 
 ## Developer aids
 
 **`WAYPOINTMU_SCREENSHOT`** takes screenshots of the real window, for documentation and visual checks, where nothing can click
-(`titlebar.go`). It is a developer aid only and does nothing unless set. Its parts, comma-separated:
+(`internal/app/titlebar.go`). It is a developer aid only and does nothing unless set. Its parts, comma-separated:
 
 | part | what it does |
 |---|---|
 | `fullscreen` | starts the window full screen |
 | `dialog=<id>` | opens a dialog about 3 s after start, once the page listens: `settings`, `worlds`, `quick`, `squatters`, `history`, `about`, `libraries`, `packages`, `mudletrepo`, `diagnostics`, `bugreport`, `scriptlog`, `help`, or a Preferences link such as `prefs:security` |
-| `capture=<file.png>` | a second after that, writes a PNG of the window to the file and prints `WAYPOINTMU_SCREENSHOT: wrote <file>` on stderr. It is the capture Tools > Report a Bug uses (`bugreport.go`): the web view's own rendering at the screen's pixel density on macOS (WKWebView snapshot, no Screen Recording permission), PrintWindow on Windows; not available on Linux yet |
+| `capture=<file.png>` | a second after that, writes a PNG of the window to the file and prints `WAYPOINTMU_SCREENSHOT: wrote <file>` on stderr. It is the capture Tools > Report a Bug uses (`internal/app/bugreport.go`): the web view's own rendering at the screen's pixel density on macOS (WKWebView snapshot, no Screen Recording permission), PrintWindow on Windows; not available on Linux yet |
 
 ```
 WAYPOINTMU_SCREENSHOT="dialog=settings,capture=/tmp/settings.png" build/bin/WaypointMU.app/Contents/MacOS/WaypointMU

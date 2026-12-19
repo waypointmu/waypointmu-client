@@ -5,13 +5,11 @@
 package main
 
 import (
-	"context"
 	"embed"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -21,6 +19,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	"github.com/waypointmu/waypointmu/remotecontrol"
 	"github.com/waypointmu/waypointmu/ui/mud3d"
+
+	"github.com/waypointmu/waypointmu-client/internal/app"
+	"github.com/waypointmu/waypointmu-client/internal/platform"
 
 	"github.com/waypointmu/waypointmu/app/config"
 )
@@ -45,45 +46,11 @@ var (
 //go:embed build/appicon.png
 var appIcon []byte
 
-const (
-	appName = "WaypointMU"
-	// bg matches --bg in frontend/src/styles/app.css (no white flash on start).
-	bgR, bgG, bgB = 20, 22, 26
-)
-
-// engineVersion is the waypointmu module version this binary was built with.
-func engineVersion() string {
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, d := range bi.Deps {
-			if d.Path == "github.com/waypointmu/waypointmu" {
-				if d.Replace != nil {
-					return d.Version + " (replaced)"
-				}
-				return d.Version
-			}
-		}
-	}
-	return ""
-}
-
 func main() {
-	if isPreviewHost(os.Args[1:]) { // no window: the client served to an editor's preview (previewhost.go)
-		os.Exit(runPreviewHost())
-	}
-	if len(os.Args) > 1 && os.Args[1] == "--remote-bridge" { // what Claude Code starts: no window
-		os.Exit(remotecontrol.BridgeMain(remoteSocket()))
-	}
-	if d, ok := parseDevtoolsArgs(os.Args[1:]); ok {
-		runDevtoolsWindow(d) // the popped-out Developer Tools window's own process (devtoolswin.go)
-		return
-	}
-	if p, ok := parsePanelArgs(os.Args[1:]); ok {
-		runPanelWindow(p) // a world's panel popped out into its own window (panelwin.go)
-		return
-	}
-	if h, ok := parseHelpArgs(os.Args[1:]); ok {
-		runHelpWindow(h) // the help window's own process (helpwin.go)
-		return
+	app.Stamp(app.Build{Version: version, Commit: buildCommit, Time: buildTime, Source: buildSource, EngineSource: engineSource}, assets, appIcon)
+	app.BindWrap = bound
+	if code, ok := app.RunChild(os.Args[1:]); ok { // the preview host, the remote bridge, a pop-out window
+		os.Exit(code)
 	}
 	// --remote-inspect, --remote-act, --remote-port (remotecontrol.go); other arguments are left
 	remoteOpts, _, rerr := remotecontrol.ParseArgs(os.Args[1:])
@@ -91,10 +58,10 @@ func main() {
 		slog.Error("remote control stays off", "err", rerr)
 		remoteOpts = remotecontrol.Options{}
 	}
-	a := NewApp()
+	a := app.NewApp()
 	width, height := 1100, 720
 	tbSetting, theme, themesDir := "", "", ""
-	if dir, err := configDir(); err == nil {
+	if dir, err := app.ConfigDir(); err == nil {
 		if st, err := config.Open(dir); err == nil {
 			if w := st.Window(); w.Valid && w.Width >= 700 && w.Height >= 420 {
 				width, height = w.Width, w.Height
@@ -106,39 +73,37 @@ func main() {
 		}
 	}
 	// the title bar is chosen when the window is made (titlebar.go); its colours follow the theme later
-	activeTitleBar = effectiveTitleBar(tbSetting, runtime.GOOS, windowsBuildNumber())
-	tbColours := startTitleBarColours(themesDir, theme)
-	bg := options.RGBA{R: bgR, G: bgG, B: bgB, A: 255}
-	if r, g, b, ok := rgbOf(tbColours.Caption); ok && activeTitleBar != titleBarSystem {
+	platform.ActiveTitleBar = platform.EffectiveTitleBar(tbSetting, runtime.GOOS, platform.WindowsBuildNumber())
+	tbColours := platform.StartTitleBarColours(themesDir, theme)
+	bg := options.RGBA{R: app.BackgroundR, G: app.BackgroundG, B: app.BackgroundB, A: 255}
+	if r, g, b, ok := platform.RGBOf(tbColours.Caption); ok && platform.ActiveTitleBar != platform.TitleBarSystem {
 		bg = options.RGBA{R: r, G: g, B: b, A: 255}
 	}
+	life := app.LifecycleOf(a, remoteOpts)
 	err := wails.Run(&options.App{
-		Title:            appName,
+		Title:            app.Name,
 		Width:            width,
 		Height:           height,
 		MinWidth:         700,
 		MinHeight:        420,
 		BackgroundColour: &bg,
-		AssetServer:      &assetserver.Options{Assets: assets, Middleware: modelPictures(mud3d.Shared.Request)},
-		Menu:             buildMenu(a),
-		OnStartup: func(ctx context.Context) {
-			a.startup(ctx)
-			a.startRemote(remoteOpts)
-		},
-		OnDomReady:    a.domReady,
-		OnBeforeClose: a.beforeClose,
-		OnShutdown:    a.shutdown,
-		Bind:          []any{a},
-		Frameless:     activeTitleBar == titleBarIntegrated && runtime.GOOS != "darwin",
-		Linux:         &linux.Options{Icon: appIcon, ProgramName: "waypointmu-client"},
+		AssetServer:      &assetserver.Options{Assets: assets, Middleware: app.ModelPictures(mud3d.Shared.Request)},
+		Menu:             app.BuildMenu(a),
+		OnStartup:        life.Startup,
+		OnDomReady:       life.DomReady,
+		OnBeforeClose:    life.BeforeClose,
+		OnShutdown:       life.Shutdown,
+		Bind:             []any{app.Bound(a)},
+		Frameless:        platform.ActiveTitleBar == platform.TitleBarIntegrated && runtime.GOOS != "darwin",
+		Linux:            &linux.Options{Icon: appIcon, ProgramName: "waypointmu-client"},
 		Windows: &windows.Options{
-			Theme: windowsTheme(activeTitleBar, tbColours),
+			Theme: platform.WindowsTheme(platform.ActiveTitleBar, tbColours),
 			// the class the frame code finds the window by is Wails' own; the page draws the caption
 			// buttons in integrated mode, with the native frame's edges, shadow and snapping kept
 			DisableFramelessWindowDecorations: false,
 		},
 		Mac: &mac.Options{
-			TitleBar:             macTitleBar(activeTitleBar),
+			TitleBar:             platform.MacTitleBar(platform.ActiveTitleBar),
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
 		},

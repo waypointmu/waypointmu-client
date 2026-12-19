@@ -35,7 +35,7 @@ Unicode true
 ## and the uninstall key HKLM\...\Uninstall\itsnotyoutodayWaypointMU. Pinned here so a change to
 ## wails.json cannot silently move an installed copy's uninstall entry.
 !define UNINST_KEY_NAME "itsnotyoutodayWaypointMU"
-## The toast identity the app registers on first notification (native_windows.go toastAUMID).
+## The toast identity the app registers on first notification (internal/platform/native_windows.go toastAUMID).
 !define WPMU_AUMID_KEY "Software\Classes\AppUserModelId\WaypointMU"
 ####
 ## Libraries: the signed base packages (tf-lib, cairn-tf, help, object-editor; the Makefile's SHIPPED list)
