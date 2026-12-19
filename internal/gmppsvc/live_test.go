@@ -31,6 +31,12 @@ type mushHost struct {
 }
 
 func (h *mushHost) Current() (SessionRef, error) { return h.Get("fake") }
+
+// List holds the fake game and a second connection that is still connecting.
+func (h *mushHost) List() ([]SessionRef, string, error) {
+	cur, _ := h.Get("fake")
+	return []SessionRef{cur, {ID: "other", Name: "Other", Host: "other.example", Port: 4202, State: "connecting"}}, "fake", nil
+}
 func (h *mushHost) Get(id string) (SessionRef, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -447,5 +453,34 @@ func TestDumpNotes(t *testing.T) {
 	fr := &api.FetchResult{Dump: []byte("x\x1b[0m\xff")}
 	if s := summarize(fr, true); s.Dump != string(fr.Dump) || len(s.Notes) != 2 {
 		t.Fatalf("%+v", s)
+	}
+}
+
+func TestSessionList(t *testing.T) {
+	le := newLiveEnv(t)
+	// nothing is known about the account yet: the list does not probe
+	d := le.ok("gmpp.session.list", nil).(map[string]any)
+	ss := d["sessions"].([]any)
+	if len(ss) != 2 || d["current"] != "fake" {
+		t.Fatalf("list: %v", d)
+	}
+	first := ss[0].(map[string]any)
+	if first["id"] != "fake" || first["state"] != "connected" || first["account"] != nil {
+		t.Fatalf("first before identify: %v", first)
+	}
+	// identify:true probes the connected one only
+	d = le.ok("gmpp.session.list", map[string]any{"identify": true}).(map[string]any)
+	ss = d["sessions"].([]any)
+	first, second := ss[0].(map[string]any), ss[1].(map[string]any)
+	if first["account"] != "Wizard" || first["dbref"] != "#1" {
+		t.Fatalf("first after identify: %v", first)
+	}
+	if second["id"] != "other" || second["state"] != "connecting" || second["host"] != "other.example" || second["port"] != float64(4202) || second["account"] != nil {
+		t.Fatalf("second: %v", second)
+	}
+	// once known, the identity comes with a plain list too
+	d = le.ok("gmpp.session.list", nil).(map[string]any)
+	if d["sessions"].([]any)[0].(map[string]any)["account"] != "Wizard" {
+		t.Fatalf("cached identity missing: %v", d)
 	}
 }

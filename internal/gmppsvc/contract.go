@@ -43,6 +43,10 @@ package gmppsvc
 //
 // Methods (project fields {root,dir} abbreviated P; objects are "#N"):
 //
+//	gmpp.session.list {identify?=false}          -> {"sessions": [Session], "current": "" | id}
+//	                  every game connection the app holds (not those a relay holds), the id of the one in front, and
+//	                  for each the Session as below (+ worldId?): the identity only where it is already known, or found
+//	                  for each connected session that has none when identify is true (3 commands against its quota);
 //	gmpp.session.current {refresh?=false}        -> {"session": null | Session}
 //	                  Session {id,name,host?,port?,state, account?,dbref?,exempt?,canExamine?, identityError?}: the
 //	                  identity (the game's answer to one probe, 3 commands against the quota) is read the first time
