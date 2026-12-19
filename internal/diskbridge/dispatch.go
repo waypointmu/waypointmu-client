@@ -128,6 +128,7 @@ func (b *Bridge) Register(d *Dispatcher, pick func() (string, error)) {
 		return map[string]any{
 			"capabilities": []string{CapDiskFiles, CapProjectFolder, CapRevealFile},
 			"policy":       c.Policy.Effective(),
+			"trash":        view(c).TrashCaps(),
 		}, nil
 	})
 	d.HandleCaller("roots.list", func(c Caller, _ json.RawMessage) (any, error) { return view(c).Roots(), nil })
@@ -173,7 +174,32 @@ func (b *Bridge) Register(d *Dispatcher, pick func() (string, error)) {
 	d.HandleCaller("list", rp(func(v *Bridge, a rootPath) (any, error) { return v.List(a.Root, a.Path) }))
 	d.HandleCaller("stat", rp(func(v *Bridge, a rootPath) (any, error) { return v.Stat(a.Root, a.Path) }))
 	d.HandleCaller("read", rp(func(v *Bridge, a rootPath) (any, error) { return v.Read(a.Root, a.Path) }))
-	d.HandleCaller("trash", rp(func(v *Bridge, a rootPath) (any, error) { return nil, v.Trash(a.Root, a.Path) }))
+	d.HandleCaller("trash", rp(func(v *Bridge, a rootPath) (any, error) { return v.TrashItem(a.Root, a.Path) }))
+	d.HandleCaller("trash.list", func(c Caller, _ json.RawMessage) (any, error) { return view(c).TrashList() })
+	d.HandleCaller("trash.restore", func(c Caller, p json.RawMessage) (any, error) {
+		a, err := Decode[RestoreRequest](p)
+		if err != nil {
+			return nil, err
+		}
+		return view(c).TrashRestore(a)
+	})
+	d.HandleCaller("trash.purge", func(c Caller, p json.RawMessage) (any, error) {
+		a, err := Decode[struct{ ID string }](p)
+		if err != nil {
+			return nil, err
+		}
+		return nil, view(c).TrashPurge(a.ID)
+	})
+	d.HandleCaller("trash.empty", func(c Caller, p json.RawMessage) (any, error) {
+		a, err := Decode[struct {
+			OlderThanDays int `json:"olderThanDays"`
+		}](p)
+		if err != nil {
+			return nil, err
+		}
+		n, err := view(c).TrashEmpty(a.OlderThanDays)
+		return map[string]int{"removed": n}, err
+	})
 	d.HandleCaller("reveal", rp(func(v *Bridge, a rootPath) (any, error) { return nil, v.Reveal(a.Root, a.Path) }))
 	d.HandleCaller("write", func(c Caller, p json.RawMessage) (any, error) {
 		a, err := Decode[WriteRequest](p)

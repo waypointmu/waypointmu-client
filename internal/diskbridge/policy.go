@@ -51,6 +51,13 @@ type Policy struct {
 	TrashOnRemove bool `json:"trashOnRemove"`
 	// Symlinks is SymFollowInside, SymRefuse or SymOS ("" is SymFollowInside in ModeRoots, SymOS in ModeOS).
 	Symlinks string `json:"symlinks"`
+	// Trash is TrashAuto (default: the system Trash when it works for the path, else the app trash),
+	// TrashSystem (never falls back; "unsupported" when it cannot) or TrashApp (the app trash only).
+	Trash string `json:"trash"`
+	// TrashMaxBytes caps the app trash (DefaultTrashMaxBytes, 2 GiB, when 0); a trash that would
+	// pass it is "trash-full". TrashMaxAgeDays, when above 0, purges items older than that on trash and list.
+	TrashMaxBytes   int64 `json:"trashMaxBytes,omitempty"`
+	TrashMaxAgeDays int   `json:"trashMaxAgeDays,omitempty"`
 	// Folders, in ModeRoots, are the only roots this caller sees (absolute folders; a package's
 	// fs:read:<dir>/fs:write:<dir> grants). nil: the folders the player granted in the File Manager.
 	// Such a caller cannot grant or forget folders.
@@ -89,7 +96,7 @@ func (p Policy) symlinks() string {
 
 // Effective is the policy with its defaults filled in (what "caps" reports).
 func (p Policy) Effective() Policy {
-	p.Mode, p.Symlinks = p.mode(), p.symlinks()
+	p.Mode, p.Symlinks, p.Trash = p.mode(), p.symlinks(), p.trashMode()
 	return p
 }
 

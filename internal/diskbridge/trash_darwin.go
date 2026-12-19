@@ -18,6 +18,9 @@ import (
 	"unsafe"
 )
 
+// systemTrashSupported: the OS has a Trash this package can use.
+const systemTrashSupported = true
+
 // osTrash moves abs to the Trash with NSFileManager trashItemAtURL:, the call Finder's "Move to
 // Trash" uses: the item keeps "Put Back" information and a name clash is resolved by the system. If
 // that fails (a volume without a Trash, for instance) the item is renamed into ~/.Trash.

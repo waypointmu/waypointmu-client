@@ -5,7 +5,6 @@ package diskbridge
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 )
 
 // trashByRename moves abs into the folder trashDir under a free name ("x", "x 2", "x 3"...). It is
@@ -20,16 +19,10 @@ func trashByRenameTo(abs, trashDir string) (string, error) {
 	if err := os.MkdirAll(trashDir, 0o700); err != nil {
 		return "", err
 	}
-	base := filepath.Base(abs)
-	ext := filepath.Ext(base)
-	stem := base[:len(base)-len(ext)]
-	name := base
-	for i := 2; ; i++ {
-		if _, err := os.Lstat(filepath.Join(trashDir, name)); os.IsNotExist(err) {
-			break
-		}
-		name = stem + " " + strconv.Itoa(i) + ext
-	}
+	name := uniqueName(filepath.Base(abs), func(n string) bool {
+		_, err := os.Lstat(filepath.Join(trashDir, n))
+		return err == nil
+	})
 	dst := filepath.Join(trashDir, name)
 	return dst, os.Rename(abs, dst)
 }

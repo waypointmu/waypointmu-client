@@ -26,7 +26,11 @@
 //	mkdir          {root,path,parents?}    -> Entry
 //	rename         {root,from,to}          -> Entry         inside one root; refuses to replace (exists)
 //	remove         {root,path,recursive?}  -> {}            permanent
-//	trash          {root,path}             -> {}            to the OS Trash (macOS); else unsupported
+//	trash          {root,path}             -> {where:"system"|"app", id?}  to the Trash (see "Trash" below)
+//	trash.list     {}                      -> TrashItem[]   the app trash's items this caller may see
+//	trash.restore  {id,to?:{root,path},rename?} -> Entry    back to where it was (or to); exists unless rename
+//	trash.purge    {id}                    -> {}            permanent
+//	trash.empty    {olderThanDays?}        -> {removed:n}   permanent, only the caller's visible items
 //	reveal         {root,path}             -> {}            shows it in Finder/Explorer
 //	watch          {root}                  -> {}            starts "disk:change" events for the root
 //	unwatch        {root}                  -> {}
@@ -34,6 +38,26 @@
 //
 // Change events arrive as the Wails event "disk:change" with a Change payload. They are coalesced:
 // one Change per quiet moment, at most MaxChangesPerBatch paths, then Overflow (rescan the root).
+//
+// # Trash
+//
+// Trash works on all three systems: the macOS Trash (NSFileManager), the Windows Recycle Bin
+// (SHFileOperationW, fixed local drives only) and the freedesktop.org Trash on Linux (home trash, or
+// the volume's .Trash/<uid> or .Trash-<uid>). Policy.Trash chooses: "auto" (default) uses the system
+// Trash when it works for the path and the app's own trash otherwise; "system" never falls back; "app"
+// always uses the app trash (files/<id>/<name> + info/<id>.json in ~/.wpmu/trash, or in
+// <volume top>/.wpmu-trash-<uid> for an item on another volume). The result says where it went.
+// Nothing is ever copied, and nothing is deleted when a trash cannot be done. "unsupported" means
+// exactly: the system Trash cannot take it (no Trash on the volume or drive, a path over the Windows
+// limit, a network or removable drive, a 32-bit Windows build) and the policy does not allow the app
+// trash, or the app trash would have to copy across volumes. The app trash has a size cap (policy
+// trashMaxBytes, 2 GiB by default: "trash-full", nothing deleted to make room) and an optional
+// age limit (trashMaxAgeDays; expired items are purged on trash and list). caps lists trash.*
+// under "trash": {mode, effective, methods, maxBytes?}: show the Trash view only when methods is not empty.
+// An item whose record is lost is listed as an orphan (orphan:true; only to unrestricted callers)
+// and restores with an explicit "to". A restore target is checked by the caller's policy like any path.
+//
+// TrashItem {id,name,originalRoot,originalPath,deletedAt(ms),size,kind:file|dir|link,caller?,orphan?}
 //
 // # Policy (who may do what)
 //
@@ -43,7 +67,8 @@
 // (PolicyFromGrants). Parameters named policy, mode, readOnly... in a call are ignored. The page reads
 // its own effective policy with caps:
 //
-//	caps -> {capabilities:[...], policy:{mode:"os"|"roots", readOnly, maxBytes?, deny?:[glob], trashOnRemove, symlinks:"follow-inside"|"refuse"|"os"}}
+//	caps -> {capabilities:[...], policy:{mode:"os"|"roots", readOnly, maxBytes?, deny?:[glob], trashOnRemove, symlinks:"follow-inside"|"refuse"|"os",
+//	  trash:"auto"|"system"|"app", trashMaxBytes?, trashMaxAgeDays?}, trash:{mode, effective, methods:[trash.*], maxBytes?}}
 //
 // so the UI can hide what the policy forbids (no write buttons when readOnly). In ModeOS the roots are
 // "home" (the user's home folder) and "fs" (the top of the file system), plus any granted folders;
@@ -86,6 +111,7 @@ const (
 	CodePermission  Code = "permission"  // the OS refused (file permissions), or the caller may not do this
 	CodeReadOnly    Code = "read-only"   // the caller's policy forbids changes
 	CodeDenied      Code = "denied"      // the path matches the caller's deny list
+	CodeTrashFull   Code = "trash-full"  // the app trash is at its size cap; nothing was deleted to make room
 	CodeBadRequest  Code = "bad-request" // unknown method or unreadable parameters
 	CodeGmpp        Code = "gmpp"        // the gmpp library returned an error
 	CodePanic       Code = "panic"       // a panic was caught; the process is fine

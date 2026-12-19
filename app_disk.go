@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"log/slog"
+	"path/filepath"
 	"sync"
 
 	"github.com/waypointmu/waypointmu-client/internal/diskbridge"
@@ -58,6 +59,8 @@ func (a *App) diskDispatcher() (*diskbridge.Dispatcher, error) {
 			}
 		},
 		Reveal: func(abs string, selectFile bool) error { return startShell(abs, selectFile) },
+		// the app's own trash (for systems with no usable system Trash, and as the fallback of "auto")
+		TrashDir: filepath.Join(cfg.Dir(), "trash"),
 	})
 	d := diskbridge.NewDispatcher()
 	d.OnPanic = func(method string, v any, stack []byte) {

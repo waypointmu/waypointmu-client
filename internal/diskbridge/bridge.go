@@ -34,17 +34,22 @@ type Options struct {
 	WatchInterval time.Duration
 	// Home is the home folder "home" names in ModeOS (the user's own when empty; tests set it).
 	Home string
+	// TrashDir is the app trash's store (~/.wpmu/trash); "" means there is no app trash.
+	TrashDir string
 }
 
 // Bridge is the file operations over the granted roots. It is safe for concurrent use; no call
 // holds a lock while it waits on the disk except the per-watcher one.
 type Bridge struct {
-	o   Options
-	mu  *sync.Mutex
-	w   map[string]*watcher // by who + "\x00" + root id
-	pol Policy              // this view's policy (the zero Policy is ModeRoots)
-	who string              // this view's caller id
+	o        Options
+	mu       *sync.Mutex
+	tmu      *sync.Mutex         // serialises the app trash (list, trash, restore, purge)
+	sysTrash bool                // the system Trash is usable (the OS has one, or the host gave one)
+	w        map[string]*watcher // by who + "\x00" + root id
+	pol      Policy              // this view's policy (the zero Policy is ModeRoots)
+	who      string              // this view's caller id
 
+	beforeMove   func() // tests: runs between the info file and the move of an app-trash item
 	beforeRename func() // tests: runs between the temp file and the rename of an atomic write
 }
 
@@ -58,10 +63,11 @@ func New(o Options) *Bridge {
 	if o.MaxBytes <= 0 {
 		o.MaxBytes = DefaultMaxBytes
 	}
+	sys := true
 	if o.Trash == nil {
-		o.Trash = osTrash
+		o.Trash, sys = osTrash, systemTrashSupported
 	}
-	b := &Bridge{o: o, mu: &sync.Mutex{}, w: map[string]*watcher{}}
+	b := &Bridge{o: o, mu: &sync.Mutex{}, tmu: &sync.Mutex{}, sysTrash: sys, w: map[string]*watcher{}}
 	o.Roots.mu.Lock()
 	prev := o.Roots.onRm
 	o.Roots.onRm = func(id string) {
@@ -587,30 +593,10 @@ func (b *Bridge) Remove(rootID, p string, recursive bool) error {
 	return mapErr(r.Remove(relOf(t)), p)
 }
 
-// Trash moves a file or folder to the system Trash (see trash_darwin.go for how).
+// Trash moves a file or folder to the Trash by the caller's policy (see TrashItem).
 func (b *Bridge) Trash(rootID, p string) error {
-	if err := b.writable(p); err != nil {
-		return err
-	}
-	t, err := b.resolve(rootID, p, false)
-	if err != nil {
-		return err
-	}
-	if t.rel == "." {
-		return errf(CodeOutsideRoot, p, "the granted folder itself cannot be trashed")
-	}
-	if _, err := os.Lstat(t.abs()); err != nil {
-		return mapErr(err, p)
-	}
-	if err := b.o.Trash(t.abs()); err != nil {
-		var te *Error
-		if errors.As(err, &te) {
-			te.Path = p
-			return te
-		}
-		return errf(CodeIO, p, "%v", err)
-	}
-	return nil
+	_, err := b.TrashItem(rootID, p)
+	return err
 }
 
 // Reveal shows a file or folder in the system file manager.

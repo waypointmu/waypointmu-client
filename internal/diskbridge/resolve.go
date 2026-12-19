@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -15,6 +16,8 @@ import (
 // be a path inside a root: NUL, a backslash (the page speaks "/"), an absolute path or a volume
 // prefix ("C:"), and any ".." segment (the page never needs one: it names paths from the root).
 // "" and "." are the root itself (no segments); empty and "." segments are dropped.
+func itoa(n int) string { return strconv.Itoa(n) }
+
 func splitPath(p string) ([]string, *Error) {
 	if strings.ContainsRune(p, 0) {
 		return nil, errf(CodeInvalidPath, "", "the path has a NUL character")

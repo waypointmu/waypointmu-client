@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build !(darwin && cgo)
+//go:build !(darwin && cgo) && !linux && !windows
 
 package diskbridge
 
@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"runtime"
 )
+
+// systemTrashSupported: the Trash is the OS one on a Mac only (here: without the macOS API).
+const systemTrashSupported = runtime.GOOS == "darwin"
 
 // osTrash without the macOS API: on a Mac built without cgo the file is renamed into ~/.Trash (no
 // "Put Back" information); on other systems there is no Trash support yet and the page gets
