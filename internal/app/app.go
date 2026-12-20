@@ -210,20 +210,21 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		}),
 		Version: version,
 		Source:  buildSource, EngineSource: engineSource,
-		TFLib:      os.Getenv("WAYPOINTMU_TFLIB"),
-		Mode:       startMode,
-		NoSystemRC: noSystemRC(), // app_boot.go: only root or developer mode
-		LocalEcho:  st.LocalEcho,
-		EmojiType:  st.EmojiType,
-		Quit:       func() { quitApp(ctx) },
-		DataDir:    dir,
-		Worlds:     func() []gtfparser.WorldInfo { return tfWorlds(cfg) },
-		PermFile:   filepath.Join(dir, "client-grants.json"),
-		HistoryDir: config.HistoryDir(dir),
-		HistoryMax: func() int { return cfg.Settings().HistoryMax },
-		Clipboard:  newClipboard(ctx),
-		Screens:    platform.ScreenIsolation(),       // frameguard_darwin.m: packages' screens
-		Dialogs:    newWailsDialogs(a.windowContext), // wpmu.dialog: the file panels (app_dialogs.go)
+		TFLib:        os.Getenv("WAYPOINTMU_TFLIB"),
+		Mode:         startMode,
+		NoSystemRC:   noSystemRC(), // app_boot.go: only root or developer mode
+		LocalEcho:    st.LocalEcho,
+		EmojiType:    st.EmojiType,
+		Quit:         func() { quitApp(ctx) },
+		DataDir:      dir,
+		Worlds:       func() []gtfparser.WorldInfo { return tfWorlds(cfg) },
+		PermFile:     filepath.Join(dir, "client-grants.json"),
+		HistoryDir:   config.HistoryDir(dir),
+		SavedWorldID: savedWorldID(cfg),
+		HistoryMax:   func() int { return cfg.Settings().HistoryMax },
+		Clipboard:    newClipboard(ctx),
+		Screens:      platform.ScreenIsolation(),       // frameguard_darwin.m: packages' screens
+		Dialogs:      newWailsDialogs(a.windowContext), // wpmu.dialog: the file panels (app_dialogs.go)
 		// speech to text (internal/engine/speech.go)
 		SpeechConsent:  func() bool { return cfg.Settings().SpeechConsent },
 		SpeechLanguage: func() string { return cfg.Settings().SpeechLanguage },

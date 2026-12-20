@@ -3,32 +3,55 @@
 package app
 
 import (
+	"errors"
+	"strings"
+
+	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
 )
 
 // The window's calls added in phase 2: history, reconnect, MXP links, libraries,
 // permissions. Each is a thin call on the engine.
 
+// historyRef describes a relay-held session for the history store: the window keeps the commands
+// typed in a relay's world on this machine, under the saved world's key when one matches.
+func (a *App) historyRef(id string) (engine.HistoryRef, error) {
+	for _, s := range a.remoteSessions() {
+		if s.ID == id {
+			return engine.HistoryRef{Name: s.Name, Host: s.Host, Port: s.Port, WorldID: s.WorldID, RemoteEcho: s.RemoteEcho}, nil
+		}
+	}
+	return engine.HistoryRef{}, errors.New("History is not available for this world: the relay's session " + id + " is not listed (it may have ended or been dismissed)")
+}
+
 // RecordHistory remembers one input (an editor block is one entry) in the world's history.
 func (a *App) RecordHistory(id, text string) error {
-	if a.remote(id) != nil {
-		return nil // the engine that holds the session keeps its history
-	}
 	e, err := a.engine()
 	if err != nil {
 		return err
+	}
+	if a.remote(id) != nil {
+		ref, err := a.historyRef(id)
+		if err != nil {
+			return err
+		}
+		return e.RecordHistoryRef(id, ref, text)
 	}
 	return e.RecordHistory(id, text)
 }
 
 // History queries a session's world's history, newest first.
 func (a *App) History(id, q string, o engine.HistoryOpts) (engine.HistoryPage, error) {
-	if a.remote(id) != nil {
-		return engine.HistoryPage{Entries: []engine.HistoryEntry{}}, nil
-	}
 	e, err := a.engine()
 	if err != nil {
 		return engine.HistoryPage{Entries: []engine.HistoryEntry{}}, err
+	}
+	if a.remote(id) != nil {
+		ref, err := a.historyRef(id)
+		if err != nil {
+			return engine.HistoryPage{Entries: []engine.HistoryEntry{}}, err
+		}
+		return e.HistoryOf(ref, q, o)
 	}
 	return e.History(id, q, o)
 }
@@ -39,6 +62,13 @@ func (a *App) DeleteHistory(id string, entry int) error {
 	if err != nil {
 		return err
 	}
+	if a.remote(id) != nil {
+		ref, err := a.historyRef(id)
+		if err != nil {
+			return err
+		}
+		return e.DeleteHistoryRef(ref, uint64(max(entry, 0)))
+	}
 	return e.DeleteHistory(id, uint64(max(entry, 0)))
 }
 
@@ -48,7 +78,36 @@ func (a *App) ClearHistory(id string) error {
 	if err != nil {
 		return err
 	}
+	if a.remote(id) != nil {
+		ref, err := a.historyRef(id)
+		if err != nil {
+			return err
+		}
+		return e.ClearHistoryRef(ref)
+	}
 	return e.ClearHistory(id)
+}
+
+// savedWorldID is the saved world a world is, for its command history: the one at the address
+// (the one named name when several share it), "" when none or when it is ambiguous.
+func savedWorldID(cfg *config.Store) func(name, host string, port int) string {
+	return func(name, host string, port int) string {
+		var hit []config.World
+		for _, w := range cfg.Worlds() {
+			if w.Port == port && strings.EqualFold(w.Host, host) {
+				hit = append(hit, w)
+			}
+		}
+		if len(hit) == 1 {
+			return hit[0].ID
+		}
+		for _, w := range hit {
+			if name != "" && (strings.EqualFold(w.Name, name) || strings.HasPrefix(strings.ToLower(name), strings.ToLower(w.Name)+" @")) {
+				return w.ID
+			}
+		}
+		return ""
+	}
 }
 
 // Reconnect opens an ended session again as the world it was (login included). A relay's world is
