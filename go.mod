@@ -10,8 +10,8 @@ require (
 	github.com/wailsapp/wails/v2 v2.10.2
 	// gmpp is a sibling checkout (../gmpp) until it is tagged; every repo lives beside the others under squat/.
 	github.com/waypointmu/gmpp v0.0.0
-	github.com/waypointmu/gtfparser v0.1.0
-	github.com/waypointmu/waypointmu v0.4.2
+	github.com/waypointmu/gtfparser v0.1.1
+	github.com/waypointmu/waypointmu v0.4.3
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.50.0
 )
