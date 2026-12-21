@@ -21,7 +21,7 @@ export GOWORK
 # A plain `go build` leaves it out and the window then shows no microphone.
 SPEECH_TAGS := wpmu_speech
 
-.PHONY: sign dev build installer-windows package-linux frontend help-fixture test test-go test-frontend lint lint-go lint-frontend run clean
+.PHONY: sign publish-mac dev build installer-windows package-linux frontend help-fixture test test-go test-frontend lint lint-go lint-frontend run clean
 
 .tools/wails: tools/wails/go.mod tools/wails/go.sum
 	cd tools/wails && go build -o ../../.tools/wails github.com/wailsapp/wails/v2/cmd/wails
@@ -151,6 +151,11 @@ sign:
 # Nothing is uploaded. make dmg NOTARIZE=0 skips the notarization.
 dmg:
 	build/darwin/dmg.sh $(if $(filter 0,$(NOTARIZE)),--no-notarize)
+
+# Build, sign, notarize and upload the macOS app to the GitHub release of the latest tag (or TAG=vX.Y.Z); CI does not build macOS.
+# build/darwin/publish.sh --help lists its options; make publish-mac ARGS=--no-upload builds without uploading.
+publish-mac:
+	build/darwin/publish.sh $(TAG) $(ARGS)
 
 clean:
 	rm -rf build/bin
