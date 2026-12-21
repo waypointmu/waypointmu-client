@@ -8,10 +8,9 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/wailsapp/go-webview2 v1.0.19
 	github.com/wailsapp/wails/v2 v2.10.2
-	// gmpp is a sibling checkout (../gmpp) until it is tagged; every repo lives beside the others under squat/.
-	github.com/waypointmu/gmpp v0.0.0
+	github.com/waypointmu/gmpp v0.1.0
 	github.com/waypointmu/gtfparser v0.1.1
-	github.com/waypointmu/waypointmu v0.4.3
+	github.com/waypointmu/waypointmu v0.4.4
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.50.0
 )
@@ -69,5 +68,3 @@ require (
 replace github.com/wailsapp/go-webview2 => ./third_party/go-webview2
 
 replace github.com/go-quickjs/go-quickjs => github.com/itsnotyoutoday/go-quickjs v0.0.0-20261215172623-78a207193993
-
-replace github.com/waypointmu/gmpp => ../gmpp
