@@ -8,6 +8,7 @@ extern void goEditAction(int action);
 - (void)wpmuRedo:(id)sender;
 - (void)wpmuSettings:(id)sender;
 - (void)wpmuAbout:(id)sender;
+- (void)wpmuCheckUpdates:(id)sender;
 @end
 
 @implementation WpmuEditTarget
@@ -15,6 +16,7 @@ extern void goEditAction(int action);
 - (void)wpmuRedo:(id)sender { goEditAction(1); }
 - (void)wpmuSettings:(id)sender { goEditAction(2); }
 - (void)wpmuAbout:(id)sender { goEditAction(3); }
+- (void)wpmuCheckUpdates:(id)sender { goEditAction(4); }
 @end
 
 static WpmuEditTarget *wpmuTarget = nil;
@@ -33,10 +35,14 @@ void wpmuFixEditMenu(void) {
             NSMenuItem *st = [[NSMenuItem alloc] initWithTitle:@"Settings\u2026" action:@selector(wpmuSettings:) keyEquivalent:@","];
             [st setKeyEquivalentModifierMask:NSEventModifierFlagCommand];
             [st setTarget:wpmuTarget];
+            // "Check for Updates..." sits under About, as in other Mac apps; it opens Settings at Updates
+            NSMenuItem *upd = [[NSMenuItem alloc] initWithTitle:@"Check for Updates\u2026" action:@selector(wpmuCheckUpdates:) keyEquivalent:@""];
+            [upd setTarget:wpmuTarget];
             [appMenu insertItem:about atIndex:0];
-            [appMenu insertItem:[NSMenuItem separatorItem] atIndex:1];
-            [appMenu insertItem:st atIndex:2];
-            [appMenu insertItem:[NSMenuItem separatorItem] atIndex:3];
+            [appMenu insertItem:upd atIndex:1];
+            [appMenu insertItem:[NSMenuItem separatorItem] atIndex:2];
+            [appMenu insertItem:st atIndex:3];
+            [appMenu insertItem:[NSMenuItem separatorItem] atIndex:4];
         }
         for (NSMenuItem *top in tops) {
             NSMenu *sub = [top submenu];

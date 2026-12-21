@@ -39,6 +39,8 @@ func goEditAction(action C.int) {
 		name = "settings" // the application menu's Settings... item
 	case 3:
 		name = "about" // the application menu's About item
+	case 4:
+		name = "check-updates" // the application menu's Check for Updates... item
 	default:
 		return
 	}
