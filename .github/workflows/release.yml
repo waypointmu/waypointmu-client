@@ -1,4 +1,6 @@
-# WaypointMU Client: tests, then the Linux, Windows and macOS builds, then the GitHub release for a tag.
+# WaypointMU Client: tests, then the Linux and Windows builds, then the GitHub release for a tag.
+# macOS is NOT built here: the app and DMG are built and signed on the maintainer's Mac (make build,
+# build/darwin/dmg.sh, then notarised) and uploaded to the release by hand.
 # Tags: v0.3.1-alpha1, v0.3.1-beta1 (pre-releases), v0.3.1-rel (the release; the only tag without a dash
 # is the one that will be signed). The three repositories are checked out side by side, the layout the
 # client's paths expect (../waypointmu, ../waypointmu-packages). All public; no secrets are needed.
@@ -77,8 +79,6 @@ jobs:
             os: ubuntu-22.04
           - name: windows-amd64
             os: windows-latest
-          - name: macos-universal
-            os: macos-latest
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -141,18 +141,11 @@ jobs:
         run: |
           make installer-windows
           cp build/bin/WaypointMU-amd64-installer.exe "$GITHUB_WORKSPACE/WaypointMU-${{ steps.v.outputs.version }}-windows-amd64-setup.exe"
-      - name: macOS app
-        if: runner.os == 'macOS'
-        working-directory: waypointmu-client
-        run: |
-          make build
-          ditto -c -k --keepParent build/bin/WaypointMU.app "$GITHUB_WORKSPACE/WaypointMU-${{ steps.v.outputs.version }}-macos-universal.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: WaypointMU-${{ matrix.name }}
           path: |
             WaypointMU-*.tar.gz
-            WaypointMU-*.zip
             WaypointMU-*-setup.exe
           if-no-files-found: error
 
