@@ -2,7 +2,8 @@
 # Builds, signs, notarizes and uploads the macOS app to the GitHub release of a tag. CI does not build macOS.
 #   build/darwin/publish.sh [TAG] [--no-upload] [--allow-dirty] [--allow-untagged-head]       (make publish-mac)
 # TAG defaults to the latest tag. The release (made by CI when the tag was pushed) must already exist; the DMG,
-# its .sha256 and a zip of the app are added to it, replacing earlier uploads of the same names.
+# is added to it, replacing an earlier upload of the same name, and its line is put into the release's
+# SHA256SUMS: the app's own updater (internal/appupdate) installs only what SHA256SUMS lists.
 # Needs on this Mac: the Developer ID certificate in the login keychain, the notarytool keychain profile
 # NOTARY_PROFILE (default waypointmu-notary), and `gh auth login` for the repository's account.
 # The checks (tag, clean tree, gh login, release exists) run before anything is built. --no-upload builds and signs only.
@@ -46,14 +47,20 @@ echo "== the disk image"
 make dmg VERSION="$VERSION"
 
 DMG="build/bin/WaypointMU-$VERSION.dmg"
-ZIP="build/bin/WaypointMU-$VERSION-macos-universal.zip"
 spctl --assess --type open --context context:primary-signature "$DMG"
 xcrun stapler validate "$DMG" >/dev/null
-rm -f "$ZIP"; ditto -c -k --keepParent build/bin/WaypointMU.app "$ZIP"
-( cd build/bin && shasum -a 256 "WaypointMU-$VERSION.dmg" "WaypointMU-$VERSION-macos-universal.zip" > "WaypointMU-$VERSION-macos.sha256" )
-cat "build/bin/WaypointMU-$VERSION-macos.sha256"
+cat "$DMG.sha256"
 
 if [ "$UPLOAD" = 0 ]; then echo "built, not uploaded (--no-upload): $DMG"; exit 0; fi
 echo "== uploading to the $TAG release"
-gh release upload "$TAG" "$DMG" "$ZIP" "build/bin/WaypointMU-$VERSION-macos.sha256" --clobber
+gh release upload "$TAG" "$DMG" --clobber
+# the updater reads SHA256SUMS from the release (CI wrote the Linux and Windows lines): add or replace ours
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+if gh release download "$TAG" --pattern SHA256SUMS --dir "$W" >/dev/null 2>&1; then
+  grep -v "  WaypointMU-$VERSION.dmg\$" "$W/SHA256SUMS" > "$W/new" || true
+else : > "$W/new"; fi
+cat "$DMG.sha256" >> "$W/new"
+sort -k2 "$W/new" > "$W/SHA256SUMS.new"; mv "$W/SHA256SUMS.new" "$W/SHA256SUMS"
+gh release upload "$TAG" "$W/SHA256SUMS" --clobber
+cat "$W/SHA256SUMS"
 gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | "  " + .name + "  " + (.size|tostring))'
