@@ -9,7 +9,7 @@ only: tui
 
 1. `/squatter on`
 
-   wpmu creates `~/.wpmu/squatter/` (a TLS certificate and the list of paired devices) the first time and starts listening. It prints the address it listens on, for example: `squatter: listening on every interface, port 10328 (public 203.0.113.9, tailscale 100.73.155.123, lan 192.168.1.20). Next: /pair`
+   wpmu creates `~/.wpmu/squatter/` (a TLS certificate and the list of paired devices) the first time and starts listening. It prints the address it listens on, for example: `squatter: listening on every interface, port 10328 (public 203.0.113.9, tailscale 100.64.0.1, lan 192.168.1.20). Next: /pair`
 2. `/pair`
 
    Prints a one-time code, valid for 10 minutes, and the TLS fingerprint.
