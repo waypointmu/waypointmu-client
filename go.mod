@@ -10,7 +10,7 @@ require (
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/waypointmu/gmpp v0.1.0
 	github.com/waypointmu/gtfparser v0.2.0
-	github.com/waypointmu/waypointmu v0.4.5
+	github.com/waypointmu/waypointmu v0.4.6-0.20261222053623-c2e2202eed8c
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.50.0
 )
