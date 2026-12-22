@@ -3,6 +3,9 @@
 package app
 
 import (
+	"strings"
+
+	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/lang/tf"
 	"github.com/waypointmu/waypointmu/swp/proto"
 
@@ -61,6 +64,34 @@ func (r appRelays) Default() string {
 	return ""
 }
 
+// savedWorld is the saved world called name (any case), if there is one.
+func (r appRelays) savedWorld(name string) (config.World, bool) {
+	cfg, err := r.a.config()
+	if err != nil || name == "" {
+		return config.World{}, false
+	}
+	for _, w := range cfg.Worlds() {
+		if strings.EqualFold(w.Name, name) {
+			return w, true
+		}
+	}
+	return config.World{}, false
+}
+
+// RouteOf is the relay a saved world is set to run through (waypointmu lang/tf WorldRoutes), so a typed
+// /world or /connect goes where picking it in the World manager does. A relay no longer paired comes
+// back by its id: /connect says so.
+func (r appRelays) RouteOf(world string) (string, string, bool) {
+	w, ok := r.savedWorld(world)
+	if !ok || w.Via == "" || w.Via == "direct" {
+		return "", "", false
+	}
+	if n := r.nameOf(w.Via); n != "" {
+		return n, w.RelayWorld, true
+	}
+	return w.Via, w.RelayWorld, true
+}
+
 // Last is the relay the last relay connection went through.
 func (r appRelays) Last() string { return r.nameOf(r.settings().LastRelay) }
 
@@ -72,7 +103,7 @@ func (r appRelays) Open(relay string, w tf.RelayWorld) error {
 		return err
 	}
 	go func() {
-		in, err := s.OpenOn(relay, proto.World{Name: w.Name, Ref: w.Ref, Host: w.Host, Port: w.Port, TLS: w.TLS})
+		in, err := r.open(s, relay, w)
 		e, eerr := r.a.engine()
 		if eerr != nil {
 			return
@@ -88,6 +119,24 @@ func (r appRelays) Open(relay string, w tf.RelayWorld) error {
 		}
 	}()
 	return nil
+}
+
+// open is the manager's path when the world is a saved one that runs on this relay (or a shortcut to
+// the relay's own world), so what is typed and what is picked cannot drift; else a plain open.
+func (r appRelays) open(s *attach.Service, relay string, w tf.RelayWorld) (engine.SessionInfo, error) {
+	id := relay
+	for _, q := range r.list() {
+		if q.ID == relay || strings.EqualFold(q.Name, relay) {
+			id = q.ID
+		}
+	}
+	if sw, ok := r.savedWorld(w.Name); ok && w.Name != "" && sw.Via == id {
+		return r.a.openSavedOnRelay(s, id, sw)
+	}
+	if w.Ref != "" {
+		return s.OpenRelayWorld(id, w.Ref) // the relay's own world, attached when the relay holds it
+	}
+	return s.OpenOn(relay, proto.World{Name: w.Name, Ref: w.Ref, Host: w.Host, Port: w.Port, TLS: w.TLS})
 }
 
 // ConnectSettings is where new worlds open (a relay group's "Open new worlds on" in the World manager).

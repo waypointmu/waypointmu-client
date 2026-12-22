@@ -67,7 +67,7 @@ func TestAccessibleNativeMenu(t *testing.T) {
 	got = nil
 	allLabels(buildMenuWith(a, nil, nil), &got)
 	joined = "\n" + strings.Join(got, "\n") + "\n"
-	for _, want := range []string{"Tools", "Developer Tools", "Widget Manager...", "Object Editor"} {
+	for _, want := range []string{"Tools", "Developer Tools", "Widget Manager...", "Object Editor", "Relay History..."} {
 		if !strings.Contains(joined, "\n"+want+"\n") {
 			t.Errorf("the standard menu lost %q", want)
 		}

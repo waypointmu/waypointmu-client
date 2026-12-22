@@ -13,6 +13,8 @@ type (
 	HelpApp     struct{ *app.HelpApp }
 	PanelApp    struct{ *app.PanelApp }
 	DevToolsApp struct{ *app.DevToolsApp }
+	// CloudHistory is bound only when cloud features are on (app.BoundCloud); window.go.main.CloudHistory
+	CloudHistory struct{ *app.CloudHistory }
 )
 
 // bound is app.BindWrap.
@@ -26,6 +28,8 @@ func bound(v any) any {
 		return &PanelApp{x}
 	case *app.DevToolsApp:
 		return &DevToolsApp{x}
+	case *app.CloudHistory:
+		return &CloudHistory{x}
 	}
 	return v
 }

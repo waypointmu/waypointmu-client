@@ -42,10 +42,19 @@ type fakeRelay struct {
 	mu       sync.Mutex
 	sent     []string
 	connects []proto.World
+	// recID is the relay's record id of the world session s1 is (served to a display that agreed
+	// feature ids); every connect it answers is a record too: the one asked for by refId, else a temp
+	recID string
+	n     int
+	book  *appBook
+	// where a second device pairs with it
+	host string
+	port int
+	as   *auth.Store
 }
 
 func (f *fakeRelay) info() proto.SessionInfo {
-	return proto.SessionInfo{ID: "s1", Name: "Hub", Host: "hub.example", Port: 4000, State: proto.StateConnected}
+	return proto.SessionInfo{ID: "s1", Name: "Hub", Host: "hub.example", Port: 4000, State: proto.StateConnected, WorldID: f.recID}
 }
 func (f *fakeRelay) PeerJoined(p wire.Peer) []proto.SessionInfo { return f.List(p) }
 func (f *fakeRelay) PeerLeft(p wire.Peer)                       { f.srv.Left(p, "left") }
@@ -53,8 +62,16 @@ func (f *fakeRelay) List(wire.Peer) []proto.SessionInfo         { return []proto
 func (f *fakeRelay) Connect(_ context.Context, _ wire.Peer, r wire.ConnectReq) (proto.SessionInfo, error) {
 	f.mu.Lock()
 	f.connects = append(f.connects, r.World)
+	f.n++
+	id := "s" + strconv.Itoa(f.n+1)
 	f.mu.Unlock()
-	return proto.SessionInfo{ID: "s2", Name: "(unnamed1)", Host: r.World.Host, Port: r.World.Port, State: proto.StateConnecting}, nil
+	in := proto.SessionInfo{ID: id, Name: "(unnamed1)", Host: r.World.Host, Port: r.World.Port, State: proto.StateConnecting}
+	if r.World.RefID != "" {
+		in.WorldID, in.Name = r.World.RefID, r.World.Name
+	} else {
+		in.WorldID, in.Temp = "r-temp-"+id, true
+	}
+	return in, nil
 }
 func (f *fakeRelay) Disconnect(wire.Peer, string) error { return nil }
 func (f *fakeRelay) Dismiss(wire.Peer, string) error    { return nil }
@@ -89,7 +106,10 @@ func (f *fakeRelay) got() ([]string, []proto.World) {
 	return append([]string(nil), f.sent...), append([]proto.World(nil), f.connects...)
 }
 
-func startRelay(t *testing.T) (f *fakeRelay, host string, port int, as *auth.Store) {
+// relayMod adjusts a fake relay and its wire configuration before it starts.
+type relayMod func(f *fakeRelay, c *wire.ServerConfig)
+
+func startRelay(t *testing.T, mods ...relayMod) (f *fakeRelay, host string, port int, as *auth.Store) {
 	t.Helper()
 	f = &fakeRelay{loop: core.NewLoop(core.LoopOptions{})}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -104,7 +124,15 @@ func startRelay(t *testing.T) (f *fakeRelay, host string, port int, as *auth.Sto
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws := wire.NewServer(wire.ServerConfig{Backend: f, Auth: as, ServerName: "wpmu/test", Kind: proto.KindTFSquatterd, Path: remote.EnginePath})
+	wc := wire.ServerConfig{Backend: f, Auth: as, ServerName: "wpmu/test", Kind: proto.KindTFSquatterd, Path: remote.EnginePath}
+	for _, m := range mods {
+		m(f, &wc)
+	}
+	if f.book != nil {
+		f.book.host = &remote.WorldsHost{Book: f.book, Hub: func() *head.Hub { return f.hub }}
+		f.srv.Worlds = f.book.host
+	}
+	ws := wire.NewServer(wc)
 	cert, err := tlsutil.LoadOrCreate(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +143,7 @@ func startRelay(t *testing.T) (f *fakeRelay, host string, port int, as *auth.Sto
 	t.Cleanup(func() { ts.Close(); ws.Close() })
 	h, p, _ := net.SplitHostPort(ts.Listener.Addr().String())
 	port, _ = strconv.Atoi(p)
+	f.host, f.port, f.as = h, port, as
 	return f, h, port, as
 }
 
@@ -127,7 +156,13 @@ func relayApp(t *testing.T) (*App, *fakeRelay, string) {
 // relayAppEmit is relayApp with the engine's events going to emit.
 func relayAppEmit(t *testing.T, emit func(string, any)) (*App, *fakeRelay, string) {
 	t.Helper()
-	f, host, port, as := startRelay(t)
+	return relayAppWith(t, emit)
+}
+
+// relayAppWith is relayAppEmit with the fake relay adjusted (a holder id, a world book).
+func relayAppWith(t *testing.T, emit func(string, any), mods ...relayMod) (*App, *fakeRelay, string) {
+	t.Helper()
+	f, host, port, as := startRelay(t, mods...)
 	a := &App{sec: secrets.NewMemory(), emitHook: func(string, any) {}}
 	dir := t.TempDir()
 	cfg, err := config.Open(dir)
@@ -141,7 +176,8 @@ func relayAppEmit(t *testing.T, emit func(string, any)) (*App, *fakeRelay, strin
 	}
 	e.Start()
 	t.Cleanup(e.Close)
-	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: "test", Scripts: e})
+	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: "test", Scripts: e,
+		OnBook: a.convertShortcuts, OnRecordSession: a.offerUnique, LinksPath: filepath.Join(dir, attach.LinksFileName)})
 	t.Cleanup(s.Close)
 	e.SetAttachedShow(s.Show)
 	a.mu.Lock()

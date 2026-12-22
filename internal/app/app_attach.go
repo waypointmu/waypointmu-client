@@ -3,6 +3,8 @@
 package app
 
 import (
+	"path/filepath"
+
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/waypointmu/waypointmu-client/internal/attach"
@@ -20,7 +22,9 @@ func (a *App) startAttach(cfg *config.Store) {
 	eng := a.eng
 	a.mu.RUnlock()
 	o := attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: version,
-		OnDevtools: a.debugFromRemote, OnLinkDown: a.debugLinkDown, OnRelayWorldRenamed: a.relayWorldRenamed}
+		OnDevtools: a.debugFromRemote, OnLinkDown: a.debugLinkDown, OnRelayWorldRenamed: a.relayWorldRenamed,
+		OnBook: a.convertShortcuts, OnRecordSession: a.offerUnique, LinksPath: filepath.Join(cfg.Dir(), attach.LinksFileName),
+		Spool: a.openRelaySpool(cfg), Data: a.dataLayer()}
 	if eng != nil {
 		o.Scripts = eng // attached worlds' packages and scripts run here (waypointmu 25 5.3)
 	}
@@ -64,6 +68,14 @@ func (a *App) remote(id string) *attach.Service {
 func (a *App) remoteSessions() []engine.SessionInfo {
 	if s, err := a.attachSvc(); err == nil {
 		return s.Sessions()
+	}
+	return nil
+}
+
+// remoteViews are the same with the link fields (localWorldId, relayWorldId, tabKey).
+func (a *App) remoteViews() []attach.SessionView {
+	if s, err := a.attachSvc(); err == nil {
+		return s.SessionViews()
 	}
 	return nil
 }

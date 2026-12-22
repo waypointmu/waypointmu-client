@@ -79,6 +79,13 @@ func main() {
 	if r, g, b, ok := platform.RGBOf(tbColours.Caption); ok && platform.ActiveTitleBar != platform.TitleBarSystem {
 		bg = options.RGBA{R: r, G: g, B: b, A: 255}
 	}
+	// cloud features (the data layer's stored history) are hidden and inert until the cloud services
+	// exist: nothing is bound to the page and no data layer is read unless asked for explicitly
+	binds := []any{app.Bound(a)}
+	if app.CloudFeaturesRequested() {
+		app.EnableCloudHistory(a, true)
+		binds = append(binds, app.BoundCloud(a))
+	}
 	life := app.LifecycleOf(a, remoteOpts)
 	err := wails.Run(&options.App{
 		Title:            app.Name,
@@ -93,7 +100,7 @@ func main() {
 		OnDomReady:       life.DomReady,
 		OnBeforeClose:    life.BeforeClose,
 		OnShutdown:       life.Shutdown,
-		Bind:             []any{app.Bound(a)},
+		Bind:             binds,
 		Frameless:        platform.ActiveTitleBar == platform.TitleBarIntegrated && runtime.GOOS != "darwin",
 		Linux:            &linux.Options{Icon: appIcon, ProgramName: "waypointmu-client"},
 		Windows: &windows.Options{

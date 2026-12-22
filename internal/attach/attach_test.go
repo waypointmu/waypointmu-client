@@ -45,6 +45,8 @@ type fakeEngine struct {
 	gmcpSent []string
 	snap     ui.Snapshot
 	inputs   []head.Input
+	// connectFn answers a display's connect request (links_test.go); nil refuses it
+	connectFn func(wire.ConnectReq) (proto.SessionInfo, error)
 }
 
 type fsession struct {
@@ -130,7 +132,10 @@ func (e *fakeEngine) List(wire.Peer) []proto.SessionInfo {
 	}
 	return out
 }
-func (e *fakeEngine) Connect(context.Context, wire.Peer, wire.ConnectReq) (proto.SessionInfo, error) {
+func (e *fakeEngine) Connect(_ context.Context, _ wire.Peer, r wire.ConnectReq) (proto.SessionInfo, error) {
+	if e.connectFn != nil {
+		return e.connectFn(r)
+	}
 	return proto.SessionInfo{}, wire.Errf(proto.ErrBadRequest, "no")
 }
 func (e *fakeEngine) Disconnect(wire.Peer, string) error { return nil }
@@ -207,16 +212,24 @@ type rig struct {
 	host string
 	port int
 	fp   string
+	stop func() // closes the relay's listener (links_test.go)
 }
 
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T) *rig { return newRigWith(t, nil) }
+
+// newRigWith is newRig with the relay's wire configuration adjusted (a holder id, for one).
+func newRigWith(t *testing.T, mod func(*wire.ServerConfig)) *rig {
 	t.Helper()
 	as, err := auth.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	e := newFakeEngine(t)
-	ws := wire.NewServer(wire.ServerConfig{Backend: e, Auth: as, ServerName: "wpmu/test", Kind: proto.KindTFSquatterd, Path: remote.EnginePath})
+	wc := wire.ServerConfig{Backend: e, Auth: as, ServerName: "wpmu/test", Kind: proto.KindTFSquatterd, Path: remote.EnginePath}
+	if mod != nil {
+		mod(&wc)
+	}
+	ws := wire.NewServer(wc)
 	cert, err := tlsutil.LoadOrCreate(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -227,7 +240,7 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(func() { ts.Close(); ws.Close() })
 	host, port, _ := net.SplitHostPort(ts.Listener.Addr().String())
 	p, _ := strconv.Atoi(port)
-	return &rig{e: e, as: as, host: host, port: p, fp: tlsutil.CertFingerprint(cert)}
+	return &rig{e: e, as: as, host: host, port: p, fp: tlsutil.CertFingerprint(cert), stop: func() { ws.Close(); ts.CloseClientConnections(); ts.Close() }}
 }
 
 func (r *rig) code(t *testing.T) string {
@@ -321,8 +334,8 @@ func (w *window) session(id string) (engine.SessionInfo, bool) {
 	var last engine.SessionInfo
 	ok := false
 	for _, d := range w.all("session") {
-		if s := d.(engine.SessionInfo); s.ID == id {
-			last, ok = s, true
+		if s := d.(SessionView); s.ID == id {
+			last, ok = s.SessionInfo, true
 		}
 	}
 	return last, ok
@@ -571,5 +584,32 @@ func TestIDs(t *testing.T) {
 	b, _ := json.Marshal(sourced("sq1", ui.Snapshot{Trees: []ui.TreeSnapshot{{ID: "x"}}}))
 	if !strings.Contains(string(b), `"source":"sq1"`) || !strings.Contains(string(b), `"id":"x"`) {
 		t.Fatal(string(b))
+	}
+}
+
+// TestLostFrameBecomesALostEvent: the relay's lost frame (or the bare close 4410) reaches the window as the
+// "lost" event with the tab's session id and the frame.
+func TestLostFrameBecomesALostEvent(t *testing.T) {
+	w := &window{}
+	s := New(Options{Config: &memConfig{}, Secrets: secrets.NewMemory(), Emit: w.emit})
+	c := &conn{s: s, pre: prefixer("sq1"), sess: map[string]*rsess{}}
+	c.gh = gui.NewHead(gui.Options{Emit: gui.EmitFunc(c.emitGUI)})
+	c.sessionState(proto.SessionInfo{ID: "gx-1", Name: "live", State: proto.StateConnected})
+	_ = c.Deliver([]head.Message{
+		{Class: head.Ephemeral, Session: "gx-1", Key: remote.KeyLost, Payload: remote.Lost{Session: "gx-1", Frame: []byte(`{"type":"lost","id":"gx-1","start":0,"end":20,"gap":"after"}`)}},
+		{Class: head.Ephemeral, Session: "gx-1", Key: remote.KeyLost, Payload: remote.Lost{Session: "gx-1"}},
+	})
+	got := w.all("lost")
+	if len(got) != 2 {
+		t.Fatalf("lost events: %+v", got)
+	}
+	a := got[0].(map[string]any)
+	f, _ := a["frame"].(map[string]any)
+	if a["session"] != "@sq1/gx-1" || f["gap"] != "after" || f["end"] != float64(20) {
+		t.Fatalf("with frame: %+v", a)
+	}
+	b := got[1].(map[string]any)
+	if _, has := b["frame"]; b["session"] != "@sq1/gx-1" || has {
+		t.Fatalf("bare close: %+v", b)
 	}
 }

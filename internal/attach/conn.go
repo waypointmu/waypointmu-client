@@ -44,6 +44,14 @@ type rsess struct {
 	acked  uint64
 	unread int
 	gone   bool // dismissed in this window
+	// the spool (history.go): seeded once; spoolKey is the tab's key there; hist the lines of the
+	// tab's earlier relay sessions (seq 0); heldLast the newest seq the spool held of this session,
+	// mergeOpen until the first line of the relay is merged after it (where a gap may be marked)
+	seeded    bool
+	spoolKey  string
+	hist      []gui.Line
+	heldLast  uint64
+	mergeOpen bool
 }
 
 func (r *rsess) last() uint64 {
@@ -81,6 +89,12 @@ type conn struct {
 	// them); asked are those the relay was told to forget on this connection
 	dismissed map[string]bool
 	asked     map[string]bool
+	// ords is each session's ordinal among its world's sessions on this relay (sessionview.go)
+	ords map[string]int
+	// ctl is the control bookkeeping (control.go)
+	ctl      ctlState
+	ctlState string // the link state the window last heard control for
+	ctlEver  bool   // this relay has served the lock
 }
 
 func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string, suspended bool) *conn {
@@ -112,6 +126,7 @@ func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string,
 		Display:       &caps,
 		Sink:          sink,
 		AutoReconnect: s.o.Config.Settings().AutoReconnectSquatters,
+		Zlink:         s.o.Config.Settings().RelayCompression,
 		OnDevtools: func(m debug.Message) {
 			if s.o.OnDevtools != nil {
 				s.o.OnDevtools(q.ID, m)
@@ -196,10 +211,19 @@ func (c *conn) Deliver(batch []head.Message) error {
 		switch p := m.Payload.(type) {
 		case remote.Info:
 			c.linkState(p)
+			c.controlLinkChanged(p.State)
+		case remote.LockEvent:
+			fwd = append(fwd, c.lockEvent(p)...)
+		case remote.LockRequest:
+			fwd = append(fwd, c.lockRequest(p)...)
+		case remote.ControlEntry:
+			fwd = append(fwd, c.controlRecord(p.ControlRecord)...)
 		case proto.SessionInfo:
 			c.sessionState(p)
 		case remote.Removed:
 			c.removed(p.Session)
+		case remote.Lost:
+			c.lostEvent(p)
 		case remote.Gap:
 			c.s.emit("notice", map[string]string{"level": "warn", "session": c.pre.id(p.Session),
 				"text": fmt.Sprintf("%d lines were lost while this window was away: the engine no longer had them", p.Missed)})
@@ -220,9 +244,15 @@ func (c *conn) Deliver(batch []head.Message) error {
 				fwd = append(fwd, head.Message{Class: m.Class, Session: gl.Session, Payload: gl})
 				continue
 			}
-			if c.record(&gl) {
+			c.seed(p.Session)
+			ok, gap := c.record(&gl)
+			if ok {
+				c.persist(p.Session, p.Seq, p, gl.Kind)
 				touched[p.Session] = true
 				gotLines = true
+				if gap != nil {
+					fwd = append(fwd, head.Message{Class: m.Class, Session: gap.Session, Seq: gap.Seq, Payload: *gap})
+				}
 				fwd = append(fwd, head.Message{Class: m.Class, Session: gl.Session, Seq: gl.Seq, Payload: gl})
 			}
 		case gui.Lines: // lines with no session (ext.head head.lines: the engine's own text)
@@ -350,8 +380,10 @@ func (c *conn) emitGUI(name string, data any) {
 	c.s.emit(name, data)
 }
 
-// record keeps a line in its session's ring; false for one already held (a replay's seam).
-func (c *conn) record(l *gui.Line) bool {
+// record keeps a line in its session's ring; false for one already held (a replay's seam). gap is
+// the one "history gap" line to show before it, when the spool held lines of the session and the
+// relay no longer has what lies between (history.go).
+func (c *conn) record(l *gui.Line) (ok bool, gap *gui.Line) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	rid := l.Session
@@ -362,12 +394,20 @@ func (c *conn) record(l *gui.Line) bool {
 		c.order = append(c.order, rid)
 	}
 	if l.Seq != 0 && l.Seq <= r.last() {
-		return false
+		return false, nil
 	}
 	l.Session = c.pre.id(rid)
+	if r.mergeOpen && l.Seq != 0 {
+		r.mergeOpen = false
+		if gapBefore(r.heldLast, l.Seq, r.info.FirstSeq) {
+			g := gapLine(c.pre.id(rid), l.Seq, l.Ts)
+			gap = &g
+			r.lines = append(r.lines, g)
+		}
+	}
 	r.lines = append(r.lines, *l)
-	if len(r.lines) > ringMax {
-		r.lines = slices.Clone(r.lines[len(r.lines)-ringMax:])
+	if tail := c.tailMax(); len(r.lines) > tail {
+		r.lines = slices.Clone(r.lines[len(r.lines)-tail:])
 	}
 	if l.Kind == gui.KindGame && l.Seq > r.acked {
 		r.unread++
@@ -378,10 +418,17 @@ func (c *conn) record(l *gui.Line) bool {
 		}
 	}
 	r.gone = false
-	return !c.dismissed[rid] // a closed tab's replay is not sent to the window
+	show := !c.dismissed[rid] // a closed tab's replay is not sent to the window
+	if !show {
+		gap = nil
+	}
+	return show, gap
 }
 
 func (c *conn) linkState(in remote.Info) {
+	if (in.State == remote.StateAttached || in.State == remote.StateDetached) && (in.HolderID != "" || in.Fingerprint != "") {
+		c.s.links.note(string(c.pre), in.HolderID, in.Fingerprint, "")
+	}
 	c.mu.Lock()
 	was := c.info.State
 	c.info = in
@@ -435,9 +482,24 @@ func (c *conn) linkState(in remote.Info) {
 	}
 }
 
+// lostEvent tells the window the relay lost this session's game when it stopped (its `lost` frame, or the
+// bare close 4410): the shared UI shows the tab's line (state/lost.ts, EngineEvents "lost").
+func (c *conn) lostEvent(p remote.Lost) {
+	ev := map[string]any{"session": c.pre.id(p.Session)}
+	if len(p.Frame) > 0 {
+		var f map[string]any
+		if json.Unmarshal(p.Frame, &f) == nil {
+			delete(f, "t")
+			ev["frame"] = f
+		}
+	}
+	c.s.emit("lost", ev)
+}
+
 func (c *conn) sessionState(s proto.SessionInfo) {
 	c.mu.Lock()
 	r := c.sess[s.ID]
+	first := r == nil
 	if r == nil {
 		r = &rsess{}
 		c.sess[s.ID] = r
@@ -452,6 +514,7 @@ func (c *conn) sessionState(s proto.SessionInfo) {
 		r.gone = false // an end is news even for a dismissed tab
 	}
 	r.info = s
+	seedNow := first && s.State != ""
 	revived := c.dismissed[s.ID] && s.State != proto.StateEnded
 	if revived {
 		delete(c.dismissed, s.ID)
@@ -461,6 +524,11 @@ func (c *conn) sessionState(s proto.SessionInfo) {
 		c.asked[s.ID] = true
 	}
 	c.mu.Unlock()
+	if seedNow {
+		c.seed(s.ID)
+	} else {
+		c.rekey(s.ID)
+	}
 	if revived {
 		c.saveDismissed()
 	}
@@ -468,6 +536,9 @@ func (c *conn) sessionState(s proto.SessionInfo) {
 		go c.tellDismiss(s.ID) // closed while the relay could not be told
 	}
 	c.emitSession(s.ID)
+	if first && s.WorldID != "" && s.State != proto.StateEnded && c.s.o.OnRecordSession != nil {
+		go c.s.o.OnRecordSession(c.pre.id(s.ID)) // a session of a relay record: the app may offer a link
+	}
 	c.emitState()
 }
 
@@ -476,10 +547,12 @@ func (c *conn) forgetLocked(rid string) {
 	delete(c.sess, rid)
 	delete(c.dismissed, rid)
 	delete(c.asked, rid)
+	delete(c.ords, rid)
 	c.order = slices.DeleteFunc(c.order, func(id string) bool { return id == rid })
 }
 
 func (c *conn) removed(rid string) {
+	c.s.links.untie(c.pre.id(rid))
 	c.mu.Lock()
 	was := c.dismissed[rid]
 	c.forgetLocked(rid)
@@ -517,6 +590,9 @@ func (c *conn) dismiss(rid string) {
 		c.asked[rid] = true
 	}
 	c.mu.Unlock()
+	if !ended {
+		c.releaseOnClose(rid) // the tab leaves: control it held goes back to the relay
+	}
 	c.s.emit("session-removed", map[string]string{"id": c.pre.id(rid)})
 	if ended {
 		c.saveDismissed()
@@ -583,7 +659,25 @@ func (c *conn) scrollback(rid string, before uint64, limit int) []gui.Line {
 		}
 	}
 	start := max(0, end-limit)
-	return slices.Clone(r.lines[start:end])
+	out := slices.Clone(r.lines[start:end])
+	if start == 0 && len(r.hist) > 0 && len(out) < limit {
+		// the ring's start is reached: the tab's earlier sessions' lines (seq 0) come first; a page
+		// that begins with seq 0 is the start of the history (history.go)
+		h := r.hist
+		if need := limit - len(out); len(h) > need {
+			h = h[len(h)-need:]
+		}
+		out = append(slices.Clone(h), out...)
+	}
+	return out
+}
+
+// tailMax is how many lines a session keeps in memory.
+func (c *conn) tailMax() int {
+	if t := c.s.o.Spool.Settings().TailLines; t > 0 {
+		return t
+	}
+	return ringMax
 }
 
 func (c *conn) ack(rid string, seq uint64) {
@@ -702,8 +796,11 @@ func (c *conn) recordLocked(rid string, s proto.SessionInfo) (wire.RelayWorld, b
 
 // emitSessions tells the window every session again: their world records changed.
 func (c *conn) emitSessions() {
-	for _, in := range c.sessionInfos() {
-		c.s.emit("session", in)
+	c.mu.Lock()
+	vs := c.viewsLocked()
+	c.mu.Unlock()
+	for _, v := range vs {
+		c.s.emit("session", v)
 	}
 }
 
@@ -726,7 +823,7 @@ func (c *conn) emitSession(rid string) {
 		c.mu.Unlock()
 		return
 	}
-	in := c.infoLocked(rid, r)
+	in := c.viewLocked(rid, r)
 	c.mu.Unlock()
 	c.s.emit("session", in)
 }

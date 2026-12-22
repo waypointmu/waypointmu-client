@@ -51,6 +51,13 @@ func (s *Service) ReconnectWorld(id string) (engine.SessionInfo, error) {
 	default:
 		return engine.SessionInfo{}, fmt.Errorf("%s is not connected: reconnect to the relay first (Relays)", name)
 	}
+	// the relay may hold a live session of this world already (an earlier reconnect, another
+	// device, the relay's own /connect): attach to it, make a new one only when none is live
+	if _, raw, ok := s.SessionRaw(id); ok {
+		if in, held := s.FindHeld(c.q.ID, proto.World{Name: raw.Name, Host: raw.Host, Port: raw.Port}, id); held {
+			return in, nil
+		}
+	}
 	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
 	defer cancel()
 	start := time.Now()
@@ -60,6 +67,11 @@ func (s *Service) ReconnectWorld(id string) (engine.SessionInfo, error) {
 	}
 	if err != nil {
 		return engine.SessionInfo{}, fmt.Errorf("%s: %w", name, err)
+	}
+	// the new session is the same tab: it keeps the local world the old one was tied to (a link to
+	// the relay's record carries over by itself), so the tab key and localWorldId do not flicker
+	if w := s.links.tied(id); w != "" {
+		s.links.tie(c.pre.id(in.ID), w)
 	}
 	c.mu.Lock()
 	known := c.sess[in.ID] != nil

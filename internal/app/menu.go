@@ -52,6 +52,9 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 	session.AddText("Relays...", nil, act("squatters"))
 	session.AddText("Suspend (detach from relays)", keys.Combo("d", keys.CmdOrCtrlKey, keys.ShiftKey), act("suspend"))
 	session.AddText("Resume", keys.Combo("r", keys.CmdOrCtrlKey, keys.ShiftKey), act("resume"))
+	// What a relay tab shows is kept on this computer (app_relayhistory.go); the page opens the window
+	// (controller.ts "relay-history"): the settings, Clear history. Local only: nothing here reads the cloud.
+	session.AddText("Relay History...", nil, act("relay-history"))
 	session.AddSeparator()
 	session.AddText("Close Session", keys.CmdOrCtrl("w"), func(*menu.CallbackData) { go a.closeSession() })
 

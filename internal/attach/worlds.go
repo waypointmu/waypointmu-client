@@ -35,6 +35,9 @@ type RelayBook struct {
 	Rev    uint64            `json:"rev"`
 	// Role is this device's link role there: only admin edits.
 	Role string `json:"role,omitempty"`
+	// IDs says the relay serves record ids (feature worldids): a book that lacks a record then
+	// means the record is gone, and a shortcut's name can be resolved to an id.
+	IDs bool `json:"ids,omitempty"`
 	// Error says why the list is not available (the relay is not connected, or too old).
 	Error string `json:"error,omitempty"`
 }
@@ -91,6 +94,7 @@ func (c *conn) worldsChanged(ch wire.WorldsChange) {
 	book := c.bookLocked()
 	c.mu.Unlock()
 	c.s.emit("relay-worlds", book)
+	c.bookRead(book)
 	c.emitSessions()
 	if ch.Op == wire.WorldsOpRename && ch.OldName != "" {
 		r := RelayWorldRenamed{Relay: c.q.ID, From: ch.OldName, To: ch.Name}
@@ -123,6 +127,7 @@ func mergeGroups(groups []string, ws []wire.RelayWorld) []string {
 func (c *conn) bookLocked() RelayBook {
 	b := c.worlds.book
 	b.Relay = c.q.ID
+	b.IDs = c.link.Has(remote.FeatWorldIDs)
 	b.Worlds = slices.Clone(b.Worlds)
 	if b.Worlds == nil {
 		b.Worlds = []wire.RelayWorld{}
@@ -159,7 +164,27 @@ func (c *conn) loadWorlds() {
 	book := c.bookLocked()
 	c.mu.Unlock()
 	c.s.emit("relay-worlds", book)
+	if err == nil {
+		c.bookRead(book)
+	}
 	c.emitSessions()
+}
+
+// bookRead is what a read book means for links (a record the book no longer has breaks its link,
+// kept; one that is back mends it) and for the app (shortcut conversion at attach, Options.OnBook).
+func (c *conn) bookRead(b RelayBook) {
+	ids := map[string]bool{}
+	for _, w := range b.Worlds {
+		if w.ID != "" {
+			ids[w.ID] = true
+		}
+	}
+	if b.IDs {
+		c.s.links.checkBook(string(c.pre), ids)
+	}
+	if f := c.s.o.OnBook; f != nil {
+		f(string(c.pre), b)
+	}
 }
 
 func (c *conn) worldsWhy(err error) string {

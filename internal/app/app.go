@@ -28,6 +28,7 @@ import (
 
 	"github.com/waypointmu/waypointmu-client/internal/appupdate"
 	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu-client/internal/datahist"
 	"github.com/waypointmu/waypointmu-client/internal/diag"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
 	"github.com/waypointmu/waypointmu/app/config"
@@ -55,15 +56,19 @@ type App struct {
 	// (the first start installs the bundled packages, which can take seconds on a slow disk).
 	starting chan struct{}
 
-	help helpClient      // the help window's process (helpwin.go)
-	dtv  devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
-	pops panelPops       // a world's panels popped out into windows of their own (panelwin.go)
-	att  *attach.Service // the engines this window is attached to (app_attach.go)
-	dbg  debugState      // DevTools' debug protocol client routing (debugger.go)
-	wins winRegistry     // every open window of the app, the children's too (winlist.go, app_winlist.go)
+	help    helpClient      // the help window's process (helpwin.go)
+	dtv     devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
+	pops    panelPops       // a world's panels popped out into windows of their own (panelwin.go)
+	att     *attach.Service // the engines this window is attached to (app_attach.go)
+	offered sync.Map        // link offers made this run (app_relaylinks.go)
+	dbg     debugState      // DevTools' debug protocol client routing (debugger.go)
+	wins    winRegistry     // every open window of the app, the children's too (winlist.go, app_winlist.go)
 
 	remoteCtl remoteState // the remote-control server's switch (remotecontrol.go)
 	disk      diskHost    // the File Manager's backend over granted folders (app_disk.go)
+
+	cloudOn  bool             // cloud features (the data layer's history) are enabled; false: hidden and inert (app_datahist.go)
+	platform datahist.Account // the platform account history is read with (app_datahist.go); nil: none signed in
 
 	emitHook func(name string, payload any) // tests: receives what emit would send the window
 }
@@ -349,7 +354,7 @@ func (a *App) emitNotifyClick(session string) {
 type HelloInfo struct {
 	Version    string               `json:"version"`
 	Engine     string               `json:"engine"`
-	Sessions   []engine.SessionInfo `json:"sessions"`
+	Sessions   []attach.SessionView `json:"sessions"`
 	Foreground string               `json:"foreground"`
 }
 
@@ -372,18 +377,17 @@ func (a *App) Hello() (HelloInfo, error) {
 		return HelloInfo{}, err
 	}
 	ss, fg := e.Sessions()
-	ss = append(ss, a.remoteSessions()...)
-	return HelloInfo{Version: version, Engine: engineVersion(), Sessions: nonNil(ss), Foreground: fg}, nil
+	return HelloInfo{Version: version, Engine: engineVersion(), Sessions: nonNil(append(attach.Views(ss), a.remoteViews()...)), Foreground: fg}, nil
 }
 
 // ListSessions lists the sessions.
-func (a *App) ListSessions() ([]engine.SessionInfo, error) {
+func (a *App) ListSessions() ([]attach.SessionView, error) {
 	e, err := a.engine()
 	if err != nil {
 		return nil, err
 	}
 	ss, _ := e.Sessions()
-	return nonNil(append(ss, a.remoteSessions()...)), nil
+	return nonNil(append(attach.Views(ss), a.remoteViews()...)), nil
 }
 
 // ConnectTarget is a saved world or a quick connect (the UI's ConnectTarget).
@@ -421,13 +425,70 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 			if err != nil {
 				return engine.SessionInfo{}, err
 			}
-			if w.RelayWorld != "" && via == w.Via {
-				return at.OpenRelayWorld(via, w.RelayWorld) // a shortcut to the relay's own world
-			}
-			return at.OpenWorld(via, proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS})
+			return a.connectViaRelay(at, via, w, false)
 		}
 	}
 	return svc.Connect(t)
+}
+
+// connectViaRelay opens the saved world w through the relay via. A linked world goes by the
+// record's id (refId): the relay's own record, whatever either side calls it; one that is not
+// linked goes by host, port and name as before, and when the relay's reply carries the record a
+// link is offered (never applied). A live session of the world is attached to; another connection
+// is made only when another is asked for (fresh, ConnectAnother).
+func (a *App) connectViaRelay(at *attach.Service, via string, w config.World, fresh bool) (engine.SessionInfo, error) {
+	rel, rec, linked := at.FollowLink(w.ID)
+	linked = linked && rel == via
+	if !fresh {
+		if in, ok := a.heldSession(at, via, w); ok {
+			a.linkRelaySession(in.ID, w.ID, false)
+			a.offerLink(at, in.ID, w)
+			return in, nil
+		}
+		if !linked && w.RelayWorld != "" && via == w.Via {
+			in, err := at.OpenRelayWorld(via, w.RelayWorld) // a shortcut to the relay's own world
+			if err == nil {
+				a.linkRelaySession(in.ID, w.ID, false)
+			}
+			return in, err
+		}
+	}
+	req := proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS}
+	if linked {
+		req.RefID = rec
+	}
+	req.Fresh = fresh
+	in, err := at.OpenWorld(via, req)
+	if err != nil {
+		return in, err
+	}
+	a.linkRelaySession(in.ID, w.ID, false)
+	if !linked {
+		a.offerLink(at, in.ID, w)
+	}
+	return in, nil
+}
+
+// ConnectAnother opens another connection of a saved world that goes through a relay, even when the
+// relay holds a live one (feature ids: the request says fresh). Connect never does: a second open
+// of a live world attaches to it.
+func (a *App) ConnectAnother(worldID string) (engine.SessionInfo, error) {
+	svc, err := a.service()
+	if err != nil {
+		return engine.SessionInfo{}, err
+	}
+	w, err := svc.Config().World(worldID)
+	if err != nil {
+		return engine.SessionInfo{}, err
+	}
+	if w.Via == "" || w.Via == "direct" {
+		return svc.Connect(ConnectTarget{WorldID: worldID})
+	}
+	at, err := a.attachSvc()
+	if err != nil {
+		return engine.SessionInfo{}, err
+	}
+	return a.connectViaRelay(at, w.Via, w, true)
 }
 
 // Disconnect closes a session's connection.
@@ -495,6 +556,15 @@ func (a *App) InputTyped(id, text string) error { return a.input(id, text, true)
 func (a *App) input(id, text string, byPlayer bool) error {
 	if r := a.remote(id); r != nil {
 		for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+			if err := unbuiltCommand(l, true); err != nil {
+				return err
+			}
+			if cmd := remote.CommandName(l); cmd != "" && commandRoute(cmd, true) == destControl {
+				if err := a.controlLine(r, id, l, byPlayer); err != nil {
+					return err
+				}
+				continue
+			}
 			if attach.IsPackageCommand(l) {
 				// the world's packages are this computer's (waypointmu 25 5.3), never the relay's. Ahead
 				// of the client-level commands below, which would run it for no world.
@@ -555,6 +625,11 @@ func (a *App) input(id, text string, byPlayer bool) error {
 			}
 		}
 		return nil
+	}
+	for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		if err := unbuiltCommand(l, false); err != nil {
+			return err
+		}
 	}
 	svc, err := a.service()
 	if err != nil {
@@ -828,9 +903,12 @@ func (a *App) SaveWorld(w config.World) (config.World, error) {
 }
 
 // RenameSession renames a tab's world, also while it is connected: a saved world is renamed with
-// it (SaveWorld), a quick connect in the engine only. A world a relay holds is renamed on the relay
-// (not from here yet).
+// it (SaveWorld), a quick connect in the engine only. A relay tab renames its linked local world, else the
+// world on the relay (admin devices only; app_relaylinks.go).
 func (a *App) RenameSession(id, newName string) error {
+	if a.remote(id) != nil {
+		return a.renameRelaySession(id, newName)
+	}
 	svc, err := a.service()
 	if err != nil {
 		return err

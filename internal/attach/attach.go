@@ -72,6 +72,15 @@ type Options struct {
 	// OnRelayWorldRenamed is told when a relay renamed one of its worlds (worlds.go), on the link's
 	// goroutine: local shortcuts to it follow.
 	OnRelayWorldRenamed func(RelayWorldRenamed)
+	// OnBook is told when a relay's book was read or changed (on the link's goroutine; it must not
+	// block): the app converts old shortcuts to links by it, lazily, at each attach.
+	OnBook func(relay string, book RelayBook)
+	// OnRecordSession is told (on a goroutine of its own) of a session first seen that is a record
+	// of its relay's book: the app may offer to link it to a local world.
+	OnRecordSession func(session string)
+	// LinksPath is where holder ids and links are kept (LinksFileName beside client.json); "" keeps
+	// them in memory only.
+	LinksPath string
 	// AwayQuiet is how long the replay after a resume must be quiet before the summary is made
 	// (default 1.5 s); AwayMax caps the wait (default 8 s).
 	AwayQuiet, AwayMax time.Duration
@@ -79,6 +88,13 @@ type Options struct {
 	// docs/design/25-package-scope-activation.md 5.3): the local engine. Nil: an attached world's
 	// stream is shown as the relay sends it.
 	Scripts Scripts
+	// Spool keeps relay sessions' lines on this computer (spool.go); nil keeps none. The service
+	// flushes and closes it at Close.
+	Spool *Spool
+	// Data is the data layer as a history source (history.go): what the spool and the relay no
+	// longer hold, read from the platform's sealed copy. Nil or NoDataLayer: none, and nothing
+	// changes from before it existed.
+	Data HistorySource
 }
 
 // Scripts is the local engine as the attach service uses it (internal/engine).
@@ -154,6 +170,8 @@ type Service struct {
 	keyMu sync.Mutex
 	dmu   sync.Mutex // writing the closed sessions into the relays' records
 
+	links *linkStore
+
 	mu        sync.Mutex
 	conns     map[string]*conn // squatter id ->
 	pending   map[string]pendingPair
@@ -182,7 +200,7 @@ func New(o Options) *Service {
 		o.AwayMax = 8 * time.Second
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Service{o: o, conns: map[string]*conn{}, pending: map[string]pendingPair{}, ctx: ctx, cancel: cancel}
+	return &Service{o: o, links: openLinks(o.LinksPath), conns: map[string]*conn{}, pending: map[string]pendingPair{}, ctx: ctx, cancel: cancel}
 }
 
 func (s *Service) emit(name string, data any) {
@@ -221,6 +239,7 @@ func (s *Service) Close() {
 	for _, c := range cs {
 		c.close()
 	}
+	s.o.Spool.Close()
 }
 
 // connList is every link, in squatter order (s.mu held).
@@ -395,12 +414,76 @@ func (s *Service) Confirm(id string, accept bool) error {
 		return fmt.Errorf("pairing failed: %s", why)
 	}
 	q.Paired = true
-	if fp := c.link.Info().Fingerprint; fp != "" {
-		q.Fingerprint = fp
+	info := c.link.Info()
+	if info.Fingerprint != "" {
+		q.Fingerprint = info.Fingerprint
 	}
+	// the same relay as one known already (paired twice, or forgotten and paired again): by its
+	// announced holder id, else its fingerprint. It keeps its first sq id, so what names that id stays its own.
+	if p.replaces == nil {
+		if m, ok := s.links.match(info.HolderID, q.Fingerprint, q.ID); ok {
+			return s.relink(q, m, info.HolderID)
+		}
+	}
+	s.links.note(q.ID, info.HolderID, q.Fingerprint, q.Name)
 	c.setSquatter(q)
 	_, err = s.o.Config.SaveSquatter(q)
 	return err
+}
+
+// relink makes the pairing q (connected already, so the relay knows this device's key) the entry
+// m again: same sq id, so its worlds, links, tabs and dismissed sessions are its own. m's record
+// may still be there (paired twice) or be gone (forgotten).
+func (s *Service) relink(q config.Squatter, m, holderID string) error {
+	s.drop(q.ID)
+	_ = s.o.Config.DeleteSquatter(q.ID)
+	s.links.merge(q.ID, m)
+	var old *config.Squatter
+	for _, x := range s.o.Config.Squatters() {
+		if x.ID == m {
+			o := x
+			old = &o
+		}
+	}
+	nq := q
+	nq.ID = m
+	if old != nil {
+		nq = *old
+		nq.Host, nq.Port, nq.Fingerprint, nq.Paired = q.Host, q.Port, q.Fingerprint, true
+	}
+	s.drop(m)
+	saved, err := s.o.Config.SaveSquatter(nq)
+	if err != nil {
+		return err
+	}
+	undo := func() {
+		s.drop(m)
+		if old != nil {
+			_, _ = s.o.Config.SaveSquatter(*old)
+			if c, err := s.add(*old, ""); err == nil {
+				go func() { _ = c.connect(s.ctx, 20*time.Second) }()
+			}
+			return
+		}
+		_ = s.o.Config.DeleteSquatter(m)
+		s.links.forget(m)
+	}
+	c, err := s.add(saved, "")
+	if err != nil {
+		undo()
+		return err
+	}
+	if err := c.connect(s.ctx, 20*time.Second); err != nil {
+		why := c.why(err)
+		undo()
+		return fmt.Errorf("pairing failed: %s", why)
+	}
+	s.links.note(m, holderID, saved.Fingerprint, saved.Name)
+	s.links.revive(m)
+	c.setSquatter(saved)
+	s.emit("relay-relinked", map[string]string{"id": m, "from": q.ID, "name": saved.Name})
+	s.reemit()
+	return nil
 }
 
 // add makes the link of a squatter (not connected yet).
@@ -417,6 +500,7 @@ func (s *Service) add(q config.Squatter, code string) (*conn, error) {
 	if old := s.conns[q.ID]; old != nil {
 		return old, nil
 	}
+	s.links.note(q.ID, "", q.Fingerprint, q.Name)
 	c := newConn(s, q, key, code, s.suspended)
 	s.conns[q.ID] = c
 	return c, nil
@@ -438,6 +522,7 @@ func (s *Service) drop(id string) {
 // device there with /relay unpair).
 func (s *Service) Remove(id string) error {
 	s.drop(id)
+	s.links.forget(id) // its links are kept, broken; pairing the same relay again mends them
 	if err := s.o.Config.DeleteSquatter(id); err != nil && !errors.Is(err, config.ErrNotFound) {
 		return err
 	}

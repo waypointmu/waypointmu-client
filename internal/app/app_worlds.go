@@ -33,9 +33,12 @@ func (a *App) SetGameType(id, gameType string) error {
 }
 
 // SetSessionWorld ties a quick connect to the world it was saved as.
+//
+// For a relay tab (no world id comes from the relay) it links the tab to a local world, localWorldId
+// (app_relaylinks.go); worldID "" saves the session as a new local world, Via that relay.
 func (a *App) SetSessionWorld(id, worldID string) error {
 	if a.remote(id) != nil {
-		return errAttached
+		return a.setRelaySessionWorld(id, worldID)
 	}
 	cfg, err := a.config()
 	if err != nil {
