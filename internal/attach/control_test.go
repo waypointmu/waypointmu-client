@@ -160,6 +160,16 @@ func TestControlNoticeIsASystemLineWithTheRelaysName(t *testing.T) {
 		From: cA.link.Info().HeadID}); len(got) != 0 {
 		t.Fatalf("own release shown: %v", got)
 	}
+	// a replayed record of a hold some other (earlier) connection had is not for this one: a start does
+	// not say control "moved" when this window never held it
+	for i, k := range []string{"moved", "relay_holds"} {
+		for _, from := range []string{"", "99"} {
+			if got := cA.controlRecord(proto.ControlRecord{Session: rid, Reason: "release", Actor: "client", Kind: k,
+				LockSeq: v.Seq + 20 + uint64(i), From: from}); len(got) != 0 {
+				t.Fatalf("%s from %q shown to a window that never held control: %v", k, from, got)
+			}
+		}
+	}
 }
 
 // Another client asking for control this window holds is a prompt; accepting hands it over.

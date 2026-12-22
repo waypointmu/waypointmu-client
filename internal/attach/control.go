@@ -306,6 +306,13 @@ func (c *conn) controlRecord(rec proto.ControlRecord) []head.Message {
 	case rec.From == me && rec.From != "" && (rec.Reason == string(control.ReasonRelease) || rec.Reason == string(control.ReasonHandoff)):
 		return nil // this window gave it up
 	}
+	// "another client took control" and "the relay now controls" are for the connection that was the
+	// holder. A record replayed from the history at a start was made for a connection that is gone (the
+	// head id is per connection), so a client that never held control, or a relaunch of the one that
+	// did, is told nothing: nothing moved from it.
+	if k := control.Kind(rec.Kind); (k == control.NoticeMoved || k == control.NoticeRelayHolds) && (rec.From == "" || rec.From != me) {
+		return nil
+	}
 	key := fmt.Sprintf("%s|%d", rid, rec.LockSeq)
 	if rec.LockSeq == 0 {
 		key = fmt.Sprintf("%s|t%d|%s|%s|%s", rid, rec.Ts, rec.Reason, rec.From, rec.To)

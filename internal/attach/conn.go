@@ -166,6 +166,13 @@ func (c *conn) close() {
 		c.away = nil
 	}
 	c.mu.Unlock()
+	// let go of control this window holds, so the next start does not meet a lease that outlives it
+	// (and is not told control "moved")
+	if c.link.Has(remote.FeatLock) {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		c.link.ReleaseAll(ctx)
+		cancel()
+	}
 	c.link.Close()
 }
 
