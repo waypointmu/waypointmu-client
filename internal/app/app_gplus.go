@@ -3,8 +3,6 @@
 package app
 
 import (
-	"errors"
-
 	"github.com/waypointmu/waypointmu/gplus"
 
 	"github.com/waypointmu/waypointmu/app/engine"
@@ -12,8 +10,6 @@ import (
 
 // The window's GMCP+ calls (internal/engine gplus*.go; frontend/src/gplus). A relay's world is
 // presented by this engine too (gplusrelay.go), so every tab is answered here.
-
-var errGplusRemote = errors.New("a relay's world's screens are not inspected from here")
 
 func (a *App) gplusEngine(string) (*engine.Engine, error) { return a.engine() }
 

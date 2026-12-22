@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/waypointmu/waypointmu-client/internal/attach"
 	"github.com/waypointmu/waypointmu-client/internal/platform"
 	"image"
 	"image/draw"
@@ -194,9 +195,7 @@ func (h remoteHost) Gplus(world string) (remotecontrol.GplusInfo, error) {
 	if err != nil {
 		return remotecontrol.GplusInfo{}, err
 	}
-	if h.a.remote(world) != nil {
-		return remotecontrol.GplusInfo{}, errGplusRemote
-	}
+	// a relay's world is presented by this engine too (gplusrelay.go): its tab names it
 	return e.RemoteGplus(world)
 }
 
@@ -389,6 +388,74 @@ func (h remoteHost) Redraw() error {
 	return nil
 }
 
+// Eval is the console realm of a world (remotecontrol.Evaluator).
+func (h remoteHost) Eval(lang, world, code string) devtools.Result {
+	e, err := h.engine()
+	if err != nil {
+		return devtools.Result{Error: &devtools.ScriptError{Message: err.Error()}}
+	}
+	return e.RemoteEval(lang, world, code)
+}
+
+// ABITable is the API table (remotecontrol.ABITable).
+func (h remoteHost) ABITable() (string, []remotecontrol.ABIEntry) {
+	e, err := h.engine()
+	if err != nil {
+		return "", nil
+	}
+	return e.RemoteABITable()
+}
+
+// Widgets is the Widget Manager's list (remotecontrol.WidgetReporter).
+func (h remoteHost) Widgets(world string) (remotecontrol.WidgetReport, error) {
+	e, err := h.engine()
+	if err != nil {
+		return remotecontrol.WidgetReport{}, err
+	}
+	return e.RemoteWidgets(world)
+}
+
+// PackageReport is the Package Manager's rows (remotecontrol.PackageReporter).
+func (h remoteHost) PackageReport(world string) (remotecontrol.PackageReport, error) {
+	e, err := h.engine()
+	if err != nil {
+		return remotecontrol.PackageReport{}, err
+	}
+	return e.RemotePackageReport(world)
+}
+
+// PackageOp is the Package Manager's switches (remotecontrol.PackageOperator).
+func (h remoteHost) PackageOp(op, id, world string) (string, error) {
+	e, err := h.engine()
+	if err != nil {
+		return "", err
+	}
+	return e.RemotePackageOp(op, id, world)
+}
+
+func controlInfo(world string, v attach.ControlView) remotecontrol.ControlInfo {
+	return remotecontrol.ControlInfo{World: world, Supported: v.Supported, Who: v.Who, Level: v.Level, Mine: v.Who == attach.WhoYou,
+		CanTake: v.CanTake, CanRelease: v.CanRelease, CanType: v.CanType, ObserversType: v.ObserversType, Text: v.Text, Say: v.Say}
+}
+
+// ControlStatus says who controls a relay tab's session (remotecontrol.Controller).
+func (h remoteHost) ControlStatus(world string) (remotecontrol.ControlInfo, error) {
+	v, err := h.a.ControlState(world)
+	return controlInfo(world, v), err
+}
+
+// ControlTake takes control, as the tab menu's Take control does.
+func (h remoteHost) ControlTake(world string, force bool) (remotecontrol.ControlInfo, error) {
+	o, err := h.a.ControlTake(world, force)
+	return controlInfo(world, o.View), err
+}
+
+// ControlRelease gives it back to the relay.
+func (h remoteHost) ControlRelease(world string) (remotecontrol.ControlInfo, error) {
+	o, err := h.a.ControlRelease(world)
+	return controlInfo(world, o.View), err
+}
+
 // ---- the desktop's own tools ----
 
 type remoteConnectIn struct {
@@ -413,13 +480,13 @@ type remotePanelIn struct {
 type remoteNoIn struct{}
 
 type remoteDialogIn struct {
-	Name string `json:"name" jsonschema:"worlds, quick, settings, help, history, about, layouts, libraries, gplus (Layout Settings), packages, diagnostics, scriptlog, or prefs://<tab> for a Preferences tab"`
+	Name string `json:"name" jsonschema:"worlds, quick, settings, help, about, libraries, gplus (Layout Settings), packages, widget-manager, file-manager, diagnostics, scriptlog, or prefs://<tab> for a Preferences tab"`
 }
 
 var prefsLink = regexp.MustCompile(`^prefs://[a-z-]+$`)
 
 // remoteDialogs are the dialogs that may be opened to be looked at.
-var remoteDialogs = []string{"worlds", "quick", "settings", "help", "about", "libraries", "gplus", "packages", "diagnostics", "scriptlog"}
+var remoteDialogs = []string{"worlds", "quick", "settings", "help", "about", "libraries", "gplus", "packages", "widget-manager", "file-manager", "diagnostics", "scriptlog"}
 
 func loopbackHost(h string) bool {
 	if strings.EqualFold(h, "localhost") {
@@ -485,7 +552,11 @@ func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
 			if !slices.Contains(remoteDialogs, in.Name) && !prefsLink.MatchString(in.Name) {
 				return nil, errors.New("one of: " + strings.Join(remoteDialogs, ", "))
 			}
-			h.a.emit("dialog", map[string]any{"name": in.Name})
+			name := in.Name
+			if name == "file-manager" {
+				name = "files" // the window's own id for the File Manager
+			}
+			h.a.emit("dialog", map[string]any{"name": name})
 			return remotecontrol.Done("opened %s", in.Name)
 		})
 	remotecontrol.AddTool(s, srv, "close_dialog", "Close the dialog on top, as its close button does.", true,
