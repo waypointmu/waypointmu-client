@@ -11,6 +11,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/wailsapp/wails/v2/pkg/menu"
+
 	"github.com/waypointmu/waypointmu-client/internal/attach"
 )
 
@@ -66,5 +68,28 @@ func TestCropPNGAllowsForTheTitleBarAndScale(t *testing.T) {
 	}
 	if _, err := cropPNG(pic, shotBox{W: 1, H: 1}, 0, 0); err == nil {
 		t.Fatal("no view size")
+	}
+}
+
+func TestMenuItemFindsByPathIgnoringCaseAndAmpersands(t *testing.T) {
+	m := menu.NewMenu()
+	tools := m.AddSubmenu("&Tools")
+	called := ""
+	tools.AddText("Developer Tools", nil, func(*menu.CallbackData) { called = "devtools" })
+	tools.AddSubmenu("More").AddText("Deep", nil, func(*menu.CallbackData) { called = "deep" })
+	m.AddSubmenu("Help").AddText("About", nil, nil)
+	it := menuItem(m, []string{"tools", "developer tools"})
+	if it == nil || it.Click == nil {
+		t.Fatal("not found")
+	}
+	it.Click(&menu.CallbackData{MenuItem: it})
+	if called != "devtools" {
+		t.Fatal(called)
+	}
+	if d := menuItem(m, []string{"Tools", "More", "Deep"}); d == nil {
+		t.Fatal("nested")
+	}
+	if menuItem(m, []string{"Tools", "Nope"}) != nil || menuItem(m, []string{"Nowhere"}) != nil || menuItem(m, []string{"Help", "About", "Deeper"}) != nil {
+		t.Fatal("found something that is not there")
 	}
 }

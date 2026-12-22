@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/waypointmu/waypointmu-client/internal/attach"
 	"github.com/waypointmu/waypointmu-client/internal/platform"
 	"image"
@@ -29,6 +30,7 @@ import (
 	"github.com/waypointmu/waypointmu/paths"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/wailsapp/wails/v2/pkg/menu"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"github.com/waypointmu/waypointmu/devtools"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
@@ -641,6 +643,7 @@ func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
 			return remotecontrol.Result(s.Scrub().Value(out))
 		})
 	h.addShellTools(s, srv)
+	h.addActTools(s, srv)
 	remotecontrol.AddTool(s, srv, "open_dialog", "Open one of the window's dialogs (to look at it with screenshot).", true,
 		func(_ context.Context, in remoteDialogIn) (*mcp.CallToolResult, error) {
 			if !slices.Contains(remoteDialogs, in.Name) && !prefsLink.MatchString(in.Name) {
@@ -737,6 +740,141 @@ func (h remoteHost) shellAsk(ctx context.Context, s *remotecontrol.Server, op st
 		}
 	}
 	return remotecontrol.Result(s.Scrub().Value(out))
+}
+
+type actTargetIn struct {
+	Selector string `json:"selector,omitempty" jsonschema:"a CSS selector (the first drawn match)"`
+	Name     string `json:"name,omitempty" jsonschema:"or the accessible name of a control (exact, else containing it)"`
+	Role     string `json:"role,omitempty" jsonschema:"with name: only controls of this role (button, menuitem, tab, ...)"`
+}
+
+type typeIn struct {
+	actTargetIn
+	Text   string `json:"text"`
+	Append bool   `json:"append,omitempty" jsonschema:"add to what is there instead of replacing it"`
+	Submit bool   `json:"submit,omitempty" jsonschema:"press Enter afterwards"`
+}
+
+type keyIn struct {
+	actTargetIn
+	Key string `json:"key" jsonschema:"a key with modifiers, e.g. Enter, Escape, Ctrl+K, Alt+ArrowLeft, Cmd+Shift+P"`
+}
+
+type menuIn struct {
+	Path string `json:"path" jsonschema:"menu items from the top, separated by /, e.g. Tools/Developer Tools"`
+}
+
+type commandIn struct {
+	World string `json:"world,omitempty" jsonschema:"the tab the line is typed in; empty: the console"`
+	Line  string `json:"line" jsonschema:"one line as the player would type it in the input box, a /command or text for the game"`
+}
+
+func (h remoteHost) act(ctx context.Context, s *remotecontrol.Server, op string, args map[string]any) (*mcp.CallToolResult, error) {
+	var r struct {
+		OK     bool   `json:"ok"`
+		Error  string `json:"error"`
+		Detail string `json:"detail"`
+		Target any    `json:"target"`
+	}
+	if err := h.a.askWindow(ctx, op, args, &r); err != nil {
+		return nil, err
+	}
+	if !r.OK {
+		return nil, errors.New(r.Error)
+	}
+	return remotecontrol.Result(s.Scrub().Value(map[string]any{"done": true, "detail": r.Detail, "target": r.Target}))
+}
+
+func targetArgs(t actTargetIn) map[string]any {
+	return map[string]any{"selector": t.Selector, "name": t.Name, "role": t.Role}
+}
+
+// menuItem finds an item of the native menu by its labels from the top.
+func menuItem(m *menu.Menu, path []string) *menu.MenuItem {
+	for _, it := range m.Items {
+		if strings.EqualFold(strings.TrimSpace(strings.ReplaceAll(it.Label, "&", "")), path[0]) {
+			if len(path) == 1 {
+				return it
+			}
+			if it.SubMenu != nil {
+				return menuItem(it.SubMenu, path[1:])
+			}
+		}
+	}
+	return nil
+}
+
+// addActTools are the tools that drive the shell as a player does: click, type, keys, the menus and
+// the input line. They exist only while acting is allowed.
+func (h remoteHost) addActTools(s *remotecontrol.Server, srv *mcp.Server) {
+	remotecontrol.AddTool(s, srv, "click", "Click a control of the web shell by selector or accessible name (a button, a tab, a menu item, a toggle), as the player's click does.", true,
+		func(ctx context.Context, in actTargetIn) (*mcp.CallToolResult, error) {
+			if in.Selector == "" && in.Name == "" {
+				return nil, errors.New("give a selector or a name")
+			}
+			return h.act(ctx, s, "act.click", targetArgs(in))
+		})
+	remotecontrol.AddTool(s, srv, "type", "Type text into a field of the web shell (an input, a text area, the input line) by selector or accessible name. Never into a password field.", true,
+		func(ctx context.Context, in typeIn) (*mcp.CallToolResult, error) {
+			if in.Selector == "" && in.Name == "" {
+				return nil, errors.New("give a selector or a name")
+			}
+			a := targetArgs(in.actTargetIn)
+			a["text"], a["clear"], a["submit"] = in.Text, !in.Append, in.Submit
+			return h.act(ctx, s, "act.type", a)
+		})
+	remotecontrol.AddTool(s, srv, "key", "Send a key or shortcut (Enter, Escape, Ctrl+K, Alt+ArrowLeft ...) to the focused element of the web shell, or to a control named by selector or name.", true,
+		func(ctx context.Context, in keyIn) (*mcp.CallToolResult, error) {
+			a := targetArgs(in.actTargetIn)
+			a["chord"] = in.Key
+			return h.act(ctx, s, "act.key", a)
+		})
+	remotecontrol.AddTool(s, srv, "menu", "Invoke an item of the application's menus by its path, e.g. Tools/Developer Tools (the native menu on a Mac, the window's menu bar elsewhere).", true,
+		func(ctx context.Context, in menuIn) (*mcp.CallToolResult, error) {
+			path := strings.Split(in.Path, "/")
+			for i := range path {
+				path[i] = strings.TrimSpace(path[i])
+				if path[i] == "" {
+					return nil, errors.New("a menu path like Tools/Developer Tools")
+				}
+			}
+			if m := buildMenu(h.a); m != nil {
+				it := menuItem(m, path)
+				if it == nil || it.Click == nil {
+					return nil, errors.New("no menu item " + in.Path)
+				}
+				it.Click(&menu.CallbackData{MenuItem: it})
+				return remotecontrol.Done("invoked %s", in.Path)
+			}
+			for i, seg := range path {
+				if _, err := h.act(ctx, s, "act.click", map[string]any{"name": seg}); err != nil {
+					return nil, fmt.Errorf("%s: %w", seg, err)
+				}
+				if i < len(path)-1 {
+					time.Sleep(200 * time.Millisecond) // the submenu opens
+				}
+			}
+			return remotecontrol.Done("invoked %s", in.Path)
+		})
+	remotecontrol.AddTool(s, srv, "command", "Run a line as the player typed it in a tab's input box: a /command of the client, or text for the game. (/remote is refused: it is the player's alone.)", true,
+		func(_ context.Context, in commandIn) (*mcp.CallToolResult, error) {
+			line := strings.TrimSpace(in.Line)
+			if line == "" || len(line) > 4096 || strings.ContainsAny(line, "\r\n") {
+				return nil, errors.New("give one line of at most 4096 bytes")
+			}
+			if cmd := strings.Fields(strings.TrimPrefix(line, "/")); strings.HasPrefix(line, "/") && len(cmd) > 0 && strings.EqualFold(cmd[0], "remote") {
+				return nil, errors.New("/remote is the player's alone")
+			}
+			if in.World != "" {
+				if _, err := h.Worlds(); err != nil {
+					return nil, err
+				}
+			}
+			if err := h.a.InputTyped(in.World, line); err != nil {
+				return nil, err
+			}
+			return remotecontrol.Done("ran %q in %q", line, in.World)
+		})
 }
 
 // addShellTools are the tools that look at the web shell itself: what it drew, as the DOM, the
