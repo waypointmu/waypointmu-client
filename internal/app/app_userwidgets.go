@@ -90,3 +90,31 @@ func (a *App) PickWidgetScript() (string, error) {
 		},
 	})
 }
+
+// UserWidgetApplyDefaults drops every override of a widget: the author's defaults again.
+func (a *App) UserWidgetApplyDefaults(id string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.UserWidgetApplyDefaults(id)
+}
+
+// UserWidgetKeepMine dismisses "the author's defaults changed"; the player's values stay.
+func (a *App) UserWidgetKeepMine(id string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.UserWidgetKeepMine(id)
+}
+
+// UserWidgetInstall installs the package of a widget from the package registry, the way "Install
+// from URL or name" does: the player is asked first. Only the window's own click calls it.
+func (a *App) UserWidgetInstall(world, id string) (string, error) {
+	e, err := a.engine()
+	if err != nil {
+		return "", err
+	}
+	return e.UserWidgetInstall(world, id)
+}
