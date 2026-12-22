@@ -48,7 +48,9 @@ BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -
 # The base set: the libraries both clients need at every start (tf-lib, cairn-tf, help) and the object editor.
 # Left out: mudlet-lua (only Mudlet mode uses it, downloaded when a world needs it) and cairn-lua/cairn-js
 # (cairn is compiled in).
-SHIPPED_NAMES ?= tf-lib cairn-tf help object-editor-client layout-core waypoint-art-kit waypoint-chat waypoint-vitals waypoint-mapper
+# waypoint-favlayouts is shipped so it is the client's own (an Official extension: only those may hold ui:worlds, which it needs); a
+# copy that only came from the registry is not.
+SHIPPED_NAMES ?= tf-lib cairn-tf help object-editor-client layout-core waypoint-art-kit waypoint-chat waypoint-vitals waypoint-mapper waypoint-favlayouts
 # only the newest release of each (a repository keeps older ones; the bundle ships one)
 SHIPPED ?= $(foreach n,$(SHIPPED_NAMES),$(lastword $(sort $(wildcard ../waypointmu-packages/packages/$(n)-[0-9]*.mudcpk))))
 

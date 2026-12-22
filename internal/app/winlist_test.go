@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/waypointmu/waypointmu/lang/js"
 )
 
 func ids(list []WindowEntry) []string {
@@ -332,5 +334,69 @@ func TestMainCycleWindow(t *testing.T) {
 func TestPanelListTitle(t *testing.T) {
 	if panelListTitle("Map", "Achaea") != "Map (Achaea)" || panelListTitle("Map", "") != "Map" {
 		t.Fatal(panelListTitle("Map", "Achaea"))
+	}
+}
+
+// The extensions' menu sections (the saved layouts) join the Window menu: a heading, the entries
+// with a check on the one in effect, a separator, the fixed actions; empty sections add nothing.
+func TestSectionMenuItems(t *testing.T) {
+	secs := []js.MenuSection{
+		{Package: "waypointmu/waypoint-favlayouts", ID: "recent", Title: "Layouts",
+			Items:  []js.MenuSectionItem{{ID: "layout-0", Label: "Night", Checked: true}, {ID: "layout-1", Label: "Combat"}},
+			Footer: []js.MenuSectionItem{{ID: "save", Label: "Save Layout..."}, {ID: "manage", Label: "Manage Layouts..."}}},
+		{Package: "x/y", ID: "empty", Title: "Nothing"},
+		{Package: "x/y", ID: "only-footer", Title: "Tools", Footer: []js.MenuSectionItem{{ID: "go", Label: "Go"}}},
+	}
+	f := "waypointmu/waypoint-favlayouts"
+	want := []winMenuItem{
+		{Action: "sep"}, {Title: "Layouts", Action: "head"},
+		{Title: "Night", Checked: true, Action: "section", Pkg: f, Section: "recent", Entry: "layout-0"},
+		{Title: "Combat", Action: "section", Pkg: f, Section: "recent", Entry: "layout-1"},
+		{Action: "sep"},
+		{Title: "Save Layout...", Action: "section", Pkg: f, Section: "recent", Entry: "save"},
+		{Title: "Manage Layouts...", Action: "section", Pkg: f, Section: "recent", Entry: "manage"},
+		{Action: "sep"}, {Title: "Tools", Action: "head"},
+		{Title: "Go", Action: "section", Pkg: "x/y", Section: "only-footer", Entry: "go"},
+	}
+	if got := sectionMenuItems(secs); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+	if got := sectionMenuItems(nil); len(got) != 0 {
+		t.Fatalf("no sections: %+v", got)
+	}
+}
+
+// A click on a section's entry in the native menu runs that entry by its place in the list; the
+// heading and separators do nothing.
+func TestChooseSectionItem(t *testing.T) {
+	f := &fakeWinHandler{}
+	ran := make(chan [3]string, 4)
+	winNative.mu.Lock()
+	oldH, oldS := winNative.h, winNative.section
+	winNative.h = f
+	winNative.section = func(p, s, e string) { ran <- [3]string{p, s, e} }
+	winNative.mu.Unlock()
+	defer func() { winNative.mu.Lock(); winNative.h, winNative.section = oldH, oldS; winNative.mu.Unlock() }()
+	items := append(windowMenuModel([]WindowEntry{{ID: "main"}}, "main"),
+		sectionMenuItems([]js.MenuSection{{Package: "p", ID: "s", Title: "Layouts", Items: []js.MenuSectionItem{{ID: "a", Label: "A"}}}})...)
+	showWindowMenu(items)
+	for i := range items {
+		chooseWindowItem(i)
+	}
+	select {
+	case got := <-ran:
+		if got != [3]string{"p", "s", "a"} {
+			t.Fatalf("ran %v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the entry did not run")
+	}
+	select {
+	case got := <-ran:
+		t.Fatalf("something else ran: %v", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if len(f.raised) != 1 || f.raised[0] != "main" {
+		t.Fatalf("raised %v", f.raised)
 	}
 }

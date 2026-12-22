@@ -52,7 +52,7 @@ func (w appWorlds) WorldRefs() []js.WorldRef {
 	}
 	var out []js.WorldRef
 	for _, x := range cfg.Worlds() {
-		out = append(out, js.WorldRef{Name: config.TFWorldName(x.Name), ID: x.ID, Group: x.Group})
+		out = append(out, js.WorldRef{Name: config.TFWorldName(x.Name), ID: x.ID, Group: x.Group, Host: x.Host, Port: x.Port})
 	}
 	return out
 }

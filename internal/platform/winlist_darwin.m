@@ -64,6 +64,22 @@ void wpmuSetWindowList(const char *spec) {
             NSArray<NSString *> *p = [line componentsSeparatedByString:sep];
             if (p.count < 3) continue;
             NSString *action = p[0];
+            // an extension's menu section (the layouts): a separator, a heading, and entries that choose by place in the list
+            if ([action isEqualToString:@"sep"]) {
+                NSMenuItem *sp = [NSMenuItem separatorItem];
+                [sp setTag:wpmuWinTag];
+                [win addItem:sp];
+                idx++;
+                continue;
+            }
+            if ([action isEqualToString:@"head"]) {
+                NSMenuItem *hd = [[NSMenuItem alloc] initWithTitle:p[1] action:NULL keyEquivalent:@""];
+                [hd setEnabled:NO];
+                [hd setTag:wpmuWinTag];
+                [win addItem:hd];
+                idx++;
+                continue;
+            }
             if ([action isEqualToString:@"raise"] && !listStarted) {
                 listStarted = YES;
                 NSMenuItem *s2 = [NSMenuItem separatorItem];

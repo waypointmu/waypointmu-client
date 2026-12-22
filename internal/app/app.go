@@ -210,8 +210,9 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	eng, err := engine.New(engine.Options{
 		Emit: gui.EmitFunc(func(name string, data any) {
 			eventsEmit(ctx, name, data)
-			a.pops.tee(name, data)   // popped-out panels follow the model stream (panelwin.go)
-			a.menusEvent(name, data) // the native menu follows the world menus (app_menus.go)
+			a.pops.tee(name, data)      // popped-out panels follow the model stream (panelwin.go)
+			a.menusEvent(name, data)    // the native menu follows the world menus (app_menus.go)
+			a.sectionsEvent(name, data) // and its Window menu the extensions' sections (app_winlist.go)
 		}),
 		Version: version,
 		Source:  buildSource, EngineSource: engineSource,

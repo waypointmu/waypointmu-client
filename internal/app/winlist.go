@@ -27,6 +27,7 @@ package app
 
 import (
 	"github.com/waypointmu/waypointmu-client/internal/platform"
+	"github.com/waypointmu/waypointmu/lang/js"
 	"slices"
 	"strconv"
 	"sync"
@@ -216,6 +217,8 @@ var winNative struct {
 	h       winHandler
 	items   []winMenuItem // the last list given to the native menu
 	applied bool
+	// section runs the entry of a menu section an extension owns (the layouts group of the Window menu)
+	section func(pkg, section, entry string)
 }
 
 // setWinHandler makes h this process's handler of Cmd-` and the Window menu, and takes Cmd-`
@@ -240,6 +243,33 @@ func showWindowMenu(items []winMenuItem) {
 	winNative.applied = true
 	winNative.mu.Unlock()
 	platform.SetNativeWindowMenu(items)
+}
+
+// sectionMenuItems is the part of the Window menu the extensions' menu sections add (the saved
+// layouts, say): for each section that has anything, a separator, its title as a disabled
+// heading, its entries (a check on the one in effect), a separator and its fixed actions. It is
+// the same data the WaypointMU dropdown draws.
+func sectionMenuItems(sections []js.MenuSection) []winMenuItem {
+	var out []winMenuItem
+	for _, s := range sections {
+		if len(s.Items)+len(s.Footer) == 0 {
+			continue
+		}
+		entry := func(it js.MenuSectionItem) winMenuItem {
+			return winMenuItem{Title: it.Label, Checked: it.Checked, Action: "section", Pkg: s.Package, Section: s.ID, Entry: it.ID}
+		}
+		out = append(out, winMenuItem{Action: "sep"}, winMenuItem{Title: s.Title, Action: "head"})
+		for _, it := range s.Items {
+			out = append(out, entry(it))
+		}
+		if len(s.Items) > 0 && len(s.Footer) > 0 {
+			out = append(out, winMenuItem{Action: "sep"})
+		}
+		for _, it := range s.Footer {
+			out = append(out, entry(it))
+		}
+	}
+	return out
 }
 
 // reapplyWindowMenu puts the last list back after the native menu was rebuilt.
@@ -270,6 +300,15 @@ func chooseWindowItem(i int) {
 		h.cycleWindow(1)
 	case "prev":
 		h.cycleWindow(-1)
+	case "sep", "head":
+		// not clickable
+	case "section":
+		winNative.mu.Lock()
+		run := winNative.section
+		winNative.mu.Unlock()
+		if run != nil {
+			go run(it.Pkg, it.Section, it.Entry)
+		}
 	default:
 		h.raiseWindow(it.ID)
 	}

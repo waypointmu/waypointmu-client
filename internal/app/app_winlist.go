@@ -8,7 +8,9 @@ package app
 
 import (
 	"github.com/waypointmu/waypointmu-client/internal/platform"
+	"github.com/waypointmu/waypointmu/lang/js"
 	"os"
+	"sync"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -21,11 +23,49 @@ func (a *App) startWindowList() {
 	a.wins.mu.Lock()
 	a.wins.onChange = func(list []WindowEntry) {
 		a.emit("windows", list)
-		showWindowMenu(windowMenuModel(list, mainWindowID))
+		a.showWindowMenuNow(list)
 	}
 	a.wins.mu.Unlock()
+	winNative.mu.Lock()
+	winNative.section = func(pkg, section, entry string) {
+		if err := a.RunMenuSection(pkg, section, entry); err != nil {
+			a.emit("notice", map[string]any{"level": "warn", "text": err.Error()})
+		}
+	}
+	winNative.mu.Unlock()
 	a.wins.register(WindowEntry{ID: mainWindowID, Kind: "main", Title: appName, PID: os.Getpid()}, nil)
 	setWinHandler(a)
+}
+
+// windowSections are the menu sections extensions own, as the last "menu-sections" event gave them.
+var windowSections struct {
+	mu   sync.Mutex
+	list []js.MenuSection
+}
+
+// showWindowMenuNow puts the window list and the extensions' menu sections (the layouts) in the
+// native Window menu.
+func (a *App) showWindowMenuNow(list []WindowEntry) {
+	windowSections.mu.Lock()
+	secs := windowSections.list
+	windowSections.mu.Unlock()
+	showWindowMenu(append(windowMenuModel(list, mainWindowID), sectionMenuItems(secs)...))
+}
+
+// sectionsEvent follows the engine's "menu-sections" event: the native Window menu is rebuilt with
+// the new sections (the same data the WaypointMU dropdown draws).
+func (a *App) sectionsEvent(name string, data any) {
+	if name != "menu-sections" {
+		return
+	}
+	secs, ok := data.([]js.MenuSection)
+	if !ok {
+		return
+	}
+	windowSections.mu.Lock()
+	windowSections.list = secs
+	windowSections.mu.Unlock()
+	a.showWindowMenuNow(a.wins.list())
 }
 
 // WindowList is every open window of the app, in opening order (the page's Window menu on Windows

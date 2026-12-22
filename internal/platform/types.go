@@ -15,7 +15,12 @@ type WinMenuItem struct {
 	ID       string `json:"id"`
 	Checked  bool   `json:"checked"`  // this process's own window
 	Shortcut string `json:"shortcut"` // Cmd-` and Cmd-Shift-` items
-	Action   string `json:"action"`   // "next", "prev" or "raise"
+	// Action is "next", "prev" or "raise" (the window list), or what an extension's menu section adds:
+	// "section" (an entry that runs Pkg/Section/Entry), "head" (a disabled heading) and "sep" (a separator).
+	Action  string `json:"action"`
+	Pkg     string `json:"pkg,omitempty"`
+	Section string `json:"section,omitempty"`
+	Entry   string `json:"entry,omitempty"`
 }
 
 // The native layers call back into the app through these. The app sets them once at start, before
