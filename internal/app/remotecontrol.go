@@ -33,6 +33,7 @@ import (
 	"github.com/waypointmu/waypointmu/devtools"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 	"github.com/waypointmu/waypointmu/remotecontrol"
+	"github.com/waypointmu/waypointmu/statetree"
 
 	"github.com/waypointmu/waypointmu/app/engine"
 )
@@ -268,6 +269,67 @@ func (h remoteHost) Secrets() []string {
 	return out
 }
 
+// ShellLogs are the web shell's own errors, warnings and unhandled rejections (remotecontrol.ShellLogger).
+func (h remoteHost) ShellLogs(ctx context.Context, since int64, limit int, level string) ([]remotecontrol.ShellLog, error) {
+	var out []remotecontrol.ShellLog
+	err := h.a.askWindow(ctx, "console", map[string]any{"since": since, "limit": limit, "level": level}, &out)
+	return out, err
+}
+
+// ScreenshotRegion pictures one element of the main window (remotecontrol.RegionShooter): the same
+// masking as Screenshot, then the window's picture cut to the element's box.
+func (h remoteHost) ScreenshotRegion(ctx context.Context, selector string, clean func(string) string) (remotecontrol.Shot, error) {
+	var r struct {
+		Found                   bool     `json:"found"`
+		Box                     *shotBox `json:"box"`
+		DPR                     float64  `json:"dpr"`
+		InnerWidth, InnerHeight float64  `json:"innerWidth"`
+		Error                   string   `json:"error"`
+	}
+	if err := h.a.askWindow(ctx, "rect", map[string]any{"selector": selector}, &r); err != nil {
+		return remotecontrol.Shot{}, err
+	}
+	if r.Error != "" {
+		return remotecontrol.Shot{}, errors.New(r.Error)
+	}
+	if !r.Found || r.Box == nil {
+		return remotecontrol.Shot{}, errors.New("no element matches " + selector)
+	}
+	whole, err := h.Screenshot(ctx, clean)
+	if err != nil {
+		return whole, err
+	}
+	b, err := cropPNG(whole.PNG, *r.Box, r.InnerWidth, r.InnerHeight)
+	return remotecontrol.Shot{PNG: b}, err
+}
+
+type shotBox struct{ X, Y, W, H float64 }
+
+// cropPNG cuts the window's picture to a box given in the web view's pixels. The picture may include
+// a title bar the web view does not: the web view is taken to fill the picture's width and its bottom
+// part, so the offset at the top is whatever the picture is taller than the view.
+func cropPNG(b []byte, box shotBox, viewW, viewH float64) ([]byte, error) {
+	img, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	pw, ph := float64(img.Bounds().Dx()), float64(img.Bounds().Dy())
+	if viewW <= 0 || viewH <= 0 {
+		return nil, errors.New("the window did not say how large it is")
+	}
+	scale := pw / viewW
+	top := max(ph-viewH*scale, 0)
+	r := image.Rect(int(box.X*scale), int(top+box.Y*scale), int((box.X+box.W)*scale+0.5), int(top+(box.Y+box.H)*scale+0.5)).Intersect(img.Bounds())
+	if r.Empty() {
+		return nil, errors.New("the element is outside the window")
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+	draw.Draw(dst, dst.Bounds(), img, r.Min, draw.Src)
+	var out bytes.Buffer
+	err = png.Encode(&out, dst)
+	return out.Bytes(), err
+}
+
 // Screenshot pictures the main window's own web view. The window first hides password fields and
 // every piece of text that clean would change; if it does not answer there is no picture.
 func (h remoteHost) Screenshot(ctx context.Context, clean func(string) string) (remotecontrol.Shot, error) {
@@ -433,6 +495,24 @@ func (h remoteHost) PackageOp(op, id, world string) (string, error) {
 	return e.RemotePackageOp(op, id, world)
 }
 
+// State is the engine's app-state tree (remotecontrol.StateSource).
+func (h remoteHost) State() *statetree.Registry {
+	e, err := h.engine()
+	if err != nil {
+		return nil
+	}
+	return e.State()
+}
+
+// SetVar sets a TinyFugue global or a world setting (remotecontrol.VarSetter).
+func (h remoteHost) SetVar(scope, world, name, value string) error {
+	e, err := h.engine()
+	if err != nil {
+		return err
+	}
+	return e.RemoteSetVar(scope, world, name, value)
+}
+
 func controlInfo(world string, v attach.ControlView) remotecontrol.ControlInfo {
 	return remotecontrol.ControlInfo{World: world, Supported: v.Supported, Who: v.Who, Level: v.Level, Mine: v.Who == attach.WhoYou,
 		CanTake: v.CanTake, CanRelease: v.CanRelease, CanType: v.CanType, ObserversType: v.ObserversType, Text: v.Text, Say: v.Say}
@@ -524,7 +604,7 @@ func (h remoteHost) connectTarget(in remoteConnectIn) (ConnectTarget, error) {
 
 // FrontTools implements remotecontrol.FrontTools.
 func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
-	remotecontrol.AddTool(s, srv, "ui_windows", "Every window the client has open (main, help, Developer Tools, popped-out panels), the main window's size and position, each world's panel layout, and the saved worlds.", false,
+	remotecontrol.AddTool(s, srv, "ui_windows", "Every window the client has open (main, help, Developer Tools, popped-out panels), the main window's size and position, each world's panel layout, the engine's windows of each world (package windows, docks, regions, size, visibility, items: worldWindows) and the saved worlds. For what the web shell drew, use shell and dom_query.", false,
 		func(context.Context, remoteNoIn) (*mcp.CallToolResult, error) {
 			out := map[string]any{"windows": h.a.WindowList(), "poppedPanels": h.a.PanelsPopped()}
 			h.a.mu.RLock()
@@ -538,6 +618,19 @@ func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
 			if m, err := h.a.Model(); err == nil {
 				out["layouts"] = m.Layouts
 			}
+			// the engine's windows of each world (the window manager model: package windows, docks,
+			// slots, overlays), from the app-state tree
+			if e, err := h.engine(); err == nil {
+				if ws, err := h.Worlds(); err == nil {
+					per := map[string]any{}
+					for _, w := range ws {
+						if v, err := e.State().Get("worlds/" + statetree.Escape(w.Name) + "/windows"); err == nil {
+							per[w.Name] = v.Value
+						}
+					}
+					out["worldWindows"] = per
+				}
+			}
 			saved := []map[string]any{}
 			if ws, err := h.a.ListWorlds(); err == nil {
 				for _, w := range ws {
@@ -547,6 +640,7 @@ func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
 			out["savedWorlds"] = saved
 			return remotecontrol.Result(s.Scrub().Value(out))
 		})
+	h.addShellTools(s, srv)
 	remotecontrol.AddTool(s, srv, "open_dialog", "Open one of the window's dialogs (to look at it with screenshot).", true,
 		func(_ context.Context, in remoteDialogIn) (*mcp.CallToolResult, error) {
 			if !slices.Contains(remoteDialogs, in.Name) && !prefsLink.MatchString(in.Name) {
@@ -614,4 +708,60 @@ func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
 // --remote-socket (the default is the loopback port).
 func remoteSocket() string {
 	return remotecontrol.SocketPath(paths.RunDirFor(paths.System(), "remote-waypointmu-client.sock"), "waypointmu-client")
+}
+
+type domQueryIn struct {
+	Selector    string `json:"selector" jsonschema:"a CSS selector, e.g. [data-region] or aside.dock"`
+	Limit       int    `json:"limit,omitempty" jsonschema:"at most this many matches (default 30, at most 200)"`
+	VisibleOnly bool   `json:"visibleOnly,omitempty"`
+}
+
+type domTreeIn struct {
+	Selector string `json:"selector,omitempty" jsonschema:"the root of the tree (default: the whole page)"`
+	Depth    int    `json:"depth,omitempty" jsonschema:"levels below the root (default 8)"`
+}
+
+type domHTMLIn struct {
+	Selector string `json:"selector" jsonschema:"the first element matching it"`
+}
+
+// shellAsk asks the web shell (RemoteControl.tsx probes) and returns what it said, cleaned.
+func (h remoteHost) shellAsk(ctx context.Context, s *remotecontrol.Server, op string, args map[string]any) (*mcp.CallToolResult, error) {
+	var out any
+	if err := h.a.askWindow(ctx, op, args, &out); err != nil {
+		return nil, err
+	}
+	if m, ok := out.(map[string]any); ok {
+		if msg, ok := m["error"].(string); ok && len(m) == 1 {
+			return nil, errors.New(msg)
+		}
+	}
+	return remotecontrol.Result(s.Scrub().Value(out))
+}
+
+// addShellTools are the tools that look at the web shell itself: what it drew, as the DOM, the
+// accessibility tree and the shell's own view of each world's arrangement.
+func (h remoteHost) addShellTools(s *remotecontrol.Server, srv *mcp.Server) {
+	remotecontrol.AddTool(s, srv, "shell", "What the web shell holds and drew: per world the widget arrangement it reads (with a hash) and the layout the engine sent it, its panels, and the elements of the layout (regions, docks, widgets, dialogs: box, visible or why not), toolbar toggles, viewport, theme and density state. Compare the hashes with the engine's own view (state worlds/<w>/windows, wpmu.ui.arrangement).", false,
+		func(ctx context.Context, _ remoteNoIn) (*mcp.CallToolResult, error) {
+			return h.shellAsk(ctx, s, "shell", nil)
+		})
+	remotecontrol.AddTool(s, srv, "dom_query", "Elements of the web shell matching a CSS selector: tag, id, classes, role, accessible name, text, data-* and aria attributes, bounding box, and whether it is drawn (and why not: display none, hidden, zero size, outside the window). Input values are never returned.", false,
+		func(ctx context.Context, in domQueryIn) (*mcp.CallToolResult, error) {
+			if in.Selector == "" || len(in.Selector) > 500 {
+				return nil, errors.New("give a CSS selector")
+			}
+			return h.shellAsk(ctx, s, "dom.query", map[string]any{"selector": in.Selector, "limit": in.Limit, "visibleOnly": in.VisibleOnly})
+		})
+	remotecontrol.AddTool(s, srv, "dom_tree", "The accessibility tree of the web shell (or below a selector), compact: role, name, state, and the box of landmarks and dialogs. Hidden parts are left out.", false,
+		func(ctx context.Context, in domTreeIn) (*mcp.CallToolResult, error) {
+			return h.shellAsk(ctx, s, "dom.tree", map[string]any{"selector": in.Selector, "depth": in.Depth})
+		})
+	remotecontrol.AddTool(s, srv, "dom_html", "The outer HTML of the first element matching a selector, without scripts, styles and input values, at most 60 KB.", false,
+		func(ctx context.Context, in domHTMLIn) (*mcp.CallToolResult, error) {
+			if in.Selector == "" {
+				return nil, errors.New("give a CSS selector")
+			}
+			return h.shellAsk(ctx, s, "dom.html", map[string]any{"selector": in.Selector})
+		})
 }
