@@ -33,6 +33,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"github.com/waypointmu/waypointmu/devtools"
+	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 	"github.com/waypointmu/waypointmu/remotecontrol"
 	"github.com/waypointmu/waypointmu/statetree"
@@ -67,6 +68,16 @@ func (a *App) startRemote(o remotecontrol.Options) {
 	ctl := remotecontrol.NewControl(remotecontrol.Config{Options: o, App: "waypointmu-client", Version: version, Dir: dir,
 		DefaultPort: remotePort, Host: remoteHost{a}, Changed: a.remoteChanged,
 		Socket: remoteSocket(), Bridge: exe + " --remote-bridge"})
+	// the lines of a relay's world are kept by the attach link: the tree reads them from there
+	if e, err := a.engine(); err == nil {
+		e.SetStateLines(func(world string, before uint64, limit int) ([]gui.Line, bool) {
+			if a.remote(world) == nil {
+				return nil, false
+			}
+			ls, err := a.Scrollback(world, int(before), limit)
+			return ls, err == nil
+		})
+	}
 	a.remoteCtl.mu.Lock()
 	a.remoteCtl.ctl = ctl
 	a.remoteCtl.mu.Unlock()
@@ -151,6 +162,12 @@ func (a *App) RemoteReply(id int, data string) {
 }
 
 func (a *App) askWindow(ctx context.Context, op string, args, out any) error {
+	return a.askWindowFor(ctx, 5*time.Second, op, args, out)
+}
+
+// askWindowFor is askWindow with a longer wait, for what takes time in the window (a drag that
+// moves the pointer in steps).
+func (a *App) askWindowFor(ctx context.Context, wait time.Duration, op string, args, out any) error {
 	ch := make(chan string, 1)
 	a.remoteCtl.mu.Lock()
 	a.remoteCtl.next++
@@ -172,7 +189,7 @@ func (a *App) askWindow(ctx context.Context, op string, args, out any) error {
 			return nil
 		}
 		return json.Unmarshal([]byte(s), out)
-	case <-time.After(5 * time.Second):
+	case <-time.After(wait):
 		return errors.New("the window did not answer")
 	case <-ctx.Done():
 		return ctx.Err()
@@ -497,6 +514,18 @@ func (h remoteHost) PackageOp(op, id, world string) (string, error) {
 	return e.RemotePackageOp(op, id, world)
 }
 
+// Approve asks the person at the computer in the system's own dialog (remotecontrol.Approver).
+func (h remoteHost) Approve(title, text string) bool { return h.a.confirmRemote(title, text) }
+
+// ResetRealm gives a console realm a clean start (remotecontrol.Resetter).
+func (h remoteHost) ResetRealm(lang, world string) error {
+	e, err := h.engine()
+	if err != nil {
+		return err
+	}
+	return e.RemoteResetRealm(lang, world)
+}
+
 // State is the engine's app-state tree (remotecontrol.StateSource).
 func (h remoteHost) State() *statetree.Registry {
 	e, err := h.engine()
@@ -760,6 +789,39 @@ type keyIn struct {
 	Key string `json:"key" jsonschema:"a key with modifiers, e.g. Enter, Escape, Ctrl+K, Alt+ArrowLeft, Cmd+Shift+P"`
 }
 
+// placeIn names a place on the screen: an element, a point, or a zone of the dock layout.
+type placeIn struct {
+	actTargetIn
+	X       *float64 `json:"x,omitempty" jsonschema:"a point in the window (client pixels); with a selector or name: an offset is not used, the point wins when no selector or name is given"`
+	Y       *float64 `json:"y,omitempty"`
+	Zone    string   `json:"zone,omitempty" jsonschema:"a drop zone of the dock layout, as drop_zones lists them: region:<id>:tab, region:<id>:split-<edge>, text:split-<edge>, float, bar:text, bar:full"`
+	Session string   `json:"session,omitempty" jsonschema:"for a zone: the world whose layout"`
+}
+
+type dragIn struct {
+	From  placeIn `json:"from" jsonschema:"what to press on: a selector or accessible name (its middle), or a point"`
+	To    placeIn `json:"to" jsonschema:"where to let go: an element, a point, or a drop zone"`
+	Steps int     `json:"steps,omitempty" jsonschema:"pointer moves between the two (default 12, at most 200)"`
+	Delay int     `json:"delayMs,omitempty" jsonschema:"wait between moves (default 16, at most 500), so the shell redraws as it does for a hand"`
+	Alt   bool    `json:"alt,omitempty" jsonschema:"hold Alt as it is let go (a widget floats where it is let go); a float zone sets it"`
+	Ctrl  bool    `json:"ctrl,omitempty"`
+	Shift bool    `json:"shift,omitempty"`
+	Phase string  `json:"phase,omitempty" jsonschema:"all (default): press, move, release. start: press and move, stay down so drop_zones and dom_query can look at the live drop layer. end: move on from there and release. cancel: press Escape"`
+}
+
+type hoverIn struct{ placeIn }
+
+type scrollIn struct {
+	actTargetIn
+	DX  float64  `json:"dx,omitempty"`
+	DY  float64  `json:"dy,omitempty" jsonschema:"wheel and scroll by this much (pixels)"`
+	Top *float64 `json:"top,omitempty" jsonschema:"scrollTop to set instead"`
+}
+
+type dropZonesIn struct {
+	Session string `json:"session,omitempty" jsonschema:"one world's layout; default every open one"`
+}
+
 type menuIn struct {
 	Path string `json:"path" jsonschema:"menu items from the top, separated by /, e.g. Tools/Developer Tools"`
 }
@@ -770,19 +832,29 @@ type commandIn struct {
 }
 
 func (h remoteHost) act(ctx context.Context, s *remotecontrol.Server, op string, args map[string]any) (*mcp.CallToolResult, error) {
+	return h.actFor(ctx, s, 5*time.Second, op, args)
+}
+
+func (h remoteHost) actFor(ctx context.Context, s *remotecontrol.Server, wait time.Duration, op string, args map[string]any) (*mcp.CallToolResult, error) {
 	var r struct {
 		OK     bool   `json:"ok"`
 		Error  string `json:"error"`
 		Detail string `json:"detail"`
+		Over   string `json:"over"`
+		Moved  int    `json:"moved"`
 		Target any    `json:"target"`
 	}
-	if err := h.a.askWindow(ctx, op, args, &r); err != nil {
+	if err := h.a.askWindowFor(ctx, wait, op, args, &r); err != nil {
 		return nil, err
 	}
 	if !r.OK {
 		return nil, errors.New(r.Error)
 	}
-	return remotecontrol.Result(s.Scrub().Value(map[string]any{"done": true, "detail": r.Detail, "target": r.Target}))
+	out := map[string]any{"done": true, "detail": r.Detail, "target": r.Target}
+	if r.Over != "" {
+		out["overElement"], out["moves"] = r.Over, r.Moved
+	}
+	return remotecontrol.Result(s.Scrub().Value(out))
 }
 
 func targetArgs(t actTargetIn) map[string]any {
@@ -828,6 +900,60 @@ func (h remoteHost) addActTools(s *remotecontrol.Server, srv *mcp.Server) {
 			a := targetArgs(in.actTargetIn)
 			a["chord"] = in.Key
 			return h.act(ctx, s, "act.key", a)
+		})
+	remotecontrol.AddTool(s, srv, "drag", "Drag in the web shell as a hand does: pointer down on the source, a series of pointer moves, pointer up (or HTML5 dragstart/dragover/drop when the source is draggable), so the shell's own drag logic runs: panel title bars and tabs to dock zones, float drags, region dividers, the input bar grip. The target may be an element, a point or a named drop zone (drop_zones). With phase start the pointer stays down so the live drop layer can be inspected, then phase end releases it.", true,
+		func(ctx context.Context, in dragIn) (*mcp.CallToolResult, error) {
+			if in.Phase != "" && !slices.Contains([]string{"all", "start", "end", "cancel"}, in.Phase) {
+				return nil, errors.New("phase is all, start, end or cancel")
+			}
+			where := func(p placeIn) map[string]any {
+				m := targetArgs(p.actTargetIn)
+				if p.X != nil {
+					m["x"] = *p.X
+				}
+				if p.Y != nil {
+					m["y"] = *p.Y
+				}
+				m["zone"], m["session"] = p.Zone, p.Session
+				return m
+			}
+			steps, delay := in.Steps, in.Delay
+			if steps <= 0 {
+				steps = 12
+			}
+			if delay <= 0 {
+				delay = 16
+			}
+			wait := 5*time.Second + time.Duration(min(steps, 200)*min(delay, 500))*time.Millisecond
+			return h.actFor(ctx, s, wait, "act.drag", map[string]any{"from": where(in.From), "to": where(in.To), "steps": steps, "delayMs": delay,
+				"alt": in.Alt, "ctrl": in.Ctrl, "shift": in.Shift, "phase": in.Phase})
+		})
+	remotecontrol.AddTool(s, srv, "hover", "Move the pointer over an element or point of the web shell (pointerover, pointerenter, pointermove), for tooltips and hover states.", true,
+		func(ctx context.Context, in hoverIn) (*mcp.CallToolResult, error) {
+			m := targetArgs(in.actTargetIn)
+			if in.X != nil {
+				m["x"] = *in.X
+			}
+			if in.Y != nil {
+				m["y"] = *in.Y
+			}
+			return h.act(ctx, s, "act.hover", m)
+		})
+	remotecontrol.AddTool(s, srv, "scroll", "Scroll an element of the web shell (wheel event, then scrollTop/scrollLeft), or the page.", true,
+		func(ctx context.Context, in scrollIn) (*mcp.CallToolResult, error) {
+			m := targetArgs(in.actTargetIn)
+			m["dx"], m["dy"] = in.DX, in.DY
+			if in.Top != nil {
+				m["to"] = map[string]any{"top": *in.Top}
+			}
+			return h.act(ctx, s, "act.scroll", m)
+		})
+	remotecontrol.AddTool(s, srv, "focus", "Give an element of the web shell the keyboard focus.", true,
+		func(ctx context.Context, in actTargetIn) (*mcp.CallToolResult, error) {
+			if in.Selector == "" && in.Name == "" {
+				return nil, errors.New("give a selector or a name")
+			}
+			return h.act(ctx, s, "act.focus", targetArgs(in))
 		})
 	remotecontrol.AddTool(s, srv, "menu", "Invoke an item of the application's menus by its path, e.g. Tools/Developer Tools (the native menu on a Mac, the window's menu bar elsewhere).", true,
 		func(ctx context.Context, in menuIn) (*mcp.CallToolResult, error) {
@@ -883,6 +1009,10 @@ func (h remoteHost) addShellTools(s *remotecontrol.Server, srv *mcp.Server) {
 	remotecontrol.AddTool(s, srv, "shell", "What the web shell holds and drew: per world the widget arrangement it reads (with a hash) and the layout the engine sent it, its panels, and the elements of the layout (regions, docks, widgets, dialogs: box, visible or why not), toolbar toggles, viewport, theme and density state. Compare the hashes with the engine's own view (state worlds/<w>/windows, wpmu.ui.arrangement).", false,
 		func(ctx context.Context, _ remoteNoIn) (*mcp.CallToolResult, error) {
 			return h.shellAsk(ctx, s, "shell", nil)
+		})
+	remotecontrol.AddTool(s, srv, "drop_zones", "Where a drag may land in each open world's dock layout, in window coordinates: tab into a region, a new region beside one (free mode), float, the input bar beside the text or full width. Computed from the layout on request, also with no drag going; use the zone ids as the target of drag. While a drag is held (phase start) the live drop layer is also in dom_query ([data-testid=drop-zone]).", false,
+		func(ctx context.Context, in dropZonesIn) (*mcp.CallToolResult, error) {
+			return h.shellAsk(ctx, s, "zones", map[string]any{"session": in.Session})
 		})
 	remotecontrol.AddTool(s, srv, "dom_query", "Elements of the web shell matching a CSS selector: tag, id, classes, role, accessible name, text, data-* and aria attributes, bounding box, and whether it is drawn (and why not: display none, hidden, zero size, outside the window). Input values are never returned.", false,
 		func(ctx context.Context, in domQueryIn) (*mcp.CallToolResult, error) {

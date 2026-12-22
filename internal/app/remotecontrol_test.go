@@ -4,14 +4,22 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wailsapp/wails/v2/pkg/menu"
+	"github.com/waypointmu/waypointmu/remotecontrol"
 
 	"github.com/waypointmu/waypointmu-client/internal/attach"
 )
@@ -91,5 +99,60 @@ func TestMenuItemFindsByPathIgnoringCaseAndAmpersands(t *testing.T) {
 	}
 	if menuItem(m, []string{"Tools", "Nope"}) != nil || menuItem(m, []string{"Nowhere"}) != nil || menuItem(m, []string{"Help", "About", "Deeper"}) != nil {
 		t.Fatal("found something that is not there")
+	}
+}
+
+type bearer struct{ token string }
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// Every tool of the desktop registers (a bad schema panics at start) and is marked read-only or not
+// as it should: the drag family acts, drop_zones and the shell probes only look.
+func TestDesktopToolsRegisterWithTheRightModes(t *testing.T) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	dir := t.TempDir()
+	a := &App{}
+	s := remotecontrol.Start(remotecontrol.Config{Options: remotecontrol.Options{Inspect: true, Act: true, Port: port}, App: "test-desktop", Version: "1", Dir: dir,
+		DefaultPort: 47798, Host: remoteHost{a}})
+	if s == nil {
+		t.Fatal("no server")
+	}
+	defer s.Close()
+	tok, err := os.ReadFile(filepath.Join(dir, "remote-control", "test-desktop-token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "1"}, nil)
+	cs, err := c.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: s.State().Address,
+		HTTPClient: &http.Client{Transport: bearer{strings.TrimSpace(string(tok))}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readOnly := map[string]bool{}
+	for _, x := range tools.Tools {
+		readOnly[x.Name] = x.Annotations != nil && x.Annotations.ReadOnlyHint
+	}
+	for _, n := range []string{"shell", "dom_query", "dom_tree", "dom_html", "drop_zones", "ui_windows", "state", "widgets", "surfaces"} {
+		if ro, ok := readOnly[n]; !ok || !ro {
+			t.Errorf("%s: present %v, read-only %v", n, ok, ro)
+		}
+	}
+	for _, n := range []string{"click", "type", "key", "drag", "hover", "scroll", "focus", "menu", "command", "eval", "abi_call", "package_enable"} {
+		if ro, ok := readOnly[n]; !ok || ro {
+			t.Errorf("%s: present %v, read-only %v", n, ok, ro)
+		}
 	}
 }
