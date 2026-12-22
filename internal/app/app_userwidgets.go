@@ -118,3 +118,13 @@ func (a *App) UserWidgetInstall(world, id string) (string, error) {
 	}
 	return e.UserWidgetInstall(world, id)
 }
+
+// UserWidgetSetDefault switches a widget on or off in every world that made no choice of its own
+// (it never changes a world's own choice).
+func (a *App) UserWidgetSetDefault(id string, on bool) (string, error) {
+	e, err := a.engine()
+	if err != nil {
+		return "", err
+	}
+	return e.UserWidgetSetDefault(id, on)
+}
