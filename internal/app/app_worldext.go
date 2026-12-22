@@ -94,3 +94,14 @@ func (a *App) RunMenuSection(pkg, section, item string) error {
 	}
 	return e.RunMenuSection(pkg, section, item)
 }
+
+// Slots are the entries of the shell's slots (wpmu.ui.slot, wpmu.ui.bar) of the world a window
+// session shows: the initial state; the "slots" event carries every change after it. A click on
+// one of their buttons comes back through Activate on the tree "wpmu-slot".
+func (a *App) Slots(session string) ([]js.SlotEntry, error) {
+	e, err := a.engine()
+	if err != nil {
+		return []js.SlotEntry{}, nil // no engine yet: nothing in any slot yet
+	}
+	return e.Slots(session), nil
+}
