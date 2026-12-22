@@ -63,7 +63,7 @@ func main() {
 	tbSetting, theme, themesDir := "", "", ""
 	if dir, err := app.ConfigDir(); err == nil {
 		if st, err := config.Open(dir); err == nil {
-			if w := st.Window(); w.Valid && w.Width >= 700 && w.Height >= 420 {
+			if w := st.Window(); w.Valid && !app.ResetWindowRequested(os.Args[1:]) && w.Width >= 700 && w.Height >= 420 {
 				width, height = w.Width, w.Height
 			}
 			tbSetting, theme = st.Settings().TitleBar, st.Settings().Theme

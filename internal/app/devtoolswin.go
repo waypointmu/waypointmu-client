@@ -201,13 +201,14 @@ func runDevtoolsWindow(a helpArgs) {
 		},
 		OnDomReady: func(ctx context.Context) {
 			if a.geom.Valid {
-				wailsruntime.WindowSetPosition(ctx, a.geom.X, a.geom.Y)
+				ApplyWindow(ctx, a.geom, 360, 300)
 			}
 		},
 		OnBeforeClose: func(ctx context.Context) bool {
 			x, y := wailsruntime.WindowGetPosition(ctx)
 			ww, hh := wailsruntime.WindowGetSize(ctx)
-			_ = d.write(dtWire{Geom: &config.Window{X: x, Y: y, Width: ww, Height: hh, Valid: true}})
+			g := SafeWindow(ctx, config.Window{X: x, Y: y, Width: ww, Height: hh, Valid: true}, 360, 300)
+			_ = d.write(dtWire{Geom: &g})
 			return false
 		},
 		Bind:  []any{Bound(d)},

@@ -174,13 +174,14 @@ func runHelpWindow(a helpArgs) {
 		},
 		OnDomReady: func(ctx context.Context) {
 			if a.geom.Valid {
-				wailsruntime.WindowSetPosition(ctx, a.geom.X, a.geom.Y)
+				ApplyWindow(ctx, a.geom, 400, 300)
 			}
 		},
 		OnBeforeClose: func(ctx context.Context) bool {
 			x, y := wailsruntime.WindowGetPosition(ctx)
 			ww, hh := wailsruntime.WindowGetSize(ctx)
-			_ = h.send(helpMsg{Geom: &config.Window{X: x, Y: y, Width: ww, Height: hh, Valid: true}})
+			g := SafeWindow(ctx, config.Window{X: x, Y: y, Width: ww, Height: hh, Valid: true}, 400, 300)
+			_ = h.send(helpMsg{Geom: &g})
 			return false
 		},
 		Bind:  []any{Bound(h)},

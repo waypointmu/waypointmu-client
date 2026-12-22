@@ -303,7 +303,9 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	if cfg, err := a.config(); err == nil {
 		w, h := wailsruntime.WindowGetSize(ctx)
 		x, y := wailsruntime.WindowGetPosition(ctx)
-		if err := cfg.SaveWindow(config.Window{X: x, Y: y, Width: w, Height: h, Maximised: wailsruntime.WindowIsMaximised(ctx)}); err != nil {
+		max := wailsruntime.WindowIsMaximised(ctx)
+		saved := SafeWindow(ctx, config.Window{X: x, Y: y, Width: w, Height: h, Maximised: max}, 700, 420)
+		if err := cfg.SaveWindow(saved); err != nil {
 			slog.Warn("save window state", "err", err)
 		}
 	}
@@ -320,13 +322,10 @@ func (a *App) domReady(ctx context.Context) {
 		return
 	}
 	w := cfg.Window()
-	if !w.Valid {
+	if !w.Valid || ResetWindowRequested(os.Args[1:]) {
 		return
 	}
-	wailsruntime.WindowSetPosition(ctx, w.X, w.Y)
-	if w.Maximised {
-		wailsruntime.WindowMaximise(ctx)
-	}
+	ApplyWindow(ctx, w, 700, 420) // clamped to the screen that is here now; maximised means zoomed here
 }
 
 func (a *App) emit(name string, payload any) {
