@@ -109,16 +109,6 @@ func (a *App) UserWidgetKeepMine(id string) error {
 	return e.UserWidgetKeepMine(id)
 }
 
-// UserWidgetInstall installs the package of a widget from the package registry, the way "Install
-// from URL or name" does: the player is asked first. Only the window's own click calls it.
-func (a *App) UserWidgetInstall(world, id string) (string, error) {
-	e, err := a.engine()
-	if err != nil {
-		return "", err
-	}
-	return e.UserWidgetInstall(world, id)
-}
-
 // UserWidgetSetDefault switches a widget on or off in every world that made no choice of its own
 // (it never changes a world's own choice).
 func (a *App) UserWidgetSetDefault(id string, on bool) (string, error) {
