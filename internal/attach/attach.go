@@ -88,6 +88,10 @@ type Options struct {
 	// docs/design/25-package-scope-activation.md 5.3): the local engine. Nil: an attached world's
 	// stream is shown as the relay sends it.
 	Scripts Scripts
+	// ForgetHistory is told the package world ("host:port @relay") of a tab the player closed, so its
+	// packages drop the history they kept of it (the chat window's lines). Nil: the local engine's
+	// ForgetWorldHistory when Scripts has one (an engine from before it has none).
+	ForgetHistory func(world string)
 	// Spool keeps relay sessions' lines on this computer (spool.go); nil keeps none. The service
 	// flushes and closes it at Close.
 	Spool *Spool

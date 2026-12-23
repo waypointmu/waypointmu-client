@@ -22,6 +22,7 @@ import (
 	"github.com/waypointmu/waypointmu/head"
 	"github.com/waypointmu/waypointmu/line"
 	"github.com/waypointmu/waypointmu/media"
+	"github.com/waypointmu/waypointmu/pkg/mpkg"
 	"github.com/waypointmu/waypointmu/swp/proto"
 	"github.com/waypointmu/waypointmu/swp/wire"
 	"github.com/waypointmu/waypointmu/ui"
@@ -593,12 +594,17 @@ func (c *conn) dismiss(rid string) {
 		ended = r.info.State == proto.StateEnded
 	}
 	purge := c.purgeLocked(rid, ended)
+	forget := ""
+	if r := c.sess[rid]; r != nil && r.info.Host != "" && r.info.Port > 0 && !c.keepOnCloseLocked() {
+		forget = mpkg.RelayWorld(r.info.Host, r.info.Port, c.q.Name)
+	}
 	if ended {
 		c.dismissed[rid] = true
 		c.asked[rid] = true
 	}
 	c.mu.Unlock()
 	c.s.o.Spool.Forget(purge) // after the unlock: it waits for the file
+	c.s.forgetPackages(forget)
 	if !ended {
 		c.releaseOnClose(rid) // the tab leaves: control it held goes back to the relay
 	}
@@ -885,3 +891,25 @@ func (c *conn) state() State {
 }
 
 func (c *conn) emitState() { c.s.emit("squatter", c.state()) }
+
+// keepOnCloseLocked is the Keep on close setting: a closed tab then keeps the history the packages
+// hold too (the chat window's lines), as it keeps the spool's.
+func (c *conn) keepOnCloseLocked() bool {
+	sp := c.s.o.Spool
+	return sp != nil && sp.Settings().KeepOnClose
+}
+
+// forgetPackages tells the local engine the world's tab was closed (not disconnected): the
+// packages of that world drop what they kept of its history, so the world opened again starts empty.
+func (s *Service) forgetPackages(world string) {
+	if world == "" {
+		return
+	}
+	if s.o.ForgetHistory != nil {
+		s.o.ForgetHistory(world)
+		return
+	}
+	if f, ok := s.o.Scripts.(interface{ ForgetWorldHistory(world string) }); ok {
+		f.ForgetWorldHistory(world)
+	}
+}
