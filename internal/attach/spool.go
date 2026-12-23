@@ -47,6 +47,11 @@ type SpoolSettings struct {
 	MaxBytesTotal    int64 `json:"maxBytesTotal"`
 	// RetentionDays: lines older than this are dropped (0: kept until a cap drops them).
 	RetentionDays int `json:"retentionDays"`
+	// KeepOnClose keeps a tab's history when its tab is closed (dismissed). The default (false) is
+	// the owner's expectation: closing a world forgets everything this computer kept of it, so
+	// opening it again starts clean. A restart, a crash, a detach or a plain disconnect never
+	// clears anything either way.
+	KeepOnClose bool `json:"keepOnClose"`
 }
 
 // DefaultSpoolSettings are on by default: 5000 lines in memory, 10 MiB per tab, 100 MiB in all, 30 days.
@@ -372,6 +377,16 @@ func (s *Spool) Clear(match func(tab string) bool) int {
 		}
 	}
 	return n
+}
+
+// Forget removes everything kept of one tab (lines, input history, marks) and returns once it is
+// gone from the file: it is queued behind every earlier write of the tab and flushed, so no
+// pending write brings it back. It reports whether the tab had anything.
+func (s *Spool) Forget(tab string) bool {
+	if s == nil || tab == "" {
+		return false
+	}
+	return s.Clear(func(t string) bool { return t == tab }) > 0
 }
 
 // Flush writes what is queued.

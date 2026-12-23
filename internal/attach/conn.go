@@ -592,11 +592,13 @@ func (c *conn) dismiss(rid string) {
 		r.gone = true
 		ended = r.info.State == proto.StateEnded
 	}
+	purge := c.purgeLocked(rid, ended)
 	if ended {
 		c.dismissed[rid] = true
 		c.asked[rid] = true
 	}
 	c.mu.Unlock()
+	c.s.o.Spool.Forget(purge) // after the unlock: it waits for the file
 	if !ended {
 		c.releaseOnClose(rid) // the tab leaves: control it held goes back to the relay
 	}
