@@ -44,6 +44,29 @@ func (a *App) CheckLibraryUpdates() ([]engine.LibEntry, error) {
 	return nonNil(l), err
 }
 
+// RegistryPackages lists everything the signed WaypointMU registry offers this client, with what is
+// installed and what has an update (the Package Manager's Browse view). The list is never nil; a
+// registry that cannot be read is an error that says so.
+func (a *App) RegistryPackages() (engine.RegistryListing, error) {
+	e, err := a.engine()
+	if err != nil {
+		return engine.RegistryListing{Items: []engine.RegistryItem{}}, err
+	}
+	l, err := e.RegistryPackages()
+	l.Items = nonNil(l.Items)
+	return l, err
+}
+
+// RegistryItemDetail is one registry package with what only its archive tells (the permissions it
+// asks for and its changelog); the Package Manager's detail pane asks for it when a row is opened.
+func (a *App) RegistryItemDetail(id string) (engine.RegistryItem, error) {
+	e, err := a.engine()
+	if err != nil {
+		return engine.RegistryItem{}, err
+	}
+	return e.RegistryItemDetail(id)
+}
+
 // UpdateLibraries installs the newer library releases and uses them.
 func (a *App) UpdateLibraries() ([]string, error) {
 	e, err := a.engine()

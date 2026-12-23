@@ -54,7 +54,7 @@ var previewRefused = map[string]bool{
 	"RequestAttention": true, "RestartSafe": true, "SaveBugReport": true, "SetBadge": true, "SetTitleBarColours": true,
 	"TitleBarDoubleClick": true, "TitleBarMenu": true, "WindowList": true, "SpeechStart": true, "SpeechStop": true,
 	"SpeechCancel": true, "PairSquatter": true, "FetchLibraries": true, "UpdateLibraries": true,
-	"CheckLibraryUpdates": true, "MudletRepo": true, "MudletRepoIcon": true,
+	"CheckLibraryUpdates": true, "RegistryPackages": true, "MudletRepo": true, "MudletRepoIcon": true,
 }
 
 func isPreviewHost(args []string) bool { return len(args) > 0 && args[0] == "--preview-host" }
