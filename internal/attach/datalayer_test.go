@@ -123,7 +123,7 @@ func TestDataLayerNoKeyNoticeIsEarlierHistoryAndErrorIsANotice(t *testing.T) {
 	r2.list("g1", func(s *proto.SessionInfo) { s.FirstSeq = 5 })
 	waitReply(t, f.reply)
 	lines, _ := r2.s.scrollbackOf(r2.c, "g1")
-	if len(lines) != 2 || lines[0].Kind != KindHistoryGap || lines[0].Seq != 0 || lines[1].Text() != "a" {
+	if len(lines) != 3 || lines[0].Kind != KindHistoryGap || lines[0].Seq != 0 || lines[2].Text() != "a" || lines[1].Text() != HistorySepText(0) {
 		t.Fatalf("%+v", lines)
 	}
 

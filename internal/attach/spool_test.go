@@ -231,7 +231,7 @@ func TestReconnectNewSessionIdKeepsTheSpool(t *testing.T) {
 	r.send("g2", 1, "after1", line.Game) // seq restarts in the new session
 	eq(t, r.texts("g2"), []string{"after1"})
 	page, _ := r.s.scrollbackOf(r.c, "g2")
-	if len(page) != 3 || page[0].Text() != "before1" || page[0].Seq != 0 || page[2].Text() != "after1" {
+	if len(page) != 4 || page[0].Text() != "before1" || page[0].Seq != 0 || page[2].Text() != HistorySepText(2) || page[3].Text() != "after1" {
 		t.Fatalf("page %+v", page)
 	}
 	r.s.Close()
@@ -240,7 +240,7 @@ func TestReconnectNewSessionIdKeepsTheSpool(t *testing.T) {
 	r2 := newSpoolRig(t, openTestSpool(t, dir, DefaultSpoolSettings(), nil))
 	r2.list("g2", func(s *proto.SessionInfo) { s.StartedAt = time.Now().Add(time.Second).Unix() })
 	page, _ = r2.s.scrollbackOf(r2.c, "g2")
-	if len(page) != 3 || page[0].Text() != "before1" || page[2].Text() != "after1" {
+	if len(page) != 4 || page[0].Text() != "before1" || page[3].Text() != "after1" {
 		t.Fatalf("page %+v", page)
 	}
 }

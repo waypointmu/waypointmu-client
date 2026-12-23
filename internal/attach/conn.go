@@ -671,12 +671,31 @@ func (c *conn) scrollback(rid string, before uint64, limit int) []gui.Line {
 		// the ring's start is reached: the tab's earlier sessions' lines (seq 0) come first; a page
 		// that begins with seq 0 is the start of the history (history.go)
 		h := r.hist
-		if need := limit - len(out); len(h) > need {
-			h = h[len(h)-need:]
+		if need := limit - len(out) - 1; len(h) > need { // one line of the page is the separator
+			h = h[max(len(h)-need, 0):]
 		}
 		out = append(slices.Clone(h), out...)
+		// where the lines kept on this computer end and this session's begin
+		out = append(slices.Clone(out[:len(h)]), append([]gui.Line{c.historySep(rid, h)}, out[len(h):]...)...)
 	}
 	return out
+}
+
+// HistorySepText is the line between the lines this computer kept of a tab and the session's own.
+func HistorySepText(n int) string {
+	return fmt.Sprintf("--- history restored from this computer (%d lines) ---", n)
+}
+
+// historySep is that line, a client-only one (never stored, never sent).
+func (c *conn) historySep(rid string, h []gui.Line) gui.Line {
+	n := 0
+	for _, l := range h {
+		if l.Kind != KindHistoryGap {
+			n++
+		}
+	}
+	return gui.Line{Session: c.pre.id(rid), Kind: gui.KindSystem, Ts: time.Now().UnixMilli(),
+		Spans: []gui.Span{{S: HistorySepText(n)}}}
 }
 
 // tailMax is how many lines a session keeps in memory.

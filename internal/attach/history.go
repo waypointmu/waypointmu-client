@@ -225,6 +225,8 @@ func (c *conn) seed(rid string) {
 		c.s.emit("notice", map[string]string{"level": "warn", "session": c.pre.id(rid),
 			"text": "this tab's saved history could not be read and was set aside; a new one is started"})
 	}
+	var seeded []gui.Line
+	defer func() { c.seedScripts(rid, seeded) }()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	r = c.sess[rid]
@@ -264,12 +266,32 @@ func (c *conn) seed(rid string) {
 	}
 	r.hist = earlier
 	r.lines = own
+	seeded = append(slices.Clone(earlier), own...)
 	if n := len(r.lines); n > 0 {
 		r.heldLast = r.lines[n-1].Seq
 		r.mergeOpen = true
 	}
 	if c.s.dataLayerOn() && (r.heldLast > 0 || r.info.FirstSeq > 1) {
 		go c.fillFromDataLayer(rid, r.heldLast)
+	}
+}
+
+// historySeeder is what the local engine offers to take a tab's kept lines as its world's /recall
+// history (engine.SeedAttachedHistory).
+type historySeeder interface {
+	SeedAttachedHistory(window, sid string, lines []gui.Line)
+}
+
+// seedScripts gives the local engine the lines the spool kept of a tab, once the seed has read them
+// (on c.mu's release): they become the start of the world's /recall history. A world's TF history
+// is not the relay's backlog alone: the relay's session may be new (a started game, a fresh
+// attach) and hold none of what this computer saw before.
+func (c *conn) seedScripts(rid string, lines []gui.Line) {
+	if len(lines) == 0 || c.s.o.Scripts == nil {
+		return
+	}
+	if hs, ok := c.s.o.Scripts.(historySeeder); ok {
+		hs.SeedAttachedHistory(c.pre.id(rid), rid, lines)
 	}
 }
 

@@ -129,6 +129,17 @@ func (s *Service) Show(id string, spans []gui.Span) {
 	_ = c.gh.Deliver([]head.Message{{Class: head.Ephemeral, Session: id, Payload: l}})
 }
 
+// ShowGame is Show for lines in the game's own output style (what /recall brings back from the
+// world's history): shown, not kept, and not client text.
+func (s *Service) ShowGame(id string, spans []gui.Span) {
+	c, _, err := s.connOf(id)
+	if err != nil {
+		return
+	}
+	l := gui.Line{Kind: gui.KindGame, Session: id, Spans: spans, Ts: time.Now().UnixMilli()}
+	_ = c.gh.Deliver([]head.Message{{Class: head.Ephemeral, Session: id, Payload: l}})
+}
+
 // Secret reports whether a session's game turned echo off (a password prompt): what is typed
 // then goes to the relay as it is, with SWP's noEcho, never through local scripts.
 func (s *Service) Secret(id string) bool {
