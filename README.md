@@ -91,6 +91,9 @@ running, where each one is active, and whether you or the project put it there.
 - **Shipped packages are switched, not removed.** The packages that come with the client are turned on or off for a
   world, and restored with one click. Your own are installed from a file, a link or a registry name, or linked from a
   folder while you write them.
+- **Browse the registry.** The Package Manager's Browse view lists everything in the signed WaypointMU registry (the
+  widgets, libraries and extensions), with search and an Install button on each, so you can find a package without
+  knowing its name.
 - **Packages can add to each other.** An extension can offer buttons to the quick bar or windows to the layouts, through
   an interface they share, so a package you install can show up where you want it without editing anything.
 - **Write your own.** Packages are plain files in Lua or JavaScript, using the same engine calls as the built-in ones.
