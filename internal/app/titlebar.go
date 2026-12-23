@@ -32,6 +32,9 @@ type TitleBarInfo struct {
 	Buttons string `json:"buttons"`
 	// Inset is the room in px the native macOS traffic lights need at the left of the tab bar.
 	Inset int `json:"inset"`
+	// Desktop is XDG_CURRENT_DESKTOP on Linux ("KDE", "ubuntu:GNOME"): the page picks the menu bar or
+	// the hamburger from it (Menu style: Auto).
+	Desktop string `json:"desktop,omitempty"`
 }
 
 // TitleBar tells the page which title bar the window has.
@@ -43,6 +46,7 @@ func (a *App) TitleBar() TitleBarInfo {
 		info.Inset = platform.TitleBarInset()
 	case "linux":
 		info.Buttons = platform.LinuxButtonSide()
+		info.Desktop = os.Getenv("XDG_CURRENT_DESKTOP")
 	}
 	return info
 }
