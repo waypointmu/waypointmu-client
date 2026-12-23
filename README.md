@@ -1,123 +1,214 @@
 # WaypointMU Client
 
-The WaypointMU desktop client (Wails v2 + React), built on the [waypointmu](https://github.com/waypointmu/waypointmu) engine. It replaces squatClient, which is being retired together with squatClientDaemon; the terminal client is [wpmu](https://github.com/waypointmu/wpmu).
+The WaypointMU desktop client is a modern client for MUDs, MUSHes and other text games, with a TinyFugue engine
+underneath. Your scripts and libraries run as they are, so if you played with TinyFugue you are at home from the first
+line. And around the game's text you get what a desktop can give: windows for chat, the room and its exits, your vitals
+and a map that you arrange yourself, signed extensions, a real editor for MUSH objects, and your game's own colours,
+kept the way the game sent them.
 
-What carries over from squatClient, and in what order, is waypointmu `docs/design/12-squatclient-reuse.md`. This is phase 2: the window runs on the real engine through `waypointmu/front/gui` (the mock engine stays for offline work: open the dev URL with `?mock=1`).
+It runs on macOS, Linux and Windows. It is free and open source, and it is built on the same engine as
+[`wpmu`](https://github.com/waypointmu/wpmu), the terminal client, so the two work hand in hand.
 
-## Launching it
+The name is the idea: a *waypoint* is a stop on the way. The client can sit at the desk in front of you, or be the
+screen you pick up from a long-running relay on a server; either way it is the place where you meet the game.
 
-Requirements: Go 1.27, Node 20 or newer, macOS (Linux and Windows build but are untested so far).
+**Website: [waypointmu.net](https://waypointmu.net/)** &nbsp;·&nbsp; [Releases](https://github.com/waypointmu/waypointmu-client/releases)
 
-```sh
-make dev     # a live window (wails dev): frontend hot reload, Go changes rebuild
-make build   # build/bin/WaypointMU.app on macOS
-make run     # build, then open the app
-make test    # go test -race ./... and the frontend's vitest suite
-make lint    # gofmt, go vet, tsc and eslint
-```
+[![The WaypointMU client at first start: the Home tab with its start-up log, the tab bar, the Worlds button and the input line](docs/images/home-thumb.webp)](docs/images/home.webp)
 
-The Makefile builds its own Wails CLI (v2.10.2) into `.tools/wails` from `tools/wails` the first time: a Wails CLI built with an older Go cannot load Go 1.27 packages ("package ... without types"). Bindings are not generated (`-skipbindings`): the frontend calls `window.go.main.App` directly (`frontend/src/api/wails.ts`).
+## What it is
 
-`make dev` also serves the window at http://localhost:34115, with the Go bindings, for a browser.
+### 1. Feels like TinyFugue, runs its scripts
 
-Speech to text is a compile-time opt-in (waypointmu `docs/design/18-input-emoji-speech.md`): every Makefile target (`dev`, `build`, `installer-windows`, `package-linux`) passes `-tags wpmu_speech`. A plain `go build` leaves it out and the window then shows no microphone. On macOS the recognizer is Apple's on-device speech recognition; macOS asks for the microphone and speech recognition the first time, attributed to the app bundle (open WaypointMU.app; a binary started from a terminal is refused with an explanation). Windows and Linux have no recognizer yet: the window shows no microphone there.
+- **Full scripting compatibility.** The client reads and runs TinyFugue scripts and library files. Triggers, macros,
+  hooks, timers and functions work as they do there, and TinyFugue's standard library is used unmodified. The scripting
+  engine is the separate [gtfparser](https://github.com/waypointmu/gtfparser) module. The Home tab runs TinyFugue
+  commands with no world open, as TinyFugue does.
+- **More ways to script.** Lua and JavaScript run beside TinyFugue's own language. What you type goes through TinyFugue
+  first, then the send boundary where Lua and JavaScript aliases live. What the game sends goes through TinyFugue's
+  triggers, then Lua's, then JavaScript's.
+- **One engine family.** The client, `wpmu` and the web client share the [waypointmu](https://github.com/waypointmu/waypointmu)
+  engine, so what a game sends and what a package does is the same in all of them. They also share one data folder: the
+  libraries, `worlds.tf` and your startup file, so a world you add in one shows up in the other.
+- **Modern connections.** Telnet with GMCP, MSDP, MSSP, MCCP, NAWS, TTYPE/MTTS, CHARSET and TLS, and MXP and Pueblo for
+  the games that use them (`%mxp` and `%pueblo` can be set for all worlds or one). Games that speak GMCP+ can bring
+  their own windows.
 
-## Libraries
+### 2. Windows that fit the game
 
-Script libraries are never compiled into the binary (waypointmu ruling R6). The client needs the same libraries as wpmu and shares its library folder (`~/.wpmu/libs`, recorded in `libs.lock`): **tf-lib** (TinyFugue's library), **cairn-tf** and **help**, which come with the app and install at the first start, and **mudlet-lua** (Mudlet's Lua library, downloaded when a world needs it). Each is a signed release in waypointmu-libs, listed in the WaypointMU registry.
+Chat, the room and its exits, vitals and a map are windows of their own. Dock them around the text, float them, resize
+them, or pop them out onto another monitor. The client keeps one arrangement for each world, and named layouts, which
+you can save, switch and share, come with the layouts extension.
 
-No environment variable is needed. On the first start with a library missing, the window shows the **Libraries** dialog, wpmu's first-run prompt: what would be downloaded (version, size, licence, source), with Download and Not now. It is a notice and a consent to download, not a licence agreement. "Not now" is remembered in `~/.wpmu/libs.declined` (shared with wpmu); Tools > Libraries and `/fetch_libs` offer it again. Each download is checked against the registry's signature and its sha256; what is installed is used at once (TF's library loads). For development, `$TFLIBDIR` and `$WPMU_SCRIPTLIBS` (a waypointmu-libs checkout) are still looked at first.
+[![A connected world: the game's text in the middle with chat, the room and its exits, vitals bars and the map around it](docs/images/game-thumb.webp)](docs/images/game.webp)
 
-## Playing
+#### Chat
 
-The window starts on the Home tab, where TinyFugue commands run with no world. Connect with the Worlds dialog, Quick connect (optionally with a character and password), or TF itself:
+[![The chat window: a strip of channels along the top, coloured channel names, a tell, and the Say on box underneath](docs/images/chat-thumb.webp)](docs/images/chat.webp)
 
-```
-/addworld mygame alice secret 127.0.0.1 4101
-/connect mygame
-```
+Channels along the top, with your favourites and recent ones kept at hand and the rest in a More menu, and a
+thread for each person you page. Messages are drawn the way the game's own channels look, with decorations and channel
+titles learned from the game. Games that speak GMCP+ chat protocols are used as they are. On older games the client
+learns the shape of a channel line, with a form in the world's settings to tell it more; its own tools (join, leave,
+who is on) work through the game's commands, so it also works on a MUSH, with `@chat`, or a TinyMUX or Rhost game.
 
-An ended world keeps its command window, as in TinyFugue: `/connect` (or any command) runs there in that world's context, and a reconnect continues in the same tab with its scrollback. A slim strip over the faded output says why it ended, with Reconnect and Close tab (Esc hides it). Reconnect opens it again as the world it was, so a quick connect or a TF world logs in again. `/reconnect [world]` typed in the tab runs the same code (it lives in waypointmu's TF host, so wpmu has it too) and also reaches an unnamed `/connect host port` world. A world's login template (world editor) replaces TinyFugue's `connect {name} {password}` when a game wants something else: one line per line, `{name}` and `{password}` substituted, the login delay between lines.
+#### The quick actions bar
 
-Everything typed goes through TinyFugue first (`/def`, `/bind`, `/set`, history, `%kecho`), then the send boundary (Lua and JS aliases). Game lines go through TF's triggers, then Lua's, then JavaScript's (decision C14). `/lua`, `/loadlua`, `/lua_reload`, `/js`, `/loadjs`, `/scripts on|off`, `/log` work as in wpmu. `/help` opens WaypointMU's own help (below). Each world's command history is kept on disk (`client-history/`) and survives a restart; lines carrying a password are not kept.
+[![The quick actions bar: a row of buttons for the commands the room offers, with the room's exits in it](docs/images/quickbar-thumb.webp)](docs/images/quickbar.webp)
 
-**MXP and Pueblo** are decoded as wpmu decodes them (`%mxp` and `%pueblo`: auto, on, off; a world can override them). A link that sends is sent to the game as if typed, through the send boundary but never through TinyFugue, so a link cannot run a client command; a prompt link fills the input line; a URL opens after asking.
+A bar of buttons for the commands you use most. The room adds its exits to it, and extensions can add their own
+buttons. You choose its height with a slider and see the result as you move it.
 
-**Help** opens in a window of its own (a second process of the app on a local socket, so it can sit beside the game or on another monitor; its place is remembered). `/help <topic>` switches it; an example from a help page is put on the active world's input line, never run. The pages are WaypointMU's help, the same as wpmu's: the `help` library package, installed like the other libraries (offered at first start; `/lib install help`) and read at run time, so nothing of it is bundled into the app, plus this client's own topics in `frontend/src/help/topics`. Without the package the window says `Help is not installed: /lib install help`. The tests read `testdata/libs/help`, the minimum help version this client requires (`make help-fixture`). TinyFugue's manual is not used; `/help copyright` from a script prints only the tf-lib library's notice.
+#### Layouts
 
-The client keeps one arrangement of widgets per world. Named layouts come with the waypoint-favlayouts extension.
+Arrange the windows once, then save the arrangement under a name. Switch layouts from the menu, and keep a different one
+for each world.
 
-**Permissions.** A script or package asking for more than its world's sandbox (06) gets a prompt: Allow once, Always allow in this world, Deny. Remembered grants are listed in Preferences > Security, where they can be revoked.
+[![The layouts menu, with a list of saved layouts for the world](docs/images/layouts-thumb.webp)](docs/images/layouts.webp)
 
-## Files
+#### Screens a game brings with it
 
-The client shares one data folder with wpmu (waypointmu `paths`, docs/design/06-preferences-security.md "Where the files are"). Passwords are in the OS keychain (`com.itsnotyoutoday.waypointmu`), never in these files.
+A game that speaks GMCP+ can bring its own windows, drawn from its own data, and the client offers them to you the first
+time they appear: add one, or say not now or never. Here a starship's Tactical console is manned: radar, weapons,
+contacts and shields beside the game's own text, in the game's own style.
+
+[![A starship Tactical console: a radar scope, weapons and their charge, a list of contacts and shields, with the game's text on the left](docs/images/console-thumb.webp)](docs/images/console.webp)
+
+[![The Navigation console of the same ship: course, waypoints and contacts](docs/images/bridge-thumb.webp)](docs/images/bridge.webp)
+
+### 3. Extensions that are signed, and ask first
+
+The client's features beyond the text window arrive as packages: chat, the quick bar, the room, vitals, the map,
+layouts and the Object Editor are all packages. A package is a signed `.mudcpk` file. The client checks the signature
+against WaypointMU's trust root before it installs one, and the **Package Manager** shows what is installed, what is
+running, where each one is active, and whether you or the project put it there.
+
+[![The Package Manager listing libraries and packages with their versions, scope and trust](docs/images/packages-thumb.webp)](docs/images/packages.webp)
+
+- **You decide what it can do.** When a script or package wants more than its world's sandbox allows, you are asked:
+  allow once, always in this world, or never. Preferences > Security lists what you have allowed, and you can take it
+  back.
+- **Shipped packages are switched, not removed.** The packages that come with the client are turned on or off for a
+  world, and restored with one click. Your own are installed from a file, a link or a registry name, or linked from a
+  folder while you write them.
+- **Packages can add to each other.** An extension can offer buttons to the quick bar or windows to the layouts, through
+  an interface they share, so a package you install can show up where you want it without editing anything.
+- **Write your own.** Packages are plain files in Lua or JavaScript, using the same engine calls as the built-in ones.
+  [WaypointMU Studio](https://github.com/waypointmu/waypointmu-studio) is the editor for them.
+
+### 4. Edit MUSH objects in a real editor
+
+The **Object Editor** and the **File Manager** use a code editor, with highlighting, autocomplete and the keys you
+expect, instead of a text box over the game. Open an object's attributes, edit the code with proper indentation, and
+save it back to the game, or work on files in a project folder.
+
+[![The Object Editor with a MUSH attribute open in the code editor, with highlighting and autocomplete](docs/images/editor-thumb.webp)](docs/images/editor.webp)
+
+### 5. The game's colours stay the game's
+
+Game colours are shown with the standard palette, as the game sent them. Themes dress the application, its windows and
+its dialogs, and leave the text of the game alone. If you want more, two settings are yours to turn on: use the theme's
+palette for game colours, or lighten colours that would be unreadable on your background. Logs, `/recall` and copied
+text keep what the game sent, whichever you choose.
+
+[![Preferences, on the output colours settings](docs/images/settings-thumb.webp)](docs/images/settings.webp)
+
+### 6. Stay connected while you are away
+
+Plenty of players keep a TinyFugue running in tmux or screen on a server, so the connection to the game stays up for
+weeks. The client keeps that, and adds the desktop. Run [`wpmu`](https://github.com/waypointmu/wpmu) on the server with
+its relay on, and connect the client to it. Close the client whenever you like: the relay keeps your game connections
+and their scrollback, and you pick up exactly where you left off, from this computer or another, or from the terminal.
+The link uses TLS with a pinned certificate, device keys and one-time pairing codes, and each paired device has a role:
+viewer, operator or admin.
+
+When more than one client is attached, one of them controls a session at a time, and the others look. You are told
+whenever control changes hands, and you can take it back.
+
+### 7. Works with a screen reader, and by keyboard
+
+An accessible mode is built in, for screen-reader users and for anyone who prefers the keyboard. Turn it on and off with
+**Alt+Shift+A** or `/accessibility`. In it the game's text, status changes and messages are announced, every control
+can be reached and used without the mouse, and the window title says which world is in front and whether it is
+connected. Only the client presents things differently; a game never has to send anything special. The game is told
+"screen reader" in its terminal type information, and nothing else about you or your reader.
+
+### 8. Tools for people who build games
+
+- **Developer Tools** opens beside the game with Console, Network, Events, Elements, Sources, Storage and Performance
+  views. The Network view shows the telnet options in force and every GMCP message as it arrives, which is what a game
+  builder wants while writing a GMCP+ screen.
+- **Help** opens in a window of its own, so it can sit on another monitor. `/help <topic>` switches it.
+- **Report a Bug** (in the Tools menu) saves a zip of what is needed in your Downloads and opens the issue form. The
+  app never posts anything for you and holds no credentials.
+- **Remote control.** A tool such as an AI assistant can be allowed to look at the client and act in it, over a local
+  endpoint that you have to turn on yourself, and that needs a token.
+
+## Get it
+
+Download the latest from the [releases page](https://github.com/waypointmu/waypointmu-client/releases). These are
+betas, so they are marked pre-release.
+
+| | |
+|---|---|
+| **macOS** | `WaypointMU-<version>.dmg`, signed and notarized by Apple. Open it and drag WaypointMU to Applications. The app checks for new versions itself. |
+| **Linux** | Run `WayPointMU-Setup` from the [installer releases](https://github.com/waypointmu/waypointmu-installer/releases): a graphical wizard, a text wizard, or `--yes` for no questions. It installs the client, `wpmu` and their signed libraries, and updates them when you run it again. Or unpack the tarball from the client's releases page. |
+| **Windows** | `WaypointMU-<version>-windows-amd64-setup.exe` from the client's releases page. |
+
+The first time it starts, the client puts the libraries it needs in `~/.wpmu/libs` (`%APPDATA%\WaypointMU\libs` on
+Windows). If one is missing it asks before it downloads anything, and tells you the version, size, licence and source.
+
+## Quick start
+
+1. Start it. You land on the Home tab, where TinyFugue commands work with no world.
+2. Add a world with the **Worlds** dialog (Ctrl+O), or type it:
+
+   ```
+   /addworld mygame alice secret 127.0.0.1 4101
+   /connect mygame
+   ```
+
+3. Open the chat, room and map windows from the Window menu and drag them where you like. Save the arrangement as a
+   layout.
+4. **Ctrl+K** opens quick search for commands, worlds and settings. **Help** has the rest.
+
+An ended world keeps its window, as in TinyFugue: `/connect` there reconnects in the same tab with its scrollback.
+
+## Your files
+
+Everything is in one folder, shared with `wpmu`.
 
 | | macOS and Linux | Windows |
 |---|---|---|
 | Data folder (`$WPMU_HOME` overrides) | `~/.wpmu` | `%APPDATA%\WaypointMU` |
-| Shared with wpmu | `libs/`, `libs.lock`, `libs.declined`, `cache/`, `lua/`, `js/`, `worlds.tf` | the same, in the data folder |
-| Shared startup file (both clients) | `~/.wpmurc` | `wpmurc.tf` |
-| The client's own startup file | `~/.wpmu/clientrc` | `clientrc.tf` |
-| The client's settings | `client.json` (window, panes, theme, input and screen heights, Preferences, squatters, the client's own world fields) | the same |
-| The client's history and grants | `client-history/`, `client-grants.json` | the same |
-| wpmu only | `~/.tfrc`, `worldsets.tf`, `grants.tf` | `%USERPROFILE%\.tfrc`, ... |
+| Worlds | `worlds.tf`, in TinyFugue's `/saveworld` format | the same |
+| Startup files | `~/.wpmurc` (both clients), `~/.wpmu/clientrc` (this one) | `wpmurc.tf`, `clientrc.tf` |
+| Settings | `client.json` | the same |
+| History | `client-history/` | the same |
 
-At start the client sets `%wpmu_front` to `gui` (wpmu sets `tui`; Lua and JS see `wpmu.front`), loads tf-lib, then runs the shared startup file and its own `clientrc`. It never reads `~/.tfrc`; put `/load ~/.tfrc` in `clientrc` to use it. A missing startup file is created as a commented starter (examples only). In the shared file, `/if (wpmu_front =~ "gui") ... /endif` runs only in the GUI; stock TinyFugue skips it.
+Passwords are kept in your operating system's keychain, never in these files. The full list, and what is shared with
+`wpmu` and what is not, is in [`docs/DEVELOPING.md`](docs/DEVELOPING.md#files).
 
-The world list is `worlds.tf` in TinyFugue's `/saveworld` format, so wpmu loads and saves it with its own interpreter and a world added in either client shows up in the other. It holds what TinyFugue knows of a world; the client's richer fields live in `client.json`, keyed by the world's TF name, so a `/saveworld` from wpmu loses none of them. The client never writes a password there (a password wpmu put there is kept and used).
+## The family
 
-On the first start the client's earlier folder (`<OS config dir>/WaypointMU`), else squatClient's (`SquatClient/`), is read once and never changed: settings, window, squatters and worlds go to `client.json` and `worlds.tf`, each world's history to `client-history/`. A password only squatClient has is copied over when first used.
+Everything is introduced at [waypointmu.net](https://waypointmu.net/). The client, `wpmu` and the web client share one engine and one set of packages.
 
-## Layout
+- [`waypointmu`](https://github.com/waypointmu/waypointmu), the engine: connections, packages, GMCP+, widgets.
+- [`gtfparser`](https://github.com/waypointmu/gtfparser), the TinyFugue scripting engine.
+- [`wpmu`](https://github.com/waypointmu/wpmu), the terminal client and the relay.
+- [`waypointmu-packages`](https://github.com/waypointmu/waypointmu-packages), the signed package registry.
+- [`waypointmu-installer`](https://github.com/waypointmu/waypointmu-installer), the Linux installer.
 
-| Path | What it is |
-|---|---|
-| `main.go`, `bind.go` | The Wails entry: the window's options, the `//go:embed` of `frontend/dist` and `build/appicon.png`, the build stamp the Makefile sets with `-ldflags -X main.version=...`. `bind.go` binds the app's types under their old names (see below) |
-| `internal/app` | The bound `App` (`app.go`, `app_*.go`: every call the page makes, `window.go.main.App.*`), the native menu (`menu.go`), the pop-out windows (`helpwin.go`, `panelwin.go`, `devtoolswin.go`), the window list, remote control, the preview host (`previewhost.go`, `previewbridge.js`), bug reports; `entry.go` is what `main.go` calls |
-| `internal/platform` | The native, per-OS layer under the app: title bar (`titlebar*`), Dock/taskbar attention and badge, notifications (`native_*`), window capture, the frame guard, the native Window and Edit menus (`menu_darwin.*`, `winlist_*`). cgo files keep their `.h`/`.m` beside them. It calls back into the app only through the hooks in `types.go` |
-| `internal/engine` | The engine assembly: loop, hub with the front/gui head, sessions, TinyFugue (lang/tf), Lua, JS, GMCP and GMCP+, widget trees and window managers |
-| `internal/config`, `internal/secrets`, `internal/diag`, `internal/desktop` | User data, keychain, Help > Diagnostics, Linux desktop integration (from squatClient) |
-| `frontend/` | The React window carried over from squatClient; `src/api/wails.ts` is the contract with `internal/app/app.go`, `src/model/` follows and draws the widget trees |
+## Building it and working on it
 
-Two things stay in the root on purpose. `//go:embed` can only reach files below its own folder, so the embed of `frontend/dist` and of `build/appicon.png` is in `main.go` and the app gets them through `app.Stamp`. And Wails names a binding after the Go package and type it is made from, so the page's `window.go.main.App`, `HelpApp`, `PanelApp` and `DevToolsApp` need types in package main: `bind.go` wraps each of `internal/app`'s in a type of the same name that embeds it (the methods are promoted, nothing in the page or in `previewbridge.js` changes). `-ldflags -X main.version` and the other stamps stay in package main for the same reason.
+[`docs/DEVELOPING.md`](docs/DEVELOPING.md) has the requirements, `make dev` and `make build`, the layout of the code,
+the developer aids and the bug-report path.
 
-Tests: `go test ./...`; `WPMU_LIVE=127.0.0.1:4101:alice:test go test -run TestLiveGame -v ./internal/engine` plays a real game.
+## Licence and credits
 
-## Developer aids
+WaypointMU is free software, licensed GPL-3.0-or-later; see `LICENSE`.
 
-**`WAYPOINTMU_SCREENSHOT`** takes screenshots of the real window, for documentation and visual checks, where nothing can click
-(`internal/app/titlebar.go`). It is a developer aid only and does nothing unless set. Its parts, comma-separated:
-
-| part | what it does |
-|---|---|
-| `fullscreen` | starts the window full screen |
-| `dialog=<id>` | opens a dialog about 3 s after start, once the page listens: `settings`, `worlds`, `quick`, `squatters`, `history`, `about`, `libraries`, `packages`, `mudletrepo`, `diagnostics`, `bugreport`, `scriptlog`, `help`, or a Preferences link such as `prefs:security` |
-| `capture=<file.png>` | a second after that, writes a PNG of the window to the file and prints `WAYPOINTMU_SCREENSHOT: wrote <file>` on stderr. It is the capture Tools > Report a Bug uses (`internal/app/bugreport.go`): the web view's own rendering at the screen's pixel density on macOS (WKWebView snapshot, no Screen Recording permission), PrintWindow on Windows; not available on Linux yet |
-
-```
-WAYPOINTMU_SCREENSHOT="dialog=settings,capture=/tmp/settings.png" build/bin/WaypointMU.app/Contents/MacOS/WaypointMU
-```
-
-Run it with `HOME` pointed at an empty folder to capture a first start without your own worlds and settings.
-
-**Bug reports** (Tools > Report a Bug...; waypointmu `docs/design/20-bug-reports.md`) are saved as a zip in Downloads and filed through
-the issue form `.github/ISSUE_TEMPLATE/bug-report.yml`; the app never posts anything and holds no credentials. The form's field ids
-(`title`, `version`, `os`, `what`, `steps`, `expected`) are the query parameters `frontend/src/lib/bugreport.ts` fills in: change
-both together.
-
-Licence: GPL-3.0-or-later.
-
-## The 3D renderer (wp-mudart-render)
-
-The window draws 3D `mud3d` views with `wp-mudart-render`, which lives in a WaypointMU Studio checkout and is not copied
-here. The Studio checkout must sit beside this one:
-
-```
-<folder>/waypointmu-client      this repository
-<folder>/waypointmu-studio      frontend/packages/wp-mudart-render/
-```
-
-The folders are listed once, in
-`frontend/tsconfig.json` under `compilerOptions.paths`; `vite.config.ts` reads them from there and uses the first that
-exists. To keep the Studio somewhere else, add its folder to that list.
+- TinyFugue (GPL-2.0-or-later) is the program the scripting is compatible with; WaypointMU is not affiliated with it.
+  TinyFugue's standard library is not compiled in: it is the `tf-lib` library, unmodified, from
+  [waypointmu-libs](https://github.com/waypointmu/waypointmu-libs), and keeps its own copyright notices.
+- The [PCRE2](https://www.pcre.org/) project, whose regular expression semantics the engine follows.
