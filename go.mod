@@ -9,7 +9,7 @@ require (
 	github.com/wailsapp/go-webview2 v1.0.19
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/waypointmu/gmpp v0.1.0
-	github.com/waypointmu/gtfparser v0.2.1
+	github.com/waypointmu/gtfparser v0.2.4
 	github.com/waypointmu/waypointmu v0.4.6
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.50.0
