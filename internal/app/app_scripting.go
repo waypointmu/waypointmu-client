@@ -57,6 +57,16 @@ func (a *App) RegistryPackages() (engine.RegistryListing, error) {
 	return l, err
 }
 
+// RegistryItemDetail is one registry package with what only its archive tells (the permissions it
+// asks for and its changelog); the Package Manager's detail pane asks for it when a row is opened.
+func (a *App) RegistryItemDetail(id string) (engine.RegistryItem, error) {
+	e, err := a.engine()
+	if err != nil {
+		return engine.RegistryItem{}, err
+	}
+	return e.RegistryItemDetail(id)
+}
+
 // UpdateLibraries installs the newer library releases and uses them.
 func (a *App) UpdateLibraries() ([]string, error) {
 	e, err := a.engine()

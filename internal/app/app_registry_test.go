@@ -78,3 +78,23 @@ func TestRegistryPackagesBindingNotReady(t *testing.T) {
 		t.Fatalf("not ready: %+v %v", l, err)
 	}
 }
+
+// RegistryItemDetail adds what only the archive tells (the permissions it asks for); an unknown id
+// and a client that has not started are errors.
+func TestRegistryItemDetailBinding(t *testing.T) {
+	r := stdtest.New(t)
+	const targets = `"targets":[{"platform":"waypointmu-engine","versions":"*","sandbox":"enforced"}]`
+	r.Add(`{"format":1,"id":"waypointmu/chatty","kind":"world","version":"1.0.0","title":"Chatty","scope":"world",`+targets+`,
+		"entries":[{"lang":"lua","file":"main.lua","priority":1}]}`, map[string]string{"main.lua": "-- x"})
+	a := registryApp(t, r.Dir, r.RootFile)
+	d, err := a.RegistryItemDetail("waypointmu/chatty")
+	if err != nil || d.ID != "waypointmu/chatty" {
+		t.Fatalf("detail: %+v %v", d, err)
+	}
+	if _, err := a.RegistryItemDetail("waypointmu/nope"); err == nil {
+		t.Fatal("an unknown id answered")
+	}
+	if _, err := (&App{sec: secrets.NewMemory(), initErr: errNotReady}).RegistryItemDetail("x"); err == nil {
+		t.Fatal("not ready answered")
+	}
+}
