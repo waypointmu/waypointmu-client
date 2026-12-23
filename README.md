@@ -96,13 +96,40 @@ running, where each one is active, and whether you or the project put it there.
 - **Write your own.** Packages are plain files in Lua or JavaScript, using the same engine calls as the built-in ones.
   [WaypointMU Studio](https://github.com/waypointmu/waypointmu-studio) is the editor for them.
 
-### 4. Edit MUSH objects in a real editor
+### 4. A softcode workbench: real editor, File Manager, mini IDE
 
-The **Object Editor** and the **File Manager** use a code editor, with highlighting, autocomplete and the keys you
-expect, instead of a text box over the game. Open an object's attributes, edit the code with proper indentation, and
-save it back to the game, or work on files in a project folder.
+MUSH code gets the tools it deserves, not a text box over the game.
+
+The **Object Editor** opens an object's attributes in a code editor with highlighting, autocomplete and the keys you
+expect, and saves them back to the game.
 
 [![The Object Editor with a MUSH attribute open in the code editor, with highlighting and autocomplete](docs/images/editor-thumb.webp)](docs/images/editor.webp)
+
+The **File Manager** (WaypointMU menu, File Manager...) is for softcode you keep in files. Point it at a project
+folder, such as our own open-source CobraNet softcode below, and it treats the folder as a project:
+
+- **A real editor for MUSH.** Highlighting for softcode, with nested brackets coloured to match, a bracket-balance check
+  with squiggles and a gutter, and Format, Find, Go to line and Expand or Collapse in the editor's menu.
+- **`#define`, `#ifndef` and `#include` understood.** The inactive side of a condition is greyed out. You choose a main
+  file, and everything it includes becomes the project, so the editor can tell you "reaches 19 files".
+- **Everything the project defines, in a table.** The Workbench drawer under the editor lists every command in the
+  project with its kind, object, attribute, the file and line it came from, and its size.
+- **Problems, before you send anything.** A dry run builds the project and lists what is wrong, such as an attribute
+  that is not on the object or its parents, or an unclosed bracket, with a jump to the file and line.
+- **Nothing is sent without your say.** Upload shows you the plan first and sends nothing until you confirm.
+
+[![The File Manager on a project folder of CobraNet softcode: the file list on the left, commands.mush in the editor and the Workbench drawer with the table of commands below](docs/images/filemanager-thumb.webp)](docs/images/filemanager.webp)
+
+[![Softcode in the editor: dense nested attributes with coloured brackets and the Problems tab open underneath](docs/images/softcode-editor-thumb.webp)](docs/images/softcode-editor.webp)
+
+[![The Problems tab: a list of warnings from a dry-run build, each with the file and line](docs/images/softcode-problems-thumb.webp)](docs/images/softcode-problems.webp)
+
+The **Define Manager** (Ctrl+Shift+D) lists every define the project uses, whether it is set in a file, tested by a
+condition or passed in from outside. Filter them (all, on, off, defined in a file, undefined), search, add `NAME` or
+`NAME=value`, switch each one on or off to see the build change, and jump to where it is set or tested. Save the
+presets you use.
+
+[![The Define Manager: every define in the project, with switches, filters and jump to where each is set](docs/images/softcode-defines-thumb.webp)](docs/images/softcode-defines.webp)
 
 ### 5. The game's colours stay the game's
 
@@ -138,6 +165,9 @@ connected. Only the client presents things differently; a game never has to send
 - **Developer Tools** opens beside the game with Console, Network, Events, Elements, Sources, Storage and Performance
   views. The Network view shows the telnet options in force and every GMCP message as it arrives, which is what a game
   builder wants while writing a GMCP+ screen.
+
+[![Developer Tools beside a connected world, on the Network view: the telnet options and the GMCP messages arriving, such as Char.Vitals and Room.Info](docs/images/devtools-thumb.webp)](docs/images/devtools.webp)
+
 - **Help** opens in a window of its own, so it can sit on another monitor. `/help <topic>` switches it.
 - **Report a Bug** (in the Tools menu) saves a zip of what is needed in your Downloads and opens the issue form. The
   app never posts anything for you and holds no credentials.
