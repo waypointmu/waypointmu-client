@@ -132,3 +132,22 @@ func (a *App) SetChromeInfo(info js.ChromeInfo) {
 		e.SetChromeInfo(info)
 	}
 }
+
+// LauncherHidden lists the launcher items the player hid ("<package>/<section>/<item>"); the
+// "launcher-hidden" event carries every change. The native Window menu leaves them out as well.
+func (a *App) LauncherHidden() ([]string, error) {
+	e, err := a.engine()
+	if err != nil {
+		return []string{}, nil
+	}
+	return e.LauncherHidden(), nil
+}
+
+// SetLauncherHidden replaces the hidden list.
+func (a *App) SetLauncherHidden(ids []string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.SetLauncherHidden(ids)
+}

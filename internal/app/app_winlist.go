@@ -28,6 +28,12 @@ func (a *App) startWindowList() {
 	a.wins.mu.Unlock()
 	winNative.mu.Lock()
 	winNative.section = func(pkg, section, entry string) {
+		if section == "manifest" { // a package's manifest item: the page runs its command, as for the launcher
+			if cmd := manifestCommand(pkg, entry); cmd != "" {
+				a.emit("launcher-command", map[string]string{"command": cmd})
+			}
+			return
+		}
 		if err := a.RunMenuSection(pkg, section, entry); err != nil {
 			a.emit("notice", map[string]any{"level": "warn", "text": err.Error()})
 		}
@@ -39,32 +45,70 @@ func (a *App) startWindowList() {
 
 // windowSections are the menu sections extensions own, as the last "menu-sections" event gave them.
 var windowSections struct {
-	mu   sync.Mutex
-	list []js.MenuSection
+	mu     sync.Mutex
+	list   []js.MenuSection
+	loaded bool     // hidden has been read from the engine
+	hidden []string // the launcher items the player hid (Engine.LauncherHidden): the Window menu leaves them out too
+}
+
+// manifestCommand is the command a package's manifest launcher item names ("" when there is none).
+func manifestCommand(pkg, item string) string {
+	windowSections.mu.Lock()
+	defer windowSections.mu.Unlock()
+	for _, s := range windowSections.list {
+		if s.Package != pkg || s.ID != "manifest" {
+			continue
+		}
+		for _, it := range append(append([]js.MenuSectionItem{}, s.Items...), s.Footer...) {
+			if it.ID == item {
+				return it.Command
+			}
+		}
+	}
+	return ""
 }
 
 // showWindowMenuNow puts the window list and the extensions' menu sections (the layouts) in the
 // native Window menu.
 func (a *App) showWindowMenuNow(list []WindowEntry) {
 	windowSections.mu.Lock()
-	secs := windowSections.list
+	secs, hidden := windowSections.list, windowSections.hidden
 	windowSections.mu.Unlock()
-	showWindowMenu(append(windowMenuModel(list, mainWindowID), sectionMenuItems(secs)...))
+	showWindowMenu(append(windowMenuModel(list, mainWindowID), sectionMenuItems(secs, hidden)...))
 }
 
-// sectionsEvent follows the engine's "menu-sections" event: the native Window menu is rebuilt with
-// the new sections (the same data the WaypointMU dropdown draws).
+// sectionsEvent follows the engine's "menu-sections" and "launcher-hidden" events: the native
+// Window menu is rebuilt with the new sections and hidden items (the same data the launcher draws).
 func (a *App) sectionsEvent(name string, data any) {
-	if name != "menu-sections" {
+	switch name {
+	case "menu-sections":
+		secs, ok := data.([]js.MenuSection)
+		if !ok {
+			return
+		}
+		windowSections.mu.Lock()
+		windowSections.list = secs
+		load := !windowSections.loaded
+		windowSections.mu.Unlock()
+		if load { // the hidden list is read once; "launcher-hidden" keeps it current after that (LauncherHidden does not use the engine's loop)
+			if e, err := a.engine(); err == nil {
+				ids := e.LauncherHidden()
+				windowSections.mu.Lock()
+				windowSections.hidden, windowSections.loaded = ids, true
+				windowSections.mu.Unlock()
+			}
+		}
+	case "launcher-hidden":
+		ids, ok := data.([]string)
+		if !ok {
+			return
+		}
+		windowSections.mu.Lock()
+		windowSections.hidden, windowSections.loaded = ids, true
+		windowSections.mu.Unlock()
+	default:
 		return
 	}
-	secs, ok := data.([]js.MenuSection)
-	if !ok {
-		return
-	}
-	windowSections.mu.Lock()
-	windowSections.list = secs
-	windowSections.mu.Unlock()
 	a.showWindowMenuNow(a.wins.list())
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/waypointmu/waypointmu-client/internal/platform"
 	"github.com/waypointmu/waypointmu/lang/js"
 	"slices"
+	"sort"
 	"strconv"
 	"sync"
 )
@@ -246,28 +247,79 @@ func showWindowMenu(items []winMenuItem) {
 }
 
 // sectionMenuItems is the part of the Window menu the extensions' menu sections add (the saved
-// layouts, say): for each section that has anything, a separator, its title as a disabled
-// heading, its entries (a check on the one in effect), a separator and its fixed actions. It is
-// the same data the WaypointMU dropdown draws.
-func sectionMenuItems(sections []js.MenuSection) []winMenuItem {
-	var out []winMenuItem
+// layouts, say, and the launcher items packages declare in their manifests): the sections sort by
+// order and those of one group share a block, as the launcher draws them. Each block is a
+// separator, a disabled heading (the block's heading, else the first section's title), the
+// entries (a check on the one in effect), a separator and the fixed actions. Items the player hid
+// ("<package>/<section>/<item>" in hidden, the launcher's own list) are left out, and a block with
+// nothing left adds nothing.
+func sectionMenuItems(sections []js.MenuSection, hidden []string) []winMenuItem {
+	hide := make(map[string]bool, len(hidden))
+	for _, h := range hidden {
+		hide[h] = true
+	}
+	live := make([]js.MenuSection, 0, len(sections))
 	for _, s := range sections {
-		// manifest items run a command the page sends (the launcher); the native menu has no run for them
-		if len(s.Items)+len(s.Footer) == 0 || s.ID == "manifest" {
-			continue
+		shown := func(in []js.MenuSectionItem) []js.MenuSectionItem {
+			var out []js.MenuSectionItem
+			for _, it := range in {
+				if !hide[s.Package+"/"+s.ID+"/"+it.ID] {
+					out = append(out, it)
+				}
+			}
+			return out
 		}
-		entry := func(it js.MenuSectionItem) winMenuItem {
-			return winMenuItem{Title: it.Label, Checked: it.Checked, Action: "section", Pkg: s.Package, Section: s.ID, Entry: it.ID}
+		s.Items, s.Footer = shown(s.Items), shown(s.Footer)
+		if len(s.Items)+len(s.Footer) > 0 {
+			live = append(live, s)
 		}
-		out = append(out, winMenuItem{Action: "sep"}, winMenuItem{Title: s.Title, Action: "head"})
-		for _, it := range s.Items {
-			out = append(out, entry(it))
+	}
+	sort.SliceStable(live, func(i, j int) bool { return live[i].Order < live[j].Order })
+	type block struct {
+		head string
+		secs []js.MenuSection
+	}
+	var blocks []*block
+	byGroup := map[string]*block{}
+	for _, s := range live {
+		if s.Group != "" {
+			if b := byGroup[s.Group]; b != nil {
+				b.secs = append(b.secs, s)
+				if b.head == "" {
+					b.head = s.Heading
+				}
+				continue
+			}
 		}
-		if len(s.Items) > 0 && len(s.Footer) > 0 {
-			out = append(out, winMenuItem{Action: "sep"})
+		b := &block{head: s.Heading, secs: []js.MenuSection{s}}
+		if b.head == "" && s.Group == "" {
+			b.head = s.Title
 		}
-		for _, it := range s.Footer {
-			out = append(out, entry(it))
+		blocks = append(blocks, b)
+		if s.Group != "" {
+			byGroup[s.Group] = b
+		}
+	}
+	var out []winMenuItem
+	for _, b := range blocks {
+		head := b.head
+		if head == "" {
+			head = b.secs[0].Title
+		}
+		out = append(out, winMenuItem{Action: "sep"}, winMenuItem{Title: head, Action: "head"})
+		for _, s := range b.secs {
+			entry := func(it js.MenuSectionItem) winMenuItem {
+				return winMenuItem{Title: it.Label, Checked: it.Checked, Action: "section", Pkg: s.Package, Section: s.ID, Entry: it.ID}
+			}
+			for _, it := range s.Items {
+				out = append(out, entry(it))
+			}
+			if len(s.Items) > 0 && len(s.Footer) > 0 {
+				out = append(out, winMenuItem{Action: "sep"})
+			}
+			for _, it := range s.Footer {
+				out = append(out, entry(it))
+			}
 		}
 	}
 	return out

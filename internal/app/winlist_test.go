@@ -358,11 +358,58 @@ func TestSectionMenuItems(t *testing.T) {
 		{Action: "sep"}, {Title: "Tools", Action: "head"},
 		{Title: "Go", Action: "section", Pkg: "x/y", Section: "only-footer", Entry: "go"},
 	}
-	if got := sectionMenuItems(secs); !reflect.DeepEqual(got, want) {
+	if got := sectionMenuItems(secs, nil); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)
 	}
-	if got := sectionMenuItems(nil); len(got) != 0 {
+	if got := sectionMenuItems(nil, nil); len(got) != 0 {
 		t.Fatalf("no sections: %+v", got)
+	}
+}
+
+// Hidden launcher ids are left out of the native menu, a block with nothing left disappears, and the
+// launcher items packages declare in their manifests are in it with their order and group.
+func TestSectionMenuItemsHiddenAndManifest(t *testing.T) {
+	secs := []js.MenuSection{
+		{Package: "waypointmu/favlayouts", ID: "recent", Title: "Layouts", Order: 100,
+			Items: []js.MenuSectionItem{{ID: "layout-0", Label: "Night"}, {ID: "layout-1", Label: "Combat"}}},
+		{Package: "a/tools", ID: "manifest", Title: "Tools", Order: 50, Group: "g",
+			Items: []js.MenuSectionItem{{ID: "map", Label: "Map", Command: "/map"}, {ID: "pm", Label: "Packages", Command: "packages"}}},
+		{Package: "b/more", ID: "manifest", Title: "More", Order: 60, Group: "g",
+			Items: []js.MenuSectionItem{{ID: "x", Label: "Extra", Command: "/x"}}},
+		{Package: "c/only", ID: "manifest", Title: "Only", Order: 70, Items: []js.MenuSectionItem{{ID: "z", Label: "Zed", Command: "/z"}}},
+	}
+	got := sectionMenuItems(secs, []string{"a/tools/manifest/pm", "c/only/manifest/z", "waypointmu/favlayouts/recent/layout-0"})
+	want := []winMenuItem{
+		{Action: "sep"}, {Title: "Tools", Action: "head"}, // one block for the group "g", the first section's title
+		{Title: "Map", Action: "section", Pkg: "a/tools", Section: "manifest", Entry: "map"},
+		{Title: "Extra", Action: "section", Pkg: "b/more", Section: "manifest", Entry: "x"},
+		{Action: "sep"}, {Title: "Layouts", Action: "head"}, // order 100 comes after the manifest blocks
+		{Title: "Combat", Action: "section", Pkg: "waypointmu/favlayouts", Section: "recent", Entry: "layout-1"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+	if all := sectionMenuItems(secs, []string{"a/tools/manifest/map", "a/tools/manifest/pm", "b/more/manifest/x", "c/only/manifest/z",
+		"waypointmu/favlayouts/recent/layout-0", "waypointmu/favlayouts/recent/layout-1"}); len(all) != 0 {
+		t.Fatalf("everything hidden: %+v", all)
+	}
+}
+
+// The command a manifest item names is found by package and item.
+func TestManifestCommand(t *testing.T) {
+	windowSections.mu.Lock()
+	old := windowSections.list
+	windowSections.list = []js.MenuSection{{Package: "a/tools", ID: "manifest", Items: []js.MenuSectionItem{{ID: "map", Command: "/map"}}, Footer: []js.MenuSectionItem{{ID: "pm", Command: "packages"}}}}
+	windowSections.mu.Unlock()
+	defer func() { windowSections.mu.Lock(); windowSections.list = old; windowSections.mu.Unlock() }()
+	if c := manifestCommand("a/tools", "map"); c != "/map" {
+		t.Fatalf("map %q", c)
+	}
+	if c := manifestCommand("a/tools", "pm"); c != "packages" {
+		t.Fatalf("pm %q", c)
+	}
+	if c := manifestCommand("a/other", "map"); c != "" {
+		t.Fatalf("other %q", c)
 	}
 }
 
@@ -378,7 +425,7 @@ func TestChooseSectionItem(t *testing.T) {
 	winNative.mu.Unlock()
 	defer func() { winNative.mu.Lock(); winNative.h, winNative.section = oldH, oldS; winNative.mu.Unlock() }()
 	items := append(windowMenuModel([]WindowEntry{{ID: "main"}}, "main"),
-		sectionMenuItems([]js.MenuSection{{Package: "p", ID: "s", Title: "Layouts", Items: []js.MenuSectionItem{{ID: "a", Label: "A"}}}})...)
+		sectionMenuItems([]js.MenuSection{{Package: "p", ID: "s", Title: "Layouts", Items: []js.MenuSectionItem{{ID: "a", Label: "A"}}}}, nil)...)
 	showWindowMenu(items)
 	for i := range items {
 		chooseWindowItem(i)
