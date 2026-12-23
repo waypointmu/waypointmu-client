@@ -105,3 +105,30 @@ func (a *App) Slots(session string) ([]js.SlotEntry, error) {
 	}
 	return e.Slots(session), nil
 }
+
+// ChromeCommands lists the command sets client-level extensions registered (wpmu.ui.commands); the
+// "chrome-commands" event carries every change.
+func (a *App) ChromeCommands() ([]js.ChromeCommandSet, error) {
+	e, err := a.engine()
+	if err != nil {
+		return []js.ChromeCommandSet{}, nil
+	}
+	return e.ChromeCommands(), nil
+}
+
+// RunChromeCommand runs one contributed command (the player clicked its toolbar button or menu entry).
+func (a *App) RunChromeCommand(pkg, set, item string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.RunChromeCommand(pkg, set, item)
+}
+
+// SetChromeInfo is the page telling the engine how its chrome looks now (platform, title bar, menu
+// style, width class); wpmu.ui.chrome.info answers with it.
+func (a *App) SetChromeInfo(info js.ChromeInfo) {
+	if e, err := a.engine(); err == nil {
+		e.SetChromeInfo(info)
+	}
+}

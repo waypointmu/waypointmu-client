@@ -252,7 +252,8 @@ func showWindowMenu(items []winMenuItem) {
 func sectionMenuItems(sections []js.MenuSection) []winMenuItem {
 	var out []winMenuItem
 	for _, s := range sections {
-		if len(s.Items)+len(s.Footer) == 0 {
+		// manifest items run a command the page sends (the launcher); the native menu has no run for them
+		if len(s.Items)+len(s.Footer) == 0 || s.ID == "manifest" {
 			continue
 		}
 		entry := func(it js.MenuSectionItem) winMenuItem {
