@@ -681,6 +681,17 @@ func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
 			if !slices.Contains(remoteDialogs, in.Name) && !prefsLink.MatchString(in.Name) && !pkgSettingsLink.MatchString(in.Name) {
 				return nil, errors.New("one of: " + strings.Join(remoteDialogs, ", "))
 			}
+			if id, ok := strings.CutPrefix(in.Name, "package-settings://"); ok {
+				// the settings form of one package (what wpmu.pkg.settings.open shows)
+				e, err := h.engine()
+				if err != nil {
+					return nil, err
+				}
+				if err := e.OpenPackageSettings(id); err != nil {
+					return nil, err
+				}
+				return remotecontrol.Done("opened %s", in.Name)
+			}
 			name := in.Name
 			if name == "file-manager" {
 				name = "files" // the window's own id for the File Manager
