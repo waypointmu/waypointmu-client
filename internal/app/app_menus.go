@@ -166,7 +166,7 @@ func addWorldMenus(a *App, m *menu.Menu, tools *menu.Menu, mm *wm.MenuModel, tip
 	}
 	if mm.Tools != nil {
 		tools.AddSeparator()
-		w := tools.AddSubmenu(mm.Tools.Title)
+		w := tools.AddSubmenu(displayWorldName(mm.Tools.Title))
 		*tips = append(*tips, menuTip{Path: []string{"Tools", mm.Tools.Title}, Text: mm.Tools.Hover})
 		for _, p := range mm.Tools.Children {
 			path := []string{"Tools", mm.Tools.Title, p.Title}
