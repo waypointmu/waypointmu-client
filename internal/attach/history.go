@@ -404,6 +404,35 @@ func (c *conn) persist(rid string, seq uint64, l line.Line, kind string) {
 	sp.Append(key, rid, seq, l, kind)
 }
 
+// purgeLocked is what closing a tab forgets of it (c.mu held): the lines and earlier-session lines
+// held in memory (an ended session's whole ring; a live session keeps its ring, which mirrors the
+// relay's own, and loses what came from this computer's spool) and the tab's spool key, which the
+// caller forgets in the file once c.mu is released ("" when the spool keeps its history: the
+// Keep on close setting, or the spool off or unopened). The spool key is the same for the tab's
+// next session, so without this a world opened again would be seeded with the closed one's lines.
+func (c *conn) purgeLocked(rid string, ended bool) string {
+	sp := c.s.o.Spool
+	if sp == nil || sp.Settings().KeepOnClose {
+		return ""
+	}
+	r := c.sess[rid]
+	if r == nil {
+		return ""
+	}
+	key := r.spoolKey
+	if key == "" {
+		key = c.spoolKeyLocked(rid, r)
+	}
+	r.hist = nil
+	if ended {
+		r.lines = nil
+		r.unread = 0
+		r.heldLast = 0
+		r.mergeOpen = false
+	}
+	return key
+}
+
 // rekey follows a tab whose identity changed (linked to a local world) with its spool.
 func (c *conn) rekey(rid string) {
 	sp := c.s.o.Spool
