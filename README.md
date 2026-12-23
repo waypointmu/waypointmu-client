@@ -186,7 +186,7 @@ betas, so they are marked pre-release.
 |---|---|
 | **macOS** | `WaypointMU-<version>.dmg`, signed and notarized by Apple. Open it and drag WaypointMU to Applications. The app checks for new versions itself. |
 | **Linux** | Run `WayPointMU-Setup` from the [installer releases](https://github.com/waypointmu/waypointmu-installer/releases): a graphical wizard, a text wizard, or `--yes` for no questions. It installs the client, `wpmu` and their signed libraries, and updates them when you run it again. Or unpack the tarball from the client's releases page. |
-| **Windows** | `WaypointMU-<version>-windows-amd64-setup.exe` from the client's releases page. |
+| **Windows** | `WaypointMU-<version>-windows-amd64.exe` from the client's releases page: the program itself, no setup (the installer repository's installer sets it up with its libraries). |
 
 The first time it starts, the client puts the libraries it needs in `~/.wpmu/libs` (`%APPDATA%\WaypointMU\libs` on
 Windows). If one is missing it asks before it downloads anything, and tells you the version, size, licence and source.

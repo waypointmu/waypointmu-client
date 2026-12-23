@@ -21,7 +21,7 @@ export GOWORK
 # A plain `go build` leaves it out and the window then shows no microphone.
 SPEECH_TAGS := wpmu_speech
 
-.PHONY: sign publish-mac dev build installer-windows package-linux frontend help-fixture test test-go test-frontend lint lint-go lint-frontend run clean
+.PHONY: sign publish-mac dev build installer-windows exe-windows package-linux frontend help-fixture test test-go test-frontend lint lint-go lint-frontend run clean
 
 .tools/wails: tools/wails/go.mod tools/wails/go.sum
 	cd tools/wails && go build -o ../../.tools/wails github.com/wailsapp/wails/v2/cmd/wails
@@ -80,6 +80,13 @@ installer-windows: frontend $(WAILS)
 	cp wails.json wails.json.keep
 	python3 -c 'import json,re,sys;v=sys.argv[1];m=re.match(r"(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?",v);a,b,c,n=m.groups();p=json.load(open("wails.json"));p["info"]["productVersion"]=f"{a}.{b}.{n or c}";json.dump(p,open("wails.json","w"),indent=2)' "$(VERSION)"
 	$(WAILS) build -m -trimpath -s -skipbindings -platform windows/amd64 -nsis -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"; r=$$?; mv wails.json.keep wails.json; exit $$r
+
+# Windows, the program alone: build/bin/WaypointMU.exe (what the release publishes as
+# WaypointMU-<version>-windows-amd64.exe). No installer, no NSIS; the version is in the file as for the installer build.
+exe-windows: frontend $(WAILS)
+	cp wails.json wails.json.keep
+	python3 -c 'import json,re,sys;v=sys.argv[1];m=re.match(r"(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?",v);a,b,c,n=m.groups();p=json.load(open("wails.json"));p["info"]["productVersion"]=f"{a}.{b}.{n or c}";json.dump(p,open("wails.json","w"),indent=2)' "$(VERSION)"
+	$(WAILS) build -m -trimpath -s -skipbindings -platform windows/amd64 -tags $(SPEECH_TAGS) -ldflags "$(BUILD_LDFLAGS)"; r=$$?; mv wails.json.keep wails.json; exit $$r
 
 # Linux: WaypointMU-<version>-linux-amd64.tar.gz with the program, install.sh, the .desktop
 # entry and the icon (install.sh puts them in ~/.local). Build it on Linux with libgtk-3-dev and
