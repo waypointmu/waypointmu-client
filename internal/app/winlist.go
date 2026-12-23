@@ -188,7 +188,7 @@ func windowMenuModel(list []WindowEntry, self string) []winMenuItem {
 		count[w.Title]++
 	}
 	for _, w := range list {
-		t := w.Title
+		t := displayWorldName(w.Title)
 		if t == "" {
 			t = appName
 		}
