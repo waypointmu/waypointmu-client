@@ -591,10 +591,13 @@ type remotePanelIn struct {
 type remoteNoIn struct{}
 
 type remoteDialogIn struct {
-	Name string `json:"name" jsonschema:"worlds, quick, settings, help, about, libraries, gplus (Layout Settings), packages, widget-manager, file-manager, diagnostics, scriptlog, or prefs://<tab> for a Preferences tab"`
+	Name string `json:"name" jsonschema:"worlds, quick, settings, help, about, libraries, gplus (Layout Settings), packages, widget-manager, file-manager, diagnostics, scriptlog, prefs://<tab> for a Preferences tab, or package-settings://<package id> for one package's settings dialog"`
 }
 
 var prefsLink = regexp.MustCompile(`^prefs://[a-z-]+$`)
+
+// pkgSettingsLink names one package's settings dialog (what wpmu.pkg.settings.open opens).
+var pkgSettingsLink = regexp.MustCompile(`^package-settings://[A-Za-z0-9_./@-]{1,200}$`)
 
 // remoteDialogs are the dialogs that may be opened to be looked at.
 var remoteDialogs = []string{"worlds", "quick", "settings", "help", "about", "libraries", "gplus", "packages", "widget-manager", "file-manager", "diagnostics", "scriptlog"}
@@ -675,7 +678,7 @@ func (h remoteHost) FrontTools(s *remotecontrol.Server, srv *mcp.Server) {
 	h.addActTools(s, srv)
 	remotecontrol.AddTool(s, srv, "open_dialog", "Open one of the window's dialogs (to look at it with screenshot).", true,
 		func(_ context.Context, in remoteDialogIn) (*mcp.CallToolResult, error) {
-			if !slices.Contains(remoteDialogs, in.Name) && !prefsLink.MatchString(in.Name) {
+			if !slices.Contains(remoteDialogs, in.Name) && !prefsLink.MatchString(in.Name) && !pkgSettingsLink.MatchString(in.Name) {
 				return nil, errors.New("one of: " + strings.Join(remoteDialogs, ", "))
 			}
 			name := in.Name

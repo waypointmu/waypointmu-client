@@ -156,3 +156,16 @@ func TestDesktopToolsRegisterWithTheRightModes(t *testing.T) {
 		}
 	}
 }
+
+func TestRemotePackageSettingsLink(t *testing.T) {
+	for in, ok := range map[string]bool{
+		"package-settings://waypointmu/waypoint-quickbar": true,
+		"package-settings://":                             false,
+		"package-settings://a b":                          false,
+		"package-settings:waypoint-quickbar":              false,
+	} {
+		if got := pkgSettingsLink.MatchString(in); got != ok {
+			t.Errorf("%q: %v, want %v", in, got, ok)
+		}
+	}
+}
