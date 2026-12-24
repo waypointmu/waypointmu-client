@@ -13,6 +13,11 @@ The name is the idea: a *waypoint* is a stop on the way. The client can sit at t
 screen you pick up from a long-running relay on a server; either way it is the place where you meet the game.
 
 **Website: [waypointmu.net](https://waypointmu.net/)** &nbsp;·&nbsp; [Releases](https://github.com/waypointmu/waypointmu-client/releases)
+&nbsp;·&nbsp; **Try it in your browser: [play.waypointmu.net](https://play.waypointmu.net/)**
+
+Not ready to install anything? The same engine runs in your browser as a WebAssembly build at
+[play.waypointmu.net](https://play.waypointmu.net/): the Home tab, worlds, windows, layouts and packages, with your
+files kept in the browser's own storage.
 
 [![The WaypointMU client at first start: the Home tab with its start-up log, the tab bar, the Worlds button and the input line](docs/images/home-thumb.webp)](docs/images/home.webp)
 
@@ -27,7 +32,7 @@ screen you pick up from a long-running relay on a server; either way it is the p
 - **More ways to script.** Lua and JavaScript run beside TinyFugue's own language. What you type goes through TinyFugue
   first, then the send boundary where Lua and JavaScript aliases live. What the game sends goes through TinyFugue's
   triggers, then Lua's, then JavaScript's.
-- **One engine family.** The client, `wpmu` and the web client share the [waypointmu](https://github.com/waypointmu/waypointmu)
+- **One engine family.** The client, `wpmu` and the [web client](https://play.waypointmu.net/) share the [waypointmu](https://github.com/waypointmu/waypointmu)
   engine, so what a game sends and what a package does is the same in all of them. They also share one data folder: the
   libraries, `worlds.tf` and your startup file, so a world you add in one shows up in the other.
 - **Modern connections.** Telnet with GMCP, MSDP, MSSP, MCCP, NAWS, TTYPE/MTTS, CHARSET and TLS, and MXP and Pueblo for
