@@ -106,6 +106,7 @@ jobs:
         with:
           repository: waypointmu/waypointmu
           path: waypointmu
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: waypointmu-client/go.mod
@@ -119,6 +120,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: choco install make -y --no-progress   # drives the Makefile's frontend and wails targets; NSIS is not needed
+      - name: System libraries current
+        # A release packs the registry's newest of each shipped package (the Makefile copies them) and the cairn
+        # compiled into the engine it pins: refuse to build when that engine is older than the registry's cairn.
+        working-directory: waypointmu
+        run: go run ./tools/check-core-packages -registry ../waypointmu-packages -web "" -client ../waypointmu-client
       - name: Version
         id: v
         working-directory: waypointmu-client

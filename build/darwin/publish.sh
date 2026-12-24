@@ -39,6 +39,10 @@ if [ "$UPLOAD" = 1 ]; then
   gh release view "$TAG" >/dev/null 2>&1 || { echo "no GitHub release for $TAG yet: push the tag and let CI make the release, then run this again"; exit 1; }
 fi
 
+echo "== the packed libraries and the pinned engine's cairn against the registry"
+if [ "${ALLOW_DRIFT:-}" != 1 ]; then
+  (cd ../waypointmu && go run ./tools/check-core-packages -registry ../waypointmu-packages -web "" -client "$OLDPWD") || { echo "a system library is behind the registry: git pull ../waypointmu-packages, bump the engine tag in go.mod (ALLOW_DRIFT=1 builds anyway)"; exit 1; }
+fi
 echo "== $TAG: building $VERSION"
 make build VERSION="$VERSION"
 echo "== signing and notarizing the app"
