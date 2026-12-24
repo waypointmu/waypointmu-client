@@ -100,8 +100,8 @@ github.com/waypointmu/gopher-lua v1.1.3-0.20261208054430-a5af2c50a6fc h1:kKq7qwl
 github.com/waypointmu/gopher-lua v1.1.3-0.20261208054430-a5af2c50a6fc/go.mod h1:tL0buUP/XQ1MxJy6RYgkOS3UDdkEQKInjtktD9ty8So=
 github.com/waypointmu/gtfparser v0.2.4 h1:x3CiBdnlnPDU2cop/bUFRILd/WEsgOMOrGmrfZrcrU0=
 github.com/waypointmu/gtfparser v0.2.4/go.mod h1:i13VXr3GDtOu4+Wrqmi3Wwc2uKkx2UtwwEevvdkpsLY=
-github.com/waypointmu/waypointmu v0.4.8 h1:7aHboGb9rvAtHOXIL0FB3twP6IGzw/xIY03VJvAn5Dk=
-github.com/waypointmu/waypointmu v0.4.8/go.mod h1:qZetQyFXru6RehGC/IycNmIR14RP5Ng4KaPkCw8PL1o=
+github.com/waypointmu/waypointmu v0.4.9 h1:DLaWYzURYStAbI4myi/KzLIG4rhDSuaRSr3C7erjR70=
+github.com/waypointmu/waypointmu v0.4.9/go.mod h1:qZetQyFXru6RehGC/IycNmIR14RP5Ng4KaPkCw8PL1o=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
 github.com/zalando/go-keyring v0.2.8 h1:6sD/Ucpl7jNq10rM2pgqTs0sZ9V3qMrqfIIy5YPccHs=
