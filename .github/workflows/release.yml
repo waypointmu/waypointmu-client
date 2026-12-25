@@ -121,6 +121,7 @@ jobs:
         shell: bash
         run: choco install make -y --no-progress   # drives the Makefile's frontend and wails targets; NSIS is not needed
       - name: System libraries current
+        if: runner.os == 'Linux'   # the Windows checkout turns line endings into CRLF, so the byte comparison reports every file; the Linux job checks the same pin
         # A release packs the registry's newest of each shipped package (the Makefile copies them) and the cairn
         # compiled into the engine it pins: refuse to build when that engine is older than the registry's cairn.
         working-directory: waypointmu
