@@ -34,6 +34,7 @@ import (
 	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
 	"github.com/waypointmu/waypointmu/diaglog"
+	"github.com/waypointmu/waypointmu/head"
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/front/remote"
 	"github.com/waypointmu/waypointmu/swp/proto"
@@ -530,6 +531,31 @@ func (a *App) Foreground(id string) error {
 	}
 	e.Foreground(id)
 	return nil
+}
+
+// InputModes are the input line modes packages offer in a session's world (wpmu.input.modes); a
+// remote session has none.
+func (a *App) InputModes(id string) ([]head.InputModeSet, error) {
+	if a.remote(id) != nil {
+		return nil, nil
+	}
+	svc, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return svc.InputModes(id), nil
+}
+
+// InputMode sends the input box with a mode chosen: the engine puts the prefix in front.
+func (a *App) InputMode(id, text string, m engine.ModeLine, byPlayer bool) error {
+	if a.remote(id) != nil {
+		return errors.New("input modes are not available in a remote session: nothing was sent")
+	}
+	svc, err := a.service()
+	if err != nil {
+		return err
+	}
+	return svc.InputMode(id, text, m, byPlayer)
 }
 
 // InputText reports what a session's input box holds now (every change), so scripts read it
