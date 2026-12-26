@@ -268,7 +268,7 @@ func (c *conn) lockEvent(ev remote.LockEvent) []head.Message {
 			go c.requery(rid) // a change was missed: read the state again
 		}
 		if ev.Notice != "" && c.firstSight(fmt.Sprintf("%s|%d", rid, ev.Seq)) {
-			out = append(out, c.controlLine(rid, control.Text(ev.Notice, c.label(), true)))
+			out = append(out, c.controlLine(rid, control.TextFor(ev.Notice, c.label(), ev.Client, true)))
 		}
 	} else if ev.Seq > 0 {
 		c.mu.Lock()
@@ -320,7 +320,7 @@ func (c *conn) controlRecord(rec proto.ControlRecord) []head.Message {
 	if !c.firstSight(key) {
 		return nil
 	}
-	text := control.Text(control.Kind(rec.Kind), c.label(), true)
+	text := control.TextFor(control.Kind(rec.Kind), c.label(), control.ClientOf(rec), true)
 	if text == "" {
 		return nil
 	}

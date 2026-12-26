@@ -41,6 +41,11 @@ type device struct {
 
 // ctlRig is a relay with the control lock and one session, paired by two windows (two devices of one player).
 func ctlRig(t *testing.T, locks bool) (*rig, *device, *device) {
+	return ctlRigLabelled(t, locks, "", "")
+}
+
+// ctlRigLabelled is ctlRig with the name each player gave their device in the settings (""= none).
+func ctlRigLabelled(t *testing.T, locks bool, labelA, labelB string) (*rig, *device, *device) {
 	t.Helper()
 	r := newRig(t)
 	r.e.addSession("s1")
@@ -50,6 +55,7 @@ func ctlRig(t *testing.T, locks bool) (*rig, *device, *device) {
 	}
 	mk := func(name string) *device {
 		cfg := &memConfig{}
+		cfg.set.ClientLabel = map[string]string{"a": labelA, "b": labelB}[name]
 		w := &window{}
 		s := newService(t, cfg, w)
 		pr, err := s.Pair(r.host, r.port, "Home", r.code(t), "")
@@ -130,9 +136,10 @@ func TestControlNoticeIsASystemLineWithTheRelaysName(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "a heard it moved", func() bool {
-		return strings.Contains(a.w.text(a.id), "% "+control.TextMoved)
+		// the taker is this desktop client: its class is named (no name was set), never a device
+		return strings.Contains(a.w.text(a.id), "% WaypointMU Desktop has taken control of this session. Type /control take to take it back.")
 	})
-	if txt := b.w.text(b.id); strings.Contains(txt, control.TextMoved) {
+	if txt := b.w.text(b.id); strings.Contains(txt, "has taken control of this session") {
 		t.Fatalf("the one who took it is told it moved: %q", txt)
 	}
 	// the same notice again (a stored record of the same change) is not a second line
@@ -288,5 +295,42 @@ func TestResolveSessionByNameAndNumber(t *testing.T) {
 		if _, err := s.ResolveSession(bad); err == nil {
 			t.Errorf("%q resolved", bad)
 		}
+	}
+}
+
+// The displaced window is told which client took control: the application class from what the
+// taker said it is (the desktop client) and the name its player gave the device; with no name,
+// only the class; a record that names nobody (an older relay) is the generic wording.
+func TestControlNoticeNamesTheClientThatTookControl(t *testing.T) {
+	_, a, b := ctlRigLabelled(t, true, "", "Home Mac")
+	eventually(t, "announced", func() bool { return a.view(t).Supported && b.view(t).Supported })
+	if _, err := a.s.Assume(a.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.TakeControl(b.id, true); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a was told who", func() bool {
+		return strings.Contains(a.w.text(a.id), "% WaypointMU Desktop (Home Mac) has taken control of this session. Type /control take to take it back.")
+	})
+	// and back: b is told the desktop client without a name
+	if _, err := a.s.TakeControl(a.id, true); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "b was told the class only", func() bool {
+		return strings.Contains(b.w.text(b.id), "% WaypointMU Desktop has taken control of this session.")
+	})
+	// a replayed record names the client the same way; one without the fields is the generic text
+	cA, rid, _ := a.s.connOf(a.id)
+	v := a.view(t)
+	me := cA.link.Info().HeadID
+	got := cA.controlRecord(proto.ControlRecord{Session: rid, Reason: "assume", Actor: "client", Kind: "moved", LockSeq: v.Seq + 30, From: me, To: "77",
+		ClientKind: "web", ClientName: "Work PC"})
+	if l, ok := got[0].Payload.(gui.Line); len(got) != 1 || !ok || l.Text() != "% WaypointMU Web (Work PC) has taken control of this session. Type /control take to take it back." {
+		t.Fatalf("named record: %v", got)
+	}
+	got = cA.controlRecord(proto.ControlRecord{Session: rid, Reason: "assume", Actor: "client", Kind: "moved", LockSeq: v.Seq + 31, From: me, To: "77"})
+	if l, ok := got[0].Payload.(gui.Line); len(got) != 1 || !ok || l.Text() != "% "+control.TextMoved {
+		t.Fatalf("old record: %v", got)
 	}
 }

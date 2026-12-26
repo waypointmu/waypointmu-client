@@ -123,6 +123,7 @@ func newConn(s *Service, q config.Squatter, key ed25519.PrivateKey, code string,
 		PairCode:      code,
 		DeviceName:    s.o.DeviceName,
 		ClientName:    "WaypointMU Client",
+		Label:         s.o.Config.Settings().ClientLabel, // the player's own name for this device, "" unless typed
 		Fingerprint:   q.Fingerprint,
 		Display:       &caps,
 		Sink:          sink,
