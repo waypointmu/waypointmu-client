@@ -31,6 +31,15 @@ func (a *App) GplusActivate(id string, ev gplus.Event) error {
 	return e.GplusActivate(id, ev)
 }
 
+// GplusShown says whether the player sees the session's screen or widgets.
+func (a *App) GplusShown(id string, shown bool) error {
+	e, err := a.gplusEngine(id)
+	if err != nil {
+		return err
+	}
+	return e.GplusShown(id, shown)
+}
+
 // GplusKey operates the control with a keyboard letter.
 func (a *App) GplusKey(id, letter string) (bool, error) {
 	e, err := a.gplusEngine(id)

@@ -206,7 +206,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		_ = os.Chdir(work)
 	}
 	st := cfg.Settings()
-	upd := appupdate.New(appupdate.Options{Version: version, DataDir: dir, Quit: func() { quitApp(ctx) }}) // /update, /restart, Settings > Updates
+	upd := appupdate.New(appupdate.Options{Version: "dev", DataDir: dir, Quit: func() { quitApp(ctx) }}) // /update, /restart, Settings > Updates
 	eng, err := engine.New(engine.Options{
 		Emit: gui.EmitFunc(func(name string, data any) {
 			eventsEmit(ctx, name, data)
@@ -215,6 +215,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 			a.sectionsEvent(name, data) // and its Window menu the extensions' sections (app_winlist.go)
 		}),
 		Version: version,
+		Home:    os.Getenv("WPMU_HOME"), // test build: never the player's ~/.wpmurc or tiny.world
 		Source:  buildSource, EngineSource: engineSource,
 		TFLib:        os.Getenv("WAYPOINTMU_TFLIB"),
 		Mode:         startMode,
@@ -720,6 +721,32 @@ func (a *App) TfKeyBindings() ([]string, error) {
 		return nil, err
 	}
 	return nonNil(e.KeyBindings()), nil
+}
+
+// ScriptKeys lists the key chords scripts bound (wpmu.keys) that a press in the session's tab
+// reaches; the "scriptkeys" event brings changes. A session held by another engine (a remote one)
+// has none here: its scripts' bindings are not forwarded to this window.
+func (a *App) ScriptKeys(id string) ([]string, error) {
+	if a.remote(id) != nil {
+		return []string{}, nil
+	}
+	e, err := a.engine()
+	if err != nil {
+		return nil, err
+	}
+	return nonNil(e.ScriptKeys(id)), nil
+}
+
+// ScriptKey runs the script binding of a chord pressed in the session's tab; false: none took it.
+func (a *App) ScriptKey(id, chord string) (bool, error) {
+	if a.remote(id) != nil {
+		return false, nil
+	}
+	e, err := a.engine()
+	if err != nil {
+		return false, err
+	}
+	return e.ScriptKey(id, chord), nil
 }
 
 // TfVars is the window's TinyFugue variables that have changed since the engine started (wrap,
