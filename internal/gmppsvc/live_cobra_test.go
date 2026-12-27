@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/waypointmu/gmpp/api"
+
+	"github.com/waypointmu/waypointmu-client/internal/diskbridge"
 )
 
 // The gated live test (GMPP_LIVE_COBRA=1, GMPP_LIVE_COBRA_DIR=<game folder>, default
@@ -128,5 +130,74 @@ func TestLiveCobraByteExactRoundTrip(t *testing.T) {
 	}
 	if got != want {
 		t.Errorf("round trip: got %q want %q", got, want)
+	}
+}
+
+// TestLiveCobraSyncCalls drives the calls of the Game tab (discover, add, suggestDefines, standing) through the
+// service over the console host, on a scratch COPY of a softcode project (GMPP_LIVE_COBRA_SPACE). Read-only
+// against the game; only counts, dbrefs and define names are logged.
+func TestLiveCobraSyncCalls(t *testing.T) {
+	dir := liveGameDir(t)
+	src := os.Getenv("GMPP_LIVE_COBRA_SPACE")
+	if src == "" {
+		t.Skip("set GMPP_LIVE_COBRA_SPACE to a softcode project folder (it is copied)")
+	}
+	e := newEnv(t)
+	e.d.Default = diskbridge.Caller{ID: "filemanager", Policy: diskbridge.FileManagerPolicy()}
+	scratch := filepath.Join(e.dir, "sync")
+	if err := filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(scratch, rel), 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(scratch, rel), b, 0o600)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.EnableLive(LiveOptions{Hub: NewHub(&ConsoleHost{Dir: dir}), CancelGrace: time.Second, Emit: func(string, any) {}})
+	pr := map[string]any{"root": e.root, "dir": "sync"}
+	with := func(extra map[string]any) map[string]any {
+		m := map[string]any{}
+		for k, v := range pr {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	d := asMap(t, asMap(t, e.ok("gmpp.discover", pr))["discovery"])
+	var pick []string
+	for _, o := range d["objects"].([]any) {
+		om := asMap(t, o)
+		for _, s := range om["sources"].([]any) {
+			if s == "existing" && len(pick) < 6 {
+				pick = append(pick, om["object"].(string))
+			}
+		}
+	}
+	t.Logf("discovered %v objects, tracking %v", len(d["objects"].([]any)), pick)
+	e.ok("gmpp.add", with(map[string]any{"objects": pick}))
+	sg := asMap(t, asMap(t, e.ok("gmpp.suggestDefines", with(map[string]any{"session": ConsoleSession, "id": "sd"})))["suggestion"])
+	t.Logf("suggestion: defines %v add %v role %v created %v", sg["defines"], sg["add"], sg["role"], sg["created"])
+	if len(sg["fetched"].([]any)) == 0 || len(sg["candidates"].([]any)) == 0 {
+		t.Fatalf("%v", sg)
+	}
+	e.ok("gmpp.options.set", with(map[string]any{"patch": map[string]any{"addDefines": sg["add"], "removeDefines": sg["remove"]}}))
+	st := asMap(t, e.ok("gmpp.standing", with(map[string]any{"session": ConsoleSession, "id": "st", "noText": true})))
+	rp := asMap(t, st["report"])
+	t.Logf("standing: status %v role %v counts %v", st["status"], rp["role"], rp["counts"])
+	if st["status"] != "done" || rp["role"] != "reference" {
+		t.Errorf("%v %v", st["status"], rp["role"])
 	}
 }
