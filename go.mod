@@ -10,7 +10,7 @@ require (
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/waypointmu/gmpp v0.1.0
 	github.com/waypointmu/gtfparser v0.2.5
-	github.com/waypointmu/waypointmu v0.4.19-0.20261227052347-b6208a87b042
+	github.com/waypointmu/waypointmu v0.4.19-0.20261227203855-71f5dab4c939
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.51.0
 )
@@ -47,7 +47,7 @@ require (
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasttemplate v1.2.2 // indirect
 	github.com/wailsapp/mimetype v1.4.1 // indirect
-	github.com/waypointmu/gmcpkg v0.2.3-0.20261227052143-10979f7cd1e5 // indirect
+	github.com/waypointmu/gmcpkg v0.2.3 // indirect
 	github.com/waypointmu/go-pcre v0.1.0 // indirect
 	github.com/waypointmu/gopher-lua v1.1.3-0.20261226203034-b374766d4462 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
