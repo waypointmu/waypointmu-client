@@ -681,6 +681,10 @@ func (a *App) input(id, text string, byPlayer bool) error {
 // Resize is the output area's size in character cells.
 func (a *App) Resize(id string, cols, rows int) error {
 	if r := a.remote(id); r != nil {
+		// this engine lays its own output (/package tables) out for the window too
+		if svc, err := a.service(); err == nil {
+			svc.Resize("", cols, rows)
+		}
 		return r.Resize(id, cols, rows)
 	}
 	svc, err := a.service()
