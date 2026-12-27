@@ -34,9 +34,9 @@ import (
 	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
 	"github.com/waypointmu/waypointmu/diaglog"
-	"github.com/waypointmu/waypointmu/head"
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/front/remote"
+	"github.com/waypointmu/waypointmu/head"
 	"github.com/waypointmu/waypointmu/swp/proto"
 )
 
@@ -207,7 +207,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		_ = os.Chdir(work)
 	}
 	st := cfg.Settings()
-	upd := appupdate.New(appupdate.Options{Version: "dev", DataDir: dir, Quit: func() { quitApp(ctx) }}) // /update, /restart, Settings > Updates
+	upd := appupdate.New(appupdate.Options{Version: updaterVersion(), DataDir: dir, Quit: func() { quitApp(ctx) }}) // /update, /restart, Settings > Updates
 	eng, err := engine.New(engine.Options{
 		Emit: gui.EmitFunc(func(name string, data any) {
 			eventsEmit(ctx, name, data)
@@ -216,7 +216,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 			a.sectionsEvent(name, data) // and its Window menu the extensions' sections (app_winlist.go)
 		}),
 		Version: version,
-		Home:    os.Getenv("WPMU_HOME"), // test build: never the player's ~/.wpmurc or tiny.world
+		Home:    testHome(),
 		Source:  buildSource, EngineSource: engineSource,
 		TFLib:        os.Getenv("WAYPOINTMU_TFLIB"),
 		Mode:         startMode,

@@ -38,6 +38,10 @@ VERSION ?= $(shell ./scripts/version.sh 2>/dev/null || echo dev)
 ifeq ($(VERSION),)
 VERSION := dev
 endif
+# DEV=1 makes a test build (tag devbuild: no self-update, test home folder). Never for a release.
+ifeq ($(DEV),1)
+override SPEECH_TAGS := $(SPEECH_TAGS),devbuild
+endif
 BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -X main.buildTime=$(BUILD_TIME) \
   -X main.buildSource=$(shell ./scripts/version.sh source) \
   -X main.engineSource=$(if $(filter off,$(GOWORK)),,$(shell ./scripts/version.sh source ../waypointmu))
