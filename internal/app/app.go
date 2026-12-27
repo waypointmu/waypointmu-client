@@ -722,6 +722,32 @@ func (a *App) TfKeyBindings() ([]string, error) {
 	return nonNil(e.KeyBindings()), nil
 }
 
+// ScriptKeys lists the key chords scripts bound (wpmu.keys) that a press in the session's tab
+// reaches; the "scriptkeys" event brings changes. A session held by another engine (a remote one)
+// has none here: its scripts' bindings are not forwarded to this window.
+func (a *App) ScriptKeys(id string) ([]string, error) {
+	if a.remote(id) != nil {
+		return []string{}, nil
+	}
+	e, err := a.engine()
+	if err != nil {
+		return nil, err
+	}
+	return nonNil(e.ScriptKeys(id)), nil
+}
+
+// ScriptKey runs the script binding of a chord pressed in the session's tab; false: none took it.
+func (a *App) ScriptKey(id, chord string) (bool, error) {
+	if a.remote(id) != nil {
+		return false, nil
+	}
+	e, err := a.engine()
+	if err != nil {
+		return false, err
+	}
+	return e.ScriptKey(id, chord), nil
+}
+
 // TfVars is the window's TinyFugue variables that have changed since the engine started (wrap,
 // wrapsize, wrapspace, wrappunct, visual, more): the window pulls them once when it loads, then the
 // tfvar events keep it current.
