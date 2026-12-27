@@ -14,7 +14,7 @@
   "info": {
     "companyName": "itsnotyoutoday",
     "productName": "WaypointMU",
-    "productVersion": "0.3.0",
+    "productVersion": "0.5.0",
     "copyright": "Copyright 2026 Rick Bird. GPL-3.0-or-later.",
     "comments": "The WaypointMU Client: a MU*/MUSH client on the waypointmu engine"
   }
