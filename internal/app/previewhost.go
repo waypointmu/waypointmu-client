@@ -55,6 +55,29 @@ var previewRefused = map[string]bool{
 	"TitleBarDoubleClick": true, "TitleBarMenu": true, "WindowList": true, "SpeechStart": true, "SpeechStop": true,
 	"SpeechCancel": true, "PairSquatter": true, "FetchLibraries": true, "UpdateLibraries": true,
 	"CheckLibraryUpdates": true, "RegistryPackages": true, "MudletRepo": true, "MudletRepoIcon": true,
+	// a preview is driven by tools too (the Studio's): accepting a certificate is for a person at the client
+	"TrustCertificate": true,
+	// nor is changing what packages trust
+	"RefreshTrust": true, "AcceptName": true, "ForgetRoot": true, "RemoveConfiguredRoot": true,
+	"ForgetRepository": true, "ForgetGame": true, "ForgetTrustedFile": true, "ForgetCertificate": true,
+}
+
+// acceptsCertificate reports a yes to a question about a web certificate, which a preview does not give.
+func acceptsCertificate(app any, method string, args []json.RawMessage) bool {
+	a, ok := app.(*App)
+	var id int
+	var yes bool
+	if !ok || method != "AnswerPackageConsent" || len(args) != 2 ||
+		json.Unmarshal(args[0], &id) != nil || json.Unmarshal(args[1], &yes) != nil || !yes {
+		return false
+	}
+	qs, _ := a.PendingPackageConsents()
+	for _, q := range qs {
+		if q.ID == id {
+			return strings.HasPrefix(q.Question, "certificate")
+		}
+	}
+	return false
 }
 
 func isPreviewHost(args []string) bool { return len(args) > 0 && args[0] == "--preview-host" }
@@ -135,6 +158,9 @@ func previewCall(app any, method string, args []json.RawMessage) (result any, er
 	m := reflect.ValueOf(app).MethodByName(method)
 	if !m.IsValid() || previewRefused[method] {
 		return nil, fmt.Errorf("not available in the WaypointMU Client yet (App.%s)", method)
+	}
+	if acceptsCertificate(app, method, args) {
+		return nil, fmt.Errorf("a certificate is not accepted in a preview")
 	}
 	t := m.Type()
 	if t.IsVariadic() || len(args) > t.NumIn() {

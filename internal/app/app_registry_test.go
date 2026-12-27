@@ -42,18 +42,18 @@ func registryApp(t *testing.T, location, rootFile string) *App {
 func TestRegistryPackagesBinding(t *testing.T) {
 	r := stdtest.New(t)
 	const targets = `"targets":[{"platform":"waypointmu-engine","versions":"*","sandbox":"enforced"}]`
-	r.Add(`{"format":1,"id":"waypointmu/chatty","kind":"world","version":"1.0.0","title":"Chatty","scope":"world",`+targets+`,
+	r.Add(`{"format":1,"id":"c/waypointmu/chatty","kind":"world","version":"1.0.0","title":"Chatty","scope":"world",`+targets+`,
 		"attributes":{"waypointmu-client":{"widget":{"id":"chatty","name":"Chatty","region":"bottom"}}},
 		"entries":[{"lang":"lua","file":"main.lua","priority":1}]}`, map[string]string{"main.lua": "-- x"})
-	r.Add(`{"format":1,"id":"waypointmu/some-lib","kind":"library","version":"0.3.0","title":"Some library",`+targets+`,
+	r.Add(`{"format":1,"id":"c/waypointmu/some-lib","kind":"library","version":"0.3.0","title":"Some library",`+targets+`,
 		"provides":[{"id":"some","lang":"js","module":"some.js","version":"0.3.0"}]}`, map[string]string{"some.js": "export {}"})
 	a := registryApp(t, r.Dir, r.RootFile)
 	l, err := a.RegistryPackages()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(l.Items) != 2 || l.Items[0].ID != "waypointmu/chatty" || !l.Items[0].Widget || l.Items[0].Kind != "package" ||
-		l.Items[1].ID != "waypointmu/some-lib" || l.Items[1].Kind != "library" || l.Items[0].Installed {
+	if len(l.Items) != 2 || l.Items[0].ID != "c/waypointmu/chatty" || !l.Items[0].Widget || l.Items[0].Kind != "package" ||
+		l.Items[1].ID != "c/waypointmu/some-lib" || l.Items[1].Kind != "library" || l.Items[0].Installed {
 		t.Fatalf("listing: %+v", l.Items)
 	}
 }
@@ -84,14 +84,14 @@ func TestRegistryPackagesBindingNotReady(t *testing.T) {
 func TestRegistryItemDetailBinding(t *testing.T) {
 	r := stdtest.New(t)
 	const targets = `"targets":[{"platform":"waypointmu-engine","versions":"*","sandbox":"enforced"}]`
-	r.Add(`{"format":1,"id":"waypointmu/chatty","kind":"world","version":"1.0.0","title":"Chatty","scope":"world",`+targets+`,
+	r.Add(`{"format":1,"id":"c/waypointmu/chatty","kind":"world","version":"1.0.0","title":"Chatty","scope":"world",`+targets+`,
 		"entries":[{"lang":"lua","file":"main.lua","priority":1}]}`, map[string]string{"main.lua": "-- x"})
 	a := registryApp(t, r.Dir, r.RootFile)
-	d, err := a.RegistryItemDetail("waypointmu/chatty")
-	if err != nil || d.ID != "waypointmu/chatty" {
+	d, err := a.RegistryItemDetail("c/waypointmu/chatty")
+	if err != nil || d.ID != "c/waypointmu/chatty" {
 		t.Fatalf("detail: %+v %v", d, err)
 	}
-	if _, err := a.RegistryItemDetail("waypointmu/nope"); err == nil {
+	if _, err := a.RegistryItemDetail("c/waypointmu/nope"); err == nil {
 		t.Fatal("an unknown id answered")
 	}
 	if _, err := (&App{sec: secrets.NewMemory(), initErr: errNotReady}).RegistryItemDetail("x"); err == nil {

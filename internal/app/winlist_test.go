@@ -341,13 +341,13 @@ func TestPanelListTitle(t *testing.T) {
 // with a check on the one in effect, a separator, the fixed actions; empty sections add nothing.
 func TestSectionMenuItems(t *testing.T) {
 	secs := []js.MenuSection{
-		{Package: "waypointmu/waypoint-favlayouts", ID: "recent", Title: "Layouts",
+		{Package: "c/waypointmu/waypoint-favlayouts", ID: "recent", Title: "Layouts",
 			Items:  []js.MenuSectionItem{{ID: "layout-0", Label: "Night", Checked: true}, {ID: "layout-1", Label: "Combat"}},
 			Footer: []js.MenuSectionItem{{ID: "save", Label: "Save Layout..."}, {ID: "manage", Label: "Manage Layouts..."}}},
 		{Package: "x/y", ID: "empty", Title: "Nothing"},
 		{Package: "x/y", ID: "only-footer", Title: "Tools", Footer: []js.MenuSectionItem{{ID: "go", Label: "Go"}}},
 	}
-	f := "waypointmu/waypoint-favlayouts"
+	f := "c/waypointmu/waypoint-favlayouts"
 	want := []winMenuItem{
 		{Action: "sep"}, {Title: "Layouts", Action: "head"},
 		{Title: "Night", Checked: true, Action: "section", Pkg: f, Section: "recent", Entry: "layout-0"},
@@ -370,7 +370,7 @@ func TestSectionMenuItems(t *testing.T) {
 // launcher items packages declare in their manifests are in it with their order and group.
 func TestSectionMenuItemsHiddenAndManifest(t *testing.T) {
 	secs := []js.MenuSection{
-		{Package: "waypointmu/favlayouts", ID: "recent", Title: "Layouts", Order: 100,
+		{Package: "c/waypointmu/favlayouts", ID: "recent", Title: "Layouts", Order: 100,
 			Items: []js.MenuSectionItem{{ID: "layout-0", Label: "Night"}, {ID: "layout-1", Label: "Combat"}}},
 		{Package: "a/tools", ID: "manifest", Title: "Tools", Order: 50, Group: "g",
 			Items: []js.MenuSectionItem{{ID: "map", Label: "Map", Command: "/map"}, {ID: "pm", Label: "Packages", Command: "packages"}}},
@@ -378,19 +378,19 @@ func TestSectionMenuItemsHiddenAndManifest(t *testing.T) {
 			Items: []js.MenuSectionItem{{ID: "x", Label: "Extra", Command: "/x"}}},
 		{Package: "c/only", ID: "manifest", Title: "Only", Order: 70, Items: []js.MenuSectionItem{{ID: "z", Label: "Zed", Command: "/z"}}},
 	}
-	got := sectionMenuItems(secs, []string{"a/tools/manifest/pm", "c/only/manifest/z", "waypointmu/favlayouts/recent/layout-0"})
+	got := sectionMenuItems(secs, []string{"a/tools/manifest/pm", "c/only/manifest/z", "c/waypointmu/favlayouts/recent/layout-0"})
 	want := []winMenuItem{
 		{Action: "sep"}, {Title: "Tools", Action: "head"}, // one block for the group "g", the first section's title
 		{Title: "Map", Action: "section", Pkg: "a/tools", Section: "manifest", Entry: "map"},
 		{Title: "Extra", Action: "section", Pkg: "b/more", Section: "manifest", Entry: "x"},
 		{Action: "sep"}, {Title: "Layouts", Action: "head"}, // order 100 comes after the manifest blocks
-		{Title: "Combat", Action: "section", Pkg: "waypointmu/favlayouts", Section: "recent", Entry: "layout-1"},
+		{Title: "Combat", Action: "section", Pkg: "c/waypointmu/favlayouts", Section: "recent", Entry: "layout-1"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)
 	}
 	if all := sectionMenuItems(secs, []string{"a/tools/manifest/map", "a/tools/manifest/pm", "b/more/manifest/x", "c/only/manifest/z",
-		"waypointmu/favlayouts/recent/layout-0", "waypointmu/favlayouts/recent/layout-1"}); len(all) != 0 {
+		"c/waypointmu/favlayouts/recent/layout-0", "c/waypointmu/favlayouts/recent/layout-1"}); len(all) != 0 {
 		t.Fatalf("everything hidden: %+v", all)
 	}
 }
