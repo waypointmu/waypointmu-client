@@ -102,6 +102,8 @@ github.com/waypointmu/gtfparser v0.2.5 h1:zO1bfLRSKJzVaoVBJ+vnBY7vCYh8GAWkjW5PCQ
 github.com/waypointmu/gtfparser v0.2.5/go.mod h1:i13VXr3GDtOu4+Wrqmi3Wwc2uKkx2UtwwEevvdkpsLY=
 github.com/waypointmu/waypointmu v0.4.19-0.20261227013937-3da2509d3efb h1:BrTRlgqpEgna5IesKkzOya+kL5rX96TgZkP+FT1cs+4=
 github.com/waypointmu/waypointmu v0.4.19-0.20261227013937-3da2509d3efb/go.mod h1:obDps9AB66H8EjOXTcuU7tDYHnOtZJN/aMNC1vQwgnU=
+github.com/waypointmu/waypointmu v0.4.19-0.20261227020129-c99f398d24f8 h1:nTMcA6hvxQbzrfhA8UVIT8RptoATPrP0gmtnEgBMkXc=
+github.com/waypointmu/waypointmu v0.4.19-0.20261227020129-c99f398d24f8/go.mod h1:obDps9AB66H8EjOXTcuU7tDYHnOtZJN/aMNC1vQwgnU=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
 github.com/zalando/go-keyring v0.2.8 h1:6sD/Ucpl7jNq10rM2pgqTs0sZ9V3qMrqfIIy5YPccHs=
