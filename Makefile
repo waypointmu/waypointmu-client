@@ -52,7 +52,7 @@ BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -
 # copy that only came from the registry is not.
 SHIPPED_NAMES ?= tf-lib cairn-tf help object-editor-client layout-core waypoint-art-kit waypoint-chat waypoint-vitals waypoint-mapper waypoint-favlayouts waypoint-room waypoint-contrib waypoint-quickbar
 # only the newest release of each (a repository keeps older ones; the bundle ships one). sort -V: 0.2.12 is newer than 0.2.9
-SHIPPED ?= $(foreach n,$(SHIPPED_NAMES),$(shell ls ../waypointmu-packages/packages/$(n)-[0-9]*.mudcpk 2>/dev/null | sort -V | tail -n 1))
+SHIPPED ?= $(foreach n,$(SHIPPED_NAMES),$(shell ls ../packages/packages/$(n)-[0-9]*.mudcpk 2>/dev/null | sort -V | tail -n 1))
 
 # The frontend first (so //go:embed all:frontend/dist is real), then the app. On macOS the bundle
 # is build/bin/WaypointMU.app.

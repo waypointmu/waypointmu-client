@@ -15,7 +15,7 @@ PROFILE="${NOTARY_PROFILE:-waypointmu-notary}"
 spctl --assess --type execute "$APP" 2>/dev/null || { echo "$APP is not signed and notarized: run make sign first"; exit 1; }
 xcrun stapler validate "$APP" >/dev/null || { echo "$APP has no stapled notarization ticket: run make sign first"; exit 1; }
 for lib in tf-lib cairn-tf help object-editor-client; do
-  ls "$APP"/Contents/Resources/libs/"$lib"-[0-9]*.mudcpk >/dev/null 2>&1 || { echo "the app carries no $lib package (is ../waypointmu-packages checked out?)"; exit 1; }
+  ls "$APP"/Contents/Resources/libs/"$lib"-[0-9]*.mudcpk >/dev/null 2>&1 || { echo "the app carries no $lib package (is ../packages checked out?)"; exit 1; }
 done
 echo "== the app: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") in its Info.plist; image version $VERSION"
 echo "== shipped libraries:"; ls "$APP"/Contents/Resources/libs | sed 's/^/     /'

@@ -5,7 +5,7 @@
 # build/darwin/dmg.sh, then notarised) and uploaded to the release by hand.
 # Tags: v0.3.1-alpha1, v0.3.1-beta1 (pre-releases), v0.3.1-rel (the release; the only tag without a dash
 # is the one that will be signed). The three repositories are checked out side by side, the layout the
-# client's paths expect (../waypointmu, ../waypointmu-packages). All public; no secrets are needed.
+# client's paths expect (../waypointmu, ../packages). All public; no secrets are needed.
 name: release
 
 on:
@@ -30,8 +30,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/checkout@v4
         with:
-          repository: waypointmu/waypointmu-packages
-          path: waypointmu-packages
+          repository: waypointmu/packages
+          path: packages
       - uses: actions/checkout@v4
         with:
           repository: waypointmu/waypointmu-ui-common
@@ -92,8 +92,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/checkout@v4
         with:
-          repository: waypointmu/waypointmu-packages
-          path: waypointmu-packages
+          repository: waypointmu/packages
+          path: packages
       - uses: actions/checkout@v4
         with:
           repository: waypointmu/waypointmu-ui-common
@@ -125,7 +125,7 @@ jobs:
         # A release packs the registry's newest of each shipped package (the Makefile copies them) and the cairn
         # compiled into the engine it pins: refuse to build when that engine is older than the registry's cairn.
         working-directory: waypointmu
-        run: go run ./tools/check-core-packages -registry ../waypointmu-packages -web "" -client ../waypointmu-client
+        run: go run ./tools/check-core-packages -registry ../packages -web "" -client ../waypointmu-client
       - name: Version
         id: v
         working-directory: waypointmu-client
