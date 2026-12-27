@@ -5,7 +5,8 @@
 # build/darwin/dmg.sh, then notarised) and uploaded to the release by hand.
 # Tags: v0.3.1-alpha1, v0.3.1-beta1 (pre-releases), v0.3.1-rel (the release; the only tag without a dash
 # is the one that will be signed). The three repositories are checked out side by side, the layout the
-# client's paths expect (../waypointmu, ../packages). All public; no secrets are needed.
+# client's paths expect (../waypointmu, ../packages). All public; no secrets are needed: Azure Artifact
+# Signing knows a tag build of this repository by itself (the `release` environment).
 name: release
 
 on:
@@ -156,9 +157,70 @@ jobs:
             WaypointMU-*-windows-amd64.exe
           if-no-files-found: error
 
-  release:
+  sign-linux:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
+    runs-on: ubuntu-22.04
+    environment: release
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: WaypointMU-linux-amd64
+          path: dist
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign the Linux program
+        run: scripts/elfsig.sh release dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-linux
+          path: dist/*
+          if-no-files-found: error
+
+  sign-windows:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: WaypointMU-windows-amd64
+          path: dist
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: waypointmu-signing
+          certificate-profile-name: windows-public-profile
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-windows
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [sign-linux, sign-windows]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -169,6 +231,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: signed-*
           merge-multiple: true
       - name: Checksums
         working-directory: dist
