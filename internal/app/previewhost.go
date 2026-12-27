@@ -57,6 +57,9 @@ var previewRefused = map[string]bool{
 	"CheckLibraryUpdates": true, "RegistryPackages": true, "MudletRepo": true, "MudletRepoIcon": true,
 	// a preview is driven by tools too (the Studio's): accepting a certificate is for a person at the client
 	"TrustCertificate": true,
+	// nor is changing what packages trust
+	"RefreshTrust": true, "AcceptName": true, "ForgetRoot": true, "RemoveConfiguredRoot": true,
+	"ForgetRepository": true, "ForgetGame": true, "ForgetTrustedFile": true, "ForgetCertificate": true,
 }
 
 // acceptsCertificate reports a yes to a question about a web certificate, which a preview does not give.
