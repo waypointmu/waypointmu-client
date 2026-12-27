@@ -47,6 +47,16 @@ func (a *App) UserWidgetSwitch(world, id string, on, all bool) (string, error) {
 	return e.UserWidgetSwitch(world, id, on, all)
 }
 
+// UserWidgetImmersive says whether a widget also shows in a world's Immersive View: "" no, "dock"
+// or "float".
+func (a *App) UserWidgetImmersive(world, id, mode string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.UserWidgetImmersive(world, id, mode)
+}
+
 // UserWidgetNewScript makes a starter script for a new widget; lang is "js" or "lua".
 func (a *App) UserWidgetNewScript(id, lang string) (string, error) {
 	e, err := a.engine()
