@@ -10,9 +10,9 @@ require (
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/waypointmu/gmpp v0.1.0
 	github.com/waypointmu/gtfparser v0.2.5
-	github.com/waypointmu/waypointmu v0.4.18
+	github.com/waypointmu/waypointmu v0.4.19-0.20261227013937-3da2509d3efb
 	github.com/zalando/go-keyring v0.2.8
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
@@ -47,16 +47,16 @@ require (
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasttemplate v1.2.2 // indirect
 	github.com/wailsapp/mimetype v1.4.1 // indirect
-	github.com/waypointmu/gmcpkg v0.1.0-beta3 // indirect
+	github.com/waypointmu/gmcpkg v0.2.1-0.20261227012706-0308f7d88beb // indirect
 	github.com/waypointmu/go-pcre v0.1.0 // indirect
-	github.com/waypointmu/gopher-lua v1.1.3-0.20261208054430-a5af2c50a6fc // indirect
+	github.com/waypointmu/gopher-lua v1.1.3-0.20261226203034-b374766d4462 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/image v0.48.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.35.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	modernc.org/libc v1.83.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
