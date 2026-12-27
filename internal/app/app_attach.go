@@ -29,6 +29,7 @@ func (a *App) startAttach(cfg *config.Store) {
 		o.Scripts = eng // attached worlds' packages and scripts run here (waypointmu 25 5.3)
 	}
 	s := attach.New(o)
+	s.SetSavedWorlds(cfg.Worlds())
 	a.mu.Lock()
 	a.att = s
 	a.mu.Unlock()

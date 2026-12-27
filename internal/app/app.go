@@ -955,7 +955,14 @@ func (a *App) ListWorlds() ([]config.World, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nonNil(cfg.Worlds()), nil
+	worlds := cfg.Worlds()
+	a.mu.Lock()
+	att := a.att
+	a.mu.Unlock()
+	if att != nil {
+		att.SetSavedWorlds(worlds)
+	}
+	return nonNil(worlds), nil
 }
 
 // SaveWorld adds or replaces a world.

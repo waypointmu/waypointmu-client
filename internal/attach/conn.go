@@ -792,12 +792,48 @@ func (c *conn) infoLocked(rid string, r *rsess) engine.SessionInfo {
 		}
 		recGame, recTF = w.GameType, w.Type
 	}
+	// the player's own saved world (the one this tab is linked to, else the one at its address)
+	// says what the game is when the relay's record does not
+	if recGame == "" || recGame == "auto" {
+		if g := SavedGameType(c.s.savedWorlds(), c.localWorldLocked(rid, r), s.Host, s.Port); g != "" {
+			recGame = g
+		}
+	}
 	g := relayGameType(recGame, recTF, s)
 	in.GameType, in.GameFamily, in.GameTypeName, in.GameTypeSource = g.Type, g.Family, g.Name, g.Source
 	if r.info.LastText != "" && in.LastText == "" {
 		in.LastText = r.info.LastText
 	}
 	return in
+}
+
+// SetSavedWorlds tells the service the player's saved worlds, which say what kind of game a relay's
+// session is when the relay does not. The app calls it at start and each time the window lists them.
+func (s *Service) SetSavedWorlds(worlds []config.World) { s.saved.Store(&worlds) }
+
+func (s *Service) savedWorlds() []config.World {
+	if w := s.saved.Load(); w != nil {
+		return *w
+	}
+	return nil
+}
+
+// SavedGameType is the game type the player saved for a world: the one with id, else the one at
+// host and port; "" when neither names one.
+func SavedGameType(worlds []config.World, id, host string, port int) string {
+	at := ""
+	for _, w := range worlds {
+		if w.GameType == "" || w.GameType == "auto" {
+			continue
+		}
+		if id != "" && w.ID == id {
+			return w.GameType
+		}
+		if at == "" && host != "" && w.Port == port && strings.EqualFold(w.Host, host) {
+			at = w.GameType
+		}
+	}
+	return at
 }
 
 // relayGameType is the game type of a relayed connection: the world record's setting (an override the player

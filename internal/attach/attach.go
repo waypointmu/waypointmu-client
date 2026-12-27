@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/waypointmu/waypointmu/debug"
@@ -170,6 +171,8 @@ type pendingPair struct {
 // Service runs the links to the paired engines.
 type Service struct {
 	o Options
+
+	saved atomic.Pointer[[]config.World] // SetSavedWorlds
 
 	keyMu sync.Mutex
 	dmu   sync.Mutex // writing the closed sessions into the relays' records

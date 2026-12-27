@@ -10,6 +10,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/waypointmu/waypointmu-client/internal/attach"
 	"github.com/waypointmu/waypointmu/lang/js"
 
 	"github.com/waypointmu/waypointmu/app/config"
@@ -55,6 +56,16 @@ func (w appWorlds) WorldRefs() []js.WorldRef {
 		out = append(out, js.WorldRef{Name: config.TFWorldName(x.Name), ID: x.ID, Group: x.Group, Host: x.Host, Port: x.Port})
 	}
 	return out
+}
+
+// WorldGameType is the game type the player saved for the world at host and port ("" none): what a
+// relay's world goes by when the relay does not say.
+func (w appWorlds) WorldGameType(host string, port int) string {
+	cfg, err := w.a.config()
+	if err != nil {
+		return ""
+	}
+	return attach.SavedGameType(cfg.Worlds(), "", host, port)
 }
 
 func (w appWorlds) WorldExt(world, key string) (any, error) {
