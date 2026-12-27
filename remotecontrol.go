@@ -233,6 +233,16 @@ func (h remoteHost) Worlds() ([]remotecontrol.World, error) {
 	return out, nil
 }
 
+// Negotiated is what the engine has settled with the game (remotecontrol.Negotiator).
+func (h remoteHost) Negotiated(world string) (remotecontrol.Negotiated, error) {
+	e, err := h.engine()
+	if err != nil {
+		return remotecontrol.Negotiated{}, err
+	}
+	n, err := e.Negotiated(world)
+	return remotecontrol.Negotiated{Charset: n.Charset, UTF8: n.UTF8, MXP: n.MXP, Pueblo: n.Pueblo}, err
+}
+
 func (h remoteHost) Scrollback(world string, before uint64, limit int) ([]remotecontrol.Line, error) {
 	ls, err := h.a.Scrollback(world, int(before), limit)
 	if err != nil {
