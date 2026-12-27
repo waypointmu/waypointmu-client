@@ -47,7 +47,7 @@ func (r appRelays) Names() []string {
 }
 
 func (r appRelays) settings() engine.ConnectSettings {
-	if e, err := r.a.engine(); err == nil {
+	if _, e := r.a.built(); e != nil {
 		return e.ConnectSettings()
 	}
 	return engine.ConnectSettings{}
@@ -66,8 +66,8 @@ func (r appRelays) Default() string {
 
 // savedWorld is the saved world called name (any case), if there is one.
 func (r appRelays) savedWorld(name string) (config.World, bool) {
-	cfg, err := r.a.config()
-	if err != nil || name == "" {
+	cfg, _ := r.a.built()
+	if cfg == nil || name == "" {
 		return config.World{}, false
 	}
 	for _, w := range cfg.Worlds() {

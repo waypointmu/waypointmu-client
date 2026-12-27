@@ -142,6 +142,15 @@ func (a *App) config() (*config.Store, error) {
 	return a.cfg, nil
 }
 
+// built is what startup has so far, without waiting. The engine runs the player's startup scripts
+// while it is being made: what those scripts call back into must not wait for startup to finish, or
+// startup waits on itself.
+func (a *App) built() (*config.Store, *engine.Engine) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.cfg, a.eng
+}
+
 // startup is called by Wails before the window loads.
 func (a *App) startup(ctx context.Context) {
 	starting := make(chan struct{})
@@ -194,6 +203,9 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		dl.Errorf("boot", "", "the settings could not be read: %v", err)
 		return nil, nil, err
 	}
+	a.mu.Lock()
+	a.cfg = cfg // for built(); config() still waits for startup to finish
+	a.mu.Unlock()
 	if _, err := cfg.SeedDefaultWorlds(); err != nil { // a first start: Typhon Accords (internal/config)
 		slog.Warn("the default world could not be added", "err", err)
 	}

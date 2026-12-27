@@ -34,3 +34,22 @@ func TestCallsWaitForStartup(t *testing.T) {
 		t.Fatalf("no startup: %v", err)
 	}
 }
+
+// A startup script's /connect asks about relays while the engine is still being built. It must be
+// answered at once: waiting would be startup waiting on itself.
+func TestRelayQuestionsDoNotWaitForStartup(t *testing.T) {
+	a := &App{starting: make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		r := appRelays{a}
+		r.RouteOf("demo")
+		r.Default()
+		r.Last()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a relay question waited for startup")
+	}
+}

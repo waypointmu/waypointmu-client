@@ -119,3 +119,21 @@ func (a *App) SetWidgetLayout(id, data string) error {
 	}
 	return e.SetWidgetLayout(id, data)
 }
+
+// PackageTransfers is what is being downloaded from a game or has failed (the progress strip).
+func (a *App) PackageTransfers() ([]engine.PackageTransfer, error) {
+	e, err := a.engine()
+	if err != nil {
+		return []engine.PackageTransfer{}, err
+	}
+	return e.PackageTransfers(), nil
+}
+
+// PackageTransferOp is the strip's Cancel, Retry and Dismiss.
+func (a *App) PackageTransferOp(session, op string) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	return e.PackageTransferOp(session, op)
+}
