@@ -92,6 +92,8 @@ github.com/wailsapp/wails/v2 v2.10.2 h1:29U+c5PI4K4hbx8yFbFvwpCuvqK9VgNv8WGobIlK
 github.com/wailsapp/wails/v2 v2.10.2/go.mod h1:XuN4IUOPpzBrHUkEd7sCU5ln4T/p1wQedfxP7fKik+4=
 github.com/waypointmu/gmcpkg v0.2.1-0.20261227012706-0308f7d88beb h1:MoTdEg6CgTcBFLz8pse8KTLVteBZEMDSSWV3wNqPA/k=
 github.com/waypointmu/gmcpkg v0.2.1-0.20261227012706-0308f7d88beb/go.mod h1:jU6mKR3fU5bOGX9Oub3NHv365COxX+Y0XtnaO+jWQGg=
+github.com/waypointmu/gmcpkg v0.2.3-0.20261227052143-10979f7cd1e5 h1:zA4lolb5nC5x24qG+3zUWqhvUxfOjLHyoCGz3CBYUyw=
+github.com/waypointmu/gmcpkg v0.2.3-0.20261227052143-10979f7cd1e5/go.mod h1:jU6mKR3fU5bOGX9Oub3NHv365COxX+Y0XtnaO+jWQGg=
 github.com/waypointmu/gmpp v0.1.0 h1:lduqIp+ZfUF4LziYIQkoOE0ZmypiMHg0x96llut4FH4=
 github.com/waypointmu/gmpp v0.1.0/go.mod h1:TGGz0w244mW3H6/PCuVmRNA7eYoWy790/+aa3phW8dA=
 github.com/waypointmu/go-pcre v0.1.0 h1:GYwR8MZu0c2bDf1eu7f6ApNQaeRuLeXRcr5cTX7qz08=
@@ -102,6 +104,8 @@ github.com/waypointmu/gtfparser v0.2.5 h1:zO1bfLRSKJzVaoVBJ+vnBY7vCYh8GAWkjW5PCQ
 github.com/waypointmu/gtfparser v0.2.5/go.mod h1:i13VXr3GDtOu4+Wrqmi3Wwc2uKkx2UtwwEevvdkpsLY=
 github.com/waypointmu/waypointmu v0.4.19-0.20261227023030-65317526fc5e h1:fgAPUGZrMzCoweO6lhrH7hVeVMspXE39CWTuFVjdaXc=
 github.com/waypointmu/waypointmu v0.4.19-0.20261227023030-65317526fc5e/go.mod h1:obDps9AB66H8EjOXTcuU7tDYHnOtZJN/aMNC1vQwgnU=
+github.com/waypointmu/waypointmu v0.4.19-0.20261227052347-b6208a87b042 h1:q1je83nWtyra1CEthxUQikdYHYtqOaIrz6T3ngSXi8U=
+github.com/waypointmu/waypointmu v0.4.19-0.20261227052347-b6208a87b042/go.mod h1:cXNT/6K8Fdl7qgQJDD6zkILEy4wiLtikK+CYWh5+waw=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
 github.com/zalando/go-keyring v0.2.8 h1:6sD/Ucpl7jNq10rM2pgqTs0sZ9V3qMrqfIIy5YPccHs=
