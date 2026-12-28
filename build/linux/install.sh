@@ -25,5 +25,13 @@ sed "s|^Exec=.*|Exec=$bin/WaypointMU|" "$here/WaypointMU.desktop" > "$apps/Waypo
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps" || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" || true
 echo "Installed. Start WaypointMU from your application menu, or run: $bin/WaypointMU"
-echo "It needs GTK 3 and WebKitGTK (libwebkit2gtk-4.0) installed on the system."
+# say now what is missing: from the menu, a program with a missing library just does nothing
+missing=$(ldd "$bin/WaypointMU" 2>/dev/null | awk '/not found/ {print "  " $1}')
+if [ -n "$missing" ]; then
+  echo
+  echo "WARNING: WaypointMU will not start. These libraries are missing:"
+  echo "$missing"
+  echo "On Ubuntu, Kubuntu or Debian: sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0"
+  echo
+fi
 echo "To remove it: rm $bin/WaypointMU $icons/WaypointMU.png $apps/WaypointMU.desktop"
