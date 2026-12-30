@@ -13,7 +13,7 @@ import (
 	"github.com/waypointmu/waypointmu/head/control"
 	"github.com/waypointmu/waypointmu/swp/wire"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 // The routing table says where /assume, /release, /listsockets, /listworlds, /fg and /connect go in

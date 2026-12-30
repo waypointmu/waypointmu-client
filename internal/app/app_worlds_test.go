@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/app/config"
 )
 
@@ -41,21 +41,16 @@ func (d *dialogEvents) list() []string {
 	return append([]string(nil), d.names...)
 }
 
-// cairnLibs makes the engines the test starts boot as the app does: cairn-tf's entry point (the
-// pinned copy in testdata/libs) loads tf-lib (a stand-in stdlib.tf with tf-lib's /addworld macro),
-// then cairn-worlds.tf, whose /addworld and /listworlds open the World manager when typed.
+// cairnLibs makes the engines the test starts boot as the app does: cairn-gtf's entry point (the
+// pinned copy in testdata/libs) loads the engine's library, then cairn-worlds.tf, whose /addworld
+// and /listworlds open the World manager when typed.
 func cairnLibs(t *testing.T) {
 	t.Helper()
 	libs, err := filepath.Abs("../../testdata/libs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tflib := t.TempDir()
-	if err := os.WriteFile(filepath.Join(tflib, "stdlib.tf"), []byte("/def -i addworld = /echo stdlib addworld\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	t.Setenv("WPMU_SCRIPTLIBS", libs)
-	t.Setenv("TFLIBDIR", tflib)
 }
 
 // In a tab attached from a relay, /addworld with no arguments and /listworlds (alone or -g) open
@@ -67,7 +62,7 @@ func TestWorldCommandsInARelayWorld(t *testing.T) {
 	var d dialogEvents
 	a, f, id := relayAppEmit(t, d.emit)
 	e, _ := a.engine()
-	waitUntil(t, "cairn-tf's /listworlds", func() bool {
+	waitUntil(t, "cairn-gtf's /listworlds", func() bool {
 		e.Exec("", `/set cw=$[ismacro("listworlds") > 0]`)
 		return e.Var("cw") == "1"
 	})

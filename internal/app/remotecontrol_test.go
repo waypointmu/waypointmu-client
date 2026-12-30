@@ -19,9 +19,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wailsapp/wails/v2/pkg/menu"
+
 	"github.com/waypointmu/waypointmu/remotecontrol"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 func TestRemoteDialogsIncludeTheManagers(t *testing.T) {

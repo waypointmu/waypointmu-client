@@ -9,7 +9,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/app/config"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 // Save as world on a relay tab: a local world from the session's name, host, port and tls, routed

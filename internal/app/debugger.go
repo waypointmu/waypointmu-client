@@ -13,7 +13,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/debug"
 
-	"github.com/waypointmu/waypointmu-client/internal/debugroute"
+	"github.com/waypointmu/waypointmu/app/debugroute"
 )
 
 type debugState struct {

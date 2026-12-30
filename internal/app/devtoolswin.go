@@ -24,7 +24,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/waypointmu/waypointmu-client/internal/platform"
 	"log/slog"
 	"net"
 	"os"
@@ -34,14 +33,16 @@ import (
 	"sync"
 	"time"
 
+	"github.com/waypointmu/waypointmu-client/internal/platform"
+
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/waypointmu/waypointmu-client/internal/debugroute"
 	"github.com/waypointmu/waypointmu/app/config"
+	"github.com/waypointmu/waypointmu/app/debugroute"
 	"github.com/waypointmu/waypointmu/devtools"
 )
 

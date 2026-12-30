@@ -25,9 +25,9 @@ files kept in the browser's own storage.
 
 ### 1. Feels like TinyFugue, runs its scripts
 
-- **Full scripting compatibility.** The client reads and runs TinyFugue scripts and library files. Triggers, macros,
-  hooks, timers and functions work as they do there, and TinyFugue's standard library is used unmodified. The scripting
-  engine is the separate [gtfparser](https://github.com/waypointmu/gtfparser) module. The Home tab runs TinyFugue
+- **TinyFugue compatibility.** The client runs TinyFugue scripts: triggers, macros, hooks, timers and functions
+  work as they do there. The script engine is the separate [gtfparser2](https://github.com/waypointmu/gtfparser2)
+  module, with its own standard library, `gtflib`; TinyFugue's library is not used. The Home tab runs TinyFugue
   commands with no world open, as TinyFugue does.
 - **More ways to script.** Lua and JavaScript run beside TinyFugue's own language. What you type goes through TinyFugue
   first, then the send boundary where Lua and JavaScript aliases live. What the game sends goes through TinyFugue's
@@ -232,7 +232,7 @@ Passwords are kept in your operating system's keychain, never in these files. Th
 Everything is introduced at [waypointmu.net](https://waypointmu.net/). The client, `wpmu` and the web client share one engine and one set of packages.
 
 - [`waypointmu`](https://github.com/waypointmu/waypointmu), the engine: connections, packages, GMCP+, widgets.
-- [`gtfparser`](https://github.com/waypointmu/gtfparser), the TinyFugue scripting engine.
+- [`gtfparser2`](https://github.com/waypointmu/gtfparser2), the TinyFugue-compatible script engine and its library.
 - [`wpmu`](https://github.com/waypointmu/wpmu), the terminal client and the relay.
 - [`waypointmu-packages`](https://github.com/waypointmu/waypointmu-packages), the signed package registry.
 - [`waypointmu-installer`](https://github.com/waypointmu/waypointmu-installer), the Linux installer.
@@ -247,6 +247,6 @@ the developer aids and the bug-report path.
 WaypointMU is free software, licensed GPL-3.0-or-later; see `LICENSE`.
 
 - TinyFugue (GPL-2.0-or-later) is the program the scripting is compatible with; WaypointMU is not affiliated with it.
-  TinyFugue's standard library is not compiled in: it is the `tf-lib` library, unmodified, from
-  [waypointmu-libs](https://github.com/waypointmu/waypointmu-libs), and keeps its own copyright notices.
+  Its standard library is not used: the client loads `gtflib`, the library of
+  [gtfparser2](https://github.com/waypointmu/gtfparser2) (MIT), which comes with the program.
 - The [PCRE2](https://www.pcre.org/) project, whose regular expression semantics the engine follows.

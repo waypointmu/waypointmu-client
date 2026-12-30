@@ -10,7 +10,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/lang/js"
 
 	"github.com/waypointmu/waypointmu/app/config"

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
 	"github.com/waypointmu/waypointmu/swp/proto"
@@ -236,7 +236,11 @@ func (a *App) setRelaySessionWorld(id, worldID string) error {
 		}
 		w.Via, w.RelayWorld = relay, ""
 	}
-	saved, err := cfg.SaveWorld(w)
+	svc, err := a.service() // saves it and defines it for /connect and /listworlds
+	if err != nil {
+		return err
+	}
+	saved, err := svc.SaveWorld(w)
 	if err != nil {
 		return err
 	}

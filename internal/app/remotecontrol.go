@@ -13,8 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/waypointmu/waypointmu-client/internal/attach"
-	"github.com/waypointmu/waypointmu-client/internal/platform"
 	"image"
 	"image/draw"
 	"image/png"
@@ -27,11 +25,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/waypointmu/waypointmu-client/internal/platform"
+	"github.com/waypointmu/waypointmu/app/attach"
+
 	"github.com/waypointmu/waypointmu/paths"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
 	"github.com/waypointmu/waypointmu/devtools"
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
@@ -299,11 +301,12 @@ func (h remoteHost) ShellLogs(ctx context.Context, since int64, limit int, level
 // masking as Screenshot, then the window's picture cut to the element's box.
 func (h remoteHost) ScreenshotRegion(ctx context.Context, selector string, clean func(string) string) (remotecontrol.Shot, error) {
 	var r struct {
-		Found                   bool     `json:"found"`
-		Box                     *shotBox `json:"box"`
-		DPR                     float64  `json:"dpr"`
-		InnerWidth, InnerHeight float64  `json:"innerWidth"`
-		Error                   string   `json:"error"`
+		Found       bool     `json:"found"`
+		Box         *shotBox `json:"box"`
+		DPR         float64  `json:"dpr"`
+		InnerWidth  float64  `json:"innerWidth"`
+		InnerHeight float64  `json:"innerHeight"`
+		Error       string   `json:"error"`
 	}
 	if err := h.a.askWindow(ctx, "rect", map[string]any{"selector": selector}, &r); err != nil {
 		return remotecontrol.Shot{}, err

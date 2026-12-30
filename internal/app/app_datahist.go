@@ -10,8 +10,8 @@ import (
 
 	"github.com/waypointmu/waypointmu/front/gui"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
 	"github.com/waypointmu/waypointmu-client/internal/datahist"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 // The data layer's history (internal/datahist): the platform's sealed copy of a relay session's

@@ -10,14 +10,13 @@ import (
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
 	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
-	"github.com/waypointmu/waypointmu/pkg/stdtest"
 	"github.com/waypointmu/waypointmu/front/gui"
+	"github.com/waypointmu/waypointmu/pkg/stdtest"
 )
 
 // registryApp is an App whose registry is the one in env (a fake, in a folder: no network).
 func registryApp(t *testing.T, location, rootFile string) *App {
 	t.Helper()
-	t.Setenv("TFLIBDIR", "")
 	t.Setenv("WPMU_REPOSITORY", location)
 	t.Setenv("WPMU_REPOSITORY_ROOT", rootFile)
 	dir := t.TempDir()

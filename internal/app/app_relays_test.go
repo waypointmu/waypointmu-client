@@ -26,8 +26,8 @@ import (
 	"github.com/waypointmu/waypointmu/swp/tlsutil"
 	"github.com/waypointmu/waypointmu/swp/wire"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
 )
@@ -132,11 +132,12 @@ func startRelay(t *testing.T, mods ...relayMod) (f *fakeRelay, host string, port
 		f.book.host = &remote.WorldsHost{Book: f.book, Hub: func() *head.Hub { return f.hub }}
 		f.srv.Worlds = f.book.host
 	}
-	ws := wire.NewServer(wc)
 	cert, err := tlsutil.LoadOrCreate(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	wc.TLSBinding = []byte(tlsutil.CertFingerprint(cert))
+	ws := wire.NewServer(wc)
 	ts := httptest.NewUnstartedServer(ws.Handler())
 	ts.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
 	ts.StartTLS()
@@ -176,7 +177,7 @@ func relayAppWith(t *testing.T, emit func(string, any), mods ...relayMod) (*App,
 	}
 	e.Start()
 	t.Cleanup(e.Close)
-	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: "test", Scripts: e,
+	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Missing: missingSecret, Emit: a.emit, Version: "test", Scripts: e,
 		OnBook: a.convertShortcuts, OnRecordSession: a.offerUnique, LinksPath: filepath.Join(dir, attach.LinksFileName)})
 	t.Cleanup(s.Close)
 	e.SetAttachedShow(s.Show)
@@ -189,9 +190,6 @@ func relayAppWith(t *testing.T, emit func(string, any), mods ...relayMod) (*App,
 	}
 	pr, err := s.Pair(host, port, "Nexus", code, "")
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Confirm(pr.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	id := attach.Join(pr.ID, "s1")

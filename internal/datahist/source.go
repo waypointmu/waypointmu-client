@@ -11,7 +11,7 @@ import (
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/line"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 // What the lines say where history is missing. They are lines of kind attach.KindHistoryGap, drawn

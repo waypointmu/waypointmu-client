@@ -7,7 +7,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/front/remote"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 // route.go: where the session commands go when typed in a relay tab or in the console (plan section

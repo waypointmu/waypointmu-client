@@ -8,7 +8,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/swp/wire"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/app/engine"
 )
 

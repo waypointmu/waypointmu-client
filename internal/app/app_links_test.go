@@ -14,7 +14,7 @@ import (
 	"github.com/waypointmu/waypointmu/swp/proto"
 	"github.com/waypointmu/waypointmu/swp/wire"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 // appBook is the fake relay's world book: records with ids, puts and deletes told to every window.
@@ -140,11 +140,8 @@ func pairAgain(t *testing.T, a *App, f *fakeRelay, name string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pr, err := a.PairSquatter(f.host, f.port, name, code, "")
+	_, err = a.PairSquatter(f.host, f.port, name, code, "")
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.ConfirmSquatter(pr.ID, true); err != nil {
 		t.Fatal(err)
 	}
 }

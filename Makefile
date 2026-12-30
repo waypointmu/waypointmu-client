@@ -49,12 +49,12 @@ BUILD_LDFLAGS = -X main.version=$(VERSION) -X main.buildCommit=$(BUILD_COMMIT) -
 # The signed packages that come with the client (engine/shipped.go): copied from the package repository
 # checkout beside this one into the app's libs folder. A newer file there wins; the player's data folder
 # overrides them all. SHIPPED= builds without any.
-# The base set: the libraries both clients need at every start (tf-lib, cairn-tf, help) and the object editor.
+# The base set: the libraries both clients need at every start (cairn-gtf, help) and the object editor.
 # Left out: mudlet-lua (only Mudlet mode uses it, downloaded when a world needs it) and cairn-lua/cairn-js
 # (cairn is compiled in).
 # waypoint-favlayouts is shipped so it is the client's own (an Official extension: only those may hold ui:worlds, which it needs); a
 # copy that only came from the registry is not.
-SHIPPED_NAMES ?= tf-lib cairn-tf help object-editor-client layout-core waypoint-art-kit waypoint-chat waypoint-vitals waypoint-mapper waypoint-favlayouts waypoint-room waypoint-contrib waypoint-quickbar
+SHIPPED_NAMES ?= cairn-gtf help object-editor-client layout-core waypoint-art-kit waypoint-chat waypoint-vitals waypoint-mapper waypoint-favlayouts waypoint-room waypoint-contrib waypoint-quickbar
 # only the newest release of each (a repository keeps older ones; the bundle ships one). sort -V: 0.2.12 is newer than 0.2.9
 SHIPPED ?= $(foreach n,$(SHIPPED_NAMES),$(shell ls ../packages/packages/$(n)-[0-9]*.mudcpk 2>/dev/null | sort -V | tail -n 1))
 

@@ -38,7 +38,7 @@ Unicode true
 ## The toast identity the app registers on first notification (internal/platform/native_windows.go toastAUMID).
 !define WPMU_AUMID_KEY "Software\Classes\AppUserModelId\WaypointMU"
 ####
-## Libraries: the signed base packages (tf-lib, cairn-tf, help, object-editor; the Makefile's SHIPPED list)
+## Libraries: the signed base packages (cairn-gtf, help, object-editor; the Makefile's SHIPPED list)
 ## are installed into $INSTDIR\libs. The program finds them there (pkg.ShippedDirs) and installs the ones the
 ## user's data folder (%APPDATA%\WaypointMU) lacks at its first start, with no network. The installer does not
 ## write to the data folder itself (it runs elevated, so that would be the wrong user). The Makefile stages them in

@@ -37,7 +37,7 @@ build with `wails build`.
 `make installer-windows` builds the NSIS installer (`build/bin/waypointmu-client-amd64-installer.exe`, makensis on
 PATH). It installs `waypointmu-client.exe` into `Program Files\itsnotyoutoday\WaypointMU`, Start menu and desktop
 shortcuts, the WebView2 runtime if missing, and the uninstall entry `itsnotyoutodayWaypointMU`. The base libraries
-(tf-lib, cairn-tf, help) and the object editor ride beside the program as signed `.mudcpk` files in a `libs` folder
+(cairn-gtf, help) and the object editor ride beside the program as signed `.mudcpk` files in a `libs` folder
 (inside the app on macOS; the Windows installer puts them in the install folder's `libs`, staged from `build/windows/libs`); the first start installs them into the data folder (`%APPDATA%\WaypointMU`), and mudlet-lua is
 downloaded from the WaypointMU registry when a world needs it.
 The uninstaller removes the toast identity (`HKCU\Software\Classes\AppUserModelId\WaypointMU`) and leaves the data

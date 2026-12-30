@@ -11,8 +11,8 @@ import (
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/line"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 func historyApp(t *testing.T) (*App, *attach.Spool, string) {
@@ -24,7 +24,7 @@ func historyApp(t *testing.T) (*App, *attach.Spool, string) {
 		t.Fatal(err)
 	}
 	sp := a.openRelaySpool(cfg)
-	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: "test", Spool: sp})
+	s := attach.New(attach.Options{Config: cfg, Secrets: a.sec, Missing: missingSecret, Emit: a.emit, Version: "test", Spool: sp})
 	t.Cleanup(s.Close)
 	a.mu.Lock()
 	a.cfg, a.att = cfg, s

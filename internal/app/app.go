@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/waypointmu/waypointmu-client/internal/platform"
-	"github.com/waypointmu/waypointmu/app"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -18,19 +16,22 @@ import (
 	"sync"
 	"time"
 
+	"github.com/waypointmu/waypointmu-client/internal/platform"
+	"github.com/waypointmu/waypointmu/app"
+
 	"github.com/waypointmu/waypointmu/lang/lua/mudlet"
 	wsession "github.com/waypointmu/waypointmu/session"
 	"github.com/waypointmu/waypointmu/world"
 
-	"github.com/waypointmu/gtfparser"
+	"github.com/waypointmu/waypointmu/tfe"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/waypointmu/waypointmu-client/internal/appupdate"
-	"github.com/waypointmu/waypointmu-client/internal/attach"
 	"github.com/waypointmu/waypointmu-client/internal/datahist"
 	"github.com/waypointmu/waypointmu-client/internal/diag"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
 	"github.com/waypointmu/waypointmu/diaglog"
@@ -230,14 +231,13 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		Version: version,
 		Home:    testHome(),
 		Source:  buildSource, EngineSource: engineSource,
-		TFLib:        os.Getenv("WAYPOINTMU_TFLIB"),
 		Mode:         startMode,
 		NoSystemRC:   noSystemRC(), // app_boot.go: only root or developer mode
 		LocalEcho:    st.LocalEcho,
 		EmojiType:    st.EmojiType,
 		Quit:         func() { quitApp(ctx) },
 		DataDir:      dir,
-		Worlds:       func() []gtfparser.WorldInfo { return tfWorlds(cfg) },
+		Worlds:       func() []tfe.WorldInfo { return tfWorlds(cfg) },
 		PermFile:     filepath.Join(dir, "client-grants.json"),
 		HistoryDir:   config.HistoryDir(dir),
 		SavedWorldID: savedWorldID(cfg),
@@ -261,6 +261,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	})
 	if err == nil {
 		applyEngineSettings(eng, cfg)
+		retiredOverrideNote(dir, eng.Note) // retired.go
 		// the daily look for an update, once the window is up; a found one is said in the console
 		time.AfterFunc(20*time.Second, func() {
 			upd.CheckDue(ctx, func(msg string) { eng.Say("", "% "+msg) })
@@ -276,10 +277,10 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 
 // tfWorlds are the saved worlds as TinyFugue knows them (no keychain password: the window's
 // Connect supplies it).
-func tfWorlds(cfg *config.Store) []gtfparser.WorldInfo {
-	var out []gtfparser.WorldInfo
+func tfWorlds(cfg *config.Store) []tfe.WorldInfo {
+	var out []tfe.WorldInfo
 	for _, w := range cfg.Worlds() {
-		t := gtfparser.WorldInfo{Name: config.TFWorldName(w.Name), Type: w.Type, Host: w.Host, Port: strconv.Itoa(w.Port), SSL: w.TLS, Password: cfg.FilePassword(w.ID), Charset: w.Encoding}
+		t := tfe.WorldInfo{Name: config.TFWorldName(w.Name), Type: w.Type, Host: w.Host, Port: strconv.Itoa(w.Port), SSL: w.TLS, Password: cfg.FilePassword(w.ID), Charset: w.Encoding}
 		if w.Login != nil {
 			t.Character = w.Login.CharName
 		}
@@ -643,7 +644,7 @@ func (a *App) input(id, text string, byPlayer bool) error {
 					run = e.ExecPlayer
 				}
 				run(id, l) // its output, now and when its work finishes, shows in this tab; a typed line,
-				// so /addworld and /listworlds open this window's World manager (cairn-worlds.tf)
+				// so /addworld and /listworlds open this window's World manager (cairn-gtf's cairn-worlds.tf)
 				continue
 			}
 			if !r.Secret(id) {
@@ -1097,7 +1098,7 @@ type WorldTypes struct {
 	ByGameType map[string]string `json:"byGameType"`
 }
 
-// WorldTypes lists the TF world types tf-lib knows, for the World manager's Type field.
+// WorldTypes lists the TF world types the script library knows, for the World manager's Type field.
 func (a *App) WorldTypes() WorldTypes {
 	out := WorldTypes{ByGameType: map[string]string{}}
 	for _, t := range world.TFTypes {

@@ -9,14 +9,21 @@ require (
 	github.com/wailsapp/go-webview2 v1.0.19
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/waypointmu/gmpp v0.1.0
-	github.com/waypointmu/gtfparser v0.2.6-0.20261228194034-755aadda68cd
-	github.com/waypointmu/waypointmu v0.4.19-0.20261228204327-84a4c59a45f8
+	github.com/waypointmu/waypointmu v0.4.19-0.20261230184840-48a4f678d708
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.51.0
 )
 
 require (
+	filippo.io/edwards25519 v1.2.0 // indirect
+	filippo.io/nistec v0.0.4 // indirect
 	github.com/bep/debounce v1.2.1 // indirect
+	github.com/bytemare/ecc v0.9.0 // indirect
+	github.com/bytemare/hash v0.6.2 // indirect
+	github.com/bytemare/hash2curve v0.5.4 // indirect
+	github.com/bytemare/ksf v0.5.0 // indirect
+	github.com/bytemare/opaque v0.18.0 // indirect
+	github.com/bytemare/secp256k1 v0.3.0 // indirect
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
@@ -25,6 +32,7 @@ require (
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
+	github.com/gtank/ristretto255 v0.2.0 // indirect
 	github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/labstack/echo/v4 v4.16.1 // indirect
@@ -48,8 +56,9 @@ require (
 	github.com/valyala/fasttemplate v1.2.2 // indirect
 	github.com/wailsapp/mimetype v1.4.1 // indirect
 	github.com/waypointmu/gmcpkg v0.2.3 // indirect
-	github.com/waypointmu/go-pcre v0.1.0 // indirect
+	github.com/waypointmu/go-pcre v0.1.1 // indirect
 	github.com/waypointmu/gopher-lua v1.1.3-0.20261226203034-b374766d4462 // indirect
+	github.com/waypointmu/gtfparser2 v0.1.2 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/image v0.48.0 // indirect

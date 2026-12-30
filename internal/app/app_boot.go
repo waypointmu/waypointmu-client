@@ -3,7 +3,7 @@
 package app
 
 // app_boot.go: the start-up (waypointmu docs/design/08, "Startup: TF is the boot layer"): the start
-// options on the command line, the questions cairn-tf asks in the window, the recorded library
+// options on the command line, the questions cairn-gtf asks in the window, the recorded library
 // decisions, and Help > Restart in Safe Mode.
 
 import (

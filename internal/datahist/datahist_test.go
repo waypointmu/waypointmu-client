@@ -16,8 +16,8 @@ import (
 
 	"github.com/waypointmu/waypointmu/front/gui"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 // fakeAPI mimics PostgREST: named parameters, bytea as "\x" hex, errors as {"message"} with the

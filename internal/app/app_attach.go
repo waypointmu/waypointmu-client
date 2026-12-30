@@ -3,11 +3,14 @@
 package app
 
 import (
+	"errors"
 	"path/filepath"
+
+	"github.com/waypointmu/waypointmu-client/internal/secrets"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
 )
@@ -21,7 +24,9 @@ func (a *App) startAttach(cfg *config.Store) {
 	a.mu.RLock()
 	eng := a.eng
 	a.mu.RUnlock()
-	o := attach.Options{Config: cfg, Secrets: a.sec, Emit: a.emit, Version: version,
+	o := attach.Options{Config: cfg, Secrets: a.sec,
+		Missing: missingSecret,
+		Emit:    a.emit, Version: version,
 		OnDevtools: a.debugFromRemote, OnLinkDown: a.debugLinkDown, OnRelayWorldRenamed: a.relayWorldRenamed,
 		OnBook: a.convertShortcuts, OnRecordSession: a.offerUnique, LinksPath: filepath.Join(cfg.Dir(), attach.LinksFileName),
 		Spool: a.openRelaySpool(cfg), Data: a.dataLayer()}
@@ -34,7 +39,7 @@ func (a *App) startAttach(cfg *config.Store) {
 	a.att = s
 	a.mu.Unlock()
 	if eng != nil {
-		eng.SetAttachedShow(s.Show) // what those scripts write goes to the world's tab
+		eng.SetAttachedShow(s.Show)         // what those scripts write goes to the world's tab
 		eng.SetAttachedShowGame(s.ShowGame) // /recall's lines, in the game's output style
 		eng.SetPackageWorlds(a.packageWorlds)
 		eng.SetWorldRecords(appWorlds{a}) // wpmu.worlds for the client's own extensions (app_worldext.go)
@@ -91,25 +96,17 @@ func (a *App) ListSquatters() ([]attach.Squatter, error) {
 	return s.List(), nil
 }
 
-// PairSquatter is step 1 of pairing: it reads the engine's certificate fingerprint for the person
-// to compare with what wpmu printed; the code is not sent yet. replace is the id of a relay
-// already paired that this pairs again (the World manager's relay group: a new code, address or
-// name; it keeps its id), "" for a new relay.
+// missingSecret tells the attach service that the keychain holds no device key yet.
+func missingSecret(err error) bool { return errors.Is(err, secrets.ErrNotFound) }
+
+// PairSquatter pairs a relay with a pairing code and connects it. host may also be the line
+// /relay pair prints (address and code). replace names a relay to pair again.
 func (a *App) PairSquatter(host string, port int, name, code, replace string) (attach.PairResult, error) {
 	s, err := a.attachSvc()
 	if err != nil {
 		return attach.PairResult{}, err
 	}
 	return s.Pair(host, port, name, code, replace)
-}
-
-// ConfirmSquatter is step 2: trust the fingerprint and pair (accept), or forget the pairing.
-func (a *App) ConfirmSquatter(id string, accept bool) error {
-	s, err := a.attachSvc()
-	if err != nil {
-		return err
-	}
-	return s.Confirm(id, accept)
 }
 
 // RemoveSquatter forgets a paired engine on this device; its sessions keep running there.

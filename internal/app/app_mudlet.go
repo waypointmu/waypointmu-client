@@ -12,7 +12,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/pkg/mpkg"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
 )

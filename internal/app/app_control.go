@@ -5,7 +5,7 @@ package app
 import (
 	"errors"
 
-	"github.com/waypointmu/waypointmu-client/internal/attach"
+	"github.com/waypointmu/waypointmu/app/attach"
 )
 
 // Control of a relay's session (waypointmu docs/design/38-control-and-observing.md): the shared UI's
