@@ -261,6 +261,8 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	})
 	if err == nil {
 		applyEngineSettings(eng, cfg)
+		// from the start: the engine asks which passwords are the keychain's (/saveworld leaves them out)
+		app.NewService(eng, cfg, a.sec)
 		retiredOverrideNote(dir, eng.Note) // retired.go
 		// the daily look for an update, once the window is up; a found one is said in the console
 		time.AfterFunc(20*time.Second, func() {
