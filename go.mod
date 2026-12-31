@@ -9,7 +9,7 @@ require (
 	github.com/wailsapp/go-webview2 v1.0.19
 	github.com/wailsapp/wails/v2 v2.10.2
 	github.com/waypointmu/gmpp v0.1.0
-	github.com/waypointmu/waypointmu v0.4.19-0.20261231182353-01e00161b150
+	github.com/waypointmu/waypointmu v0.4.19-0.20261231215133-b71205137c2e
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/sys v0.51.0
 )
@@ -58,7 +58,7 @@ require (
 	github.com/waypointmu/gmcpkg v0.2.3 // indirect
 	github.com/waypointmu/go-pcre v0.1.1 // indirect
 	github.com/waypointmu/gopher-lua v1.1.3-0.20261226203034-b374766d4462 // indirect
-	github.com/waypointmu/gtfparser2 v0.1.3-0.20261230212032-66fe4608ecd6 // indirect
+	github.com/waypointmu/gtfparser2 v0.1.3-0.20261231215019-b860977a06de // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/image v0.48.0 // indirect

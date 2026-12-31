@@ -49,7 +49,8 @@ func (a *App) diskDispatcher() (*diskbridge.Dispatcher, error) {
 		return nil, err
 	}
 	br := diskbridge.New(diskbridge.Options{
-		Roots: roots,
+		Roots:   roots,
+		DataDir: cfg.Dir(),
 		Emit: func(c diskbridge.Change) {
 			a.mu.RLock()
 			ctx := a.ctx

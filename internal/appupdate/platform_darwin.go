@@ -43,7 +43,7 @@ func (m macPlatform) Reason() string {
 		return "WaypointMU is running from where it was downloaded (macOS keeps it read-only there). Drag it to the Applications folder, open it from there, and update again."
 	}
 	if err := writable(filepath.Dir(m.app)); err != nil {
-		return fmt.Sprintf("WaypointMU cannot replace itself in %s (%v). Download the new version from the releases page and drag it over the old one.", filepath.Dir(m.app), err)
+		return fmt.Sprintf("WaypointMU cannot replace itself in %s (%v). Download the new version from %s and drag it over the old one.", filepath.Dir(m.app), err, DownloadPage)
 	}
 	return ""
 }

@@ -34,6 +34,8 @@ type Options struct {
 	WatchInterval time.Duration
 	// Home is the home folder "home" names in ModeOS (the user's own when empty; tests set it).
 	Home string
+	// DataDir is the app's own folder (~/.wpmu), the root "data" in ModeOS; "" means there is none.
+	DataDir string
 	// TrashDir is the app trash's store (~/.wpmu/trash); "" means there is no app trash.
 	TrashDir string
 }
@@ -113,7 +115,11 @@ func (b *Bridge) Roots() []Root {
 	out := b.o.Roots.List()
 	if b.pol.mode() == ModeOS {
 		if home, err := b.home(); err == nil {
-			out = append([]Root{{ID: "home", Name: "Home", Path: home}, {ID: "fs", Name: "Computer", Path: fsTop(home)}}, out...)
+			own := []Root{{ID: "home", Name: "Home", Path: home}, {ID: "fs", Name: "Computer", Path: fsTop(home)}}
+			if r, ok := b.data(); ok {
+				own = append([]Root{r}, own...)
+			}
+			out = append(own, out...)
 		}
 	}
 	return out

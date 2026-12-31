@@ -2,8 +2,9 @@
 Type=Application
 Name=WaypointMU
 Comment=A graphical MU*/MUSH client
-Exec=WaypointMU
+Exec=WaypointMU --link %u
 Icon=WaypointMU
 Terminal=false
 Categories=Network;Game;
+MimeType=x-scheme-handler/wpmu;
 StartupWMClass=WaypointMU

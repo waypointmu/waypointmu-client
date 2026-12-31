@@ -41,6 +41,8 @@ const (
 	// checkEvery is how often the automatic look for an update runs.
 	checkEvery = 24 * time.Hour
 	maxArchive = 400 << 20
+	// DownloadPage is where a player gets the newest installer for any platform.
+	DownloadPage = "https://waypointmu.net/downloads"
 )
 
 // platform is the part that depends on the operating system: where the program lives, which release file
@@ -91,6 +93,7 @@ type Updater struct {
 	st   saved
 	busy string
 	note string
+	told string // the version CheckDue last announced
 }
 
 var _ engine.AppUpdater = (*Updater)(nil)
@@ -370,18 +373,43 @@ func (u *Updater) SetAuto(auto bool) error {
 }
 
 // CheckDue looks for an update if the daily look is on and a day has passed, and says so through notify
-// when there is one. Call it from a goroutine at start.
+// when there is one. Every platform looks, also one that cannot install for itself. A build whose version
+// is not a release (a development build) never looks by itself.
 func (u *Updater) CheckDue(ctx context.Context, notify func(string)) {
+	u.checkAfter(ctx, checkEvery, notify)
+}
+
+// CheckAtStart is CheckDue for the program's start: it looks again unless it did within the last hour.
+func (u *Updater) CheckAtStart(ctx context.Context, notify func(string)) {
+	u.checkAfter(ctx, time.Hour, notify)
+}
+
+func (u *Updater) checkAfter(ctx context.Context, gap time.Duration, notify func(string)) {
+	if _, err := ParseVersion(u.o.Version); err != nil {
+		return
+	}
 	u.mu.Lock()
-	due := u.auto() && u.o.Now().Sub(time.Unix(u.st.Checked, 0)) >= checkEvery && u.busy == "" && u.plat.Reason() == ""
+	due := u.auto() && u.o.Now().Sub(time.Unix(u.st.Checked, 0)) >= gap && u.busy == ""
 	u.mu.Unlock()
 	if !due {
 		return
 	}
 	i, err := u.Check(ctx)
-	if err == nil && i.Available && notify != nil {
-		notify(fmt.Sprintf("Update available: %s -> %s. /update install installs it (Settings > General > Updates too).", i.Version, i.Latest))
+	if err != nil || !i.Available || notify == nil {
+		return
 	}
+	u.mu.Lock()
+	told := u.told == i.Latest
+	u.told = i.Latest
+	u.mu.Unlock()
+	if told {
+		return
+	}
+	how := "/update install installs it (Settings > General > Updates too)."
+	if u.plat.Reason() != "" {
+		how = "Download it from " + DownloadPage
+	}
+	notify(fmt.Sprintf("Update available: %s -> %s. %s", i.Version, i.Latest, how))
 }
 
 // OS is the operating system the build runs on (named so a test can tell which platform part it gets).

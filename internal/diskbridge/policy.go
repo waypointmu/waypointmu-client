@@ -170,6 +170,9 @@ func (b *Bridge) root(id string) (Root, error) {
 		return Root{}, errf(CodeNotGranted, "", "no folder %q for this caller", id)
 	}
 	if b.pol.mode() == ModeOS {
+		if r, ok := b.data(); ok && id == r.ID {
+			return r, nil
+		}
 		if home, err := b.home(); err == nil {
 			switch id {
 			case "home":
@@ -180,6 +183,18 @@ func (b *Bridge) root(id string) (Root, error) {
 		}
 	}
 	return b.o.Roots.Get(id)
+}
+
+// data is the app's own folder as a root, when the host named one that is there.
+func (b *Bridge) data() (Root, bool) {
+	if b.o.DataDir == "" {
+		return Root{}, false
+	}
+	dir, err := cleanRootPath(b.o.DataDir)
+	if err != nil {
+		return Root{}, false
+	}
+	return Root{ID: "data", Name: "WaypointMU folder", Path: dir}, true
 }
 
 func (b *Bridge) home() (string, error) {

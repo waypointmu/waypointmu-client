@@ -11,6 +11,7 @@ import (
 
 	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/app/engine"
+	"github.com/waypointmu/waypointmu/app/relay"
 )
 
 // appRelays are the paired relays as /connect -r sees them (waypointmu lang/tf WrapConnect;
@@ -55,6 +56,15 @@ func (r appRelays) settings() engine.ConnectSettings {
 
 // Default is the relay new worlds open on ("" = this computer).
 func (r appRelays) Default() string {
+	// lang/tf asks this right after RouteOf. A world of the public relay is opened by the engine
+	// itself, so no paired default may claim it.
+	r.a.mu.Lock()
+	hosted := r.a.hostedRoute
+	r.a.hostedRoute = false
+	r.a.mu.Unlock()
+	if hosted {
+		return ""
+	}
 	if via := r.settings().Via; via != "" && via != "direct" {
 		if n := r.nameOf(via); n != "" {
 			return n
@@ -83,7 +93,10 @@ func (r appRelays) savedWorld(name string) (config.World, bool) {
 // back by its id: /connect says so.
 func (r appRelays) RouteOf(world string) (string, string, bool) {
 	w, ok := r.savedWorld(world)
-	if !ok || w.Via == "" || w.Via == "direct" {
+	r.a.mu.Lock()
+	r.a.hostedRoute = ok && w.Via == relay.Via
+	r.a.mu.Unlock()
+	if !ok || w.Via == "" || w.Via == "direct" || w.Via == relay.Via {
 		return "", "", false
 	}
 	if n := r.nameOf(w.Via); n != "" {

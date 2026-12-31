@@ -30,10 +30,12 @@ import (
 	"github.com/waypointmu/waypointmu-client/internal/appupdate"
 	"github.com/waypointmu/waypointmu-client/internal/datahist"
 	"github.com/waypointmu/waypointmu-client/internal/diag"
+	"github.com/waypointmu/waypointmu-client/internal/online"
 	"github.com/waypointmu/waypointmu-client/internal/secrets"
 	"github.com/waypointmu/waypointmu/app/attach"
 	"github.com/waypointmu/waypointmu/app/config"
 	"github.com/waypointmu/waypointmu/app/engine"
+	"github.com/waypointmu/waypointmu/app/relay"
 	"github.com/waypointmu/waypointmu/diaglog"
 	"github.com/waypointmu/waypointmu/front/gui"
 	"github.com/waypointmu/waypointmu/front/remote"
@@ -58,13 +60,17 @@ type App struct {
 	// (the first start installs the bundled packages, which can take seconds on a slow disk).
 	starting chan struct{}
 
-	help    helpClient      // the help window's process (helpwin.go)
-	dtv     devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
-	pops    panelPops       // a world's panels popped out into windows of their own (panelwin.go)
-	att     *attach.Service // the engines this window is attached to (app_attach.go)
-	offered sync.Map        // link offers made this run (app_relaylinks.go)
-	dbg     debugState      // DevTools' debug protocol client routing (debugger.go)
-	wins    winRegistry     // every open window of the app, the children's too (winlist.go, app_winlist.go)
+	help   helpClient      // the help window's process (helpwin.go)
+	dtv    devtoolsView    // the Developer Tools stream and its pop-out window (devtools.go, devtoolswin.go)
+	pops   panelPops       // a world's panels popped out into windows of their own (panelwin.go)
+	att    *attach.Service // the engines this window is attached to (app_attach.go)
+	online *online.Client  // the Waypoint Online sign-in (app_online.go)
+	hosted *online.Hosted  // and its public relay
+	// hostedRoute: the /connect being carried out names a world of the public relay (app_relays.go).
+	hostedRoute bool
+	offered     sync.Map    // link offers made this run (app_relaylinks.go)
+	dbg         debugState  // DevTools' debug protocol client routing (debugger.go)
+	wins        winRegistry // every open window of the app, the children's too (winlist.go, app_winlist.go)
 
 	remoteCtl remoteState // the remote-control server's switch (remotecontrol.go)
 	disk      diskHost    // the File Manager's backend over granted folders (app_disk.go)
@@ -84,7 +90,7 @@ var (
 
 // NewApp creates the App; the engine is built in startup.
 func NewApp() *App {
-	return &App{sec: secrets.Keychain{}}
+	return &App{sec: newSecrets()}
 }
 
 var errNotReady = errors.New("the WaypointMU engine is not running")
@@ -171,6 +177,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 	eng.Start()
 	a.startAttach(cfg)
+	a.runOnline(ctx)
 	a.watchFolders(ctx.Done())
 	platform.StartDesktop(func(name string, payload any) { eventsEmit(ctx, name, payload) })
 }
@@ -220,6 +227,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 	}
 	st := cfg.Settings()
 	upd := appupdate.New(appupdate.Options{Version: updaterVersion(), DataDir: dir, Quit: func() { quitApp(ctx) }}) // /update, /restart, Settings > Updates
+	hosted := a.startOnline(ctx, dir, dl.AddSecret)
 	eng, err := engine.New(engine.Options{
 		Emit: gui.EmitFunc(func(name string, data any) {
 			eventsEmit(ctx, name, data)
@@ -249,6 +257,8 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		SpeechLanguage: func() string { return cfg.Settings().SpeechLanguage },
 		Diag:           dl,
 		Relays:         appRelays{a}, // /connect -r (app_relays.go)
+		Relay:          hosted,       // worlds that go through the public relay (app_online.go)
+		Via:            savedVia(cfg),
 		Updater:        upd,
 		Remote:         a.remoteCommand, // the player's /remote (remotecontrol.go)
 		OpenFolder: func(p string) error {
@@ -263,9 +273,11 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		// from the start: the engine asks which passwords are the keychain's (/saveworld leaves them out)
 		app.NewService(eng, cfg, a.sec)
 		retiredOverrideNote(dir, eng.Note) // retired.go
-		// the daily look for an update, once the window is up; a found one is said in the console
-		time.AfterFunc(20*time.Second, func() {
-			upd.CheckDue(ctx, func(msg string) { eng.Say("", "% "+msg) })
+		// look for an update once the window is up and then daily; a found one is said in the console and
+		// shown in the window's bar (app_update.go)
+		go watchForUpdates(ctx, upd, func(msg string) {
+			eng.Say("", "% "+msg)
+			eventsEmit(ctx, "update", nil)
 		})
 		// wpmu.ui.focus: panel focus lives in the window, which carries the /winnav operation out
 		eng.SetFocusFunc(func(world, op, arg string) (any, error) {
@@ -304,6 +316,9 @@ func (a *App) shutdown(context.Context) {
 	a.closePanelPops()
 	if s, err := a.attachSvc(); err == nil {
 		s.Close()
+	}
+	if _, h, err := a.onlineSvc(); err == nil {
+		h.Shutdown() // the public relay keeps its games
 	}
 	if e, err := a.engine(); err == nil {
 		e.Close()
@@ -415,7 +430,7 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 	if err != nil {
 		return engine.SessionInfo{}, err
 	}
-	if t.WorldID == "" && t.Via != "" && t.Via != "direct" {
+	if t.WorldID == "" && t.Via != "" && t.Via != "direct" && t.Via != relay.Via {
 		// Quick connect on a relay (its group's "Open new worlds on"): an address opened there (it logs in there, if at all)
 		at, err := a.attachSvc()
 		if err != nil {
@@ -436,7 +451,7 @@ func (a *App) Connect(t ConnectTarget) (engine.SessionInfo, error) {
 		if t.Via != "" {
 			via = t.Via
 		}
-		if via != "" && via != "direct" {
+		if via != "" && via != "direct" && via != relay.Via {
 			at, err := a.attachSvc()
 			if err != nil {
 				return engine.SessionInfo{}, err
@@ -497,7 +512,7 @@ func (a *App) ConnectAnother(worldID string) (engine.SessionInfo, error) {
 	if err != nil {
 		return engine.SessionInfo{}, err
 	}
-	if w.Via == "" || w.Via == "direct" {
+	if w.Via == "" || w.Via == "direct" || w.Via == relay.Via {
 		return svc.Connect(ConnectTarget{WorldID: worldID})
 	}
 	at, err := a.attachSvc()

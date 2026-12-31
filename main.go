@@ -47,8 +47,11 @@ var (
 var appIcon []byte
 
 func main() {
+	app.DevDefaults() // first: a development build must not reach the player's folders or live services
 	app.Stamp(app.Build{Version: version, Commit: buildCommit, Time: buildTime, Source: buildSource, EngineSource: engineSource}, assets, appIcon)
 	app.BindWrap = bound
+	// a wpmu:// link (wpmulink.go), before anything else reads the command line
+	link := linkArgs()
 	if code, ok := app.RunChild(os.Args[1:]); ok { // the preview host, the remote bridge, a pop-out window
 		os.Exit(code)
 	}
@@ -87,7 +90,7 @@ func main() {
 		binds = append(binds, app.BoundCloud(a))
 	}
 	life := app.LifecycleOf(a, remoteOpts)
-	err := wails.Run(&options.App{
+	opts := &options.App{
 		Title:            app.Name,
 		Width:            width,
 		Height:           height,
@@ -114,7 +117,9 @@ func main() {
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
 		},
-	})
+	}
+	linkOptions(a, opts, link)
+	err := wails.Run(opts)
 	if err != nil {
 		slog.Error("wails", "err", err, "os", runtime.GOOS)
 		os.Exit(1)

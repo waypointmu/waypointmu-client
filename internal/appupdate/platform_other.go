@@ -19,7 +19,7 @@ func newPlatform(string) platform { return otherPlatform{} }
 
 func (otherPlatform) Reason() string {
 	return "Installing an update from inside the program is built for macOS first; on " + runtime.GOOS +
-		" download the new version from the releases page (https://github.com/waypointmu/waypointmu-client/releases)."
+		" download the new version from " + DownloadPage
 }
 func (otherPlatform) AssetNames(string) []string { return nil }
 func (otherPlatform) Stage(context.Context, string, func(string)) error {

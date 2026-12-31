@@ -21,7 +21,7 @@ if [ -d "$here/libs" ]; then
   mkdir -p "$HOME/.local/share/waypointmu/libs"
   cp "$here"/libs/*.mudcpk "$HOME/.local/share/waypointmu/libs/"
 fi
-sed "s|^Exec=.*|Exec=$bin/WaypointMU|" "$here/WaypointMU.desktop" > "$apps/WaypointMU.desktop"
+sed "s|^Exec=[^ ]*|Exec=$bin/WaypointMU|" "$here/WaypointMU.desktop" > "$apps/WaypointMU.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps" || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" || true
 echo "Installed. Start WaypointMU from your application menu, or run: $bin/WaypointMU"
