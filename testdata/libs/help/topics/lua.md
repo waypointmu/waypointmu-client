@@ -91,15 +91,11 @@ Lua scripts cannot read or write your files, run programs, or open network conne
 
 Every call into a script (a trigger, a handler, a timer tick, loading a file) runs under limits: a number of Lua instructions, a time limit and a memory ceiling. A call that goes over is stopped with an error and the client keeps running; your other handlers still work. The limits are settings: see [[Security and permissions]].
 
-`/scripts off` stops every Lua and JavaScript state at once, and `/scripts off -w world` one world's; your TinyFugue macros keep running. See [[/scripts]].
+`/scripts off` stops every Lua and JavaScript state at once, and `/scripts off -w world` one world's; your TfScript macros keep running. See [[/scripts]].
 
 ## Mudlet scripts
 
 In wpmu a world can run Mudlet's Lua library instead of the plain `wpmu` API, so scripts and packages written for Mudlet work there. See [[Mudlet compatibility]].
-
-## The old name
-
-Scripts written for the earlier squat clients used a table called `squat`. It is still there as another name for `wpmu`, but it is deprecated: change your scripts to `wpmu`, because `squat` will be removed in a later release.
 
 ## See also
 
