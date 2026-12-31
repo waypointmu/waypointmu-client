@@ -137,7 +137,7 @@ func (a *App) NudgeSquatters() (int, error) {
 }
 
 // Suspend detaches every attached engine's sessions (they keep running there) and minimises the
-// window, as squatClient's /suspend did. It returns how many sessions were detached.
+// window. It returns how many sessions were detached.
 func (a *App) Suspend() (int, error) {
 	s, err := a.attachSvc()
 	if err != nil {

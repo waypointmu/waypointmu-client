@@ -72,7 +72,7 @@ build: frontend $(WAILS)
 	@# Wails makes the bundle's icon by scaling appicon.png; the iconutil set has the simpler 16/32 px drawings
 	@if [ -d build/bin/WaypointMU.app ] && [ -f build/darwin/iconfile.icns ]; then cp build/darwin/iconfile.icns build/bin/WaypointMU.app/Contents/Resources/iconfile.icns; fi
 
-# Packages (squatClient built these in CI; there is no CI here, so they are made locally).
+# Packages (there is no CI here, so they are made locally).
 # Windows: the NSIS installer build/bin/WaypointMU-amd64-installer.exe (needs makensis on
 # PATH; build/windows/installer/project.nsi says why the libraries are left to the first start).
 # The SHIPPED packages are staged in build/windows/libs and the installer puts them in $$INSTDIR\libs.

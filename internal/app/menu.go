@@ -91,7 +91,7 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 	help.AddText("WaypointMU Help", nil, act("help"))
 	help.AddText("Diagnostics...", nil, act("diagnostics"))
 	help.AddText("Restart in Safe Mode", nil, func(*menu.CallbackData) { go a.RestartSafe() }) // no libraries or startup files: for repairs
-	if diagLogAvailable {                                                                      // as squatClient with the log compiled out: no menu entry
+	if diagLogAvailable {                                                                      // with the log compiled out: no menu entry
 		help.AddText("Send Diagnostics Log...", nil, act("diaglog"))
 	}
 	return m
@@ -99,7 +99,7 @@ func buildMenuWith(a *App, mm *wm.MenuModel, tips *[]menuTip) *menu.Menu {
 
 // closeSession is Cmd-W. With a session open the page closes it (in the object editor the active
 // object tab; an ended session is dismissed, a live one disconnected). With none open, Cmd-W
-// quits, as in squatClient.
+// quits.
 func (a *App) closeSession() {
 	if e, err := a.engine(); err == nil {
 		if l, _ := e.Sessions(); len(l) > 0 {

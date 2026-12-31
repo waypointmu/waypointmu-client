@@ -185,10 +185,9 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 		return nil, nil, err
 	}
 	if os.Getenv("WPMU_HOME") == "" {
-		// once: the client's old folder (<config>/WaypointMU), else squatClient's
+		// once: the client's old folder (<config>/WaypointMU)
 		old, _ := config.OldDir()
-		legacy, _ := config.LegacyDir()
-		if got, err := config.Migrate(dir, old, legacy); err != nil {
+		if got, err := config.Migrate(dir, old); err != nil {
 			slog.Warn("moving settings into ~/.wpmu", "err", err)
 		} else if len(got) > 0 {
 			slog.Info("moved settings into ~/.wpmu", "files", got)

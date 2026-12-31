@@ -15,7 +15,7 @@ import (
 	"github.com/waypointmu/waypointmu/app/config"
 )
 
-// The file manager and the folder picker, per OS (from squatClient's app_files.go).
+// The file manager and the folder picker, per OS.
 
 // shellCommand returns the command that shows path in the system file manager on goos. With
 // selectFile the file itself is selected in its folder where the platform can do that (Finder,

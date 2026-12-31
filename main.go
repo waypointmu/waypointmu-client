@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The WaypointMU Client: the desktop window (Wails v2 + React) on the waypointmu engine. It
-// replaces squatClient; the terminal client is wpmu. See README.md.
+// The WaypointMU Client: the desktop window (Wails v2 + React) on the waypointmu engine. The
+// terminal client is wpmu. See README.md.
 package main
 
 import (

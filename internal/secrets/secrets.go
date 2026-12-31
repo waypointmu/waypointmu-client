@@ -14,11 +14,6 @@ import (
 // Service is the keychain service name.
 const Service = "com.itsnotyoutoday.waypointmu"
 
-// LegacyService is squatClient's service. A password missing under Service is looked up there and
-// copied over (docs/design/12: copied on first use; the old entry is kept until the user removes
-// squatClient).
-const LegacyService = "com.itsnotyoutoday.squatclient"
-
 // Errors.
 var (
 	ErrNotFound    = errors.New("secrets: not found")
@@ -42,16 +37,9 @@ const DeviceKey = "device-key"
 // Credential Manager, Secret Service on Linux).
 type Keychain struct{}
 
-// Get implements Store. A secret only squatClient has is copied to Service and returned; a failed
-// copy still returns it (the old entry stays, so nothing is lost).
+// Get implements Store.
 func (Keychain) Get(key string) (string, error) {
 	v, err := keyring.Get(Service, key)
-	if errors.Is(err, keyring.ErrNotFound) {
-		if old, lerr := keyring.Get(LegacyService, key); lerr == nil {
-			_ = keyring.Set(Service, key, old)
-			return old, nil
-		}
-	}
 	return v, wrap(err)
 }
 

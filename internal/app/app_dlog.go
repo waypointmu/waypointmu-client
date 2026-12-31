@@ -29,7 +29,7 @@ import (
 // Diagnostics Log...".
 const diagLogAvailable = true
 
-// The private route for a report that should not be public, as squatClient offered it (the page
+// The private route for a report that should not be public (the page
 // builds the sentence from these: lib/diaglog.ts privateDeliveryText).
 const (
 	contactName = "Nveid"

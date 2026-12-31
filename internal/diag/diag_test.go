@@ -52,7 +52,7 @@ func TestWindowsHelpers(t *testing.T) {
 
 func TestTildePath(t *testing.T) {
 	home := filepath.Join(string(filepath.Separator), "home", "ann")
-	if got := TildePath(filepath.Join(home, ".config", "SquatClient"), home); got != filepath.Join("~", ".config", "SquatClient") {
+	if got := TildePath(filepath.Join(home, ".config", "SomeApp"), home); got != filepath.Join("~", ".config", "SomeApp") {
 		t.Fatal(got)
 	}
 	if TildePath(home, home) != "~" {

@@ -3,8 +3,7 @@
 Notes for working on the desktop client: building it, where things live, and the developer aids. For what the client
 is and how to install it, see the [README](../README.md).
 
-The client is a Wails v2 + React app on the [waypointmu](https://github.com/waypointmu/waypointmu) engine. It carries
-over from squatClient (retired); what carried over, and in what order, is waypointmu `docs/design/12-squatclient-reuse.md`.
+The client is a Wails v2 + React app on the [waypointmu](https://github.com/waypointmu/waypointmu) engine.
 
 ## Launching it
 
@@ -69,7 +68,7 @@ At start the client sets `%wpmu_front` to `gui` (wpmu sets `tui`; Lua and JS see
 
 The world list is `worlds.tf` in TinyFugue's `/saveworld` format, so wpmu loads and saves it with its own interpreter and a world added in either client shows up in the other. It holds what TinyFugue knows of a world; the client's richer fields live in `client.json`, keyed by the world's TF name, so a `/saveworld` from wpmu loses none of them. The client never writes a password there (a password wpmu put there is kept and used).
 
-On the first start the client's earlier folder (`<OS config dir>/WaypointMU`), else squatClient's (`SquatClient/`), is read once and never changed: settings, window, squatters and worlds go to `client.json` and `worlds.tf`, each world's history to `client-history/`. A password only squatClient has is copied over when first used.
+On the first start the client's earlier folder (`<OS config dir>/WaypointMU`) is read once and never changed: settings, window, squatters and worlds go to `client.json` and `worlds.tf`, each world's history to `client-history/`.
 
 ## Layout
 
@@ -79,8 +78,8 @@ On the first start the client's earlier folder (`<OS config dir>/WaypointMU`), e
 | `internal/app` | The bound `App` (`app.go`, `app_*.go`: every call the page makes, `window.go.main.App.*`), the native menu (`menu.go`), the pop-out windows (`helpwin.go`, `panelwin.go`, `devtoolswin.go`), the window list, remote control, the preview host (`previewhost.go`, `previewbridge.js`), bug reports; `entry.go` is what `main.go` calls |
 | `internal/platform` | The native, per-OS layer under the app: title bar (`titlebar*`), Dock/taskbar attention and badge, notifications (`native_*`), window capture, the frame guard, the native Window and Edit menus (`menu_darwin.*`, `winlist_*`). cgo files keep their `.h`/`.m` beside them. It calls back into the app only through the hooks in `types.go` |
 | `internal/engine` | The engine assembly: loop, hub with the front/gui head, sessions, TinyFugue (lang/tf), Lua, JS, GMCP and GMCP+, widget trees and window managers |
-| `internal/config`, `internal/secrets`, `internal/diag`, `internal/desktop` | User data, keychain, Help > Diagnostics, Linux desktop integration (from squatClient) |
-| `frontend/` | The React window carried over from squatClient; `src/api/wails.ts` is the contract with `internal/app/app.go`, `src/model/` follows and draws the widget trees |
+| `internal/config`, `internal/secrets`, `internal/diag`, `internal/desktop` | User data, keychain, Help > Diagnostics, Linux desktop integration |
+| `frontend/` | The React window; `src/api/wails.ts` is the contract with `internal/app/app.go`, `src/model/` follows and draws the widget trees |
 
 Two things stay in the root on purpose. `//go:embed` can only reach files below its own folder, so the embed of `frontend/dist` and of `build/appicon.png` is in `main.go` and the app gets them through `app.Stamp`. And Wails names a binding after the Go package and type it is made from, so the page's `window.go.main.App`, `HelpApp`, `PanelApp` and `DevToolsApp` need types in package main: `bind.go` wraps each of `internal/app`'s in a type of the same name that embeds it (the methods are promoted, nothing in the page or in `previewbridge.js` changes). `-ldflags -X main.version` and the other stamps stay in package main for the same reason.
 
