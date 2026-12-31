@@ -463,6 +463,8 @@ func runPreviewHost() int {
 	}
 	a := NewApp()
 	a.sec = secrets.NewMemory()
+	// ctx is never App's here, so what App.emit sends (the debugger's answers among it) goes to the pages this way
+	a.emitHook = func(name string, payload any) { hub.emit(context.Background(), name, payload) }
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a.mu.Lock()
