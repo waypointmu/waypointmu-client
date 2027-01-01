@@ -58,9 +58,14 @@ SHIPPED_NAMES ?= cairn-gtf help object-editor-client layout-core waypoint-art-ki
 # only the newest release of each (a repository keeps older ones; the bundle ships one). sort -V: 0.2.12 is newer than 0.2.9
 SHIPPED ?= $(foreach n,$(SHIPPED_NAMES),$(shell ls ../packages/packages/$(n)-[0-9]*.mudcpk 2>/dev/null | sort -V | tail -n 1))
 
+# No TF script is in the program: cairn-gtf holds the standard library from 0.2, so a package built
+# with an older one would start with no commands.
+CHECK_STD = @case "$(SHIPPED)" in *cairn-gtf-0.1.*) echo "../packages has no cairn-gtf 0.2 or newer: publish it before building" >&2; exit 1;; esac
+
 # The frontend first (so //go:embed all:frontend/dist is real), then the app. On macOS the bundle
 # is build/bin/WaypointMU.app.
 build: frontend $(WAILS)
+	$(CHECK_STD)
 	# macOS 14 is the oldest the desktop app supports (Apple supports 14, 15 and 26). Wails would otherwise build for 10.13 and
 	# warn on every use of the Speech framework (speech/apple). The floor is also in build/darwin/Info.plist.
 	# Finder's Get Info shows wails.json's productVersion: the numbers of this build's version (0.4.1-alpha.3 shows as 0.4.1), put back after.
@@ -77,6 +82,7 @@ build: frontend $(WAILS)
 # PATH; build/windows/installer/project.nsi says why the libraries are left to the first start).
 # The SHIPPED packages are staged in build/windows/libs and the installer puts them in $$INSTDIR\libs.
 installer-windows: frontend $(WAILS)
+	$(CHECK_STD)
 	rm -rf build/windows/libs && mkdir -p build/windows/libs
 	@if [ -n "$(SHIPPED)" ]; then cp $(SHIPPED) build/windows/libs/; fi
 	# The installer and Add/Remove Programs show wails.json's productVersion: set it to this build's version for the
@@ -98,6 +104,7 @@ exe-windows: frontend $(WAILS)
 WAILS_TAGS ?=
 LINUX_PKG = WaypointMU-$(VERSION)-linux-amd64
 package-linux: frontend $(WAILS)
+	$(CHECK_STD)
 	$(WAILS) build -m -trimpath -s -skipbindings -platform linux/amd64 -tags "$(SPEECH_TAGS)$(if $(WAILS_TAGS), $(WAILS_TAGS))" -ldflags "$(BUILD_LDFLAGS)"
 	rm -rf build/bin/$(LINUX_PKG) && mkdir -p build/bin/$(LINUX_PKG)
 	cp build/bin/WaypointMU build/linux/install.sh build/linux/WaypointMU.desktop build/bin/$(LINUX_PKG)/
