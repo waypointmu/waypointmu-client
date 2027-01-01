@@ -489,7 +489,7 @@ func (a *App) connectViaRelay(at *attach.Service, via string, w config.World, fr
 			return in, err
 		}
 	}
-	req := proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS}
+	req := proto.World{Name: w.Name, Host: w.Host, Port: w.Port, TLS: w.TLS, Type: w.Type, GameType: w.GameType}
 	if linked {
 		req.RefID = rec
 	}
