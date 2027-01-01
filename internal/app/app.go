@@ -55,6 +55,10 @@ type App struct {
 	sec     secrets.Store
 	initErr error
 	dlog    *diaglog.Log // the diagnostics log (app_dlog.go)
+	// previousVersion is the desktop client that ran here before this start, "" when none is
+	// recorded: with usedBefore that is 0.4.x or earlier, without it a first start (app_lastrun.go)
+	previousVersion string
+	usedBefore      bool
 	// starting is open while startup builds the engine, and closed once the engine (or its error) is
 	// stored: a call the window makes meanwhile waits for it instead of failing as "not running"
 	// (the first start installs the bundled packages, which can take seconds on a slow disk).
@@ -200,6 +204,7 @@ func (a *App) build(ctx context.Context) (*config.Store, *engine.Engine, error) 
 			slog.Info("moved settings into ~/.wpmu", "files", got)
 		}
 	}
+	a.recordRun(dir) // before anything else writes in the data folder
 	// the diagnostics log (app_dlog.go): an earlier crash goes in, this run's is caught
 	dl := openDiagLog(dir)
 	a.mu.Lock()
