@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -30,14 +31,16 @@ type Hosted struct {
 	relay *relay.Client
 
 	mu   sync.Mutex
-	url  string
-	last string // the name of the relay last picked
+	used bool   // a sign-in was handed to the relay client
+	last string // the name of the relay last picked, where one relay has all of a player's games
 }
 
 // NewHosted keeps what it knows of held games in dir.
 func NewHosted(c *Client, dir, version string) *Hosted {
 	_ = os.MkdirAll(dir, 0o700) // without it nothing is remembered; connecting still works
-	return &Hosted{c: c, relay: relay.New(relay.Options{Dir: dir, Version: version, Platform: "desktop"})}
+	h := &Hosted{c: c}
+	h.relay = relay.New(relay.Options{Dir: dir, Version: version, Platform: "desktop", Place: h.place})
+	return h
 }
 
 // Dial implements engine.Dialer.
@@ -53,7 +56,7 @@ type assigned struct {
 	URL  string `json:"url"`
 }
 
-// prepare gives the relay client a current token and a relay.
+// prepare gives the relay client a current token; each new game then asks for its relay (place).
 func (h *Hosted) prepare(ctx context.Context) error {
 	token, err := h.c.Token(ctx)
 	if errors.Is(err, ErrSignedOut) {
@@ -63,15 +66,50 @@ func (h *Hosted) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r, err := h.pick(ctx, token)
-	if err != nil {
-		return err
-	}
 	h.mu.Lock()
-	h.url, h.last = r.URL, r.Name
+	h.used = true
 	h.mu.Unlock()
-	return h.relay.SetAccount(r.URL, token)
+	return h.relay.SetAccount("", token)
 }
+
+// place names the relay for one new game: any of the public ones, or the one that already has this
+// game open from another device.
+func (h *Hosted) place(ctx context.Context, host string, port int, as string, avoid []string) (relay.At, error) {
+	if at := h.c.o.Config.Relay; at != "" {
+		return relay.At{Name: "development", URL: at}, nil
+	}
+	token, err := h.c.Token(ctx)
+	if err != nil {
+		return relay.At{}, err
+	}
+	if avoid == nil {
+		avoid = []string{}
+	}
+	var r *assigned
+	err = h.c.rpc(ctx, "place_game", token, map[string]any{"p_host": host, "p_port": port, "p_as": as, "p_avoid": avoid}, &r)
+	var se *ServerError
+	switch {
+	case errors.As(err, &se) && se.Status == http.StatusNotFound:
+		// a server from before games were spread: one relay for all of them
+		one, err := h.pick(ctx, token)
+		if err != nil {
+			return relay.At{}, err
+		}
+		h.mu.Lock()
+		h.last = one.Name
+		h.mu.Unlock()
+		return relay.At(one), nil
+	case errors.As(err, &se) && se.Status == http.StatusConflict:
+		return relay.At{}, &relay.Error{Reason: relay.NotAllowed, Msg: "you have the most games open that your account may have"}
+	case err != nil:
+		return relay.At{}, err
+	case r == nil || r.URL == "":
+		return relay.At{}, errNoRelay
+	}
+	return relay.At(*r), nil
+}
+
+var errNoRelay = &relay.Error{Reason: relay.NotAllowed, Msg: "no public relay is available to this account right now"}
 
 // pick asks for a relay, staying on one that already holds games of this account, so that a game
 // open on another device is taken up and not opened twice.
@@ -97,7 +135,7 @@ func (h *Hosted) pick(ctx context.Context, token string) (assigned, error) {
 		return assigned{}, err
 	}
 	if r == nil || r.URL == "" {
-		return assigned{}, &relay.Error{Reason: relay.NotAllowed, Msg: "no public relay is available to this account right now"}
+		return assigned{}, errNoRelay
 	}
 	return *r, nil
 }
@@ -173,9 +211,9 @@ func (h *Hosted) KeepFresh(ctx context.Context) {
 		case <-t.C:
 		}
 		h.mu.Lock()
-		at := h.url
+		used := h.used
 		h.mu.Unlock()
-		if at == "" {
+		if !used {
 			continue // the relay has not been used
 		}
 		one, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -183,7 +221,7 @@ func (h *Hosted) KeepFresh(ctx context.Context) {
 		cancel()
 		switch {
 		case err == nil:
-			_ = h.relay.SetAccount(at, token)
+			_ = h.relay.SetAccount("", token)
 		case errors.Is(err, ErrSignedOut):
 			h.Drop()
 		}
@@ -194,7 +232,7 @@ func (h *Hosted) KeepFresh(ctx context.Context) {
 func (h *Hosted) Drop() {
 	_ = h.relay.SetAccount("", "")
 	h.mu.Lock()
-	h.url = ""
+	h.used = false
 	h.mu.Unlock()
 }
 
@@ -206,7 +244,7 @@ func (h *Hosted) SignOut(ctx context.Context) {
 	}
 	_, _ = h.relay.SignOut(ctx, false)
 	h.mu.Lock()
-	h.url, h.last = "", ""
+	h.used, h.last = false, ""
 	h.mu.Unlock()
 }
 
